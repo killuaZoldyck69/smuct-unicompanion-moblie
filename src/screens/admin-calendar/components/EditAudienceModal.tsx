@@ -46,9 +46,10 @@ export const EditAudienceModal: React.FC<EditAudienceModalProps> = ({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
+  const currentYear = new Date().getFullYear();
   const [title, setTitle] = useState("");
   const [semester, setSemester] = useState<SmuctSemester>("Summer");
-  const [academicYear, setAcademicYear] = useState<string>("2026");
+  const [academicYear, setAcademicYear] = useState<string>(currentYear.toString());
   const [isGlobal, setIsGlobal] = useState(true);
   const [selectedFaculties, setSelectedFaculties] = useState<string[]>([]);
   const [selectedPrograms, setSelectedPrograms] = useState<string[]>([]);
@@ -63,7 +64,7 @@ export const EditAudienceModal: React.FC<EditAudienceModalProps> = ({
         ? (calendar.semester as SmuctSemester)
         : "Summer";
       setSemester(validSemester);
-      setAcademicYear((calendar.academicYear || 2026).toString());
+      setAcademicYear((calendar.academicYear || currentYear).toString());
       const isAudienceGlobal =
         calendar.isGlobal ??
         (!calendar.targetPrograms?.length && !calendar.targetFaculties?.length);
@@ -73,7 +74,7 @@ export const EditAudienceModal: React.FC<EditAudienceModalProps> = ({
       setSemesterDuration(calendar.semesterDuration || "6 Months");
       setTargetBatch(calendar.targetBatch || "");
     }
-  }, [visible, calendar]);
+  }, [visible, calendar, currentYear]);
 
   const handleSave = async () => {
     try {
@@ -82,7 +83,7 @@ export const EditAudienceModal: React.FC<EditAudienceModalProps> = ({
       const finalYear =
         !isNaN(parsedYear) && parsedYear >= 2000 && parsedYear <= 2100
           ? parsedYear
-          : calendar.academicYear || 2026;
+          : calendar.academicYear || currentYear;
 
       const trimmedBatch = targetBatch.trim();
       if (trimmedBatch && (isGlobal || selectedPrograms.length === 0)) {

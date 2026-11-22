@@ -38,7 +38,7 @@ export const CreateCalendarModal: React.FC<CreateCalendarModalProps> = ({
   const isNarrow = width < 380;
   const isTablet = width >= 768;
   const currentYear = new Date().getFullYear();
-  const [title, setTitle] = useState("Summer 2026");
+  const [title, setTitle] = useState(`Summer ${currentYear}`);
   const [semester, setSemester] = useState<SmuctSemester>("Summer");
   const [academicYear, setAcademicYear] = useState<string>(currentYear.toString());
   const [hasCustomTitle, setHasCustomTitle] = useState(false);

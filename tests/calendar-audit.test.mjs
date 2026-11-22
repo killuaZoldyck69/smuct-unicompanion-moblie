@@ -321,5 +321,11 @@ describe("Academic Calendar security, DB & reliability audit checks", () => {
     const mutationHandlersSrc = controllerSrc.slice(controllerSrc.indexOf("const handleStatusChange"));
     assert.equal(mutationHandlersSrc.includes("refetchCalendars()"), false);
     assert.equal(mutationHandlersSrc.includes("refetchCalendarDetail()"), false);
+
+    const createModalSrc = readSrc("src/screens/admin-calendar/components/CreateCalendarModal.tsx");
+    const editAudienceSrc = readSrc("src/screens/admin-calendar/components/EditAudienceModal.tsx");
+    assert.equal(createModalSrc.includes('useState("Summer 2026")'), false);
+    assert.equal(editAudienceSrc.includes('useState<string>("2026")'), false);
+    assert.equal(editAudienceSrc.includes("|| 2026"), false);
   });
 });
