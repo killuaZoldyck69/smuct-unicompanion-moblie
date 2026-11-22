@@ -11,7 +11,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { colors } from "@/theme/colors";
 import { BENTO_COLORS, fontFamily } from "../constants";
 import { parseTimeToMinutes } from "../utils";
-import { dateToMinutesOfDay, minutesToTodayDate } from "./class-notice-logic";
+import { dateToMinutesOfDay, minutesToTodayDate } from "../schedule-logic";
 
 interface ClassNoticeTimePickerProps {
   activePicker: "start" | "end" | null;

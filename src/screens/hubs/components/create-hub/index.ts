@@ -1,6 +1,7 @@
 export * from "./types";
 export * from "./constants";
 export * from "./utils";
+export { formatDateTo12hTime as formatTimeDisplay } from "@/screens/schedule/schedule-logic";
 export * from "./styles";
 export * from "./use-create-hub";
 export * from "./components/CreateHubHeader";

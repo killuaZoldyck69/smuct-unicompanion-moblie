@@ -1,6 +1,7 @@
 import "@/theme/typography";
 import { useEffect } from "react";
 import { Slot } from "expo-router";
+export { ErrorBoundary } from "expo-router";
 import { Platform, StatusBar } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";

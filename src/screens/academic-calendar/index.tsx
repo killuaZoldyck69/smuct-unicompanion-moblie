@@ -448,6 +448,10 @@ export function AcademicCalendarScreen({
     calendars?.[0] ||
     null;
 
+  const semesterLabel = activeCalendar?.semester
+    ? `${activeCalendar.semester}${activeCalendar.academicYear ? ` ${activeCalendar.academicYear}` : ""}`
+    : "University Schedule";
+
   const { allEvents, currentWeekNumber, totalCount } = useMemo(
     () => resolveCalendarMeta(activeCalendar?.events ?? []),
     [activeCalendar?.events],
@@ -644,7 +648,7 @@ export function AcademicCalendarScreen({
         <Pressable
           onPress={handleBack}
           style={({ pressed }) => [styles.backBtn, pressed && styles.btnPressed]}
-          android_ripple={{ color: "rgba(15, 23, 42, 0.08)", borderless: true }}
+          android_ripple={{ color: "rgba(15, 23, 42, 0.08)" }}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           accessible
           accessibilityRole="button"
@@ -658,9 +662,7 @@ export function AcademicCalendarScreen({
             Academic Calendar
           </Text>
           <Text style={styles.navSubtitle} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-            {isPreviewMode
-              ? `Student Preview • ${activeCalendar?.semester ?? "University Schedule"}`
-              : activeCalendar?.semester ?? "University Schedule"}
+            {isPreviewMode ? `Student Preview • ${semesterLabel}` : semesterLabel}
           </Text>
         </View>
       </View>
@@ -793,7 +795,7 @@ const styles = StyleSheet.create({
   backBtn: {
     width: 44,
     height: 44,
-    borderRadius: BENTO_COLORS.pillRadius,
+    borderRadius: 22,
     backgroundColor: BENTO_COLORS.white,
     alignItems: "center",
     justifyContent: "center",
@@ -801,7 +803,6 @@ const styles = StyleSheet.create({
     borderColor: colors.slate200,
     overflow: "hidden",
     marginRight: 14,
-    elevation: 1,
   },
   btnPressed: {
     opacity: 0.85,

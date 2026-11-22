@@ -7,7 +7,7 @@ import {
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
   getMyHubsAPI,
-  getMyHubsScheduleAPI,
+  getMyHubsSchedule,
   getHubDetailsAPI,
   getAvailableTeachersAPI,
   getAvailableTeachersPaginatedAPI,
@@ -46,8 +46,8 @@ import {
   deleteAnnouncementAPI,
   deleteResourceAPI,
   toggleLiveClassAPI,
-  createClassNoticeAPI,
-  deleteClassNoticeAPI,
+  createClassNotice,
+  deleteClassNotice,
   type CreateClassNoticeInput,
 } from "@/services/hub-service";
 import {
@@ -75,7 +75,7 @@ export const useMyHubsSchedule = (enabled = true) => {
   const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["myHubs", "schedule"],
-    queryFn: ({ signal }) => getMyHubsScheduleAPI(signal),
+    queryFn: ({ signal }) => getMyHubsSchedule(signal),
     enabled: isAuthenticated && enabled,
   });
 };
@@ -553,7 +553,7 @@ export const useCreateClassNotice = () => {
     }: {
       hubId: string;
       data: CreateClassNoticeInput;
-    }) => createClassNoticeAPI(hubId, data),
+    }) => createClassNotice(hubId, data),
     onSuccess: (_res, variables) => {
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       queryClient.invalidateQueries({
@@ -567,7 +567,7 @@ export const useDeleteClassNotice = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ hubId, noticeId }: { hubId: string; noticeId: string }) =>
-      deleteClassNoticeAPI(hubId, noticeId),
+      deleteClassNotice(hubId, noticeId),
     onSuccess: (_res, variables) => {
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       queryClient.invalidateQueries({

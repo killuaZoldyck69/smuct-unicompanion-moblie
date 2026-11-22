@@ -5,6 +5,18 @@ import { useCurrentUser } from "@/hooks/use-current-user";
 import { registerForPushNotificationsAsync } from "@/services/push-token.service";
 import { getNotifications, isAndroidExpoGo } from "@/services/notifications-runtime";
 
+function invalidateScheduleIfRelevant(
+  queryClient: ReturnType<typeof useQueryClient>,
+  route: unknown,
+) {
+  if (
+    typeof route === "string" &&
+    (route.includes("my-schedule") || route.startsWith("/hub/"))
+  ) {
+    void queryClient.invalidateQueries({ queryKey: ["myHubs"] });
+  }
+}
+
 /**
  * Global Notification Observer:
  * 1. Synchronizes Expo push token on user authentication.
@@ -18,7 +30,17 @@ export function useNotificationObserver() {
   const queryClient = useQueryClient();
   const { user, isAuthenticated } = useCurrentUser();
   const [isNavigationReady, setIsNavigationReady] = useState(false);
-  const pendingRouteRef = useRef<string | null>(null);
+  const [pendingRoute, setPendingRoute] = useState<string | null>(null);
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (flushTimerRef.current) {
+        clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // 1. Mark navigation as ready when router segments are mounted
   useEffect(() => {
@@ -47,7 +69,7 @@ export function useNotificationObserver() {
         if (!isSubscribed || !response) return;
         const targetRoute = response.notification.request.content.data?.route;
         if (typeof targetRoute === "string" && targetRoute.startsWith("/")) {
-          pendingRouteRef.current = targetRoute;
+          setPendingRoute(targetRoute);
         }
       })
       .catch(() => {});
@@ -66,19 +88,24 @@ export function useNotificationObserver() {
     const responseSubscription =
       Notifications.addNotificationResponseReceivedListener((response) => {
         const targetRoute = response.notification.request.content.data?.route;
+        invalidateScheduleIfRelevant(queryClient, targetRoute);
         if (typeof targetRoute === "string" && targetRoute.startsWith("/")) {
           if (isNavigationReady && isAuthenticated) {
             router.push(targetRoute as any);
           } else {
-            pendingRouteRef.current = targetRoute;
+            setPendingRoute(targetRoute);
           }
         }
       });
 
     // Invalidate notification queries when notification arrives in foreground
     const receivedSubscription =
-      Notifications.addNotificationReceivedListener(() => {
+      Notifications.addNotificationReceivedListener((notification) => {
         queryClient.invalidateQueries({ queryKey: ["notifications"] });
+        invalidateScheduleIfRelevant(
+          queryClient,
+          notification.request.content.data?.route,
+        );
       });
 
     return () => {
@@ -89,14 +116,18 @@ export function useNotificationObserver() {
 
   // 5. Safely flush pending cold-start navigation once navigation tree and session are ready
   useEffect(() => {
-    if (isNavigationReady && isAuthenticated && pendingRouteRef.current) {
-      const destination = pendingRouteRef.current;
-      pendingRouteRef.current = null;
+    if (isNavigationReady && isAuthenticated && pendingRoute) {
+      const destination = pendingRoute;
+      setPendingRoute(null);
+      invalidateScheduleIfRelevant(queryClient, destination);
+      if (flushTimerRef.current) {
+        clearTimeout(flushTimerRef.current);
+      }
       // Slight delay ensures the root layout stack transition finishes completely
-      const timer = setTimeout(() => {
+      flushTimerRef.current = setTimeout(() => {
+        flushTimerRef.current = null;
         router.push(destination as any);
       }, 150);
-      return () => clearTimeout(timer);
     }
-  }, [isNavigationReady, isAuthenticated, router]);
+  }, [isNavigationReady, isAuthenticated, pendingRoute, queryClient, router]);
 }

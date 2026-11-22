@@ -1,56 +1,23 @@
 import api from "./api";
+import type {
+  ClassNoticeSummary,
+  ClassNoticeType,
+  CreateClassNoticeInput,
+  CreateHubInput,
+  TermExamItem,
+  UpdateHubInput,
+  WeeklyClassScheduleItem,
+} from "@/features/hubs/types";
 
-export interface WeeklyClassScheduleItem {
-  day: string;
-  startTime: string;
-  endTime: string;
-  room?: string;
-}
-
-export interface TermExamItem {
-  type: string;
-  date?: string;
-  time?: string;
-  room?: string;
-}
-
-export interface CreateHubInput {
-  title?: string;
-  courseCode: string;
-  courseName: string;
-  section?: string;
-  semester?: number;
-  semesterNumber?: number;
-  credit?: number;
-  batch: string;
-  department?: string;
-  description?: string;
-  schedule?: any[];
-  weeklyClassSchedule?: WeeklyClassScheduleItem[] | any;
-  termOffer?: string;
-  teacherId?: string;
-  isReviewOpen?: boolean;
-}
-
-export interface UpdateHubInput {
-  title?: string;
-  courseCode?: string;
-  courseName?: string;
-  credit?: number;
-  section?: string;
-  semester?: number;
-  semesterNumber?: number;
-  batch?: string;
-  department?: string;
-  description?: string;
-  schedule?: any[];
-  weeklyClassSchedule?: any;
-  termOffer?: string;
-  termExams?: TermExamItem[];
-  isReviewOpen?: boolean;
-  meetUrl?: string | null;
-  isClassLive?: boolean;
-}
+export type {
+  ClassNoticeSummary,
+  ClassNoticeType,
+  CreateClassNoticeInput,
+  CreateHubInput,
+  TermExamItem,
+  UpdateHubInput,
+  WeeklyClassScheduleItem,
+};
 
 export interface AttachmentItem {
   name: string;
@@ -147,7 +114,6 @@ export const getMyHubsSchedule = async (signal?: AbortSignal) => {
   });
   return res.data?.data || [];
 };
-export const getMyHubsScheduleAPI = getMyHubsSchedule;
 
 export const getHubDetails = async (hubId: string) => {
   const res = await api.get(`/hubs/${hubId}`);
@@ -530,47 +496,6 @@ export const deleteReview = async (hubId: string) => {
 export const deleteReviewAPI = deleteReview;
 
 
-// Class Routine Notices & Status Updates
-export type ClassNoticeType =
-  | "CANCELLED"
-  | "ROOM_CHANGE"
-  | "TIME_CHANGE"
-  | "ONLINE_CLASS"
-  | "URGENT_NOTICE";
-
-export interface ClassNoticeItem {
-  id: string;
-  hubId: string;
-  authorId: string;
-  authorName?: string;
-  authorRole?: string;
-  author?: {
-    id: string;
-    name: string;
-    image?: string | null;
-    role?: string;
-  };
-  type: ClassNoticeType;
-  message: string;
-  targetDay: string;
-  effectiveDate: string;
-  newRoom?: string | null;
-  newTime?: string | null;
-  meetUrl?: string | null;
-  isActive: boolean;
-  createdAt: string;
-}
-
-export interface CreateClassNoticeInput {
-  type: ClassNoticeType;
-  message?: string;
-  targetDay: string;
-  effectiveDate: string;
-  newRoom?: string;
-  newTime?: string;
-  meetUrl?: string;
-}
-
 export const createClassNotice = async (
   hubId: string,
   data: CreateClassNoticeInput,
@@ -580,7 +505,6 @@ export const createClassNotice = async (
   });
   return res.data?.data;
 };
-export const createClassNoticeAPI = createClassNotice;
 
 export const deleteClassNotice = async (
   hubId: string,
@@ -591,5 +515,4 @@ export const deleteClassNotice = async (
   });
   return res.data;
 };
-export const deleteClassNoticeAPI = deleteClassNotice;
 

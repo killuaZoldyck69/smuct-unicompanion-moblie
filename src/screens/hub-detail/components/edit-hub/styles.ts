@@ -114,6 +114,7 @@ export const editHubStyles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "500",
     marginTop: 1,
+    includeFontPadding: false,
   },
   statusBadge: {
     paddingHorizontal: 7,
@@ -217,6 +218,7 @@ export const editHubStyles = StyleSheet.create({
     fontWeight: "700",
     color: BENTO_THEME.amberIcon,
     letterSpacing: 0.3,
+    includeFontPadding: false,
   },
   deleteBtn: {
     padding: 4,
@@ -232,6 +234,7 @@ export const editHubStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    minHeight: 48,
     backgroundColor: "#ffffff",
     borderWidth: 1,
     borderColor: BENTO_THEME.amberBorder,

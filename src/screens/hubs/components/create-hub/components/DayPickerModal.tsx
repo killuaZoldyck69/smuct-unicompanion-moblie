@@ -1,6 +1,14 @@
 import React from "react";
-import { View, Text, TouchableOpacity, Modal, FlatList } from "react-native";
+import {
+  FlatList,
+  Modal,
+  Pressable,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { BENTO_THEME, DAYS_OF_WEEK } from "../constants";
 import { styles } from "../styles";
 
@@ -19,38 +27,47 @@ export const DayPickerModal = React.memo(function DayPickerModal({
   onSelectDay,
   onClose,
 }: DayPickerModalProps) {
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
+
   return (
     <Modal
       visible={visible}
       animationType="fade"
       transparent={true}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       onRequestClose={onClose}
     >
       <View style={styles.modalOverlay} accessibilityViewIsModal={true}>
-        <TouchableOpacity
+        <Pressable
           style={styles.modalOverlayBackdrop}
-          activeOpacity={1}
           onPress={onClose}
+          accessible={false}
         />
         <View
           style={[
             styles.modalDropdownSheet,
+            isTablet && styles.modalDropdownSheetTablet,
             { paddingBottom: Math.max(bottomInset + 20, 30) },
           ]}
         >
           <View style={styles.modalSheetHandle} />
           <View style={styles.modalHeaderRow}>
-            <Text style={styles.modalSheetTitle}>Select Day of Week</Text>
-            <TouchableOpacity
+            <Text style={styles.modalSheetTitle} accessibilityRole="header">
+              Select Day of Week
+            </Text>
+            <Pressable
               onPress={onClose}
+              hitSlop={6}
               style={styles.sheetCloseBtn}
+              android_ripple={{ color: colors.slate200, borderless: true }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Close day selector"
             >
               <Feather name="x" size={16} color={BENTO_THEME.slateMuted} />
-            </TouchableOpacity>
+            </Pressable>
           </View>
 
           <FlatList
@@ -60,14 +77,16 @@ export const DayPickerModal = React.memo(function DayPickerModal({
             renderItem={({ item }) => {
               const isSelected = selectedDay === item;
               return (
-                <TouchableOpacity
+                <Pressable
                   style={[
                     styles.modalListItem,
                     isSelected && styles.modalListItemActive,
                   ]}
                   onPress={() => onSelectDay(item)}
+                  android_ripple={{ color: colors.slate100 }}
                   accessible={true}
-                  accessibilityRole="button"
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isSelected }}
                   accessibilityLabel={`Select ${item}`}
                 >
                   <Text
@@ -82,10 +101,10 @@ export const DayPickerModal = React.memo(function DayPickerModal({
                     <Feather
                       name="check"
                       size={18}
-                      color={BENTO_THEME.blueIcon}
+                      color={BENTO_THEME.mintIcon}
                     />
                   )}
-                </TouchableOpacity>
+                </Pressable>
               );
             }}
           />

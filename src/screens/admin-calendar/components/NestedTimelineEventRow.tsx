@@ -258,7 +258,7 @@ export const NestedTimelineEventRow = React.memo(
           <Pressable
             ref={moreBtnRef}
             style={({ pressed }) => [styles.moreBtn, pressed && styles.moreBtnPressed]}
-            android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
+            android_ripple={{ color: "rgba(15, 23, 42, 0.1)" }}
             onPress={handleOpenMenu}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessible={true}

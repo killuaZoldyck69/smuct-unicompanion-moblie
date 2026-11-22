@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import type { AppNotification } from "@/services/notification-service";
 import {
@@ -42,6 +43,7 @@ const formatDate = (value: string) =>
 
 export function NotificationsScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const notificationsQuery = useNotifications();
   const markRead = useMarkNotificationRead();
@@ -61,9 +63,17 @@ export function NotificationsScreen() {
           // Keep navigation useful when marking read fails due to a connection issue.
         }
       }
+      if (
+        item.type === "CLASS_NOTICE" ||
+        item.type === "CLASS_REMINDER" ||
+        item.route.includes("my-schedule") ||
+        item.route.startsWith("/hub/")
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["myHubs"] });
+      }
       router.push(item.route as any);
     },
-    [markRead, router],
+    [markRead, queryClient, router],
   );
 
   const renderItem = useCallback(

@@ -1,16 +1,23 @@
 import React, { createElement } from "react";
 import { View, Text, TextInput, TouchableOpacity, Platform } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO_THEME, formatTimeDisplay } from "@/screens/hubs/components/create-hub";
+import { formatDateTo12hTime } from "@/screens/schedule/schedule-logic";
+import { BENTO_THEME } from "@/screens/hubs/components/create-hub";
 import { editHubStyles as s } from "../styles";
 import type { ScheduleBlock, DateTimePickerTarget } from "../types";
 import { toHHMM } from "../utils";
+
+type UpdateScheduleFieldFn = <K extends keyof ScheduleBlock>(
+  id: string,
+  field: K,
+  value: ScheduleBlock[K],
+) => void;
 
 interface Props {
   schedules: ScheduleBlock[];
   onAddSchedule: () => void;
   onRemoveSchedule: (id: string) => void;
-  onUpdateField: (id: string, field: keyof ScheduleBlock, value: any) => void;
+  onUpdateField: UpdateScheduleFieldFn;
   onOpenDayPicker: (id: string) => void;
   onOpenTimePicker: (cfg: DateTimePickerTarget) => void;
 }
@@ -25,13 +32,14 @@ export function ScheduleSection({
 }: Props) {
   return (
     <View style={[s.bentoCard, s.amberBentoCard]}>
-      {/* Card Header */}
       <View style={s.cardHeaderRow}>
         <View style={[s.cardHeaderIcon, { backgroundColor: BENTO_THEME.amberHeaderBg }]}>
           <Feather name="clock" size={16} color={BENTO_THEME.amberIcon} />
         </View>
         <View style={s.cardHeaderTextGroup}>
-          <Text style={s.cardHeaderTitle}>Weekly Class Schedule</Text>
+          <Text style={s.cardHeaderTitle} accessibilityRole="header">
+            Weekly Class Schedule
+          </Text>
           <Text style={[s.cardHeaderSub, { color: BENTO_THEME.amberSub }]}>
             Routine times, days &amp; room numbers
           </Text>
@@ -70,14 +78,11 @@ export function ScheduleSection({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Internal ScheduleItemCard — not exported, only used by ScheduleSection
-// ---------------------------------------------------------------------------
 interface ItemProps {
   schedule: ScheduleBlock;
   index: number;
   onRemove: (id: string) => void;
-  onUpdateField: (id: string, field: keyof ScheduleBlock, value: any) => void;
+  onUpdateField: UpdateScheduleFieldFn;
   onOpenDayPicker: (id: string) => void;
   onOpenTimePicker: (cfg: DateTimePickerTarget) => void;
 }
@@ -92,7 +97,6 @@ function ScheduleItemCard({
 }: ItemProps) {
   return (
     <View style={s.scheduleItemCard}>
-      {/* Item Header */}
       <View style={s.scheduleItemHeader}>
         <View style={s.scheduleBadge}>
           <Text style={s.scheduleBadgeText}>CLASS #{index + 1}</Text>
@@ -110,7 +114,6 @@ function ScheduleItemCard({
         </TouchableOpacity>
       </View>
 
-      {/* Day Picker */}
       <View style={s.inputGroup}>
         <Text style={[s.inputLabel, { color: BENTO_THEME.amberLabel }]}>DAY OF WEEK</Text>
         <TouchableOpacity
@@ -127,7 +130,6 @@ function ScheduleItemCard({
         </TouchableOpacity>
       </View>
 
-      {/* Start & End Time */}
       <View style={s.grid}>
         <View style={s.gridItem}>
           <Text style={[s.inputLabel, { color: BENTO_THEME.amberLabel }]}>START TIME</Text>
@@ -158,7 +160,6 @@ function ScheduleItemCard({
         </View>
       </View>
 
-      {/* Room */}
       <View style={[s.inputGroup, { marginBottom: 0 }]}>
         <Text style={[s.inputLabel, { color: BENTO_THEME.amberLabel }]}>ROOM / LAB NUMBER</Text>
         <View style={[s.inputRow, s.amberInputRow]}>
@@ -168,7 +169,7 @@ function ScheduleItemCard({
             value={schedule.room}
             onChangeText={(t) => onUpdateField(schedule.id, "room", t)}
             placeholder="e.g. Room 402 / Lab 3"
-            placeholderTextColor={BENTO_THEME.slateLight}
+            placeholderTextColor={BENTO_THEME.slateMuted}
             accessible
             accessibilityLabel={`Class ${index + 1} room or lab`}
           />
@@ -178,9 +179,6 @@ function ScheduleItemCard({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Shared time-picker trigger that handles both native and web
-// ---------------------------------------------------------------------------
 interface TimePickerTriggerProps {
   value: Date;
   color: string;
@@ -210,13 +208,13 @@ function TimePickerTrigger({
       accessibilityLabel={accessibilityLabel}
     >
       <Feather name="clock" size={15} color={color} style={s.leadingIcon} />
-      <Text style={s.pickerText}>{formatTimeDisplay(value)}</Text>
+      <Text style={s.pickerText}>{formatDateTo12hTime(value)}</Text>
 
       {isWeb &&
         createElement("input", {
           type: "time",
           value: toHHMM(value),
-          onChange: (e: any) => {
+          onChange: (e: { target?: { value?: string } }) => {
             if (!e?.target?.value) return;
             const [h, m] = e.target.value.split(":").map(Number);
             const d = new Date(value);

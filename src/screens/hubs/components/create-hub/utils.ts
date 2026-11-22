@@ -1,88 +1,61 @@
 import { CreateHubFormState } from "./types";
 
-/**
- * 1. Course Name: Capitalize first letter of every word, normalize spaces.
- */
-export const formatCourseName = (text: string): string => {
-  return text.replace(/(?:^|\s)\S/g, (char) => char.toUpperCase()).slice(0, 100);
-};
+export const formatCourseName = (text: string): string =>
+  text.replace(/(?:^|\s)\S/g, (char) => char.toUpperCase()).slice(0, 100);
 
-/**
- * 2. Course Code: Uppercase letters, ensure clean space between alpha prefix and numeric code (e.g. CSE 3311).
- */
-export const formatCourseCode = (text: string): string => {
-  return text.toUpperCase().replace(/[^A-Z0-9\s-]/g, "").slice(0, 15);
-};
+export const formatCourseCode = (text: string): string =>
+  text.toUpperCase().replace(/[^A-Z0-9\s-]/g, "").slice(0, 15);
 
-/**
- * 3. Credits: Float number with single decimal dot (e.g. 3.0, 1.5).
- */
 export const formatCredit = (text: string): string => {
   const cleaned = text.replace(/[^0-9.]/g, "");
   const parts = cleaned.split(".");
   if (parts.length > 2) {
-    return (parts[0] + "." + parts.slice(1).join("")).slice(0, 5);
+    return `${parts[0]}.${parts.slice(1).join("")}`.slice(0, 5);
   }
   return cleaned.slice(0, 5);
 };
 
-/**
- * 4. Batch: Integer only.
- */
-export const formatBatch = (text: string): string => {
-  return text.replace(/[^0-9]/g, "").slice(0, 6);
-};
+export const formatBatch = (text: string): string =>
+  text.replace(/[^0-9]/g, "").slice(0, 6);
 
-/**
- * 5. Section: Uppercase characters only (e.g. A, B, 1A).
- */
-export const formatSection = (text: string): string => {
-  return text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
-};
+export const formatSection = (text: string): string =>
+  text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
 
-/**
- * 6. Term/Offer: Words start with uppercase and spaced between letter and number (e.g. Fall 2026).
- */
 export const formatTermOffer = (text: string): string => {
   const val = text.replace(/([a-zA-Z]+)(\d+)/g, "$1 $2").replace(/\s+/, " ");
   return val.replace(/(?:^|\s)\S/g, (char) => char.toUpperCase()).slice(0, 30);
 };
 
-/**
- * 7. Semester: Integer number between 1 and 12.
- */
-export const formatSemester = (text: string): string => {
-  const digits = text.replace(/[^0-9]/g, "").slice(0, 2);
-  return digits;
-};
+export const formatSemester = (text: string): string =>
+  text.replace(/[^0-9]/g, "").slice(0, 2);
 
-/**
- * Safe time display string for Date objects.
- */
-export const formatTimeDisplay = (date: Date): string => {
-  if (!(date instanceof Date) || isNaN(date.getTime())) {
-    return "10:00 AM";
-  }
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-};
-
-export interface FormValidationResult {
-  isValid: boolean;
-  errorTitle?: string;
-  errorMessage?: string;
+export interface NormalizedHubFormValues {
+  courseCode: string;
+  courseName: string;
+  credit: number;
+  department: string;
+  batch: string;
+  semesterNumber: number;
+  termOffer: string;
+  section?: string;
 }
+
+export type FormValidationResult =
+  | { isValid: true; normalized: NormalizedHubFormValues }
+  | { isValid: false; errorTitle: string; errorMessage: string };
 
 export const validateHubForm = (
   form: CreateHubFormState,
-  isCR: boolean
+  isCR: boolean,
 ): FormValidationResult => {
   const courseCode = formatCourseCode(form.courseCode).trim();
   const courseName = formatCourseName(form.courseName).trim();
-  const creditNum = parseFloat(form.credit);
+  const credit = parseFloat(formatCredit(form.credit));
   const department = form.department.trim();
   const batch = formatBatch(form.batch).trim();
   const semesterNumber = parseInt(formatSemester(form.semesterNumber), 10);
   const termOffer = formatTermOffer(form.termOffer).trim();
+  const section = formatSection(form.section).trim() || undefined;
 
   if (!courseName) {
     return {
@@ -100,7 +73,7 @@ export const validateHubForm = (
     };
   }
 
-  if (isNaN(creditNum) || creditNum <= 0 || creditNum > 15) {
+  if (isNaN(credit) || credit <= 0 || credit > 15) {
     return {
       isValid: false,
       errorTitle: "Invalid Credits",
@@ -148,5 +121,17 @@ export const validateHubForm = (
     };
   }
 
-  return { isValid: true };
+  return {
+    isValid: true,
+    normalized: {
+      courseCode,
+      courseName,
+      credit,
+      department,
+      batch,
+      semesterNumber,
+      termOffer,
+      section,
+    },
+  };
 };

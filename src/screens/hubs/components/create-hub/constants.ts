@@ -1,58 +1,59 @@
 import { CreateHubFormState, ScheduleBlock } from "./types";
+import { colors } from "@/theme/colors";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 export const BENTO_THEME = {
-  canvas: "#f7f9fb",
-  card: "#ffffff",
-  navy: "#131b2e",
-  slate: "#475569",
-  slateMuted: "#64748b",
-  slateLight: "#94a3b8",
-  border: "rgba(19, 27, 46, 0.08)",
-  borderSubtle: "rgba(19, 27, 46, 0.05)",
-  neutralSoft: "#f1f5f9",
+  canvas: colors.homeBackground,
+  card: colors.white,
+  navy: colors.navyDeep,
+  slate: colors.slate600,
+  slateMuted: colors.slate500,
+  slateLight: colors.slate400,
+  border: colors.navyAlpha08,
+  borderSubtle: colors.navyAlpha05,
+  neutralSoft: colors.slate100,
   pillRadius: 9999,
   cardRadius: 20,
 
   // Section 1: Course Details (Soft Blue)
-  blueCardBg: "#f0f7ff",
-  blueBorder: "#bfdbfe",
-  blueHeaderBg: "#dbeafe",
-  blueIcon: "#1d4ed8",
-  blueLabel: "#1e40af",
-  blueSub: "#2563eb",
+  blueCardBg: colors.semantic.blue.tint,
+  blueBorder: colors.semantic.blue.border,
+  blueHeaderBg: colors.semantic.blue.soft,
+  blueIcon: colors.semantic.blue.darker,
+  blueLabel: colors.semantic.blue.deep,
+  blueSub: colors.semantic.blue.accent,
 
   // Section 2: Cohort & Term (Soft Mint / Green)
-  mintCardBg: "#f0fdf4",
-  mintBorder: "#bbf7d0",
-  mintHeaderBg: "#dcfce7",
-  mintIcon: "#15803d",
-  mintLabel: "#166534",
-  mintSub: "#16a34a",
+  mintCardBg: colors.semantic.emerald.softTint,
+  mintBorder: colors.semantic.emerald.mintBorder,
+  mintHeaderBg: colors.semantic.emerald.soft,
+  mintIcon: colors.semantic.emerald.darker,
+  mintLabel: colors.semantic.emerald.darkText,
+  mintSub: colors.semantic.emerald.darker,
 
   // Section 3: Schedule (Soft Amber / Honey)
-  amberCardBg: "#fffbeb",
-  amberBorder: "#fde68a",
-  amberHeaderBg: "#fef3c7",
-  amberIcon: "#b45309",
-  amberLabel: "#92400e",
-  amberSub: "#d97706",
+  amberCardBg: colors.semantic.amber.tint,
+  amberBorder: colors.semantic.amber.border,
+  amberHeaderBg: colors.semantic.amber.soft,
+  amberIcon: colors.semantic.amber.deep,
+  amberLabel: colors.semantic.amber.darkText,
+  amberSub: colors.semantic.amber.deep,
 
   // Section 4: Instructor (Soft Purple / Violet)
-  purpleCardBg: "#faf5ff",
-  purpleBorder: "#e9d5ff",
-  purpleHeaderBg: "#ede9fe",
-  purpleIcon: "#7c3aed",
-  purpleLabel: "#6b21a8",
-  purpleSub: "#8b5cf6",
+  purpleCardBg: colors.semantic.violet.softTint,
+  purpleBorder: colors.semantic.violet.halo,
+  purpleHeaderBg: colors.semantic.violet.soft,
+  purpleIcon: colors.semantic.violet.accent,
+  purpleLabel: colors.semantic.violet.deepest,
+  purpleSub: colors.semantic.violet.deep,
 
   // Danger / Alert
-  roseSoft: "#fff5f5",
-  roseBorder: "#fecdd3",
-  roseIcon: "#e11d48",
+  roseSoft: colors.semantic.rose.tint,
+  roseBorder: colors.semantic.rose.border,
+  roseIcon: colors.semantic.rose.solid,
 
   shadow: {
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
     shadowRadius: 12,
@@ -87,10 +88,17 @@ export const INITIAL_FORM_STATE: CreateHubFormState = {
 
 export const createDefaultScheduleBlock = (
   day: string = "Sunday"
-): ScheduleBlock => ({
-  id: `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-  day,
-  startTime: new Date(),
-  endTime: new Date(),
-  room: "",
-});
+): ScheduleBlock => {
+  const startTime = new Date();
+  startTime.setHours(10, 0, 0, 0);
+  const endTime = new Date();
+  endTime.setHours(11, 20, 0, 0);
+
+  return {
+    id: `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    day,
+    startTime,
+    endTime,
+    room: "",
+  };
+};

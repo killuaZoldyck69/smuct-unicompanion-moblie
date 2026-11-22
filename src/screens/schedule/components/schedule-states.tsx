@@ -7,26 +7,62 @@ import { BENTO_COLORS, fontFamily } from "../constants";
 
 export const ScheduleSkeleton = React.memo(function ScheduleSkeleton() {
   return (
-    <View style={styles.skeletonContainer}>
-      <View style={styles.skeletonHeader} />
-      <View style={styles.skeletonCard}>
-        <View style={styles.skeletonRow}>
-          <View style={styles.skeletonPill} />
-          <View style={[styles.skeletonPill, styles.skeletonPillShort]} />
+    <View
+      style={styles.skeletonContainer}
+      accessible={true}
+      accessibilityLabel="Loading weekly class schedule"
+    >
+      <View style={styles.skeletonSummaryBanner}>
+        <View style={styles.skeletonSummaryCircle} />
+        <View style={styles.skeletonSummaryTextCol}>
+          <View style={styles.skeletonSummaryTitle} />
+          <View style={styles.skeletonSummarySub} />
         </View>
-        <View style={styles.skeletonTimeBar} />
-        <View style={styles.skeletonTitleBar} />
-        <View style={styles.skeletonFooterBar} />
+        <View style={styles.skeletonSummaryBadge} />
       </View>
-      <View style={[styles.skeletonCard, styles.skeletonCardSpacing]}>
-        <View style={styles.skeletonRow}>
-          <View style={styles.skeletonPill} />
-          <View style={[styles.skeletonPill, styles.skeletonPillShorter]} />
+
+      <View style={styles.skeletonHeaderRow}>
+        <View style={styles.skeletonHeader} />
+        <View style={styles.skeletonHeaderCount} />
+      </View>
+
+      {[0, 1].map((idx) => (
+        <View
+          key={idx}
+          style={[
+            styles.skeletonTimelineRow,
+            idx > 0 && styles.skeletonCardSpacing,
+          ]}
+        >
+          <View style={styles.skeletonRail}>
+            <View
+              style={[
+                styles.skeletonRailLine,
+                idx === 0 && styles.skeletonRailLineFirst,
+                idx === 1 && styles.skeletonRailLineLast,
+              ]}
+            />
+            <View style={styles.skeletonRailNode} />
+          </View>
+
+          <View style={styles.skeletonCard}>
+            <View style={styles.skeletonRow}>
+              <View style={styles.skeletonPill} />
+              <View
+                style={[
+                  styles.skeletonPill,
+                  idx === 0
+                    ? styles.skeletonPillShort
+                    : styles.skeletonPillShorter,
+                ]}
+              />
+            </View>
+            <View style={styles.skeletonTimeBar} />
+            <View style={styles.skeletonTitleBar} />
+            <View style={styles.skeletonFooterBar} />
+          </View>
         </View>
-        <View style={styles.skeletonTimeBar} />
-        <View style={styles.skeletonTitleBar} />
-        <View style={styles.skeletonFooterBar} />
-      </View>
+      ))}
     </View>
   );
 });
@@ -44,7 +80,7 @@ export const ScheduleError = React.memo(function ScheduleError({
         <Feather
           name="alert-circle"
           size={32}
-          color={colors.semantic.red.accent}
+          color={colors.semantic.red.deep}
         />
       </View>
       <Text style={styles.title}>Couldn't load your schedule</Text>
@@ -66,7 +102,9 @@ export const ScheduleError = React.memo(function ScheduleError({
           color={colors.white}
           style={styles.btnIcon}
         />
-        <Text style={styles.retryBtnText}>Try Again</Text>
+        <Text style={styles.retryBtnText} maxFontSizeMultiplier={1.25}>
+          Try Again
+        </Text>
       </Pressable>
     </View>
   );
@@ -107,7 +145,9 @@ export const ScheduleEmpty = React.memo(function ScheduleEmpty({
           accessibilityRole="button"
           accessibilityLabel="View entire week"
         >
-          <Text style={styles.actionBtnText}>View Full Week</Text>
+          <Text style={styles.actionBtnText} maxFontSizeMultiplier={1.25}>
+            View Full Week
+          </Text>
         </Pressable>
       ) : (
         <Pressable
@@ -118,7 +158,9 @@ export const ScheduleEmpty = React.memo(function ScheduleEmpty({
           accessibilityRole="button"
           accessibilityLabel="Explore Course Hubs"
         >
-          <Text style={styles.actionBtnText}>Explore Hubs</Text>
+          <Text style={styles.actionBtnText} maxFontSizeMultiplier={1.25}>
+            Explore Hubs
+          </Text>
         </Pressable>
       )}
     </View>
@@ -128,7 +170,7 @@ export const ScheduleEmpty = React.memo(function ScheduleEmpty({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: BENTO_COLORS.white,
-    borderRadius: BENTO_COLORS.cardRadius,
+    borderRadius: 16,
     padding: 32,
     alignItems: "center",
     borderWidth: 1,
@@ -156,6 +198,7 @@ const styles = StyleSheet.create({
   title: {
     fontFamily,
     fontSize: 18,
+    lineHeight: 24,
     fontWeight: "800",
     color: BENTO_COLORS.neutralText,
     marginBottom: 8,
@@ -187,6 +230,7 @@ const styles = StyleSheet.create({
   retryBtnText: {
     fontFamily,
     fontSize: 13,
+    lineHeight: 18,
     fontWeight: "700",
     color: colors.white,
     includeFontPadding: false,
@@ -203,26 +247,117 @@ const styles = StyleSheet.create({
   actionBtnText: {
     fontFamily,
     fontSize: 13,
+    lineHeight: 18,
     fontWeight: "700",
     color: colors.white,
     includeFontPadding: false,
   },
   skeletonContainer: {
-    paddingVertical: 8,
+    paddingTop: 2,
+    paddingBottom: 8,
+  },
+  skeletonSummaryBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: BENTO_COLORS.white,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: colors.slate200,
+  },
+  skeletonSummaryCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.slate100,
+    marginRight: 12,
+  },
+  skeletonSummaryTextCol: {
+    flex: 1,
+    marginRight: 8,
+  },
+  skeletonSummaryTitle: {
+    width: "68%",
+    height: 14,
+    borderRadius: 6,
+    backgroundColor: colors.slate200,
+  },
+  skeletonSummarySub: {
+    width: "48%",
+    height: 11,
+    borderRadius: 5,
+    backgroundColor: colors.slate100,
+    marginTop: 6,
+  },
+  skeletonSummaryBadge: {
+    width: 64,
+    height: 24,
+    borderRadius: 8,
+    backgroundColor: colors.slate100,
+  },
+  skeletonHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+    paddingHorizontal: 4,
   },
   skeletonHeader: {
-    width: 120,
-    height: 20,
+    width: 108,
+    height: 16,
     backgroundColor: colors.slate200,
-    borderRadius: 8,
-    marginBottom: 14,
+    borderRadius: 6,
+  },
+  skeletonHeaderCount: {
+    width: 64,
+    height: 18,
+    backgroundColor: colors.slate100,
+    borderRadius: BENTO_COLORS.pillRadius,
+  },
+  skeletonTimelineRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+  },
+  skeletonRail: {
+    width: 26,
+    alignItems: "center",
+    position: "relative",
+  },
+  skeletonRailLine: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    width: 2,
+    backgroundColor: colors.slate200,
+    left: 12,
+  },
+  skeletonRailLineFirst: {
+    top: 14,
+  },
+  skeletonRailLineLast: {
+    bottom: undefined,
+    height: 26,
+  },
+  skeletonRailNode: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.slate200,
+    marginTop: 14,
   },
   skeletonCard: {
+    flex: 1,
+    marginLeft: 8,
     backgroundColor: BENTO_COLORS.white,
-    borderRadius: BENTO_COLORS.cardRadius,
-    padding: 20,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: colors.borderCard,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.slate200,
   },
   skeletonCardSpacing: {
     marginTop: 14,
@@ -236,7 +371,7 @@ const styles = StyleSheet.create({
     width: 70,
     height: 22,
     backgroundColor: colors.slate100,
-    borderRadius: 11,
+    borderRadius: 6,
   },
   skeletonPillShort: {
     width: 60,
@@ -246,7 +381,7 @@ const styles = StyleSheet.create({
   },
   skeletonTimeBar: {
     width: 140,
-    height: 24,
+    height: 20,
     backgroundColor: colors.slate200,
     borderRadius: 6,
     marginBottom: 10,
@@ -259,9 +394,9 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   skeletonFooterBar: {
-    width: 90,
+    width: 96,
     height: 22,
     backgroundColor: colors.slate100,
-    borderRadius: 11,
+    borderRadius: 6,
   },
 });

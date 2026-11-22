@@ -1,9 +1,9 @@
 import React from "react";
 import { View, Text, TouchableOpacity, TextInput } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { formatDateTo12hTime } from "@/screens/schedule/schedule-logic";
 import { BENTO_THEME } from "../constants";
 import { ScheduleBlock, TimePickerType } from "../types";
-import { formatTimeDisplay } from "../utils";
 import { styles } from "../styles";
 
 interface ScheduleItemCardProps {
@@ -98,7 +98,7 @@ export const ScheduleItemCard = React.memo(function ScheduleItemCard({
               style={styles.inputLeadingIcon}
             />
             <Text style={styles.timeValueText}>
-              {formatTimeDisplay(schedule.startTime)}
+              {formatDateTo12hTime(schedule.startTime)}
             </Text>
           </TouchableOpacity>
         </View>
@@ -122,7 +122,7 @@ export const ScheduleItemCard = React.memo(function ScheduleItemCard({
               style={styles.inputLeadingIcon}
             />
             <Text style={styles.timeValueText}>
-              {formatTimeDisplay(schedule.endTime)}
+              {formatDateTo12hTime(schedule.endTime)}
             </Text>
           </TouchableOpacity>
         </View>
@@ -145,7 +145,7 @@ export const ScheduleItemCard = React.memo(function ScheduleItemCard({
             value={schedule.room}
             onChangeText={(t) => onUpdateRoom(schedule.id, t)}
             placeholder="e.g. Room 402 / Lab 3"
-            placeholderTextColor={BENTO_THEME.slateLight}
+            placeholderTextColor={BENTO_THEME.slateMuted}
             accessible={true}
             accessibilityLabel={`Room or lab number for class ${index + 1}`}
           />

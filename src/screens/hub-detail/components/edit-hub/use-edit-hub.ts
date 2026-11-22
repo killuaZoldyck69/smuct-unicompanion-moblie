@@ -1,6 +1,9 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
+import { Alert } from "react-native";
 import type { DateTimePickerChangeEvent } from "@react-native-community/datetimepicker";
+import { validateScheduleTimeRanges } from "@/screens/schedule/schedule-logic";
 import {
+  createDefaultScheduleBlock,
   formatCourseName,
   formatCourseCode,
   formatCredit,
@@ -10,12 +13,13 @@ import {
   formatSemester,
 } from "@/screens/hubs/components/create-hub";
 import type {
+  EditableHubDetails,
   EditHubFormState,
   ExamState,
   DateTimePickerTarget,
   EditHubPayload,
+  ScheduleBlock,
 } from "./types";
-import type { ScheduleBlock } from "./types";
 import {
   parseScheduleBlocks,
   parseExamState,
@@ -28,7 +32,7 @@ import {
 
 interface UseEditHubProps {
   isVisible: boolean;
-  hubDetails: any;
+  hubDetails: EditableHubDetails | null | undefined;
   onSubmit: (payload: EditHubPayload) => void;
 }
 
@@ -52,7 +56,6 @@ export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps)
   const [activePicker, setActivePicker] = useState<DateTimePickerTarget | null>(null);
   const [activeDayPickerId, setActiveDayPickerId] = useState<string | null>(null);
 
-  // Populate form from hubDetails whenever the modal opens
   useEffect(() => {
     if (!isVisible || !hubDetails) return;
 
@@ -76,7 +79,6 @@ export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps)
     setFinal(parseExamState(hubDetails, "Final"));
   }, [isVisible, hubDetails]);
 
-  // Typed field updater with inline auto-formatting per field
   const updateField = useCallback(
     <K extends keyof EditHubFormState>(key: K, raw: string) => {
       const formatters: Partial<Record<keyof EditHubFormState, (v: string) => string>> = {
@@ -92,25 +94,11 @@ export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps)
       const value = (formatters[key]?.(raw) ?? raw) as EditHubFormState[K];
       setForm((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
     },
-    []
+    [],
   );
 
-  // --- Schedule operations ---
   const addSchedule = useCallback(() => {
-    const start = new Date();
-    start.setHours(10, 0, 0, 0);
-    const end = new Date();
-    end.setHours(11, 20, 0, 0);
-    setSchedules((prev) => [
-      ...prev,
-      {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        day: "Sunday",
-        startTime: start,
-        endTime: end,
-        room: "",
-      },
-    ]);
+    setSchedules((prev) => [...prev, createDefaultScheduleBlock("Sunday")]);
   }, []);
 
   const removeSchedule = useCallback((id: string) => {
@@ -118,18 +106,21 @@ export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps)
   }, []);
 
   const updateScheduleField = useCallback(
-    (id: string, field: keyof ScheduleBlock, value: any) => {
+    <K extends keyof ScheduleBlock>(
+      id: string,
+      field: K,
+      value: ScheduleBlock[K],
+    ) => {
       setSchedules((prev) =>
-        prev.map((s) => (s.id === id ? { ...s, [field]: value } : s))
+        prev.map((s) => (s.id === id ? { ...s, [field]: value } : s)),
       );
     },
-    []
+    [],
   );
 
-  // --- Day picker ---
   const selectedDayForPicker = useMemo(
     () => schedules.find((s) => s.id === activeDayPickerId)?.day,
-    [schedules, activeDayPickerId]
+    [schedules, activeDayPickerId],
   );
 
   const handleSelectDay = useCallback(
@@ -137,10 +128,9 @@ export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps)
       if (activeDayPickerId) updateScheduleField(activeDayPickerId, "day", day);
       setActiveDayPickerId(null);
     },
-    [activeDayPickerId, updateScheduleField]
+    [activeDayPickerId, updateScheduleField],
   );
 
-  // --- Native date/time picker ---
   const handlePickerDismiss = useCallback(() => {
     setActivePicker(null);
   }, []);
@@ -175,7 +165,7 @@ export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps)
 
       setActivePicker(null);
     },
-    [activePicker, updateScheduleField]
+    [activePicker, updateScheduleField],
   );
 
   const pickerDateValue = useMemo((): Date => {
@@ -193,8 +183,13 @@ export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps)
       : new Date();
   }, [activePicker, schedules, midterm.date, final.date]);
 
-  // --- Submission ---
   const handleSubmit = useCallback(() => {
+    const rangeCheck = validateScheduleTimeRanges(schedules);
+    if (!rangeCheck.ok) {
+      Alert.alert("Invalid Class Time", rangeCheck.message);
+      return;
+    }
+
     const examEntries = [
       buildExamPayload("Midterm", midterm),
       buildExamPayload("Final", final),
@@ -221,7 +216,7 @@ export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps)
 
   const isFormValid = useMemo(
     () => isEditFormValid(form.courseName, form.department, form.batch),
-    [form.courseName, form.department, form.batch]
+    [form.courseName, form.department, form.batch],
   );
 
   return {

@@ -1,5 +1,6 @@
 import { StyleSheet, Platform } from "react-native";
-import { BENTO_THEME, BENTO_FONT_FAMILY, titleFontFamily } from "./constants";
+import { colors } from "@/theme/colors";
+import { BENTO_THEME, BENTO_FONT_FAMILY } from "./constants";
 
 export const styles = StyleSheet.create({
   modalContainer: {
@@ -122,6 +123,7 @@ export const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 1,
     fontWeight: "500",
+    includeFontPadding: false,
   },
   requiredBadge: {
     paddingHorizontal: 7,
@@ -280,6 +282,7 @@ export const styles = StyleSheet.create({
     fontWeight: "700",
     color: BENTO_THEME.amberIcon,
     letterSpacing: 0.3,
+    includeFontPadding: false,
   },
   deleteScheduleBtn: {
     padding: 4,
@@ -302,6 +305,7 @@ export const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    minHeight: 48,
     backgroundColor: "#ffffff",
     borderWidth: 1,
     borderColor: BENTO_THEME.amberBorder,
@@ -401,7 +405,7 @@ export const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(19, 27, 46, 0.4)",
+    backgroundColor: colors.inkAlpha40,
   },
   modalOverlayBackdrop: {
     position: "absolute",
@@ -411,12 +415,17 @@ export const styles = StyleSheet.create({
     bottom: 0,
   },
   modalDropdownSheet: {
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO_THEME.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
     paddingTop: 12,
-    maxHeight: 380,
+    width: "100%",
+    maxHeight: 440,
+  },
+  modalDropdownSheetTablet: {
+    maxWidth: 560,
+    alignSelf: "center",
   },
   modalSheetHandle: {
     width: 36,
@@ -437,36 +446,41 @@ export const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: BENTO_THEME.navy,
+    includeFontPadding: false,
   },
   sheetCloseBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: BENTO_THEME.neutralSoft,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   modalListItem: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 14,
+    minHeight: 48,
+    paddingVertical: 12,
     paddingHorizontal: 12,
     borderRadius: 10,
     marginBottom: 4,
+    overflow: "hidden",
   },
   modalListItemActive: {
-    backgroundColor: "#f0fdf4",
+    backgroundColor: BENTO_THEME.mintCardBg,
   },
   modalListItemText: {
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 14,
     fontWeight: "500",
     color: BENTO_THEME.slate,
+    includeFontPadding: false,
   },
   modalListItemTextActive: {
     fontWeight: "700",
-    color: "#15803d",
+    color: BENTO_THEME.mintIcon,
   },
 
   // 9. Select Department Modal

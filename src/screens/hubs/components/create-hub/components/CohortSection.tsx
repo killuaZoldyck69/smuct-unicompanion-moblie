@@ -30,7 +30,7 @@ interface CohortSectionProps {
   userBatch?: string;
   userSection?: string;
   userSemester?: number | string;
-  userTerm?: string;
+  userTerm?: string | null;
   onChangeDepartment: (val: string) => void;
   onChangeBatch: (val: string) => void;
   onChangeSection: (val: string) => void;
@@ -76,7 +76,8 @@ export const CohortSection = React.memo(function CohortSection({
     const displayBatch = batch || userBatch || "—";
     const displaySection = section || userSection || "A";
     const displaySemester = semesterNumber || userSemester || "—";
-    const displayTerm = termOffer || userTerm || "Fall 2026";
+    const displayTerm =
+      termOffer || userTerm || `Fall ${new Date().getFullYear()}`;
 
     return (
       <View

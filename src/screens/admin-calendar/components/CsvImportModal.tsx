@@ -295,7 +295,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
             <Pressable
               onPress={onClose}
               style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
-              android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
+              android_ripple={{ color: "rgba(15, 23, 42, 0.1)" }}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessible={true}
               accessibilityRole="button"
@@ -753,6 +753,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#f1f5f9",
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
   },
   scroll: {
     paddingHorizontal: 20,

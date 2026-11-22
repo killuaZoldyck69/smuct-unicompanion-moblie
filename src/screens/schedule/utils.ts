@@ -1,5 +1,10 @@
 import { PASTEL_THEMES, PastelTheme } from "./constants";
 export {
+  DHAKA_OFFSET_MS,
+  type DhakaDateParts,
+  getDhakaDateParts,
+  formatDhakaShortDate,
+  formatDhakaFullDate,
   type ClassIntervalInfo,
   normalizeWeekday,
   formatLocalDateYmd,
@@ -10,6 +15,10 @@ export {
   parseTimeToMinutes,
   timeToMinutes,
   formatMinutes12h,
+  normalizeScheduleStartTime,
+  formatDateTo12hTime,
+  parseScheduleTimeToDate,
+  validateScheduleTimeRanges,
   formatTimeDisplay,
   calculateDuration,
   getEffectiveClassTimes,
@@ -21,6 +30,10 @@ export {
   isRoutineItemLiveNow,
   getCurrentWeekDays,
   parseWeeklySchedule,
+  buildTodaySummaryCopy,
+  minutesToTodayDate,
+  dateToMinutesOfDay,
+  type RawHubMembershipInput,
 } from "./schedule-logic";
 
 export const getDeterministicColorTheme = (

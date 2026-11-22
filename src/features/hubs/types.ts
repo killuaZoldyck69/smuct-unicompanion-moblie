@@ -1,3 +1,10 @@
+import type {
+  ClassNoticeSummary,
+  ClassNoticeType,
+} from "@/screens/schedule/schedule-logic";
+
+export type { ClassNoticeSummary, ClassNoticeType };
+
 export interface AttachmentItem {
   name: string;
   url: string;
@@ -26,6 +33,7 @@ export interface TermExamItem {
 }
 
 export interface CreateHubInput {
+  title?: string;
   courseCode: string;
   courseName: string;
   credit?: number;
@@ -33,26 +41,42 @@ export interface CreateHubInput {
   weeklyClassSchedule?: WeeklyClassScheduleItem[];
   department?: string;
   batch: string;
-  semesterNumber?: number;
+  section?: string;
   semester?: number;
+  semesterNumber?: number;
   teacherId?: string;
-  title?: string;
   description?: string;
+  isReviewOpen?: boolean;
 }
 
 export interface UpdateHubInput {
-  courseName?: string;
+  title?: string;
   courseCode?: string;
+  courseName?: string;
   credit?: number;
   department?: string;
   batch?: string;
+  section?: string;
+  semester?: number;
   semesterNumber?: number;
   termOffer?: string;
-  weeklyClassSchedule?: any;
+  description?: string;
+  weeklyClassSchedule?: WeeklyClassScheduleItem[];
   isReviewOpen?: boolean;
   termExams?: TermExamItem[];
   meetUrl?: string | null;
   isClassLive?: boolean;
+}
+
+export interface CreateClassNoticeInput {
+  type: ClassNoticeType;
+  message?: string;
+  targetDay: string;
+  targetStartTime?: string;
+  effectiveDate: string;
+  newRoom?: string;
+  newTime?: string;
+  meetUrl?: string;
 }
 
 export interface CreateAssessmentInput {
@@ -116,4 +140,3 @@ export interface EditReviewInput {
   comment?: string;
   answers?: any;
 }
-

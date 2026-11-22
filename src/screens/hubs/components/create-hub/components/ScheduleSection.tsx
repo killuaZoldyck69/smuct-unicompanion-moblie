@@ -38,7 +38,9 @@ export const ScheduleSection = React.memo(function ScheduleSection({
           <Feather name="clock" size={16} color={BENTO_THEME.amberIcon} />
         </View>
         <View style={styles.cardHeaderTextGroup}>
-          <Text style={styles.cardHeaderTitle}>Weekly Class Schedule</Text>
+          <Text style={styles.cardHeaderTitle} accessibilityRole="header">
+            Weekly Class Schedule
+          </Text>
           <Text style={[styles.cardHeaderSub, { color: BENTO_THEME.amberSub }]}>
             Routine times, days & room numbers
           </Text>

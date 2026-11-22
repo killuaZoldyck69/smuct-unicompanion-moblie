@@ -74,7 +74,7 @@ const CompactCalendarCard: React.FC<CompactCalendarCardProps> = ({
 
         <Pressable
           style={({ pressed }) => [styles.moreBtnCompact, pressed && styles.btnPressed]}
-          android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
+          android_ripple={{ color: "rgba(15, 23, 42, 0.1)" }}
           onPress={(e) => {
             e.stopPropagation?.();
             onOpenMenu();
@@ -247,7 +247,7 @@ export const CalendarListCard: React.FC<CalendarListCardProps> = ({
 
                 <Pressable
                   style={({ pressed }) => [styles.moreBtn, pressed && styles.btnPressed]}
-                  android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
+                  android_ripple={{ color: "rgba(15, 23, 42, 0.1)" }}
                   onPress={(e) => {
                     e.stopPropagation?.();
                     setIsMenuVisible(true);

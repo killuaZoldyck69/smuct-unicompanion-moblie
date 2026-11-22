@@ -19,19 +19,22 @@ interface ScheduleDayFiltersProps {
   todayWeekday: string;
   classesCountByDay?: Map<string, number>;
   now?: Date;
+  isLoading?: boolean;
 }
 
 const CARD_WIDTH = 56;
 const CARD_GAP = 8;
 const CARD_STEP = CARD_WIDTH + CARD_GAP;
+const EMPTY_CLASSES_COUNT = new Map<string, number>();
 
 export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
   selectedDay,
   onSelectDay,
   daysWithClasses,
   todayWeekday,
-  classesCountByDay = new Map(),
+  classesCountByDay = EMPTY_CLASSES_COUNT,
   now,
+  isLoading = false,
 }: ScheduleDayFiltersProps) {
   const scrollRef = useRef<ScrollView>(null);
 
@@ -56,7 +59,7 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
   }, [selectedDay, weekDays]);
 
   return (
-    <View style={styles.wrapper}>
+    <View style={styles.wrapper} accessibilityRole="tablist">
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -67,9 +70,10 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
         <Pressable
           onPress={() => onSelectDay("ALL")}
           android_ripple={{ color: colors.slate200 }}
-          style={[
+          style={({ pressed }) => [
             styles.dateCard,
             selectedDay === "ALL" && styles.dateCardActive,
+            pressed && styles.dateCardPressed,
           ]}
           accessible={true}
           accessibilityRole="tab"
@@ -89,6 +93,8 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
               styles.allText,
               selectedDay === "ALL" && styles.textWhite,
             ]}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.15}
           >
             ALL
           </Text>
@@ -99,23 +105,29 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
           const isSelected = selectedDay === item.dayName;
           const hasClasses = daysWithClasses.has(item.dayName);
           const isToday = item.dayName === todayWeekday;
+          const isEmpty = !hasClasses && !isSelected && !isLoading;
 
           return (
             <Pressable
               key={item.dayName}
               onPress={() => onSelectDay(item.dayName)}
               android_ripple={{ color: colors.slate200 }}
-              style={[
+              style={({ pressed }) => [
                 styles.dateCard,
                 isToday && styles.dateCardToday,
                 isSelected && styles.dateCardActive,
-                !hasClasses && !isSelected && styles.dateCardEmpty,
+                isEmpty && styles.dateCardEmpty,
+                pressed && styles.dateCardPressed,
               ]}
               accessible={true}
               accessibilityRole="tab"
               accessibilityState={{ selected: isSelected }}
               accessibilityLabel={`${item.dayName}, ${item.dateFormatted}. ${
-                hasClasses ? `${item.classCount} classes` : "no classes"
+                isLoading
+                  ? "loading schedule"
+                  : hasClasses
+                    ? `${item.classCount} classes`
+                    : "no classes"
               }${isToday ? ", today" : ""}${isSelected ? ", selected" : ""}`}
             >
               {isToday ? (
@@ -130,6 +142,8 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
                       styles.todayBadgeText,
                       isSelected && styles.todayBadgeTextActive,
                     ]}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.15}
                   >
                     TODAY
                   </Text>
@@ -139,8 +153,10 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
                   style={[
                     styles.dayAbbrev,
                     isSelected && styles.textWhiteMuted,
-                    !hasClasses && !isSelected && styles.textMuted,
+                    isEmpty && styles.textMuted,
                   ]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.15}
                 >
                   {item.abbrev}
                 </Text>
@@ -150,8 +166,10 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
                 style={[
                   styles.dateNumber,
                   isSelected && styles.textWhite,
-                  !hasClasses && !isSelected && styles.textMuted,
+                  isEmpty && styles.textMuted,
                 ]}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
               >
                 {item.dateNumber}
               </Text>
@@ -192,7 +210,7 @@ const styles = StyleSheet.create({
   },
   dateCard: {
     width: CARD_WIDTH,
-    height: 72,
+    minHeight: 72,
     borderRadius: 16,
     backgroundColor: BENTO_COLORS.white,
     alignItems: "center",
@@ -233,7 +251,19 @@ const styles = StyleSheet.create({
     }),
   },
   dateCardEmpty: {
-    opacity: 0.68,
+    backgroundColor: colors.slate50,
+    borderColor: colors.slate200,
+    ...Platform.select({
+      ios: {
+        shadowOpacity: 0,
+      },
+      android: {
+        elevation: 0,
+      },
+    }),
+  },
+  dateCardPressed: {
+    transform: [{ scale: 0.96 }],
   },
   allIcon: {
     marginTop: 2,
@@ -241,6 +271,7 @@ const styles = StyleSheet.create({
   allText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 15,
     fontWeight: "800",
     color: BENTO_COLORS.neutralText,
     letterSpacing: 0.5,
@@ -249,6 +280,7 @@ const styles = StyleSheet.create({
   dayAbbrev: {
     fontFamily,
     fontSize: 11,
+    lineHeight: 14,
     fontWeight: "700",
     color: BENTO_COLORS.subtleText,
     letterSpacing: 0.5,
@@ -266,6 +298,7 @@ const styles = StyleSheet.create({
   todayBadgeText: {
     fontFamily,
     fontSize: 8.5,
+    lineHeight: 11,
     fontWeight: "800",
     color: colors.semantic.emerald.darker,
     letterSpacing: 0.3,
@@ -300,9 +333,9 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
   textWhiteMuted: {
-    color: colors.slate400,
+    color: colors.slate300,
   },
   textMuted: {
-    color: colors.slate500,
+    color: colors.slate600,
   },
 });

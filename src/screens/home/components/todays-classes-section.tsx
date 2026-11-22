@@ -4,10 +4,8 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
+  Pressable,
   Platform,
-  Linking,
-  Alert,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -17,18 +15,24 @@ import {
   TodayStats,
 } from "@/screens/schedule/constants";
 import {
+  formatSectionLabel,
+  getNoticePresentation,
+  openSafeMeetUrl,
+  resolveCardAccentColor,
+} from "@/screens/schedule/notice-presentation";
+import { SemesterOrdinalText } from "@/screens/schedule/components/semester-ordinal-text";
+import {
   getDeterministicColorTheme,
   formatTimeDisplay,
+  getScheduleRoomLabel,
+  normalizeSafeMeetUrl,
 } from "@/screens/schedule/utils";
 import { LiveBeepDot } from "@/screens/schedule/components/live-beep-indicator";
 import { UserRole } from "@/features/auth/types";
 import { colors } from "@/theme/colors";
 import { shadows } from "@/theme/layout";
 import { FONT_FAMILIES } from "@/theme/typography";
-import {
-  parseSemesterDisplay,
-  SemesterDisplayParts,
-} from "@/utils/academic-ordinal";
+import { parseSemesterDisplay } from "@/utils/academic-ordinal";
 
 interface TodaysClassesSectionProps {
   classes: ClassRoutineItem[];
@@ -41,31 +45,10 @@ interface TodaysClassesSectionProps {
   userRole?: UserRole;
 }
 
-const SemesterOrdinalText = ({
-  parts,
-  baseStyle,
-  supStyle,
-}: {
-  parts: SemesterDisplayParts;
-  baseStyle: any;
-  supStyle: any;
-}) => (
-  <View style={styles.semesterOrdinalRow}>
-    <Text style={baseStyle}>{parts.numberPart}</Text>
-    {!!parts.suffix && <Text style={supStyle}>{parts.suffix}</Text>}
-    <Text style={baseStyle}>{parts.trailingText}</Text>
-  </View>
-);
-
-const formatSection = (sec?: string | null): string | null => {
-  if (!sec) return null;
-  const trimmed = sec.trim().toUpperCase();
-  return trimmed.startsWith("SEC") ? trimmed : `SEC ${trimmed}`;
-};
-
 export const TodaysClassesSection = React.memo(
   function TodaysClassesSection({
     classes,
+    stats,
     liveClass,
     nextClass,
     isLoading,
@@ -75,73 +58,82 @@ export const TodaysClassesSection = React.memo(
   }: TodaysClassesSectionProps) {
     const router = useRouter();
 
-    const handleOpenLink = (url?: string | null) => {
-      if (!url) return;
-      const trimmed = url.trim();
-      if (!trimmed) return;
-
-      const candidate = /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
-        ? trimmed
-        : `https://${trimmed}`;
-
-      try {
-        const parsed = new URL(candidate);
-        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-          Alert.alert("Invalid link", "Only HTTP and HTTPS class links are supported.");
-          return;
-        }
-        Linking.openURL(parsed.toString()).catch(() => {
-          Alert.alert("Unable to open link", trimmed);
-        });
-      } catch {
-        Alert.alert("Invalid link", "Could not open the class meeting URL.");
-      }
-    };
-
-    const countLabel =
-      classes.length === 1 ? "1 CLASS" : `${classes.length} CLASSES`;
+    const activeCount = stats?.activeClassesCountToday ?? classes.length;
+    const allCancelled = classes.length > 0 && activeCount === 0;
+    const countLabel = allCancelled
+      ? "CANCELLED"
+      : activeCount === 1
+        ? "1 CLASS"
+        : `${activeCount} CLASSES`;
 
     return (
       <View style={styles.container}>
-        {/* --- Header Row --- */}
         <View style={styles.sectionHeaderRow}>
           <View style={styles.titleGroup}>
-            <Text style={styles.sectionTitle}>Today's Classes</Text>
+            <Text style={styles.sectionTitle} accessibilityRole="header">
+              Today&apos;s Classes
+            </Text>
             {liveClass ? (
               <View style={styles.liveIndicatorBadge}>
                 <LiveBeepDot size={5} style={{ marginRight: 2 }} />
-                <Text style={styles.liveIndicatorText}>LIVE NOW</Text>
+                <Text
+                  style={styles.liveIndicatorText}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  LIVE NOW
+                </Text>
               </View>
             ) : classes.length > 0 ? (
-              <View style={styles.countPill}>
-                <Text style={styles.countPillText}>{countLabel}</Text>
+              <View
+                style={[
+                  styles.countPill,
+                  allCancelled && styles.countPillCancelled,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.countPillText,
+                    allCancelled && styles.countPillTextCancelled,
+                  ]}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  {countLabel}
+                </Text>
               </View>
             ) : !isLoading && !isError ? (
               <View style={styles.freeDayPill}>
                 <Feather
                   name="coffee"
                   size={10}
-                  color={colors.semantic.emerald.accent}
+                  color={colors.semantic.emerald.darker}
                   style={{ marginRight: 3 }}
                 />
-                <Text style={styles.freeDayPillText}>FREE DAY</Text>
+                <Text
+                  style={styles.freeDayPillText}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  FREE DAY
+                </Text>
               </View>
             ) : null}
           </View>
 
-          <TouchableOpacity
-            style={styles.seeRoutineBtn}
+          <Pressable
             onPress={() => router.push("/(tabs)/my-schedule")}
+            hitSlop={4}
+            android_ripple={{ color: colors.semantic.blue.tint }}
+            style={({ pressed }) => [
+              styles.seeRoutineBtn,
+              pressed && styles.pressedFeedback,
+            ]}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="See full routine"
-            activeOpacity={0.7}
           >
             <Text style={styles.seeRoutineText}>See Routine</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
-        {/* --- Content Area --- */}
         {isLoading ? (
           <View style={styles.skeletonContainer}>
             <View style={styles.skeletonCard} />
@@ -163,10 +155,16 @@ export const TodaysClassesSection = React.memo(
               We couldn&apos;t refresh your schedule right now. Check your connection and try again.
             </Text>
             {onRetry && (
-              <TouchableOpacity
-                style={styles.emptyActionBtn}
+              <Pressable
                 onPress={onRetry}
-                activeOpacity={0.8}
+                android_ripple={{ color: colors.semantic.blue.soft }}
+                style={({ pressed }) => [
+                  styles.emptyActionBtn,
+                  pressed && styles.pressedFeedback,
+                ]}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading today's classes"
               >
                 <Feather
                   name="refresh-cw"
@@ -175,7 +173,7 @@ export const TodaysClassesSection = React.memo(
                   style={{ marginRight: 6 }}
                 />
                 <Text style={styles.emptyActionBtnText}>Retry</Text>
-              </TouchableOpacity>
+              </Pressable>
             )}
           </View>
         ) : classes.length === 0 ? (
@@ -195,10 +193,16 @@ export const TodaysClassesSection = React.memo(
                 ? "You have no lectures scheduled today. View your weekly teaching routine."
                 : "You're completely free today! Take time to rest or review your schedule."}
             </Text>
-            <TouchableOpacity
-              style={styles.emptyActionBtn}
+            <Pressable
               onPress={() => router.push("/(tabs)/my-schedule")}
-              activeOpacity={0.8}
+              android_ripple={{ color: colors.semantic.blue.soft }}
+              style={({ pressed }) => [
+                styles.emptyActionBtn,
+                pressed && styles.pressedFeedback,
+              ]}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="View full weekly routine"
             >
               <Feather
                 name="calendar"
@@ -207,50 +211,61 @@ export const TodaysClassesSection = React.memo(
                 style={{ marginRight: 6 }}
               />
               <Text style={styles.emptyActionBtnText}>View Full Routine</Text>
-            </TouchableOpacity>
+            </Pressable>
           </View>
         ) : (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            decelerationRate="fast"
+            snapToInterval={294}
+            snapToAlignment="start"
             contentContainerStyle={styles.horizontalList}
           >
             {classes.map((cls) => {
               const theme = getDeterministicColorTheme(
                 cls.courseCode,
-                cls.courseName
+                cls.courseName,
               );
-              const isLive = cls.id === liveClass?.id;
-              const isNext = !isLive && cls.id === nextClass?.id;
               const notice = cls.activeNotice;
               const isCancelled = notice?.type === "CANCELLED";
+              const isLive = !isCancelled && cls.id === liveClass?.id;
+              const isNext = !isCancelled && !isLive && cls.id === nextClass?.id;
               const isRoomChange = notice?.type === "ROOM_CHANGE";
               const isOnline = notice?.type === "ONLINE_CLASS";
               const isTimeChange = notice?.type === "TIME_CHANGE";
 
               const formattedStart = formatTimeDisplay(cls.startTime);
               const formattedEnd = formatTimeDisplay(cls.endTime);
-              const formattedSec = formatSection(cls.section);
+              const formattedSec = formatSectionLabel(cls.section);
               const semesterParts = parseSemesterDisplay(cls.semester);
+              const formattedRoom = getScheduleRoomLabel(cls.room, notice);
+              const safeMeetUrl = isOnline
+                ? normalizeSafeMeetUrl(notice?.meetUrl)
+                : null;
 
-              const displayRoom =
-                isRoomChange && notice?.newRoom ? notice.newRoom : cls.room;
-              const formattedRoom = displayRoom
-                ? displayRoom.toLowerCase().startsWith("room")
-                  ? displayRoom
-                  : `Room ${displayRoom}`
-                : "Room TBA";
+              const accentColor = resolveCardAccentColor({
+                noticeType: notice?.type,
+                isLive,
+                isNext,
+                fallbackAccent: theme.accent,
+              });
 
-              const accentColor = isCancelled
-                ? colors.semantic.red.accent
-                : isLive
-                  ? colors.semantic.red.solid
-                  : isNext
-                    ? colors.semantic.sky.accent
-                    : theme.accent;
+              const noticeInfo = notice
+                ? getNoticePresentation(notice, {
+                    isToday: true,
+                    day: cls.day,
+                    formattedRoom,
+                    compact: true,
+                  })
+                : null;
+
+              const cardA11yLabel = `${cls.courseCode}: ${cls.courseName}, from ${formattedStart} to ${formattedEnd}, ${formattedRoom}.${
+                noticeInfo ? ` ${noticeInfo.summary}` : ""
+              }${isLive ? " Live now." : isNext ? " Next class." : ""}`;
 
               return (
-                <TouchableOpacity
+                <View
                   key={cls.id}
                   style={[
                     styles.classCard,
@@ -258,199 +273,200 @@ export const TodaysClassesSection = React.memo(
                     isLive && styles.classCardLive,
                     isCancelled && styles.classCardCancelled,
                   ]}
-                  onPress={() => router.push("/(tabs)/my-schedule")}
-                  activeOpacity={0.85}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${cls.courseCode}: ${cls.courseName}, from ${formattedStart} to ${formattedEnd}, ${formattedRoom}`}
                 >
-                  {/* Top Header Row: Status & Code & Duration */}
-                  <View style={styles.cardHeaderRow}>
-                    <View style={styles.cardBadgeGroup}>
-                      {isCancelled ? (
-                        <View style={styles.cancelledBadge}>
-                          <Text style={styles.cancelledBadgeText}>
-                            CANCELLED
-                          </Text>
-                        </View>
-                      ) : isLive ? (
-                        <View style={styles.liveBadge}>
-                          <LiveBeepDot size={5} style={{ marginRight: 2 }} />
-                          <Text style={styles.liveBadgeText}>LIVE NOW</Text>
-                        </View>
-                      ) : isNext ? (
-                        <View style={styles.nextBadge}>
-                          <Text style={styles.nextBadgeText}>NEXT CLASS</Text>
-                        </View>
-                      ) : null}
-
-                      {/* Course Code Pill */}
-                      <View
-                        style={[
-                          styles.codePill,
-                          { backgroundColor: theme.codePillBg },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.codeText,
-                            { color: theme.codePillText },
-                          ]}
-                        >
-                          {cls.courseCode}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {cls.duration ? (
-                      <View style={styles.durationChip}>
-                        <Feather
-                          name="clock"
-                          size={10.5}
-                          color={colors.slate500}
-                          style={{ marginRight: 3.5 }}
-                        />
-                        <Text style={styles.durationText}>{cls.duration}</Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  {/* Time Interval Row */}
-                  <View style={styles.timeRow}>
-                    <Feather
-                      name="clock"
-                      size={12.5}
-                      color={accentColor}
-                      style={{ marginRight: 5 }}
-                    />
-                    <Text
-                      style={[
-                        styles.timeMainText,
-                        isCancelled && styles.timeStrikethrough,
-                      ]}
-                    >
-                      {formattedStart}
-                    </Text>
-                    <Text style={styles.timeSeparatorText}>→</Text>
-                    <Text
-                      style={[
-                        styles.timeSecondaryText,
-                        isCancelled && styles.timeStrikethrough,
-                      ]}
-                    >
-                      {formattedEnd}
-                    </Text>
-
-                    {isTimeChange && notice?.newTime && (
-                      <View style={styles.rescheduledBadge}>
-                        <Text style={styles.rescheduledBadgeText}>
-                          Now {notice.newTime}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-
-                  {/* Course Title + Inline Badges (Semester & Section) */}
-                  <View style={styles.courseTitleWrapper}>
-                    <Text style={styles.courseTitleText} numberOfLines={2}>
-                      {cls.courseName}
-                    </Text>
-                    {(semesterParts || formattedSec) && (
-                      <View style={styles.courseMetaInline}>
-                        {semesterParts && (
-                          <View
-                            style={styles.semesterBadge}
-                            accessible={true}
-                            accessibilityLabel={`Semester: ${semesterParts.accessibilityLabel}`}
-                          >
-                            <Feather
-                              name="award"
-                              size={10}
-                              color={colors.semantic.sky.accent}
-                              style={{ marginRight: 3 }}
-                            />
-                            <SemesterOrdinalText
-                              parts={semesterParts}
-                              baseStyle={styles.semesterBadgeText}
-                              supStyle={styles.semesterBadgeSupText}
-                            />
-                          </View>
-                        )}
-                        {formattedSec && (
-                          <View style={styles.sectionBadge}>
-                            <Feather
-                              name="layers"
-                              size={10}
-                              color={colors.semantic.violet.deep}
-                              style={{ marginRight: 3 }}
-                            />
-                            <Text style={styles.sectionBadgeText}>
-                              {formattedSec}
+                  <Pressable
+                    onPress={() => router.push("/(tabs)/my-schedule")}
+                    android_ripple={{ color: colors.slate100 }}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={cardA11yLabel}
+                  >
+                    <View style={styles.cardHeaderRow}>
+                      <View style={styles.cardBadgeGroup}>
+                        {isCancelled ? (
+                          <View style={styles.cancelledBadge}>
+                            <Text
+                              style={styles.cancelledBadgeText}
+                              maxFontSizeMultiplier={1.25}
+                            >
+                              CANCELLED
                             </Text>
                           </View>
-                        )}
-                      </View>
-                    )}
-                  </View>
+                        ) : isLive ? (
+                          <View style={styles.liveBadge}>
+                            <LiveBeepDot size={5} style={{ marginRight: 2 }} />
+                            <Text
+                              style={styles.liveBadgeText}
+                              maxFontSizeMultiplier={1.25}
+                            >
+                              LIVE NOW
+                            </Text>
+                          </View>
+                        ) : isNext ? (
+                          <View style={styles.nextBadge}>
+                            <Text
+                              style={styles.nextBadgeText}
+                              maxFontSizeMultiplier={1.25}
+                            >
+                              NEXT CLASS
+                            </Text>
+                          </View>
+                        ) : null}
 
-                  {/* Notice Ribbon (If room changed, online, cancelled, etc.) */}
-                  {notice && (
+                        <View
+                          style={[
+                            styles.codePill,
+                            { backgroundColor: theme.codePillBg },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.codeText,
+                              { color: theme.codePillText },
+                            ]}
+                            maxFontSizeMultiplier={1.25}
+                          >
+                            {cls.courseCode}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {cls.duration ? (
+                        <View style={styles.durationChip}>
+                          <Feather
+                            name="clock"
+                            size={10.5}
+                            color={colors.slate500}
+                            style={{ marginRight: 3.5 }}
+                          />
+                          <Text
+                            style={styles.durationText}
+                            maxFontSizeMultiplier={1.25}
+                          >
+                            {cls.duration}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    <View style={styles.timeRow}>
+                      <Feather name="clock" size={12.5} color={accentColor} />
+                      <Text
+                        style={[
+                          styles.timeMainText,
+                          isCancelled && styles.timeStrikethrough,
+                        ]}
+                      >
+                        {formattedStart}
+                      </Text>
+                      <Text style={styles.timeSeparatorText}>→</Text>
+                      <Text
+                        style={[
+                          styles.timeSecondaryText,
+                          isCancelled && styles.timeStrikethrough,
+                        ]}
+                      >
+                        {formattedEnd}
+                      </Text>
+
+                      {isTimeChange && notice?.newTime && (
+                        <View style={styles.rescheduledBadge}>
+                          <Text
+                            style={styles.rescheduledBadgeText}
+                            maxFontSizeMultiplier={1.25}
+                          >
+                            Now {notice.newTime}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+
+                    <View style={styles.courseTitleWrapper}>
+                      <Text style={styles.courseTitleText} numberOfLines={2}>
+                        {cls.courseName}
+                      </Text>
+                      {(semesterParts || formattedSec) && (
+                        <View style={styles.courseMetaInline}>
+                          {semesterParts && (
+                            <View style={styles.semesterBadge}>
+                              <Feather
+                                name="award"
+                                size={10}
+                                color={colors.semantic.sky.deep}
+                                style={{ marginRight: 3 }}
+                              />
+                              <SemesterOrdinalText
+                                parts={semesterParts}
+                                baseStyle={styles.semesterBadgeText}
+                                supStyle={styles.semesterBadgeSupText}
+                              />
+                            </View>
+                          )}
+                          {formattedSec && (
+                            <View style={styles.sectionBadge}>
+                              <Feather
+                                name="layers"
+                                size={10}
+                                color={colors.semantic.violet.deep}
+                                style={{ marginRight: 3 }}
+                              />
+                              <Text
+                                style={styles.sectionBadgeText}
+                                maxFontSizeMultiplier={1.25}
+                              >
+                                {formattedSec}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      )}
+                    </View>
+                  </Pressable>
+
+                  {/* Sibling container keeps Join CTA independently focusable in TalkBack */}
+                  {notice && noticeInfo && (
                     <View
                       style={[
                         styles.noticeBanner,
-                        isCancelled && styles.noticeBannerCancelled,
-                        isRoomChange && styles.noticeBannerRoom,
-                        isOnline && styles.noticeBannerOnline,
+                        {
+                          backgroundColor: noticeInfo.bgColor,
+                          borderColor: noticeInfo.borderColor,
+                        },
                       ]}
                     >
-                      <Feather
-                        name={
-                          isCancelled
-                            ? "slash"
-                            : isRoomChange
-                              ? "map-pin"
-                              : isOnline
-                                ? "video"
-                                : "alert-circle"
-                        }
-                        size={11}
-                        color={
-                          isCancelled
-                            ? colors.semantic.red.accent
-                            : isRoomChange
-                              ? colors.semantic.amber.deep
-                              : isOnline
-                                ? colors.semantic.sky.accent
-                                : colors.slate600
-                        }
-                        style={{ marginRight: 5 }}
-                      />
-                      <Text
-                        style={[
-                          styles.noticeBannerText,
-                          isCancelled && styles.noticeTextCancelled,
-                          isRoomChange && styles.noticeTextRoom,
-                          isOnline && styles.noticeTextOnline,
-                        ]}
-                        numberOfLines={1}
+                      <Pressable
+                        style={styles.noticePressableContent}
+                        onPress={() => router.push("/(tabs)/my-schedule")}
+                        accessible={true}
+                        accessibilityRole="button"
+                        accessibilityLabel={noticeInfo.summary}
                       >
-                        {isCancelled
-                          ? "Class Cancelled Today"
-                          : isRoomChange
-                            ? `Room: ${notice.newRoom || "Changed"}`
-                            : isOnline
-                              ? "Held Online Today"
-                              : notice.message || "Class Notice"}
-                      </Text>
+                        <Feather
+                          name={noticeInfo.icon}
+                          size={11}
+                          color={noticeInfo.inkColor}
+                          style={{ marginRight: 5 }}
+                        />
+                        <Text
+                          style={[
+                            styles.noticeBannerText,
+                            { color: noticeInfo.inkColor },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {noticeInfo.title}
+                        </Text>
+                      </Pressable>
 
-                      {isOnline && notice.meetUrl && (
-                        <TouchableOpacity
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            handleOpenLink(notice.meetUrl);
-                          }}
+                      {safeMeetUrl && (
+                        <Pressable
+                          onPress={() => openSafeMeetUrl(safeMeetUrl)}
+                          hitSlop={6}
+                          android_ripple={{ color: colors.whiteAlpha20 }}
                           style={styles.meetBtn}
-                          activeOpacity={0.8}
+                          accessible={true}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Join online class for ${cls.courseCode}`}
                         >
                           <Feather
                             name="external-link"
@@ -458,101 +474,105 @@ export const TodaysClassesSection = React.memo(
                             color={colors.white}
                             style={{ marginRight: 3 }}
                           />
-                          <Text style={styles.meetBtnText}>Join</Text>
-                        </TouchableOpacity>
+                          <Text
+                            style={styles.meetBtnText}
+                            maxFontSizeMultiplier={1.25}
+                          >
+                            Join
+                          </Text>
+                        </Pressable>
                       )}
                     </View>
                   )}
 
-                  {/* Footer Row: Room & Teacher Name */}
-                  <View style={styles.cardFooterRow}>
-                    <View
-                      style={[
-                        styles.roomPill,
-                        isRoomChange && styles.roomPillChanged,
-                      ]}
-                    >
-                      <Feather
-                        name="map-pin"
-                        size={11.5}
-                        color={
-                          isRoomChange
-                            ? colors.semantic.amber.deep
-                            : colors.semantic.sky.accent
-                        }
-                        style={{ marginRight: 4 }}
-                      />
-                      <Text
+                  <Pressable
+                    onPress={() => router.push("/(tabs)/my-schedule")}
+                    android_ripple={{ color: colors.slate100 }}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Location ${formattedRoom}. Open routine for ${cls.courseCode}`}
+                  >
+                    <View style={styles.cardFooterRow}>
+                      <View
                         style={[
-                          styles.roomPillText,
-                          isRoomChange && styles.roomPillTextChanged,
+                          styles.roomPill,
+                          isRoomChange && styles.roomPillChanged,
                         ]}
-                        numberOfLines={1}
                       >
-                        {formattedRoom}
-                      </Text>
-                    </View>
+                        <Feather
+                          name="map-pin"
+                          size={11.5}
+                          color={
+                            isRoomChange
+                              ? colors.semantic.amber.deep
+                              : colors.semantic.sky.deep
+                          }
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text
+                          style={[
+                            styles.roomPillText,
+                            isRoomChange && styles.roomPillTextChanged,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {formattedRoom}
+                        </Text>
+                      </View>
 
-                    <View style={styles.teacherPill}>
-                      <Feather
-                        name={
-                          userRole === "TEACHER" || cls.userRole === "TEACHER"
-                            ? "users"
-                            : "user"
-                        }
-                        size={11.5}
-                        color={colors.slate600}
-                        style={{ marginRight: 4 }}
-                      />
-                      {userRole === "TEACHER" || cls.userRole === "TEACHER" ? (
-                        semesterParts ? (
-                          <View
-                            style={styles.teacherCohortContent}
-                            accessible={true}
-                            accessibilityLabel={
-                              formattedSec
-                                ? `${semesterParts.accessibilityLabel}, ${formattedSec}`
-                                : semesterParts.accessibilityLabel
-                            }
-                          >
-                            <SemesterOrdinalText
-                              parts={semesterParts}
-                              baseStyle={styles.teacherPillText}
-                              supStyle={styles.teacherPillSupText}
-                            />
-                            {formattedSec ? (
-                              <Text
-                                style={[
-                                  styles.teacherPillText,
-                                  styles.teacherSecText,
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {" · "}
-                                {formattedSec}
-                              </Text>
-                            ) : null}
-                          </View>
+                      <View style={styles.teacherPill}>
+                        <Feather
+                          name={
+                            userRole === "TEACHER" || cls.userRole === "TEACHER"
+                              ? "users"
+                              : "user"
+                          }
+                          size={11.5}
+                          color={colors.slate600}
+                          style={{ marginRight: 4 }}
+                        />
+                        {userRole === "TEACHER" || cls.userRole === "TEACHER" ? (
+                          semesterParts ? (
+                            <View style={styles.teacherCohortContent}>
+                              <SemesterOrdinalText
+                                parts={semesterParts}
+                                baseStyle={styles.teacherPillText}
+                                supStyle={styles.teacherPillSupText}
+                              />
+                              {formattedSec ? (
+                                <Text
+                                  style={[
+                                    styles.teacherPillText,
+                                    styles.teacherSecText,
+                                  ]}
+                                  numberOfLines={1}
+                                >
+                                  {" · "}
+                                  {formattedSec}
+                                </Text>
+                              ) : null}
+                            </View>
+                          ) : (
+                            <Text style={styles.teacherPillText} numberOfLines={1}>
+                              {formattedSec || "Teaching Session"}
+                            </Text>
+                          )
                         ) : (
                           <Text style={styles.teacherPillText} numberOfLines={1}>
-                            {formattedSec || "Teaching Session"}
+                            {cls.teacherName || "Instructor TBA"}
                           </Text>
-                        )
-                      ) : (
-                        <Text style={styles.teacherPillText} numberOfLines={1}>
-                          {cls.teacherName || "Instructor TBA"}
-                        </Text>
-                      )}
+                        )}
+                      </View>
                     </View>
-                  </View>
-                </TouchableOpacity>
+                  </Pressable>
+                </View>
               );
             })}
           </ScrollView>
         )}
       </View>
     );
-  }
+  },
 );
 
 const styles = StyleSheet.create({
@@ -607,6 +627,11 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 6,
   },
+  countPillCancelled: {
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+  },
   countPillText: {
     fontFamily: FONT_FAMILIES.bodyExtraBold,
     fontSize: 10,
@@ -615,6 +640,9 @@ const styles = StyleSheet.create({
     color: colors.slate600,
     letterSpacing: 0.45,
     includeFontPadding: false,
+  },
+  countPillTextCancelled: {
+    color: colors.semantic.red.deep,
   },
   freeDayPill: {
     flexDirection: "row",
@@ -631,15 +659,18 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "800",
     lineHeight: 13,
-    color: colors.semantic.emerald.accent,
+    color: colors.semantic.emerald.darker,
     letterSpacing: 0.45,
     includeFontPadding: false,
   },
   seeRoutineBtn: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 4,
-    paddingLeft: 8,
+    justifyContent: "center",
+    minHeight: 44,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    overflow: "hidden",
   },
   seeRoutineText: {
     fontFamily: FONT_FAMILIES.bodyBold,
@@ -647,13 +678,16 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.semantic.blue.deep,
     fontWeight: "700",
+    includeFontPadding: false,
   },
-
-  // Skeleton
+  pressedFeedback: {
+    opacity: 0.85,
+  },
   skeletonContainer: {
     flexDirection: "row",
     paddingHorizontal: 20,
     gap: 14,
+    overflow: "hidden",
   },
   skeletonCard: {
     width: 280,
@@ -661,8 +695,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.slate100,
     borderRadius: 18,
   },
-
-  // Empty State
   emptyCard: {
     marginHorizontal: 20,
     paddingVertical: 24,
@@ -711,12 +743,15 @@ const styles = StyleSheet.create({
   emptyActionBtn: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    minHeight: 48,
     backgroundColor: colors.semantic.blue.tint,
     borderWidth: 1,
     borderColor: colors.semantic.blue.border,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     borderRadius: 10,
+    overflow: "hidden",
   },
   emptyActionBtnText: {
     fontFamily: FONT_FAMILIES.bodyBold,
@@ -724,9 +759,8 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: colors.semantic.blue.deep,
     fontWeight: "700",
+    includeFontPadding: false,
   },
-
-  // Carousel
   horizontalList: {
     paddingHorizontal: 20,
     gap: 14,
@@ -761,8 +795,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.semantic.red.cancelledSurface,
     borderColor: colors.semantic.red.alpha25,
   },
-
-  // Card Header Row
   cardHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -826,7 +858,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 13,
     fontWeight: "800",
-    color: colors.semantic.red.accent,
+    color: colors.semantic.red.deep,
     letterSpacing: 0.4,
     includeFontPadding: false,
   },
@@ -862,11 +894,12 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
     includeFontPadding: false,
   },
-
-  // Time Row
   timeRow: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
+    rowGap: 4,
+    columnGap: 5,
     marginBottom: 7,
   },
   timeMainText: {
@@ -876,6 +909,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: colors.navyDeep,
     fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   timeSeparatorText: {
     fontFamily: FONT_FAMILIES.bodySemiBold,
@@ -883,7 +917,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: "600",
     color: colors.slate400,
-    marginHorizontal: 5,
+    includeFontPadding: false,
   },
   timeSecondaryText: {
     fontFamily: FONT_FAMILIES.bodySemiBold,
@@ -892,10 +926,11 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.slate600,
     fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   timeStrikethrough: {
     textDecorationLine: "line-through",
-    color: colors.slate400,
+    color: colors.slate500,
   },
   rescheduledBadge: {
     backgroundColor: colors.semantic.violet.tint,
@@ -904,7 +939,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    marginLeft: 6,
   },
   rescheduledBadgeText: {
     fontFamily: FONT_FAMILIES.bodyExtraBold,
@@ -914,8 +948,6 @@ const styles = StyleSheet.create({
     color: colors.semantic.violet.deep,
     includeFontPadding: false,
   },
-
-  // Course Title & Inline Badges
   courseTitleWrapper: {
     flexDirection: "row",
     alignItems: "center",
@@ -939,10 +971,6 @@ const styles = StyleSheet.create({
     gap: 5,
     flexShrink: 0,
   },
-  semesterOrdinalRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-  },
   semesterBadge: {
     flexDirection: "row",
     alignItems: "center",
@@ -958,7 +986,7 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     lineHeight: 14,
     fontWeight: "800",
-    color: colors.semantic.sky.accent,
+    color: colors.semantic.sky.deep,
     letterSpacing: 0.2,
     includeFontPadding: false,
   },
@@ -967,7 +995,7 @@ const styles = StyleSheet.create({
     fontSize: 7.5,
     lineHeight: 9,
     fontWeight: "800",
-    color: colors.semantic.sky.accent,
+    color: colors.semantic.sky.deep,
     marginLeft: 0.5,
     marginRight: 2.5,
     includeFontPadding: false,
@@ -991,56 +1019,39 @@ const styles = StyleSheet.create({
     letterSpacing: 0.25,
     includeFontPadding: false,
   },
-
-  // Notice Banner
   noticeBanner: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: colors.slate200,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 5,
     marginBottom: 10,
   },
-  noticeBannerCancelled: {
-    backgroundColor: colors.semantic.red.tint,
-    borderColor: colors.semantic.red.border,
-  },
-  noticeBannerRoom: {
-    backgroundColor: colors.semantic.amber.tint,
-    borderColor: colors.semantic.amber.border,
-  },
-  noticeBannerOnline: {
-    backgroundColor: colors.semantic.sky.tint,
-    borderColor: colors.semantic.sky.border,
+  noticePressableContent: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    minWidth: 0,
   },
   noticeBannerText: {
     fontFamily: FONT_FAMILIES.bodyBold,
     fontSize: 11,
     lineHeight: 15,
     fontWeight: "700",
-    color: colors.slate600,
     flex: 1,
-  },
-  noticeTextCancelled: {
-    color: colors.semantic.red.accent,
-  },
-  noticeTextRoom: {
-    color: colors.semantic.amber.deep,
-  },
-  noticeTextOnline: {
-    color: colors.semantic.sky.accent,
   },
   meetBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.semantic.sky.accent,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    justifyContent: "center",
+    minHeight: 36,
+    backgroundColor: colors.semantic.sky.deep,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 5,
     marginLeft: 6,
+    overflow: "hidden",
   },
   meetBtnText: {
     fontFamily: FONT_FAMILIES.bodyExtraBold,
@@ -1050,8 +1061,6 @@ const styles = StyleSheet.create({
     color: colors.white,
     includeFontPadding: false,
   },
-
-  // Card Footer Row
   cardFooterRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1071,7 +1080,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 7,
     flexShrink: 1,
-    maxWidth: "48%",
+    minWidth: 0,
+    maxWidth: "46%",
   },
   roomPillChanged: {
     backgroundColor: colors.semantic.amber.tint,
@@ -1082,7 +1092,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 15,
     fontWeight: "700",
-    color: colors.semantic.sky.accent,
+    color: colors.semantic.sky.deep,
+    flexShrink: 1,
     includeFontPadding: false,
   },
   roomPillTextChanged: {
@@ -1098,7 +1109,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 7,
     flexShrink: 1,
-    maxWidth: "52%",
+    minWidth: 0,
+    maxWidth: "51%",
   },
   teacherCohortContent: {
     flexDirection: "row",
@@ -1112,6 +1124,7 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     fontWeight: "700",
     color: colors.slate600,
+    flexShrink: 1,
     includeFontPadding: false,
   },
   teacherPillSupText: {

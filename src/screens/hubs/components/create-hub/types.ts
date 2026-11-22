@@ -1,9 +1,31 @@
+import type { UserRole } from "@/features/auth/types";
+import type { StudentProfileData } from "@/services/student-service";
+import type { TeacherProfileData } from "@/services/teacher-service";
+
 export interface ScheduleBlock {
   id: string;
   day: string;
   startTime: Date;
   endTime: Date;
   room: string;
+}
+
+export interface CreateHubCurrentUser {
+  id?: string;
+  name?: string;
+  email?: string;
+  role?: UserRole | string;
+  image?: string | null;
+  studentProfile?: Pick<
+    StudentProfileData,
+    | "isCR"
+    | "department"
+    | "batch"
+    | "section"
+    | "currentSemester"
+    | "currentTerm"
+  > | null;
+  teacherProfile?: TeacherProfileData | object | null;
 }
 
 export interface CreateHubFormState {
@@ -45,7 +67,7 @@ export interface CreateHubModalProps {
   isPending: boolean;
   teachers?: any[];
   isLoadingTeachers?: boolean;
-  currentUser: any;
+  currentUser?: CreateHubCurrentUser | null;
 }
 
 export type TimePickerType = "start" | "end";

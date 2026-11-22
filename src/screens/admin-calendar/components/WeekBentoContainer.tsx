@@ -174,7 +174,7 @@ export const WeekBentoContainer = React.memo(function WeekBentoContainer({
         {/* Circular + Button */}
         <Pressable
           style={({ pressed }) => [styles.plusBtn, pressed && styles.plusBtnPressed]}
-          android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
+          android_ripple={{ color: "rgba(15, 23, 42, 0.1)" }}
           onPress={() => onAddEventToWeek(group.weekNumber)}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessible={true}

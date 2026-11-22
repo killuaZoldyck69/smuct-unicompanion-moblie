@@ -141,7 +141,7 @@ export const CalendarDateStrip: React.FC<CalendarDateStripProps> = React.memo(
             <Pressable
               onPress={handlePrevWeek}
               style={({ pressed }) => [styles.arrowBtn, pressed && styles.navBtnPressed]}
-              android_ripple={{ color: "rgba(15, 23, 42, 0.08)", borderless: true }}
+              android_ripple={{ color: "rgba(15, 23, 42, 0.08)" }}
               accessible
               accessibilityRole="button"
               accessibilityLabel="Previous week"
@@ -152,7 +152,7 @@ export const CalendarDateStrip: React.FC<CalendarDateStripProps> = React.memo(
             <Pressable
               onPress={handleNextWeek}
               style={({ pressed }) => [styles.arrowBtn, pressed && styles.navBtnPressed]}
-              android_ripple={{ color: "rgba(15, 23, 42, 0.08)", borderless: true }}
+              android_ripple={{ color: "rgba(15, 23, 42, 0.08)" }}
               accessible
               accessibilityRole="button"
               accessibilityLabel="Next week"
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   todayBtn: {
-    minHeight: 34,
+    minHeight: 36,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
@@ -307,8 +307,8 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   arrowBtn: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: 10,
     backgroundColor: colors.white,
     borderWidth: 1,
@@ -316,7 +316,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
-    elevation: 1,
   },
   stripContent: {
     paddingLeft: 20,

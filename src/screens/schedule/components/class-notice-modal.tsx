@@ -26,6 +26,7 @@ import {
   fontFamily,
 } from "../constants";
 import {
+  formatDhakaShortDate,
   formatMinutes12h,
   formatTimeDisplay,
   resolveUpcomingDateForWeekday,
@@ -40,7 +41,7 @@ import {
   shiftSameDayMinutes,
   updateEndMinuteSameDay,
   updateStartMinuteSameDay,
-} from "./class-notice-logic";
+} from "../schedule-logic";
 import { ClassNoticeClearConfirm } from "./class-notice-clear-confirm";
 import { ClassNoticeTimePicker } from "./class-notice-time-picker";
 
@@ -110,7 +111,7 @@ export function ClassNoticeModal({
   onSuccess,
 }: ClassNoticeModalProps) {
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const isTablet = width >= 768;
   const { isOffline } = useNetworkStatus();
 
@@ -128,6 +129,7 @@ export function ClassNoticeModal({
   const [inlineError, setInlineError] = useState<string | null>(null);
 
   const actionLockRef = useRef<boolean>(false);
+  const messageInputRef = useRef<TextInput>(null);
   const isSubmitting = createNoticeMutation.isPending;
   const isDeleting = deleteNoticeMutation.isPending;
   const isBusy = isSubmitting || isDeleting;
@@ -139,12 +141,11 @@ export function ClassNoticeModal({
   );
 
   const targetDateLabel = useMemo(() => {
-    if (!item?.day) return "";
-    return resolveUpcomingDateForWeekday(item.day).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
-  }, [item?.day]);
+    if (!visible || !item?.day) return "";
+    return formatDhakaShortDate(
+      resolveUpcomingDateForWeekday(item.day, new Date()),
+    );
+  }, [visible, item?.day]);
 
   const bottomSafePadding = Platform.select({
     ios: Math.max(insets.bottom, 24),
@@ -260,6 +261,7 @@ export function ClassNoticeModal({
     const built = buildClassNoticeSubmission({
       selectedType,
       day: item.day,
+      startTime: item.startTime,
       message,
       newRoom,
       reschedStartMin,
@@ -375,7 +377,10 @@ export function ClassNoticeModal({
         />
 
         <ModalKeyboardAvoidingView
-          style={styles.keyboardWrap}
+          style={[
+            styles.keyboardWrap,
+            { paddingTop: Math.max(insets.top + 8, 24) },
+          ]}
           pointerEvents="box-none"
         >
           <View
@@ -383,7 +388,8 @@ export function ClassNoticeModal({
               styles.sheetContainer,
               isTablet && styles.sheetContainerTablet,
               {
-                maxHeight: Math.round(height * 0.9),
+                maxHeight: "100%",
+                flexShrink: 1,
                 paddingBottom: bottomSafePadding,
               },
             ]}
@@ -394,7 +400,9 @@ export function ClassNoticeModal({
 
             <View style={styles.sheetHeader}>
               <View style={styles.headerTitles}>
-                <Text style={styles.sheetTitle}>Class Notice & Status</Text>
+                <Text style={styles.sheetTitle} accessibilityRole="header">
+                  Class Notice & Status
+                </Text>
                 <Text style={styles.sheetSubtitle} numberOfLines={2}>
                   {item.courseCode} · {item.day}
                   {targetDateLabel ? `, ${targetDateLabel}` : ""} (
@@ -419,6 +427,7 @@ export function ClassNoticeModal({
             </View>
 
             <ScrollView
+              style={styles.scrollView}
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.scrollBody}
               keyboardShouldPersistTaps="handled"
@@ -487,6 +496,7 @@ export function ClassNoticeModal({
                         setSelectedType(opt.type);
                         setInlineError(null);
                       }}
+                      hitSlop={4}
                       android_ripple={{ color: colors.slate100 }}
                       style={[
                         styles.typeCard,
@@ -513,6 +523,7 @@ export function ClassNoticeModal({
                           styles.typeCardText,
                           isSelected && { color: opt.color, fontWeight: "800" },
                         ]}
+                        maxFontSizeMultiplier={1.25}
                       >
                         {opt.label}
                       </Text>
@@ -527,13 +538,15 @@ export function ClassNoticeModal({
                   <TextInput
                     style={styles.textInput}
                     placeholder="e.g., 1501, UB 204 or Lab 3"
-                    placeholderTextColor={colors.slate400}
+                    placeholderTextColor={colors.slate500}
                     value={newRoom}
                     maxLength={CLASS_NOTICE_LIMITS.newRoomMax}
                     onChangeText={(val) => {
                       setNewRoom(val);
                       setInlineError(null);
                     }}
+                    blurOnSubmit={false}
+                    onSubmitEditing={() => messageInputRef.current?.focus()}
                     returnKeyType="next"
                   />
                 </View>
@@ -631,12 +644,17 @@ export function ClassNoticeModal({
                       <Pressable
                         key={preset.label}
                         onPress={() => applyPresetOffset(preset.offset)}
-                        hitSlop={8}
+                        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                         style={styles.timePresetPill}
                         android_ripple={{ color: colors.slate200 }}
+                        accessible={true}
                         accessibilityRole="button"
+                        accessibilityLabel={`Shift class time by ${preset.label}`}
                       >
-                        <Text style={styles.timePresetPillText}>
+                        <Text
+                          style={styles.timePresetPillText}
+                          maxFontSizeMultiplier={1.25}
+                        >
                           {preset.label}
                         </Text>
                       </Pressable>
@@ -644,10 +662,12 @@ export function ClassNoticeModal({
 
                     <Pressable
                       onPress={resetToOriginal}
-                      hitSlop={8}
+                      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                       style={[styles.timePresetPill, styles.timePresetResetPill]}
                       android_ripple={{ color: colors.slate200 }}
+                      accessible={true}
                       accessibilityRole="button"
+                      accessibilityLabel="Reset to original class time"
                     >
                       <Feather
                         name="rotate-ccw"
@@ -655,7 +675,12 @@ export function ClassNoticeModal({
                         color={colors.slate500}
                         style={styles.resetIcon}
                       />
-                      <Text style={styles.timePresetResetText}>Reset</Text>
+                      <Text
+                        style={styles.timePresetResetText}
+                        maxFontSizeMultiplier={1.25}
+                      >
+                        Reset
+                      </Text>
                     </Pressable>
                   </View>
                 </View>
@@ -667,13 +692,15 @@ export function ClassNoticeModal({
                   <TextInput
                     style={styles.textInput}
                     placeholder="https://meet.google.com/xyz-abcd-efg"
-                    placeholderTextColor={colors.slate400}
+                    placeholderTextColor={colors.slate500}
                     value={meetUrl}
                     maxLength={CLASS_NOTICE_LIMITS.meetUrlMax}
                     onChangeText={(val) => {
                       setMeetUrl(val);
                       setInlineError(null);
                     }}
+                    blurOnSubmit={false}
+                    onSubmitEditing={() => messageInputRef.current?.focus()}
                     autoCapitalize="none"
                     keyboardType="url"
                     returnKeyType="next"
@@ -687,6 +714,7 @@ export function ClassNoticeModal({
                   <Text style={styles.optionalLabel}>(OPTIONAL)</Text>
                 </Text>
                 <TextInput
+                  ref={messageInputRef}
                   style={styles.textArea}
                   placeholder={
                     selectedType === "CANCELLED"
@@ -697,7 +725,7 @@ export function ClassNoticeModal({
                           ? "(Optional) e.g., Due to rain, class will be held online."
                           : "(Optional) Write any additional details..."
                   }
-                  placeholderTextColor={colors.slate400}
+                  placeholderTextColor={colors.slate500}
                   value={message}
                   maxLength={CLASS_NOTICE_LIMITS.messageMax}
                   onChangeText={(val) => {
@@ -726,17 +754,22 @@ export function ClassNoticeModal({
                   {isDeleting ? (
                     <ActivityIndicator
                       size="small"
-                      color={colors.semantic.red.accent}
+                      color={colors.semantic.red.deep}
                     />
                   ) : (
                     <>
                       <Feather
                         name="trash-2"
                         size={15}
-                        color={colors.semantic.red.accent}
+                        color={colors.semantic.red.deep}
                         style={styles.typeIcon}
                       />
-                      <Text style={styles.clearBtnText}>Clear Notice</Text>
+                      <Text
+                        style={styles.clearBtnText}
+                        maxFontSizeMultiplier={1.25}
+                      >
+                        Clear Notice
+                      </Text>
                     </>
                   )}
                 </Pressable>
@@ -770,7 +803,10 @@ export function ClassNoticeModal({
                       color={colors.white}
                       style={styles.typeIcon}
                     />
-                    <Text style={styles.submitBtnText}>
+                    <Text
+                      style={styles.submitBtnText}
+                      maxFontSizeMultiplier={1.25}
+                    >
                       {item.activeNotice ? "Update Notice" : "Publish Notice"}
                     </Text>
                   </>
@@ -812,6 +848,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   keyboardWrap: {
+    flex: 1,
     width: "100%",
     justifyContent: "flex-end",
   },
@@ -870,10 +907,12 @@ const styles = StyleSheet.create({
   sheetSubtitle: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 17,
     fontWeight: "600",
     color: colors.slate500,
     marginTop: 3,
     fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   closeBtn: {
     width: 40,
@@ -884,6 +923,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginLeft: 12,
     overflow: "hidden",
+  },
+  scrollView: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   scrollBody: {
     paddingVertical: 14,
@@ -906,9 +949,11 @@ const styles = StyleSheet.create({
   offlineBannerText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 17,
     fontWeight: "600",
     color: colors.semantic.amber.darkText,
     flex: 1,
+    includeFontPadding: false,
   },
   errorBanner: {
     flexDirection: "row",
@@ -924,9 +969,11 @@ const styles = StyleSheet.create({
   errorBannerText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 17,
     fontWeight: "700",
     color: colors.semantic.red.deep,
     flex: 1,
+    includeFontPadding: false,
   },
   activeNoticeBanner: {
     flexDirection: "row",
@@ -941,14 +988,18 @@ const styles = StyleSheet.create({
   activeNoticeTitle: {
     fontFamily,
     fontSize: 11.5,
+    lineHeight: 16,
     fontWeight: "800",
     color: colors.semantic.sky.deep,
+    includeFontPadding: false,
   },
   activeNoticeText: {
     fontFamily,
     fontSize: 11,
+    lineHeight: 15,
     color: colors.slate700,
     marginTop: 1,
+    includeFontPadding: false,
   },
   sectionLabel: {
     fontFamily,
@@ -967,7 +1018,7 @@ const styles = StyleSheet.create({
   typeCard: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
@@ -999,7 +1050,7 @@ const styles = StyleSheet.create({
   optionalLabel: {
     fontSize: 10,
     fontWeight: "600",
-    color: colors.slate400,
+    color: colors.slate500,
   },
   textInput: {
     fontFamily,
@@ -1009,7 +1060,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    minHeight: 44,
+    minHeight: 48,
     fontSize: 13.5,
     color: BENTO_COLORS.deepNavy,
   },
@@ -1049,7 +1100,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: colors.semantic.red.accent,
+    color: colors.semantic.red.deep,
     includeFontPadding: false,
   },
   submitBtn: {
@@ -1162,20 +1213,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 6,
+    gap: 8,
   },
   timePresetsLabel: {
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: colors.slate400,
+    color: colors.slate500,
     marginRight: 2,
   },
   timePresetPill: {
-    minHeight: 32,
+    minHeight: 36,
     justifyContent: "center",
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 8,
     backgroundColor: colors.slate100,
     borderWidth: 1,

@@ -109,7 +109,7 @@ export const AdminCalendarDetailView: React.FC<AdminCalendarDetailViewProps> = (
               styles.headerIconBtn,
               pressed && adminCalendarSharedStyles.btnPressed,
             ]}
-            android_ripple={{ color: "rgba(15, 23, 42, 0.08)", borderless: true }}
+            android_ripple={{ color: "rgba(15, 23, 42, 0.08)" }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessible={true}
             accessibilityRole="button"
@@ -136,7 +136,7 @@ export const AdminCalendarDetailView: React.FC<AdminCalendarDetailViewProps> = (
                 styles.headerIconBtn,
                 pressed && adminCalendarSharedStyles.btnPressed,
               ]}
-              android_ripple={{ color: "rgba(3, 105, 161, 0.12)", borderless: true }}
+              android_ripple={{ color: "rgba(3, 105, 161, 0.12)" }}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessible={true}
               accessibilityRole="button"
@@ -365,7 +365,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     overflow: "hidden",
-    elevation: 1,
   },
   headerTitleContainer: {
     flex: 1,

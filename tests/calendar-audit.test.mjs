@@ -253,10 +253,18 @@ describe("Academic Calendar security, DB & reliability audit checks", () => {
     }
 
     const studentScreen = readSrc("src/screens/academic-calendar/index.tsx");
+    const dateStripSrc = readSrc("src/screens/academic-calendar/components/calendar-date-strip.tsx");
     assert.ok(studentScreen.includes('from "expo-status-bar"'));
     assert.ok(studentScreen.includes('edges={isPreviewMode ? [] : ["top"]}'));
     assert.ok(studentScreen.includes("useWindowDimensions"));
     assert.ok(studentScreen.includes("maxWidth: 760"));
+    assert.ok(studentScreen.includes("activeCalendar.academicYear"));
+    assert.equal(studentScreen.includes("borderless: true"), false);
+    assert.equal(
+      studentScreen.slice(studentScreen.indexOf("backBtn:"), studentScreen.indexOf("btnPressed:")).includes("pillRadius"),
+      false,
+    );
+    assert.equal(dateStripSrc.includes("borderless: true"), false);
 
     const adminScreen = readSrc("src/screens/admin-calendar/index.tsx");
     const adminListView = readSrc("src/screens/admin-calendar/components/AdminCalendarListView.tsx");
@@ -267,6 +275,7 @@ describe("Academic Calendar security, DB & reliability audit checks", () => {
     assert.ok(adminListView.includes("ListFooterComponent"));
     assert.ok(adminListView.includes("insets.bottom + 112"));
     assert.ok(adminDetailView.includes("CATEGORY_VISUALS"));
+    assert.equal(adminDetailView.includes("borderless: true"), false);
 
     const skeletonSrc = readSrc("src/screens/admin-calendar/components/AdminCalendarSkeleton.tsx");
     assert.ok(skeletonSrc.includes("export const AdminStatusTabsSkeleton"));
