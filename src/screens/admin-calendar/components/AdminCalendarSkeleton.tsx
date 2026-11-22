@@ -9,15 +9,25 @@ const SkeletonBlock = React.memo(function SkeletonBlock({
   return <View style={[styles.block, style]} />;
 });
 
+export const AdminStatusTabsSkeleton = React.memo(
+  function AdminStatusTabsSkeleton() {
+    return (
+      <View
+        style={styles.tabsRow}
+        accessibilityLabel="Loading status filters"
+      >
+        {[0, 1, 2, 3].map((tab) => (
+          <SkeletonBlock key={tab} style={styles.tab} />
+        ))}
+      </View>
+    );
+  },
+);
+
 export const AdminCalendarListSkeleton = React.memo(
   function AdminCalendarListSkeleton() {
     return (
       <View accessibilityLabel="Loading academic calendars">
-        <View style={styles.tabsRow}>
-          {[0, 1, 2, 3].map((tab) => (
-            <SkeletonBlock key={tab} style={styles.tab} />
-          ))}
-        </View>
         {[0, 1, 2].map((calendar) => (
           <View key={calendar} style={styles.calendarCard}>
             <View style={styles.chipsRow}>
@@ -123,12 +133,13 @@ const styles = StyleSheet.create({
   tabsRow: {
     flexDirection: "row",
     gap: 8,
-    marginBottom: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
   },
   tab: {
     width: 82,
-    height: 32,
-    borderRadius: 16,
+    height: 36,
+    borderRadius: 20,
   },
   calendarCard: {
     padding: 16,

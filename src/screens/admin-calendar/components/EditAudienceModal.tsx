@@ -4,11 +4,12 @@ import {
   Text,
   StyleSheet,
   Modal,
-  TouchableOpacity,
+  Pressable,
   ScrollView,
   TextInput,
   ActivityIndicator,
   Alert,
+  useWindowDimensions,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,8 +17,10 @@ import {
   AcademicCalendarItem,
   getCalendarApiErrorMessage,
 } from "@/services/calendar-service";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { colors } from "@/theme/colors";
 import { FacultyProgramSelector } from "./FacultyProgramSelector";
-import { BENTO_COLORS, SMUCT_SEMESTERS, SmuctSemester } from "../constants";
+import { BENTO_COLORS, SMUCT_SEMESTERS, SmuctSemester, fontFamily } from "../constants";
 
 interface EditAudienceModalProps {
   visible: boolean;
@@ -41,6 +44,8 @@ export const EditAudienceModal: React.FC<EditAudienceModalProps> = ({
   onSave,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
   const [title, setTitle] = useState("");
   const [semester, setSemester] = useState<SmuctSemester>("Summer");
   const [academicYear, setAcademicYear] = useState<string>("2026");
@@ -116,36 +121,45 @@ export const EditAudienceModal: React.FC<EditAudienceModalProps> = ({
       onRequestClose={onClose}
       statusBarTranslucent={true}
     >
-      <View
+      <ModalKeyboardAvoidingView
         style={[
           styles.modalOverlay,
           { paddingTop: Math.max(insets.top, 24) },
         ]}
+        statusBarTranslucent={true}
       >
         {/* Backdrop tap to dismiss */}
-        <TouchableOpacity
+        <Pressable
           style={StyleSheet.absoluteFill}
-          activeOpacity={1}
           onPress={onClose}
         />
 
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, isTablet && styles.tabletSheet]}>
           <View style={styles.sheetHeader}>
-            <View>
+            <View style={{ flex: 1, marginRight: 8 }}>
               <Text style={styles.sheetTitle}>Edit Scope & Term Structure</Text>
               <Text style={styles.sheetSubtitle}>
                 {calendar.semester} {calendar.academicYear ? `• AY ${calendar.academicYear}` : ""}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Feather name="x" size={18} color="#0f172a" />
-            </TouchableOpacity>
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
+              android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Close modal"
+            >
+              <Feather name="x" size={18} color={colors.navyInk} />
+            </Pressable>
           </View>
 
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
             {/* Calendar Title Edit Option */}
             <View style={styles.sectionCard}>
@@ -156,9 +170,10 @@ export const EditAudienceModal: React.FC<EditAudienceModalProps> = ({
               <TextInput
                 style={styles.textInput}
                 placeholder="e.g. Academic Calendar - Summer 2026"
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.slate500}
                 value={title}
                 onChangeText={setTitle}
+                returnKeyType="done"
               />
             </View>
 
@@ -173,24 +188,34 @@ export const EditAudienceModal: React.FC<EditAudienceModalProps> = ({
                 {SMUCT_SEMESTERS.map((s) => {
                   const isSelected = semester === s;
                   return (
-                    <TouchableOpacity
+                    <Pressable
                       key={s}
-                      style={[
+                      style={({ pressed }) => [
                         styles.semesterPill,
                         isSelected && styles.semesterPillActive,
+                        pressed && styles.btnPressed,
                       ]}
+                      android_ripple={{
+                        color: isSelected
+                          ? "rgba(255, 255, 255, 0.16)"
+                          : "rgba(15, 23, 42, 0.08)",
+                      }}
                       onPress={() => setSemester(s)}
-                      activeOpacity={0.7}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={`${s} semester`}
                     >
                       <Text
                         style={[
                           styles.semesterPillText,
                           isSelected && styles.semesterPillTextActive,
                         ]}
+                        maxFontSizeMultiplier={1.2}
                       >
                         {s}
                       </Text>
-                    </TouchableOpacity>
+                    </Pressable>
                   );
                 })}
               </View>
@@ -200,10 +225,11 @@ export const EditAudienceModal: React.FC<EditAudienceModalProps> = ({
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. 2026"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.slate500}
                   value={academicYear}
                   onChangeText={(val) => setAcademicYear(val.replace(/[^0-9]/g, ""))}
                   keyboardType="number-pad"
+                  returnKeyType="done"
                   maxLength={4}
                 />
               </View>
@@ -229,21 +255,31 @@ export const EditAudienceModal: React.FC<EditAudienceModalProps> = ({
               { paddingBottom: Math.max(insets.bottom + 14, 22) },
             ]}
           >
-            <TouchableOpacity
-              style={[styles.saveBtn, isSaving && { opacity: 0.6 }]}
+            <Pressable
+              style={({ pressed }) => [
+                styles.saveBtn,
+                isSaving && { opacity: 0.6 },
+                pressed && !isSaving && styles.btnPressed,
+              ]}
+              android_ripple={{ color: "rgba(255, 255, 255, 0.18)" }}
               onPress={handleSave}
               disabled={isSaving}
-              activeOpacity={0.8}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Save Target Scope"
+              accessibilityState={{ disabled: isSaving, busy: isSaving }}
             >
               {isSaving ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={colors.white} />
               ) : (
-                <Text style={styles.saveBtnText}>Save Target Scope</Text>
+                <Text style={styles.saveBtnText} maxFontSizeMultiplier={1.2}>
+                  Save Target Scope
+                </Text>
               )}
-            </TouchableOpacity>
+            </Pressable>
           </View>
         </View>
-      </View>
+      </ModalKeyboardAvoidingView>
     </Modal>
   );
 };
@@ -255,10 +291,18 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "88%",
+  },
+  tabletSheet: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+  },
+  btnPressed: {
+    opacity: 0.85,
   },
   sheetHeader: {
     flexDirection: "row",
@@ -268,25 +312,28 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: colors.slate100,
   },
   sheetTitle: {
+    fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   sheetSubtitle: {
+    fontFamily,
     fontSize: 12,
-    color: "#64748b",
+    color: colors.slate600,
     marginTop: 2,
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#f1f5f9",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.slate100,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
   },
   scroll: {
     paddingHorizontal: 20,
@@ -326,50 +373,56 @@ const styles = StyleSheet.create({
   },
   semesterPill: {
     flex: 1,
+    minHeight: 40,
     paddingVertical: 10,
     paddingHorizontal: 4,
     borderRadius: 10,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.adminBackground,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   semesterPillActive: {
     backgroundColor: BENTO_COLORS.deepNavy,
     borderColor: BENTO_COLORS.deepNavy,
   },
   semesterPillText: {
+    fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   semesterPillTextActive: {
-    color: "#ffffff",
+    color: colors.white,
   },
   textInput: {
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.adminBackground,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13,
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   footer: {
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
-    backgroundColor: "#ffffff",
+    borderTopColor: colors.slate100,
+    backgroundColor: colors.white,
   },
   saveBtn: {
+    minHeight: 48,
     backgroundColor: BENTO_COLORS.deepNavy,
     borderRadius: 12,
     paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   saveBtnText: {
     fontSize: 14,

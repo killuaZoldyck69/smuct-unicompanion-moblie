@@ -4,11 +4,11 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
-  Platform,
+  Pressable,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { AcademicEventItem } from "@/services/calendar-service";
+import { colors } from "@/theme/colors";
 import { BENTO_COLORS, fontFamily } from "../constants";
 import { CalendarDayItem, getWeekDates, toISODateString, isEventOnDate } from "../utils";
 
@@ -24,16 +24,16 @@ interface DotRule {
 }
 
 const DOT_RULES: DotRule[] = [
-  { color: "#059669", match: (e) => e.isHoliday || e.category === "HOLIDAY" },
-  { color: "#d97706", match: (e) => e.category === "EXAM" },
-  { color: "#e11d48", match: (e) => e.category === "DEADLINE" || e.category === "REGISTRATION" },
-  { color: "#ec4899", match: (e) => e.category === "MAKEUP_CLASS" },
-  { color: "#9333ea", match: (e) => e.category === "RESULT" },
-  { color: "#0284c7", match: (e) => e.category === "CLASS" },
-  { color: "#6366f1", match: (e) => e.category === "ACADEMIC" },
+  { color: colors.semantic.emerald.darker, match: (e) => e.isHoliday || e.category === "HOLIDAY" },
+  { color: colors.semantic.amber.deep, match: (e) => e.category === "EXAM" },
+  { color: colors.semantic.rose.deep, match: (e) => e.category === "DEADLINE" },
+  { color: colors.semantic.violet.deep, match: (e) => e.category === "REGISTRATION" || e.category === "RESULT" },
+  { color: "#0e7490", match: (e) => e.category === "MAKEUP_CLASS" },
+  { color: colors.semantic.sky.deep, match: (e) => e.category === "CLASS" },
+  { color: colors.slate600, match: (e) => e.category === "ACADEMIC" },
 ];
 
-const FALLBACK_DOT = "#0284c7";
+const FALLBACK_DOT = colors.semantic.sky.deep;
 const CARD_WIDTH = 60;
 const CARD_GAP = 8;
 const CARD_SPACING = CARD_WIDTH + CARD_GAP;
@@ -117,44 +117,49 @@ export const CalendarDateStrip: React.FC<CalendarDateStripProps> = React.memo(
         <View style={styles.headerRow}>
           <View style={styles.monthBox}>
             <Feather name="calendar" size={15} color={BENTO_COLORS.deepNavy} style={styles.calIcon} />
-            <Text style={styles.monthText}>{monthYearHeading}</Text>
+            <Text style={styles.monthText} maxFontSizeMultiplier={1.2}>
+              {monthYearHeading}
+            </Text>
           </View>
 
           <View style={styles.navControls}>
             {!isViewingCurrentWeek && (
-              <TouchableOpacity
+              <Pressable
                 onPress={handleJumpToToday}
-                style={styles.todayBtn}
-                activeOpacity={0.75}
+                style={({ pressed }) => [styles.todayBtn, pressed && styles.navBtnPressed]}
+                android_ripple={{ color: "rgba(15, 23, 42, 0.08)" }}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                 accessible
                 accessibilityRole="button"
                 accessibilityLabel="Jump to today"
               >
-                <Text style={styles.todayBtnText}>Today</Text>
-              </TouchableOpacity>
+                <Text style={styles.todayBtnText} maxFontSizeMultiplier={1.2}>
+                  Today
+                </Text>
+              </Pressable>
             )}
-            <TouchableOpacity
+            <Pressable
               onPress={handlePrevWeek}
-              style={styles.arrowBtn}
-              activeOpacity={0.7}
+              style={({ pressed }) => [styles.arrowBtn, pressed && styles.navBtnPressed]}
+              android_ripple={{ color: "rgba(15, 23, 42, 0.08)", borderless: true }}
               accessible
               accessibilityRole="button"
               accessibilityLabel="Previous week"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <Feather name="chevron-left" size={17} color={BENTO_COLORS.deepNavy} />
-            </TouchableOpacity>
-            <TouchableOpacity
+            </Pressable>
+            <Pressable
               onPress={handleNextWeek}
-              style={styles.arrowBtn}
-              activeOpacity={0.7}
+              style={({ pressed }) => [styles.arrowBtn, pressed && styles.navBtnPressed]}
+              android_ripple={{ color: "rgba(15, 23, 42, 0.08)", borderless: true }}
               accessible
               accessibilityRole="button"
               accessibilityLabel="Next week"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <Feather name="chevron-right" size={17} color={BENTO_COLORS.deepNavy} />
-            </TouchableOpacity>
+            </Pressable>
           </View>
         </View>
 
@@ -170,18 +175,20 @@ export const CalendarDateStrip: React.FC<CalendarDateStripProps> = React.memo(
             const dayDots = dotsByDate.get(item.dateString) ?? [];
 
             return (
-              <TouchableOpacity
+              <Pressable
                 key={item.dateString}
-                style={[
+                style={({ pressed }) => [
                   styles.dayCard,
                   item.isToday && styles.dayCardToday,
                   isSelected && styles.dayCardSelected,
                   item.isToday && isSelected && styles.dayCardTodaySelected,
+                  pressed && styles.dayCardPressed,
                 ]}
+                android_ripple={{ color: "rgba(2, 132, 199, 0.12)" }}
                 onPress={() => onSelectDate(item.dateString)}
-                activeOpacity={0.75}
                 accessible
                 accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
                 accessibilityLabel={`${item.isToday ? "Today, " : ""}${item.dayName}, ${item.dayNumber}${dayDots.length > 0 ? `, ${dayDots.length} events` : ""}${isSelected ? ", selected" : ""}`}
               >
                 {item.isToday ? (
@@ -190,6 +197,7 @@ export const CalendarDateStrip: React.FC<CalendarDateStripProps> = React.memo(
                       style={[styles.todayPillText, isSelected && styles.todayPillTextSelected]}
                       numberOfLines={1}
                       ellipsizeMode="clip"
+                      maxFontSizeMultiplier={1.15}
                     >
                       TODAY
                     </Text>
@@ -198,6 +206,7 @@ export const CalendarDateStrip: React.FC<CalendarDateStripProps> = React.memo(
                   <Text
                     style={[styles.dayName, isSelected && styles.dayNameSelected]}
                     numberOfLines={1}
+                    maxFontSizeMultiplier={1.15}
                   >
                     {item.dayName}
                   </Text>
@@ -209,6 +218,7 @@ export const CalendarDateStrip: React.FC<CalendarDateStripProps> = React.memo(
                     item.isToday && styles.dayNumberToday,
                     isSelected && styles.dayNumberSelected,
                   ]}
+                  maxFontSizeMultiplier={1.2}
                 >
                   {item.dayNumber}
                 </Text>
@@ -232,7 +242,7 @@ export const CalendarDateStrip: React.FC<CalendarDateStripProps> = React.memo(
                     <View style={styles.dotSpacer} />
                   )}
                 </View>
-              </TouchableOpacity>
+              </Pressable>
             );
           })}
           <View style={styles.scrollEndSpacer} />
@@ -266,6 +276,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: BENTO_COLORS.deepNavy,
     letterSpacing: -0.2,
+    includeFontPadding: false,
   },
   navControls: {
     flexDirection: "row",
@@ -273,33 +284,39 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   todayBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    minHeight: 34,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 10,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
-    marginRight: 4,
+    borderColor: colors.slate200,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    marginRight: 2,
   },
   todayBtnText: {
     fontFamily,
     fontSize: 11.5,
     fontWeight: "700",
     color: BENTO_COLORS.deepNavy,
+    includeFontPadding: false,
+  },
+  navBtnPressed: {
+    opacity: 0.8,
   },
   arrowBtn: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: 10,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: colors.slate200,
     alignItems: "center",
     justifyContent: "center",
-    ...Platform.select({
-      web: { boxShadow: "0 1px 3px rgba(0, 0, 0, 0.04)" } as any,
-      default: { elevation: 1 },
-    }),
+    overflow: "hidden",
+    elevation: 1,
   },
   stripContent: {
     paddingLeft: 20,
@@ -314,121 +331,91 @@ const styles = StyleSheet.create({
     width: CARD_WIDTH,
     height: 82,
     borderRadius: 20,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
+    borderColor: colors.slate200,
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: 9,
     paddingHorizontal: 4,
-    ...Platform.select({
-      web: { boxShadow: "0 1px 4px rgba(0, 0, 0, 0.03)", cursor: "pointer" } as any,
-      default: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.03,
-        shadowRadius: 4,
-        elevation: 1,
-      },
-    }),
+    overflow: "hidden",
+    elevation: 1,
+  },
+  dayCardPressed: {
+    opacity: 0.88,
   },
   dayCardToday: {
-    backgroundColor: "#f0f9ff",
+    backgroundColor: colors.semantic.sky.tint,
     borderWidth: 2,
-    borderColor: "#0284c7",
-    ...Platform.select({
-      web: { boxShadow: "0 2px 8px rgba(2, 132, 199, 0.15)" } as any,
-      default: {
-        shadowColor: "#0284c7",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.12,
-        shadowRadius: 6,
-        elevation: 2,
-      },
-    }),
+    borderColor: colors.semantic.sky.accent,
+    elevation: 1,
   },
   dayCardSelected: {
-    backgroundColor: "#dbeafe",
+    backgroundColor: colors.semantic.blue.soft,
     borderWidth: 2,
-    borderColor: "#2563eb",
-    ...Platform.select({
-      web: { boxShadow: "0 4px 14px rgba(37, 99, 235, 0.22)" } as any,
-      default: {
-        shadowColor: "#2563eb",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.18,
-        shadowRadius: 8,
-        elevation: 3,
-      },
-    }),
+    borderColor: colors.semantic.blue.accent,
+    elevation: 1,
   },
   dayCardTodaySelected: {
-    backgroundColor: "#dbeafe",
+    backgroundColor: colors.semantic.blue.soft,
     borderWidth: 2,
-    borderColor: "#0284c7",
-    ...Platform.select({
-      web: { boxShadow: "0 4px 14px rgba(2, 132, 199, 0.25)" } as any,
-      default: {
-        shadowColor: "#0284c7",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.22,
-        shadowRadius: 8,
-        elevation: 4,
-      },
-    }),
+    borderColor: colors.semantic.sky.deep,
+    elevation: 1,
   },
   todayPill: {
-    backgroundColor: "#e0f2fe",
+    backgroundColor: colors.semantic.sky.soft,
     paddingHorizontal: 5,
     paddingVertical: 2,
     borderRadius: 9999,
     borderWidth: 1,
-    borderColor: "#bae6fd",
+    borderColor: colors.semantic.sky.border,
     alignItems: "center",
     justifyContent: "center",
   },
   todayPillSelected: {
-    backgroundColor: "#0284c7",
-    borderColor: "#0284c7",
+    backgroundColor: colors.semantic.sky.deep,
+    borderColor: colors.semantic.sky.deep,
   },
   todayPillText: {
     fontFamily,
     fontSize: 8,
     fontWeight: "800",
-    color: "#0284c7",
+    color: colors.semantic.sky.deep,
     letterSpacing: 0.3,
     textAlign: "center",
     includeFontPadding: false,
   },
   todayPillTextSelected: {
-    color: "#ffffff",
+    color: colors.white,
   },
   dayName: {
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#64748b",
+    color: colors.slate600,
     letterSpacing: 0.3,
     textAlign: "center",
     includeFontPadding: false,
   },
   dayNameSelected: {
-    color: "#1e40af",
+    color: colors.semantic.blue.deep,
     fontWeight: "800",
   },
   dayNumber: {
     fontFamily,
     fontSize: 20,
     fontWeight: "800",
-    color: "#1e293b",
+    color: colors.slate800,
     letterSpacing: -0.4,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   dayNumberToday: {
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
     fontWeight: "900",
   },
   dayNumberSelected: {
-    color: "#0f172a",
+    color: colors.navyInk,
     fontWeight: "900",
     fontSize: 21,
   },

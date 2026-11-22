@@ -5,12 +5,12 @@ import {
   StyleSheet,
   Modal,
   TextInput,
-  TouchableOpacity,
+  Pressable,
   ScrollView,
-  KeyboardAvoidingView,
   Platform,
   Alert,
   Switch,
+  useWindowDimensions,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,8 +22,16 @@ import {
   UpdateEventInput,
   getCalendarApiErrorMessage,
 } from "@/services/calendar-service";
-import { cleanDateYmd } from "../utils/date-helpers";
-import { BENTO_COLORS } from "../constants";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { colors } from "@/theme/colors";
+import { formatDisplayDate } from "@/utils/calendar-date";
+import { cleanDateYmd, formatLocalDateYmd } from "../utils/date-helpers";
+import {
+  ALL_EVENT_CATEGORIES,
+  BENTO_COLORS,
+  CATEGORY_VISUALS,
+  fontFamily,
+} from "../constants";
 import { AdminConfirmModal } from "./AdminConfirmModal";
 
 interface NodeInspectorModalProps {
@@ -32,38 +40,16 @@ interface NodeInspectorModalProps {
   defaultWeekNumber?: number | null;
   onClose: () => void;
   onSave: (payload: CreateEventInput | UpdateEventInput) => Promise<void>;
-  onDelete?: (eventId: string, title: string) => void;
+  onDelete?: (eventId: string, title: string) => Promise<boolean | void> | boolean | void;
 }
 
-const CATEGORY_TAGS: Array<{ key: EventCategory; label: string; color: string; bg: string; border: string }> = [
-  { key: "CLASS", label: "Class", color: "#0369a1", bg: "#f0f9ff", border: "#bae6fd" },
-  { key: "REGISTRATION", label: "Registration", color: "#7e22ce", bg: "#faf5ff", border: "#e9d5ff" },
-  { key: "EXAM", label: "Exam", color: "#b45309", bg: "#fef3c7", border: "#fde68a" },
-  { key: "DEADLINE", label: "Deadline", color: "#dc2626", bg: "#fef2f2", border: "#fecaca" },
-  { key: "HOLIDAY", label: "Holiday", color: "#059669", bg: "#f0fdf4", border: "#bbf7d0" },
-  { key: "MAKEUP_CLASS", label: "Makeup", color: "#0891b2", bg: "#ecfeff", border: "#a5f3fc" },
-  { key: "RESULT", label: "Result", color: "#6d28d9", bg: "#f5f3ff", border: "#ddd6fe" },
-  { key: "ACADEMIC", label: "Academic", color: "#475569", bg: "#f8fafc", border: "#e2e8f0" },
-  { key: "OTHER", label: "Other", color: "#64748b", bg: "#f8fafc", border: "#cbd5e1" },
-];
-
-const MONTH_NAMES = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-function formatDisplayDate(dateStr?: string | null): string {
-  if (!dateStr) return "";
-  const cleaned = cleanDateYmd(dateStr);
-  const parts = cleaned.split("-");
-  if (parts.length >= 3) {
-    const y = parts[0];
-    const m = MONTH_NAMES[parseInt(parts[1], 10) - 1] || parts[1];
-    const d = parseInt(parts[2], 10);
-    return `${m} ${d}, ${y}`;
-  }
-  return dateStr;
-}
+const CATEGORY_TAGS = ALL_EVENT_CATEGORIES.map((key) => ({
+  key,
+  label: CATEGORY_VISUALS[key].label,
+  color: CATEGORY_VISUALS[key].text,
+  bg: CATEGORY_VISUALS[key].surfaceBg,
+  border: CATEGORY_VISUALS[key].border,
+}));
 
 export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
   visible,
@@ -74,6 +60,9 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
   onDelete,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isNarrow = width < 380;
+  const isTablet = width >= 768;
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<EventCategory>("CLASS");
   const [startDateStr, setStartDateStr] = useState("");
@@ -84,6 +73,7 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
   const [isHoliday, setIsHoliday] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
 
   // Native Picker States
@@ -109,7 +99,7 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
       } else {
         setTitle("");
         setCategory("CLASS");
-        setStartDateStr(cleanDateYmd(new Date().toISOString()));
+        setStartDateStr(formatLocalDateYmd(new Date()));
         setEndDateStr("");
         setWeekNumber(
           defaultWeekNumber !== null && defaultWeekNumber !== undefined
@@ -203,27 +193,26 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
       onRequestClose={onClose}
       statusBarTranslucent={true}
     >
-      <KeyboardAvoidingView
+      <ModalKeyboardAvoidingView
         style={[
           styles.modalOverlay,
           { paddingTop: Math.max(insets.top, 24) },
         ]}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        statusBarTranslucent={true}
       >
         {/* Backdrop tap to dismiss */}
-        <TouchableOpacity
+        <Pressable
           style={StyleSheet.absoluteFill}
-          activeOpacity={1}
           onPress={onClose}
         />
 
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, isTablet && styles.tabletSheet]}>
           {/* Drag Handle */}
           <View style={styles.dragHandle} />
 
           {/* Header */}
           <View style={styles.sheetHeader}>
-            <View>
+            <View style={{ flex: 1, marginRight: 8 }}>
               <View style={styles.headerTitleRow}>
                 <View style={styles.purpleDot} />
                 <Text style={styles.sheetTitle}>Node Inspector</Text>
@@ -233,9 +222,17 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
               </Text>
             </View>
 
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Feather name="x" size={17} color="#0f172a" />
-            </TouchableOpacity>
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
+              android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Close modal"
+            >
+              <Feather name="x" size={17} color={colors.navyInk} />
+            </Pressable>
           </View>
 
           {/* Form Scroll */}
@@ -251,9 +248,10 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
               <TextInput
                 style={styles.textInput}
                 placeholder="e.g. Mid-term Examination - Summer 2026"
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.slate500}
                 value={title}
                 onChangeText={setTitle}
+                returnKeyType="next"
                 autoFocus={!editingEvent}
               />
             </View>
@@ -269,106 +267,124 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
                 {CATEGORY_TAGS.map((tag) => {
                   const isSel = category === tag.key;
                   return (
-                    <TouchableOpacity
+                    <Pressable
                       key={tag.key}
-                      style={[
+                      style={({ pressed }) => [
                         styles.catTag,
                         {
-                          backgroundColor: isSel ? tag.bg : "#ffffff",
-                          borderColor: isSel ? tag.border : "#e2e8f0",
+                          backgroundColor: isSel ? tag.bg : colors.white,
+                          borderColor: isSel ? tag.border : colors.slate200,
                         },
+                        pressed && styles.btnPressed,
                       ]}
+                      android_ripple={{ color: "rgba(15, 23, 42, 0.08)" }}
                       onPress={() => {
                         setCategory(tag.key);
                         if (tag.key === "HOLIDAY") {
                           setIsHoliday(true);
                         }
                       }}
-                      activeOpacity={0.75}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSel }}
+                      accessibilityLabel={`${tag.label} category`}
                     >
                       <Text
                         style={[
                           styles.catTagText,
-                          { color: isSel ? tag.color : "#64748b" },
+                          { color: isSel ? tag.color : colors.slate600 },
                         ]}
+                        maxFontSizeMultiplier={1.2}
                       >
                         {tag.label}
                       </Text>
-                    </TouchableOpacity>
+                    </Pressable>
                   );
                 })}
               </ScrollView>
             </View>
 
             {/* START DATE & END DATE ROW */}
-            <View style={styles.twoColRow}>
+            <View style={[styles.twoColRow, isNarrow && styles.twoColRowStacked]}>
               {/* Start Date */}
-              <View style={{ flex: 1 }}>
+              <View style={isNarrow ? undefined : { flex: 1 }}>
                 <Text style={styles.fieldLabel}>START DATE</Text>
-                <TouchableOpacity
-                  style={styles.datePickerInput}
+                <Pressable
+                  style={({ pressed }) => [styles.datePickerInput, pressed && styles.btnPressed]}
+                  android_ripple={{ color: "rgba(3, 105, 161, 0.1)" }}
                   onPress={() => setShowStartPicker(true)}
-                  activeOpacity={0.8}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Start date: ${formatDisplayDate(startDateStr) || "Select Start Date"}`}
                 >
                   <Text style={styles.datePickerText}>
                     {formatDisplayDate(startDateStr) || "Select Start Date"}
                   </Text>
-                  <Feather name="calendar" size={15} color="#0284c7" />
-                </TouchableOpacity>
+                  <Feather name="calendar" size={15} color={colors.semantic.sky.deep} />
+                </Pressable>
               </View>
 
               {/* End Date */}
-              <View style={{ flex: 1 }}>
+              <View style={isNarrow ? undefined : { flex: 1 }}>
                 <Text style={styles.fieldLabel}>END DATE</Text>
                 <View style={styles.endDateRow}>
-                  <TouchableOpacity
-                    style={[styles.datePickerInput, { flex: 1 }]}
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.datePickerInput,
+                      { flex: 1 },
+                      pressed && styles.btnPressed,
+                    ]}
+                    android_ripple={{ color: "rgba(109, 40, 217, 0.1)" }}
                     onPress={() => setShowEndPicker(true)}
-                    activeOpacity={0.8}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`End date: ${formatDisplayDate(endDateStr) || "Single Day"}`}
                   >
                     <Text style={styles.datePickerText}>
                       {formatDisplayDate(endDateStr) || "Single Day"}
                     </Text>
-                    <Feather name="calendar" size={15} color="#9333ea" />
-                  </TouchableOpacity>
+                    <Feather name="calendar" size={15} color={colors.semantic.violet.deep} />
+                  </Pressable>
                   {Boolean(endDateStr) && (
-                    <TouchableOpacity
-                      style={styles.clearEndBtn}
+                    <Pressable
+                      style={({ pressed }) => [styles.clearEndBtn, pressed && styles.btnPressed]}
+                      android_ripple={{ color: "rgba(15, 23, 42, 0.08)" }}
                       onPress={() => setEndDateStr("")}
                       accessible
                       accessibilityRole="button"
                       accessibilityLabel="Clear end date"
-                      activeOpacity={0.7}
                     >
-                      <Feather name="x" size={14} color="#64748b" />
-                    </TouchableOpacity>
+                      <Feather name="x" size={14} color={colors.slate600} />
+                    </Pressable>
                   )}
                 </View>
               </View>
             </View>
 
             {/* Week & Remarks Row */}
-            <View style={styles.twoColRow}>
-              <View style={{ width: 90 }}>
+            <View style={[styles.twoColRow, isNarrow && styles.twoColRowStacked]}>
+              <View style={isNarrow ? undefined : { width: 96 }}>
                 <Text style={styles.fieldLabel}>WEEK #</Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. 1"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.slate500}
                   value={weekNumber}
                   onChangeText={setWeekNumber}
                   keyboardType="numeric"
+                  returnKeyType="next"
                 />
               </View>
 
-              <View style={{ flex: 1 }}>
+              <View style={isNarrow ? undefined : { flex: 1 }}>
                 <Text style={styles.fieldLabel}>SCHEDULE NOTES / REMARKS</Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. Offline on campus • Multi-shift"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.slate500}
                   value={remarks}
                   onChangeText={setRemarks}
+                  returnKeyType="done"
                 />
               </View>
             </View>
@@ -379,7 +395,7 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
               <TextInput
                 style={[styles.textInput, styles.descriptionInput]}
                 placeholder="Additional details for students & faculty"
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.slate500}
                 value={description}
                 onChangeText={setDescription}
                 multiline
@@ -415,10 +431,10 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
                 value={getStartDateObj()}
                 mode="date"
                 display={Platform.OS === "ios" ? "spinner" : "default"}
-                onChange={(_, selectedDate) => {
+                onChange={(event, selectedDate) => {
                   setShowStartPicker(false);
-                  if (selectedDate) {
-                    setStartDateStr(cleanDateYmd(selectedDate.toISOString()));
+                  if (event.type === "set" && selectedDate) {
+                    setStartDateStr(formatLocalDateYmd(selectedDate));
                   }
                 }}
               />
@@ -429,10 +445,10 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
                 value={getEndDateObj()}
                 mode="date"
                 display={Platform.OS === "ios" ? "spinner" : "default"}
-                onChange={(_, selectedDate) => {
+                onChange={(event, selectedDate) => {
                   setShowEndPicker(false);
-                  if (selectedDate) {
-                    setEndDateStr(cleanDateYmd(selectedDate.toISOString()));
+                  if (event.type === "set" && selectedDate) {
+                    setEndDateStr(formatLocalDateYmd(selectedDate));
                   }
                 }}
               />
@@ -447,55 +463,70 @@ export const NodeInspectorModal: React.FC<NodeInspectorModalProps> = ({
             ]}
           >
             {editingEvent && onDelete ? (
-              <TouchableOpacity
-                style={styles.deleteSquircleBtn}
+              <Pressable
+                style={({ pressed }) => [styles.deleteSquircleBtn, pressed && styles.btnPressed]}
+                android_ripple={{ color: "rgba(190, 18, 60, 0.12)" }}
                 onPress={handleDelete}
-                activeOpacity={0.8}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Delete event node"
               >
-                <Feather name="trash-2" size={18} color="#e11d48" />
-              </TouchableOpacity>
+                <Feather name="trash-2" size={18} color={colors.semantic.rose.deep} />
+              </Pressable>
             ) : null}
 
-            <TouchableOpacity
-              style={[
+            <Pressable
+              style={({ pressed }) => [
                 styles.commitBtn,
                 isSubmitting && { opacity: 0.6 },
+                pressed && !isSubmitting && styles.btnPressed,
               ]}
+              android_ripple={{ color: "rgba(255, 255, 255, 0.18)" }}
               onPress={handleSubmit}
               disabled={isSubmitting}
-              activeOpacity={0.85}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel={editingEvent ? "Commit node updates" : "Create calendar node"}
+              accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
             >
-              <Text style={styles.commitBtnText}>
+              <Text style={styles.commitBtnText} maxFontSizeMultiplier={1.2}>
                 {isSubmitting
                   ? "COMMITTING..."
                   : editingEvent
                     ? "COMMIT NODE UPDATES"
                     : "CREATE CALENDAR NODE"}
               </Text>
-            </TouchableOpacity>
+            </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
 
-      <AdminConfirmModal
-        visible={isDeleteConfirmOpen}
-        onClose={() => setIsDeleteConfirmOpen(false)}
-        variant="delete"
-        title="Delete Calendar Node"
-        targetBadge={editingEvent?.title}
-        message={`Are you sure you want to permanently remove "${editingEvent?.title}" from this schedule stream?`}
-        confirmLabel="Delete Node"
-        onConfirm={() => {
-          setIsDeleteConfirmOpen(false);
-          if (editingEvent && onDelete) {
-            onDelete(editingEvent.id, editingEvent.title);
-            onClose();
-          }
-        }}
-      />
+        <AdminConfirmModal
+          visible={isDeleteConfirmOpen}
+          renderInline={true}
+          isLoading={isDeleting}
+          onClose={() => setIsDeleteConfirmOpen(false)}
+          variant="delete"
+          title="Delete Calendar Node"
+          targetBadge={editingEvent?.title}
+          message={`Are you sure you want to permanently remove "${editingEvent?.title}" from this schedule stream?`}
+          confirmLabel="Delete Node"
+          onConfirm={async () => {
+            if (!editingEvent || !onDelete || isDeleting) return;
+            try {
+              setIsDeleting(true);
+              const result = await onDelete(editingEvent.id, editingEvent.title);
+              setIsDeleteConfirmOpen(false);
+              if (result !== false) {
+                onClose();
+              }
+            } catch {
+              setIsDeleteConfirmOpen(false);
+            } finally {
+              setIsDeleting(false);
+            }
+          }}
+        />
+      </ModalKeyboardAvoidingView>
     </Modal>
   );
 };
@@ -507,16 +538,24 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     maxHeight: "88%",
+  },
+  tabletSheet: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+  },
+  btnPressed: {
+    opacity: 0.85,
   },
   dragHandle: {
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: colors.slate300,
     alignSelf: "center",
     marginTop: 10,
     marginBottom: 4,
@@ -529,7 +568,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: colors.slate100,
   },
   headerTitleRow: {
     flexDirection: "row",
@@ -540,26 +579,29 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#6366f1",
+    backgroundColor: colors.semantic.indigo.solid,
   },
   sheetTitle: {
+    fontFamily,
     fontSize: 17,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: -0.2,
   },
   sheetSubtitle: {
+    fontFamily,
     fontSize: 11,
-    color: "#64748b",
+    color: colors.slate600,
     marginTop: 2,
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#f1f5f9",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.slate100,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
   },
   formScroll: {
     paddingHorizontal: 20,
@@ -572,53 +614,64 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   fieldLabel: {
+    fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: "#64748b",
+    color: colors.slate600,
     letterSpacing: 0.6,
     textTransform: "uppercase",
     marginBottom: 8,
   },
   textInput: {
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.adminBackground,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
     fontWeight: "600",
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   categoryScroll: {
     flexDirection: "row",
     gap: 8,
   },
   catTag: {
+    minHeight: 36,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
+    justifyContent: "center",
+    overflow: "hidden",
   },
   catTagText: {
+    fontFamily,
     fontSize: 12,
     fontWeight: "700",
+    includeFontPadding: false,
   },
   twoColRow: {
     flexDirection: "row",
     gap: 12,
     marginBottom: 16,
   },
+  twoColRowStacked: {
+    flexDirection: "column",
+  },
   datePickerInput: {
+    minHeight: 46,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.adminBackground,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
+    overflow: "hidden",
   },
   datePickerText: {
     fontSize: 13,
@@ -706,17 +759,21 @@ const styles = StyleSheet.create({
   },
   commitBtn: {
     flex: 1,
-    backgroundColor: "#0b1329",
+    minHeight: 48,
+    backgroundColor: BENTO_COLORS.heroNavy,
     borderRadius: 24,
-    paddingVertical: 15,
+    paddingVertical: 14,
     alignItems: "center",
     justifyContent: "center",
-    ...BENTO_COLORS.shadow,
+    overflow: "hidden",
+    elevation: 2,
   },
   commitBtnText: {
+    fontFamily,
     fontSize: 13,
     fontWeight: "800",
-    color: "#ffffff",
+    color: colors.white,
     letterSpacing: 0.6,
+    includeFontPadding: false,
   },
 });

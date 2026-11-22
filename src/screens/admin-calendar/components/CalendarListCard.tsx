@@ -1,56 +1,17 @@
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Modal,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AcademicCalendarItem, CalendarStatus } from "@/services/calendar-service";
-import { cleanDateYmd } from "../utils/date-helpers";
+import { colors } from "@/theme/colors";
+import { BENTO_COLORS, fontFamily } from "../constants";
+import {
+  extractCalendarMilestones,
+  getMaxWeekNumber,
+  resolveCalendarDisplayTitle,
+  resolveTargetedPrograms,
+} from "../utils/milestones";
 import { AdminConfirmModal, ConfirmModalVariant } from "./AdminConfirmModal";
-import { getProgramShortName, universityPrograms } from "@/data/programs";
-
-const MONTH_NAMES = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-function formatMilestoneDate(dateStr?: string | null): string {
-  if (!dateStr) return "";
-  const cleaned = cleanDateYmd(dateStr);
-  const parts = cleaned.split("-");
-  if (parts.length >= 3) {
-    const y = parts[0];
-    const m = MONTH_NAMES[parseInt(parts[1], 10) - 1] || parts[1];
-    const d = parseInt(parts[2], 10);
-    return `${m} ${d}, ${y}`;
-  }
-  return dateStr;
-}
-
-function formatMilestoneRange(startStr?: string | null, endStr?: string | null): string {
-  if (!startStr) return "";
-  if (!endStr || cleanDateYmd(startStr) === cleanDateYmd(endStr)) {
-    return formatMilestoneDate(startStr);
-  }
-  const sParts = cleanDateYmd(startStr).split("-");
-  const eParts = cleanDateYmd(endStr).split("-");
-  if (sParts.length >= 3 && eParts.length >= 3) {
-    const sM = MONTH_NAMES[parseInt(sParts[1], 10) - 1] || sParts[1];
-    const sD = parseInt(sParts[2], 10);
-    const eM = MONTH_NAMES[parseInt(eParts[1], 10) - 1] || eParts[1];
-    const eD = parseInt(eParts[2], 10);
-    const eY = eParts[0];
-    if (sM === eM) {
-      return `${sM} ${sD}–${eD}, ${eY}`;
-    }
-    return `${sM} ${sD} – ${eM} ${eD}, ${eY}`;
-  }
-  return formatMilestoneDate(startStr);
-}
+import { CalendarActionsSheet } from "./CalendarActionsSheet";
 
 interface CalendarListCardProps {
   calendar: AcademicCalendarItem;
@@ -61,6 +22,93 @@ interface CalendarListCardProps {
   onExportCsv?: (id: string, semester: string, academicYear?: number) => void;
 }
 
+interface CompactCalendarCardProps {
+  calendarId: string;
+  displayTitle: string;
+  badgeLabel: string;
+  isDraft: boolean;
+  metaText: string;
+  description: string;
+  footerMeta: string;
+  actionLabel: string;
+  moreAccessibilityLabel: string;
+  onOpenDetail: (id: string) => void;
+  onOpenMenu: () => void;
+}
+
+const CompactCalendarCard: React.FC<CompactCalendarCardProps> = ({
+  calendarId,
+  displayTitle,
+  badgeLabel,
+  isDraft,
+  metaText,
+  description,
+  footerMeta,
+  actionLabel,
+  moreAccessibilityLabel,
+  onOpenDetail,
+  onOpenMenu,
+}) => (
+  <Pressable
+    style={({ pressed }) => [styles.compactCard, pressed && styles.cardPressed]}
+    android_ripple={{ color: "rgba(15, 23, 42, 0.05)" }}
+    onPress={() => onOpenDetail(calendarId)}
+    accessible={true}
+    accessibilityRole="button"
+    accessibilityLabel={`Open ${displayTitle}`}
+  >
+    <View style={styles.compactTopRow}>
+      <View style={isDraft ? styles.draftBadge : styles.archivedBadge}>
+        <Text
+          style={isDraft ? styles.draftBadgeText : styles.archivedBadgeText}
+          maxFontSizeMultiplier={1.15}
+        >
+          {badgeLabel}
+        </Text>
+      </View>
+
+      <View style={styles.compactTopRight}>
+        <Text style={styles.compactDateMeta} numberOfLines={1} maxFontSizeMultiplier={1.15}>
+          {metaText}
+        </Text>
+
+        <Pressable
+          style={({ pressed }) => [styles.moreBtnCompact, pressed && styles.btnPressed]}
+          android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            onOpenMenu();
+          }}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={moreAccessibilityLabel}
+        >
+          <Feather name="more-vertical" size={16} color={colors.slate600} />
+        </Pressable>
+      </View>
+    </View>
+
+    <Text style={styles.compactTitle}>{displayTitle}</Text>
+    <Text style={styles.compactDesc}>{description}</Text>
+
+    <View style={styles.compactDivider} />
+
+    <View style={styles.compactBottomRow}>
+      <Text style={styles.compactLeftMeta} maxFontSizeMultiplier={1.2}>
+        {footerMeta}
+      </Text>
+
+      <View style={styles.compactRightAction}>
+        <Text style={styles.compactActionText} maxFontSizeMultiplier={1.2}>
+          {actionLabel}
+        </Text>
+        <Feather name="chevron-right" size={14} color={colors.navyInk} />
+      </View>
+    </View>
+  </Pressable>
+);
+
 export const CalendarListCard: React.FC<CalendarListCardProps> = ({
   calendar,
   onOpenDetail,
@@ -69,7 +117,6 @@ export const CalendarListCard: React.FC<CalendarListCardProps> = ({
   onDelete,
   onExportCsv,
 }) => {
-  const insets = useSafeAreaInsets();
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
     visible: boolean;
@@ -82,375 +129,222 @@ export const CalendarListCard: React.FC<CalendarListCardProps> = ({
 
   const isPub = calendar.status === "PUBLISHED";
   const isDraft = calendar.status === "DRAFT";
-  const isArchived = calendar.status === "ARCHIVED";
+  const eventCount = calendar.events?.length ?? calendar._count?.events ?? 0;
 
-  const eventCount =
-    calendar.events?.length ??
-    calendar._count?.events ??
-    0;
-
-  // Total Weeks
-  const totalWeeks = React.useMemo(() => {
-    if (calendar.events && calendar.events.length > 0) {
-      const weeks = calendar.events
-        .map((e) => e.weekNumber)
-        .filter((w): w is number => typeof w === "number" && w > 0);
-      if (weeks.length > 0) return Math.max(...weeks);
-    }
-    return 0;
-  }, [calendar.events]);
+  const totalWeeks = React.useMemo(
+    () => getMaxWeekNumber(calendar.events),
+    [calendar.events],
+  );
 
   const isGlobalTarget =
     (!calendar.targetPrograms || calendar.targetPrograms.length === 0) &&
     (!calendar.targetFaculties || calendar.targetFaculties.length === 0);
 
-  // Targeted Programs resolved with official short names
-  const targetedPrograms = React.useMemo(() => {
-    // 1. If explicit programs targeted
-    if (calendar.targetPrograms && calendar.targetPrograms.length > 0) {
-      return calendar.targetPrograms.map((p) => ({
-        fullName: p,
-        shortName: getProgramShortName(p) || p,
-      }));
-    }
+  const targetedPrograms = React.useMemo(
+    () => resolveTargetedPrograms(calendar),
+    [calendar],
+  );
 
-    // 2. If faculties targeted, gather their constituent programs
-    if (calendar.targetFaculties && calendar.targetFaculties.length > 0) {
-      const matched = universityPrograms.filter((up) =>
-        calendar.targetFaculties.some(
-          (fac) =>
-            fac.toLowerCase().includes(up.faculty.toLowerCase()) ||
-            up.faculty.toLowerCase().includes(fac.toLowerCase()),
-        ),
-      );
-      if (matched.length > 0) {
-        return matched.map((p) => ({
-          fullName: p.name,
-          shortName: p.shortName || getProgramShortName(p.name),
-        }));
-      }
-    }
-
-    // 3. Global university-wide calendar (no program/faculty restriction)
-    return [];
-  }, [calendar.targetPrograms, calendar.targetFaculties]);
-
-  // Two-row display limit: show up to 4 programs, then "+ X more"
-  const visiblePrograms = React.useMemo(() => {
-    if (targetedPrograms.length > 4) {
-      return targetedPrograms.slice(0, 4);
-    }
-    return targetedPrograms;
-  }, [targetedPrograms]);
-
+  const visiblePrograms = targetedPrograms.length > 4
+    ? targetedPrograms.slice(0, 4)
+    : targetedPrograms;
   const remainingProgramsCount = targetedPrograms.length - visiblePrograms.length;
 
-  // Key Milestones (Commencement, Midterm Window, Finalterm Window, Term End)
-  const milestones = React.useMemo(() => {
-    const events = calendar.events || [];
+  const milestones = React.useMemo(
+    () => extractCalendarMilestones(calendar.events),
+    [calendar.events],
+  );
 
-    let commencement = "";
-    let midtermWindow = "";
-    let finaltermWindow = "";
-    let termEnd = "";
+  const displayTitle = React.useMemo(
+    () => resolveCalendarDisplayTitle(calendar),
+    [calendar],
+  );
 
-    if (events.length > 0) {
-      const sorted = [...events].sort(
-        (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime(),
-      );
-      commencement = formatMilestoneDate(sorted[0].startDate);
-      termEnd = formatMilestoneDate(
-        sorted[sorted.length - 1].endDate || sorted[sorted.length - 1].startDate,
-      );
-
-      // Midterm event
-      const midEvent = sorted.find((e) => {
-        const t = e.title.toLowerCase();
-        return (
-          t.includes("mid-term") ||
-          t.includes("midterm") ||
-          t.includes("mid term")
-        );
-      });
-      if (midEvent) {
-        midtermWindow = formatMilestoneRange(midEvent.startDate, midEvent.endDate);
-      } else {
-        const nonFinalExam = sorted.find(
-          (e) =>
-            e.category === "EXAM" &&
-            !e.title.toLowerCase().includes("final") &&
-            !e.title.toLowerCase().includes("preparation"),
-        );
-        if (nonFinalExam) {
-          midtermWindow = formatMilestoneRange(
-            nonFinalExam.startDate,
-            nonFinalExam.endDate,
-          );
-        }
-      }
-
-      // Finalterm event
-      const finalEvent = sorted.find((e) => {
-        const t = e.title.toLowerCase();
-        return (
-          t.includes("final examination") ||
-          t.includes("final exam") ||
-          t.includes("finalterm") ||
-          t.includes("final-term") ||
-          t.includes("final term") ||
-          (t.includes("final") && e.category === "EXAM")
-        );
-      });
-      if (finalEvent) {
-        finaltermWindow = formatMilestoneRange(
-          finalEvent.startDate,
-          finalEvent.endDate,
-        );
-      }
-    }
-
-    if (!commencement) {
-      commencement = "Not scheduled yet";
-    }
-    if (!midtermWindow) {
-      midtermWindow = "Not scheduled";
-    }
-    if (!finaltermWindow) {
-      finaltermWindow = "Not scheduled";
-    }
-    if (!termEnd) {
-      termEnd = "Not scheduled yet";
-    }
-
-    return { commencement, midtermWindow, finaltermWindow, termEnd };
-  }, [calendar.events]);
-
-  // Exact Semester title (as stored in DB or fallback)
-  const displayTitle = React.useMemo(() => {
-    if (calendar.title && calendar.title.trim().length > 0) {
-      return calendar.title.trim();
-    }
-    return `${calendar.semester} ${calendar.academicYear || 2026}`;
-  }, [calendar.title, calendar.semester, calendar.academicYear]);
-
-  // Exact Academic Year text e.g. "AY 2026" (no 2027)
-  const academicYearText = `AY ${calendar.academicYear || 2026}`;
+  const academicYearText = `AY ${calendar.academicYear || new Date().getFullYear()}`;
   const semesterDurationText = calendar.semesterDuration || "6 Months";
 
-  // Handlers for menu actions
-  const handleArchive = () => {
+  const openConfirm = (
+    variant: ConfirmModalVariant,
+    title: string,
+    message: string,
+    confirmLabel: string,
+    action: () => void,
+  ) => {
     setIsMenuVisible(false);
     setConfirmModal({
       visible: true,
-      variant: "archive",
-      title: "Archive Academic Calendar",
-      message: `Archiving "${calendar.title}" will hide it from active student and faculty dashboards while keeping historical archives. You can unarchive it anytime.`,
-      confirmLabel: "Archive Calendar",
+      variant,
+      title,
+      message,
+      confirmLabel,
       onConfirm: () => {
         setConfirmModal(null);
-        onStatusChange(calendar.id, "ARCHIVED");
+        action();
       },
     });
   };
 
-  const handleDelete = () => {
-    setIsMenuVisible(false);
-    setConfirmModal({
-      visible: true,
-      variant: "delete",
-      title: "Delete Academic Calendar",
-      message: `Permanently delete "${calendar.title}" and its ${eventCount} events? This action cannot be undone.`,
-      confirmLabel: "Delete Calendar",
-      onConfirm: () => {
-        setConfirmModal(null);
-        onDelete(calendar.id, calendar.title);
-      },
-    });
-  };
-
-  const handlePublish = () => {
-    setIsMenuVisible(false);
-    setConfirmModal({
-      visible: true,
-      variant: "publish",
-      title: "Publish Academic Calendar",
-      message: `Publishing "${calendar.title}" will immediately make this calendar LIVE across all targeted student and faculty dashboards.`,
-      confirmLabel: "Publish Live",
-      onConfirm: () => {
-        setConfirmModal(null);
-        onStatusChange(calendar.id, "PUBLISHED");
-      },
-    });
-  };
-
-  const handleRevert = () => {
-    setIsMenuVisible(false);
-    setConfirmModal({
-      visible: true,
-      variant: "revert",
-      title: "Revert Calendar to Draft",
-      message: `Reverting "${calendar.title}" will temporarily hide it from students while you make administrative updates.`,
-      confirmLabel: "Revert to Draft",
-      onConfirm: () => {
-        setConfirmModal(null);
-        onStatusChange(calendar.id, "DRAFT");
-      },
-    });
-  };
+  const draftMeta = `${academicYearText} • ${calendar.semester}${
+    semesterDurationText ? ` • ${semesterDurationText}` : ""
+  }${calendar.targetBatch ? ` • Batch ${calendar.targetBatch}` : ""}`;
 
   return (
     <>
-      {/* ─────────────────────────────────────────────────────────────
-          1. ACTIVE / FEATURED CARD (Summer Semester 2026)
-         ───────────────────────────────────────────────────────────── */}
       {isPub ? (
         <View style={styles.featuredCardWrapper}>
-          <TouchableOpacity
-            style={styles.featuredCard}
+          <Pressable
+            style={({ pressed }) => [styles.featuredCard, pressed && styles.cardPressed]}
+            android_ripple={{ color: "rgba(15, 23, 42, 0.05)" }}
             onPress={() => onOpenDetail(calendar.id)}
-            activeOpacity={0.92}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${displayTitle}`}
           >
-            {/* Top Black Accent Strip */}
             <View style={styles.topAccentBar} />
 
             <View style={styles.featuredCardBody}>
-              {/* Header Row: [📅 Summer • AY 2026] [6 Months] [• LIVE] ... (•••) */}
               <View style={styles.featuredHeaderRow}>
                 <View style={styles.topChipsRow}>
-                  {/* 1. Semester & AY Chip */}
                   <View style={styles.ayChip}>
-                    <Feather name="calendar" size={11} color="#0284c7" />
-                    <Text style={styles.ayChipText}>
-                      {calendar.semester} • AY {calendar.academicYear || 2026}
+                    <Feather name="calendar" size={11} color={colors.semantic.sky.deep} />
+                    <Text style={styles.ayChipText} maxFontSizeMultiplier={1.15}>
+                      {calendar.semester} • {academicYearText}
                     </Text>
                   </View>
 
-                  {/* 2. Duration Chip */}
                   <View style={styles.durationChip}>
-                    <Text style={styles.durationChipText}>
-                      {calendar.semesterDuration || "6 Months"}
+                    <Text style={styles.durationChipText} maxFontSizeMultiplier={1.15}>
+                      {semesterDurationText}
                     </Text>
                   </View>
 
-                  {/* 2b. Batch Chip */}
                   {Boolean(calendar.targetBatch) && (
                     <View style={styles.batchChip}>
-                      <Text style={styles.batchChipText}>
+                      <Text style={styles.batchChipText} maxFontSizeMultiplier={1.15}>
                         Batch {calendar.targetBatch}
                       </Text>
                     </View>
                   )}
 
-                  {/* 3. Status Badge (LIVE / DRAFT / ARCHIVED) */}
-                  <View
-                    style={[
-                      styles.statusChip,
-                      isPub
-                        ? styles.statusChipLive
-                        : isDraft
-                          ? styles.statusChipDraft
-                          : styles.statusChipArchived,
-                    ]}
-                  >
+                  <View style={[styles.statusChip, styles.statusChipLive]}>
                     <View
                       style={[
                         styles.statusDot,
-                        isPub && { backgroundColor: "#059669" },
-                        isDraft && { backgroundColor: "#d97706" },
-                        !isPub && !isDraft && { backgroundColor: "#64748b" },
+                        { backgroundColor: colors.semantic.emerald.accent },
                       ]}
                     />
                     <Text
                       style={[
                         styles.statusChipText,
-                        isPub && { color: "#047857" },
-                        isDraft && { color: "#b45309" },
-                        !isPub && !isDraft && { color: "#475569" },
+                        { color: colors.semantic.emerald.darker },
                       ]}
+                      maxFontSizeMultiplier={1.15}
                     >
-                      {isPub ? "Active" : isDraft ? "Draft" : "Archived"}
+                      Active
                     </Text>
                   </View>
                 </View>
 
-                {/* 3-dots Quick Action Button */}
-                <TouchableOpacity
-                  style={styles.moreBtn}
+                <Pressable
+                  style={({ pressed }) => [styles.moreBtn, pressed && styles.btnPressed]}
+                  android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
                   onPress={(e) => {
                     e.stopPropagation?.();
                     setIsMenuVisible(true);
                   }}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel="Calendar quick actions"
                 >
-                  <Feather name="more-vertical" size={17} color="#94a3b8" />
-                </TouchableOpacity>
+                  <Feather name="more-vertical" size={17} color={colors.slate600} />
+                </Pressable>
               </View>
 
-              {/* Title */}
               <Text style={styles.featuredTitle}>{displayTitle}</Text>
 
-              {/* KEY MILESTONES BOX */}
               <View style={styles.milestonesBox}>
-                <Text style={styles.milestonesHeader}>KEY MILESTONES</Text>
+                <Text style={styles.milestonesHeader} maxFontSizeMultiplier={1.2}>
+                  KEY MILESTONES
+                </Text>
 
                 <View style={styles.milestoneRow}>
                   <Text style={styles.milestoneLabel}>Commencement:</Text>
-                  <Text style={styles.milestoneValue}>{milestones.commencement}</Text>
+                  <Text style={styles.milestoneValue} numberOfLines={1}>
+                    {milestones.commencement}
+                  </Text>
                 </View>
 
                 <View style={styles.milestoneRow}>
                   <Text style={styles.milestoneLabel}>Midterm Window:</Text>
-                  <Text style={styles.milestoneValue}>{milestones.midtermWindow}</Text>
+                  <Text style={styles.milestoneValue} numberOfLines={1}>
+                    {milestones.midtermWindow}
+                  </Text>
                 </View>
 
                 <View style={styles.milestoneRow}>
                   <Text style={styles.milestoneLabel}>Finalterm Window:</Text>
-                  <Text style={styles.milestoneValue}>{milestones.finaltermWindow}</Text>
+                  <Text style={styles.milestoneValue} numberOfLines={1}>
+                    {milestones.finaltermWindow}
+                  </Text>
                 </View>
 
                 <View style={styles.milestoneRow}>
                   <Text style={styles.milestoneLabel}>Term End:</Text>
-                  <Text style={styles.milestoneValue}>{milestones.termEnd}</Text>
+                  <Text style={styles.milestoneValue} numberOfLines={1}>
+                    {milestones.termEnd}
+                  </Text>
                 </View>
               </View>
 
-              {/* 3 STAT BOXES ROW */}
               <View style={styles.statsRow}>
-                {/* Weeks */}
                 <View style={[styles.statBox, styles.statBoxBlue]}>
-                  <Text style={[styles.statNumber, { color: "#0284c7" }]}>
+                  <Text
+                    style={[styles.statNumber, { color: colors.semantic.sky.deep }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
                     {totalWeeks}
                   </Text>
-                  <Text style={styles.statLabel}>Weeks</Text>
+                  <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
+                    Weeks
+                  </Text>
                 </View>
 
-                {/* Events */}
                 <View style={[styles.statBox, styles.statBoxPurple]}>
-                  <Text style={[styles.statNumber, { color: "#7c3aed" }]}>
+                  <Text
+                    style={[styles.statNumber, { color: colors.semantic.violet.deep }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
                     {eventCount}
                   </Text>
-                  <Text style={[styles.statLabel, { color: "#7c3aed" }]}>
+                  <Text
+                    style={[styles.statLabel, { color: colors.semantic.violet.deep }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
                     Events
                   </Text>
                 </View>
 
-                {/* Programs */}
                 <View style={[styles.statBox, styles.statBoxAmber]}>
-                  <Text style={[styles.statNumber, { color: "#d97706" }]}>
+                  <Text
+                    style={[styles.statNumber, { color: colors.semantic.amber.deep }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
                     {isGlobalTarget ? "All" : targetedPrograms.length}
                   </Text>
-                  <Text style={[styles.statLabel, { color: "#b45309" }]}>
+                  <Text
+                    style={[styles.statLabel, { color: colors.semantic.amber.deep }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
                     {isGlobalTarget ? "Programs (Global)" : "Programs"}
                   </Text>
                 </View>
               </View>
 
-              {/* Targeted Programs Chips (at most 2 rows + '+ X more') */}
               <View style={styles.programsSection}>
-                <Text style={styles.programsLabel}>Targeted Programs:</Text>
+                <Text style={styles.programsLabel} maxFontSizeMultiplier={1.2}>
+                  Targeted Programs:
+                </Text>
                 <View style={styles.programsWrap}>
                   {isGlobalTarget || targetedPrograms.length === 0 ? (
                     <View style={styles.programChip}>
@@ -477,287 +371,99 @@ export const CalendarListCard: React.FC<CalendarListCardProps> = ({
                 </View>
               </View>
 
-              {/* Open Master Timeline & Schedule Button */}
-              <TouchableOpacity
-                style={styles.openMasterBtn}
+              <Pressable
+                style={({ pressed }) => [styles.openMasterBtn, pressed && styles.btnPressed]}
+                android_ripple={{ color: "rgba(255, 255, 255, 0.16)" }}
                 onPress={() => onOpenDetail(calendar.id)}
-                activeOpacity={0.85}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Open Master Timeline & Schedule for ${displayTitle}`}
               >
-                <Text style={styles.openMasterBtnText}>
+                <Text style={styles.openMasterBtnText} maxFontSizeMultiplier={1.2}>
                   Open Master Timeline & Schedule
                 </Text>
-                <Feather name="arrow-right" size={16} color="#ffffff" />
-              </TouchableOpacity>
+                <Feather name="arrow-right" size={16} color={colors.white} />
+              </Pressable>
             </View>
-          </TouchableOpacity>
+          </Pressable>
         </View>
       ) : isDraft ? (
-        /* ─────────────────────────────────────────────────────────────
-            2. STAGED DRAFT CARD (Fall Semester 2026)
-           ───────────────────────────────────────────────────────────── */
-        <TouchableOpacity
-          style={styles.compactCard}
-          onPress={() => onOpenDetail(calendar.id)}
-          activeOpacity={0.88}
-        >
-          {/* Top row */}
-          <View style={styles.compactTopRow}>
-            <View style={styles.draftBadge}>
-              <Text style={styles.draftBadgeText}>Staged Draft</Text>
-            </View>
-
-            <View style={styles.compactTopRight}>
-              <Text style={styles.compactDateMeta}>
-                {academicYearText} • {calendar.semester}
-                {Boolean(semesterDurationText) ? ` • ${semesterDurationText}` : ""}
-                {Boolean(calendar.targetBatch) ? ` • Batch ${calendar.targetBatch}` : ""}
-              </Text>
-
-              <TouchableOpacity
-                style={styles.moreBtnCompact}
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  setIsMenuVisible(true);
-                }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Feather name="more-vertical" size={16} color="#94a3b8" />
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Title */}
-          <Text style={styles.compactTitle}>{displayTitle}</Text>
-
-          {/* Subtitle */}
-          <Text style={styles.compactDesc}>
-            Curriculum outline and preliminary schedule validation.
-          </Text>
-
-          {/* Divider */}
-          <View style={styles.compactDivider} />
-
-          {/* Bottom row */}
-          <View style={styles.compactBottomRow}>
-            <Text style={styles.compactLeftMeta}>
-              {eventCount > 0 ? `${eventCount} Events Scheduled` : "No events scheduled"}
-            </Text>
-
-            <View style={styles.compactRightAction}>
-              <Text style={styles.compactActionText}>Setup Events</Text>
-              <Feather name="chevron-right" size={14} color="#0f172a" />
-            </View>
-          </View>
-        </TouchableOpacity>
+        <CompactCalendarCard
+          calendarId={calendar.id}
+          displayTitle={displayTitle}
+          badgeLabel="Staged Draft"
+          isDraft={true}
+          metaText={draftMeta}
+          description="Curriculum outline and preliminary schedule validation."
+          footerMeta={
+            eventCount > 0 ? `${eventCount} Events Scheduled` : "No events scheduled"
+          }
+          actionLabel="Setup Events"
+          moreAccessibilityLabel="Draft calendar quick actions"
+          onOpenDetail={onOpenDetail}
+          onOpenMenu={() => setIsMenuVisible(true)}
+        />
       ) : (
-        /* ─────────────────────────────────────────────────────────────
-            3. ARCHIVED CARD (Summer Semester 2025)
-           ───────────────────────────────────────────────────────────── */
-        <TouchableOpacity
-          style={styles.compactCard}
-          onPress={() => onOpenDetail(calendar.id)}
-          activeOpacity={0.88}
-        >
-          {/* Top row */}
-          <View style={styles.compactTopRow}>
-            <View style={styles.archivedBadge}>
-              <Text style={styles.archivedBadgeText}>Archived</Text>
-            </View>
-
-            <View style={styles.compactTopRight}>
-              <Text style={styles.compactDateMeta}>
-                Concluded {academicYearText} • {calendar.semester}
-              </Text>
-
-              <TouchableOpacity
-                style={styles.moreBtnCompact}
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  setIsMenuVisible(true);
-                }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Feather name="more-vertical" size={16} color="#94a3b8" />
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Title */}
-          <Text style={styles.compactTitle}>{displayTitle}</Text>
-
-          {/* Subtitle */}
-          <Text style={styles.compactDesc}>
-            Archived records and finalized examination grades.
-          </Text>
-
-          {/* Divider */}
-          <View style={styles.compactDivider} />
-
-          {/* Bottom row */}
-          <View style={styles.compactBottomRow}>
-            <Text style={styles.compactLeftMeta}>
-              {eventCount > 0 ? `${eventCount} Events Recorded` : "0 Events"}
-            </Text>
-
-            <View style={styles.compactRightAction}>
-              <Text style={styles.compactActionText}>View Records</Text>
-              <Feather name="chevron-right" size={14} color="#0f172a" />
-            </View>
-          </View>
-        </TouchableOpacity>
+        <CompactCalendarCard
+          calendarId={calendar.id}
+          displayTitle={displayTitle}
+          badgeLabel="Archived"
+          isDraft={false}
+          metaText={`Concluded ${academicYearText} • ${calendar.semester}`}
+          description="Archived records and finalized examination grades."
+          footerMeta={eventCount > 0 ? `${eventCount} Events Recorded` : "0 Events"}
+          actionLabel="View Records"
+          moreAccessibilityLabel="Archived calendar quick actions"
+          onOpenDetail={onOpenDetail}
+          onOpenMenu={() => setIsMenuVisible(true)}
+        />
       )}
 
-      {/* ─────────────────────────────────────────────────────────────
-          QUICK ACTIONS 3-DOTS BOTTOM SHEET MENU
-         ───────────────────────────────────────────────────────────── */}
-      <Modal
+      <CalendarActionsSheet
         visible={isMenuVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsMenuVisible(false)}
-        statusBarTranslucent={true}
-      >
-        <TouchableOpacity
-          style={[
-            styles.modalOverlay,
-            { paddingTop: Math.max(insets.top, 24) },
-          ]}
-          activeOpacity={1}
-          onPress={() => setIsMenuVisible(false)}
-        >
-          <View
-            style={[
-              styles.menuSheet,
-              { paddingBottom: Math.max(insets.bottom + 16, 24) },
-            ]}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.menuHeader}>
-              <View style={{ flex: 1, marginRight: 8 }}>
-                <Text style={styles.menuTitle} numberOfLines={1}>
-                  {calendar.title}
-                </Text>
-                <Text style={styles.menuSubtitle}>
-                  {calendar.semester} {calendar.academicYear || ""} • {calendar.status}
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => setIsMenuVisible(false)}
-                style={styles.closeBtn}
-              >
-                <Feather name="x" size={18} color="#0f172a" />
-              </TouchableOpacity>
-            </View>
+        calendar={calendar}
+        onClose={() => setIsMenuVisible(false)}
+        onOpenDetail={onOpenDetail}
+        onDuplicate={onDuplicate}
+        onExportCsv={onExportCsv}
+        onPublish={() =>
+          openConfirm(
+            "publish",
+            "Publish Academic Calendar",
+            `Publishing "${calendar.title}" will immediately make this calendar LIVE across all targeted student and faculty dashboards.`,
+            "Publish Live",
+            () => onStatusChange(calendar.id, "PUBLISHED"),
+          )
+        }
+        onRevert={() =>
+          openConfirm(
+            "revert",
+            "Revert Calendar to Draft",
+            `Reverting "${calendar.title}" will temporarily hide it from students while you make administrative updates.`,
+            "Revert to Draft",
+            () => onStatusChange(calendar.id, "DRAFT"),
+          )
+        }
+        onArchive={() =>
+          openConfirm(
+            "archive",
+            "Archive Academic Calendar",
+            `Archiving "${calendar.title}" will hide it from active student and faculty dashboards while keeping historical archives. You can unarchive it anytime.`,
+            "Archive Calendar",
+            () => onStatusChange(calendar.id, "ARCHIVED"),
+          )
+        }
+        onDelete={() =>
+          openConfirm(
+            "delete",
+            "Delete Academic Calendar",
+            `Permanently delete "${calendar.title}" and its ${eventCount} events? This action cannot be undone.`,
+            "Delete Calendar",
+            () => onDelete(calendar.id, calendar.title),
+          )
+        }
+      />
 
-            {/* Menu Items */}
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => {
-                setIsMenuVisible(false);
-                onOpenDetail(calendar.id);
-              }}
-            >
-              <Feather name="calendar" size={16} color="#0f172a" />
-              <Text style={styles.menuItemText}>Open Timeline & Schedule</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => {
-                setIsMenuVisible(false);
-                onDuplicate(calendar.id);
-              }}
-            >
-              <Feather name="copy" size={16} color="#0f172a" />
-              <Text style={styles.menuItemText}>Clone to New Draft</Text>
-            </TouchableOpacity>
-
-            {onExportCsv && (
-              <TouchableOpacity
-                style={styles.menuItem}
-                onPress={() => {
-                  setIsMenuVisible(false);
-                  onExportCsv(
-                    calendar.id,
-                    calendar.semester,
-                    calendar.academicYear,
-                  );
-                }}
-              >
-                <Feather name="download" size={16} color="#0284c7" />
-                <Text style={[styles.menuItemText, { color: "#0284c7" }]}>
-                  Export Schedule CSV
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            {isDraft && (
-              <TouchableOpacity
-                style={styles.menuItem}
-                onPress={handlePublish}
-              >
-                <Feather name="check-circle" size={16} color="#047857" />
-                <Text style={[styles.menuItemText, { color: "#047857" }]}>
-                  Publish to Students
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            {isPub && (
-              <TouchableOpacity
-                style={styles.menuItem}
-                onPress={handleRevert}
-              >
-                <Feather name="corner-up-left" size={16} color="#b45309" />
-                <Text style={[styles.menuItemText, { color: "#b45309" }]}>
-                  Revert to Draft
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            {isArchived ? (
-              <>
-                <TouchableOpacity
-                  style={styles.menuItem}
-                  onPress={handleRevert}
-                >
-                  <Feather name="rotate-ccw" size={16} color="#0369a1" />
-                  <Text style={[styles.menuItemText, { color: "#0369a1" }]}>
-                    Restore to Draft
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.menuItem}
-                  onPress={handlePublish}
-                >
-                  <Feather name="send" size={16} color="#047857" />
-                  <Text style={[styles.menuItemText, { color: "#047857" }]}>
-                    Publish Directly
-                  </Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <TouchableOpacity style={styles.menuItem} onPress={handleArchive}>
-                <Feather name="archive" size={16} color="#475569" />
-                <Text style={styles.menuItemText}>Archive Calendar</Text>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              style={[styles.menuItem, { borderBottomWidth: 0 }]}
-              onPress={handleDelete}
-            >
-              <Feather name="trash-2" size={16} color="#dc2626" />
-              <Text style={[styles.menuItemText, { color: "#dc2626" }]}>
-                Delete Calendar
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
-
-      {/* Confirmation Modal */}
       {confirmModal && (
         <AdminConfirmModal
           visible={confirmModal.visible}
@@ -775,34 +481,36 @@ export const CalendarListCard: React.FC<CalendarListCardProps> = ({
 };
 
 const styles = StyleSheet.create({
-  // ── FEATURED CARD (Summer Semester 2026) ───────────────────────────
   featuredCardWrapper: {
     marginBottom: 16,
   },
   featuredCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 22,
+    backgroundColor: colors.white,
+    borderRadius: BENTO_COLORS.cardRadius,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     overflow: "hidden",
-    shadowColor: "#0f172a",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 16,
-    elevation: 3,
+    elevation: 2,
+  },
+  cardPressed: {
+    opacity: 0.94,
+  },
+  btnPressed: {
+    opacity: 0.85,
   },
   topAccentBar: {
     height: 5,
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.navyInk,
   },
   featuredCardBody: {
     padding: 18,
   },
   featuredHeaderRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
     marginBottom: 8,
+    gap: 8,
   },
   topChipsRow: {
     flexDirection: "row",
@@ -810,45 +518,57 @@ const styles = StyleSheet.create({
     gap: 6,
     flexWrap: "wrap",
     flex: 1,
+    flexShrink: 1,
   },
   ayChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#e0f2fe",
+    backgroundColor: colors.semantic.sky.soft,
     paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 6,
   },
   ayChipText: {
+    fontFamily,
     fontSize: 10.5,
     fontWeight: "800",
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   durationChip: {
-    backgroundColor: "#f3e8ff",
+    backgroundColor: colors.semantic.violet.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.violet.border,
     paddingHorizontal: 8,
-    paddingVertical: 3.5,
+    paddingVertical: 3,
     borderRadius: 6,
   },
   durationChipText: {
+    fontFamily,
     fontSize: 10.5,
     fontWeight: "800",
-    color: "#7e22ce",
+    color: colors.semantic.violet.deep,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   batchChip: {
-    backgroundColor: "#eff6ff",
+    backgroundColor: colors.semantic.blue.tint,
     paddingHorizontal: 8,
-    paddingVertical: 3.5,
+    paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: colors.semantic.blue.border,
   },
   batchChipText: {
+    fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#1d4ed8",
+    color: colors.semantic.blue.darker,
     letterSpacing: 0.2,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statusChip: {
     flexDirection: "row",
@@ -860,16 +580,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   statusChipLive: {
-    backgroundColor: "#ecfdf5",
-    borderColor: "#a7f3d0",
-  },
-  statusChipDraft: {
-    backgroundColor: "#fffbeb",
-    borderColor: "#fde68a",
-  },
-  statusChipArchived: {
-    backgroundColor: "#f1f5f9",
-    borderColor: "#e2e8f0",
+    backgroundColor: colors.semantic.emerald.tint,
+    borderColor: colors.semantic.emerald.mintBorderStrong,
   },
   statusDot: {
     width: 5,
@@ -877,59 +589,70 @@ const styles = StyleSheet.create({
     borderRadius: 2.5,
   },
   statusChipText: {
+    fontFamily,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.3,
+    includeFontPadding: false,
   },
   moreBtn: {
-    width: 28,
-    height: 28,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
   },
   featuredTitle: {
+    fontFamily,
     fontSize: 19,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: -0.3,
     marginBottom: 14,
   },
-
-  // KEY MILESTONES BOX
   milestonesBox: {
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.adminBackground,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: "#f1f5f9",
+    borderColor: colors.slate200,
   },
   milestonesHeader: {
+    fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#64748b",
+    color: colors.slate600,
     letterSpacing: 0.8,
     marginBottom: 10,
+    includeFontPadding: false,
   },
   milestoneRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingVertical: 3,
+    gap: 10,
   },
   milestoneLabel: {
+    fontFamily,
     fontSize: 12,
-    color: "#64748b",
+    color: colors.slate600,
     fontWeight: "500",
+    flexShrink: 0,
   },
   milestoneValue: {
+    fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#0f172a",
+    color: colors.navyInk,
+    flexShrink: 1,
+    textAlign: "right",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
-
-  // 3 STAT BOXES
   statsRow: {
     flexDirection: "row",
     gap: 8,
@@ -939,43 +662,50 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 12,
     paddingVertical: 10,
+    paddingHorizontal: 6,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
   },
   statBoxBlue: {
-    backgroundColor: "#f0f9ff",
-    borderColor: "#e0f2fe",
+    backgroundColor: colors.semantic.sky.tint,
+    borderColor: colors.semantic.sky.soft,
   },
   statBoxPurple: {
-    backgroundColor: "#f5f3ff",
-    borderColor: "#ede9fe",
+    backgroundColor: colors.semantic.violet.tint,
+    borderColor: colors.semantic.violet.border,
   },
   statBoxAmber: {
-    backgroundColor: "#fffbeb",
-    borderColor: "#fef3c7",
+    backgroundColor: colors.semantic.amber.tint,
+    borderColor: colors.semantic.amber.soft,
   },
   statNumber: {
+    fontFamily,
     fontSize: 18,
     fontWeight: "800",
     letterSpacing: -0.2,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statLabel: {
+    fontFamily,
     fontSize: 11,
     fontWeight: "600",
-    color: "#64748b",
-    marginTop: 1,
+    color: colors.slate600,
+    marginTop: 2,
+    textAlign: "center",
+    includeFontPadding: false,
   },
-
-  // TARGETED PROGRAMS
   programsSection: {
     marginBottom: 16,
   },
   programsLabel: {
+    fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#64748b",
+    color: colors.slate600,
     marginBottom: 8,
+    includeFontPadding: false,
   },
   programsWrap: {
     flexDirection: "row",
@@ -983,195 +713,167 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   programChip: {
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     paddingHorizontal: 10,
     paddingVertical: 5.5,
     borderRadius: 7,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
   },
   programChipText: {
+    fontFamily,
     fontSize: 11.5,
     fontWeight: "600",
-    color: "#334155",
+    color: colors.slate700,
   },
   moreProgramsChip: {
-    backgroundColor: "#e0f2fe",
-    borderColor: "#bae6fd",
+    backgroundColor: colors.semantic.sky.soft,
+    borderColor: colors.semantic.sky.border,
   },
   moreProgramsChipText: {
+    fontFamily,
     fontSize: 11.5,
     fontWeight: "700",
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
   },
-
-  // PRIMARY BUTTON
   openMasterBtn: {
-    backgroundColor: "#0f172a",
+    minHeight: 46,
+    backgroundColor: colors.navyInk,
     borderRadius: 12,
     paddingVertical: 13,
+    paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
     gap: 8,
   },
   openMasterBtnText: {
+    fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
+    includeFontPadding: false,
   },
-
-  // ── COMPACT CARDS (Staged Draft & Archived) ───────────────────────
   compactCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 18,
+    backgroundColor: colors.white,
+    borderRadius: BENTO_COLORS.cardRadius,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     padding: 16,
     marginBottom: 14,
-    shadowColor: "#0f172a",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 2,
+    overflow: "hidden",
+    elevation: 1,
   },
   compactTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 6,
+    gap: 8,
   },
   draftBadge: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
+    flexShrink: 0,
   },
   draftBadgeText: {
+    fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   archivedBadge: {
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
+    flexShrink: 0,
   },
   archivedBadgeText: {
+    fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   compactTopRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    justifyContent: "flex-end",
+    flex: 1,
+    flexShrink: 1,
+    gap: 4,
   },
   compactDateMeta: {
+    fontFamily,
     fontSize: 11.5,
     fontWeight: "500",
-    color: "#64748b",
+    color: colors.slate600,
+    flexShrink: 1,
+    textAlign: "right",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   moreBtnCompact: {
-    width: 24,
-    height: 24,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
   },
   compactTitle: {
+    fontFamily,
     fontSize: 16,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: -0.2,
     marginTop: 2,
     marginBottom: 4,
   },
   compactDesc: {
+    fontFamily,
     fontSize: 12,
-    color: "#64748b",
+    color: colors.slate600,
     lineHeight: 16,
   },
   compactDivider: {
     height: 1,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     marginVertical: 12,
   },
   compactBottomRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
   },
   compactLeftMeta: {
+    fontFamily,
     fontSize: 12,
     fontWeight: "500",
-    color: "#64748b",
+    color: colors.slate600,
+    flexShrink: 1,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   compactRightAction: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
+    flexShrink: 0,
   },
   compactActionText: {
+    fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#0f172a",
-  },
-
-  // ── QUICK ACTION MODAL SHEET ──────────────────────────────────────
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-    justifyContent: "flex-end",
-  },
-  menuSheet: {
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-  },
-  menuHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
-    marginBottom: 8,
-  },
-  menuTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#0f172a",
-  },
-  menuSubtitle: {
-    fontSize: 11,
-    color: "#64748b",
-    marginTop: 2,
-    fontWeight: "500",
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: "#f1f5f9",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  menuItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "#f8fafc",
-    gap: 12,
-  },
-  menuItemText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#0f172a",
+    color: colors.navyInk,
+    includeFontPadding: false,
   },
 });

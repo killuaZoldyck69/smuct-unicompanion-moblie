@@ -3,42 +3,23 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   Modal,
   Dimensions,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { AcademicEventItem } from "@/services/calendar-service";
-import { cleanDateYmd } from "../utils/date-helpers";
+import { colors } from "@/theme/colors";
+import { getDateBlockInfo } from "@/utils/calendar-date";
+import { fontFamily } from "../constants";
+
+export { getDateBlockInfo };
 
 interface NestedTimelineEventRowProps {
   event: AcademicEventItem;
   isLast?: boolean;
   onEdit: () => void;
   onDelete: () => void;
-}
-
-const MONTH_SHORT = [
-  "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
-  "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
-];
-
-function getDateBlockInfo(startDateStr: string, endDateStr?: string | null) {
-  const start = cleanDateYmd(startDateStr);
-  const end = cleanDateYmd(endDateStr);
-
-  const startParts = start.split("-");
-  const mIdx = parseInt(startParts[1], 10) - 1;
-  const month = MONTH_SHORT[mIdx] || "DATE";
-  const startDay = parseInt(startParts[2], 10);
-
-  if (!end || end === start) {
-    return { month, dayText: String(startDay), isSpan: false };
-  }
-
-  const endParts = end.split("-");
-  const endDay = parseInt(endParts[2], 10);
-  return { month, dayText: `${startDay}–${endDay}`, isSpan: true };
 }
 
 function getVisualTheme(category: string, isHoliday: boolean, title: string) {
@@ -52,10 +33,10 @@ function getVisualTheme(category: string, isHoliday: boolean, title: string) {
     t.includes("next semester")
   ) {
     return {
-      dateBg: "#e0e7ff",
-      dateColor: "#4338ca",
-      pillBg: "#ede9fe",
-      pillColor: "#6d28d9",
+      dateBg: colors.semantic.indigo.border,
+      dateColor: colors.semantic.indigo.deep,
+      pillBg: colors.semantic.violet.tint,
+      pillColor: colors.semantic.violet.deep,
       pillLabel: "Next Term",
       subTag: t.includes("tentative") ? "Tentative" : null,
     };
@@ -65,10 +46,10 @@ function getVisualTheme(category: string, isHoliday: boolean, title: string) {
     const isStrict = t.includes("drop") || t.includes("retake") || t.includes("registration");
     const isFee = t.includes("tuition") || t.includes("fee") || t.includes("payment");
     return {
-      dateBg: "#fee2e2",
-      dateColor: "#dc2626",
-      pillBg: "#ffe4e6",
-      pillColor: "#e11d48",
+      dateBg: colors.semantic.rose.softBorder,
+      dateColor: colors.semantic.rose.deep,
+      pillBg: colors.semantic.rose.tint,
+      pillColor: colors.semantic.rose.deep,
       pillLabel: isFee ? "Fee Deadline" : "Deadline",
       subTag: isStrict ? "STRICT" : null,
     };
@@ -76,10 +57,10 @@ function getVisualTheme(category: string, isHoliday: boolean, title: string) {
 
   if (category === "EXAM") {
     return {
-      dateBg: "#fef3c7",
-      dateColor: "#d97706",
-      pillBg: "#fef9c3",
-      pillColor: "#a16207",
+      dateBg: colors.semantic.amber.soft,
+      dateColor: colors.semantic.amber.deep,
+      pillBg: colors.semantic.amber.tint,
+      pillColor: colors.semantic.amber.darkText,
       pillLabel: "Examination",
       subTag: t.includes("prep") ? "Prep Leave" : null,
     };
@@ -89,10 +70,10 @@ function getVisualTheme(category: string, isHoliday: boolean, title: string) {
     const isPrep = t.includes("prep") || t.includes("leave");
     const isModeration = t.includes("moderation") || t.includes("question");
     return {
-      dateBg: isPrep ? "#fef3c7" : "#e0e7ff",
-      dateColor: isPrep ? "#b45309" : "#4338ca",
-      pillBg: isPrep ? "#fef9c3" : "#eef2ff",
-      pillColor: isPrep ? "#92400e" : "#4f46e5",
+      dateBg: isPrep ? colors.semantic.amber.soft : colors.semantic.indigo.border,
+      dateColor: isPrep ? colors.semantic.amber.deep : colors.semantic.indigo.deep,
+      pillBg: isPrep ? colors.semantic.amber.tint : colors.semantic.indigo.tint,
+      pillColor: isPrep ? colors.semantic.amber.darkText : colors.semantic.indigo.solid,
       pillLabel: isPrep ? "Prep Leave" : isModeration ? "Moderation" : "Academic",
       subTag: null,
     };
@@ -100,10 +81,10 @@ function getVisualTheme(category: string, isHoliday: boolean, title: string) {
 
   if (category === "REGISTRATION") {
     return {
-      dateBg: "#f3e8ff",
-      dateColor: "#7e22ce",
-      pillBg: "#f5f3ff",
-      pillColor: "#6d28d9",
+      dateBg: "#ede9fe",
+      dateColor: colors.semantic.violet.deep,
+      pillBg: colors.semantic.violet.tint,
+      pillColor: colors.semantic.violet.deep,
       pillLabel: "Registration",
       subTag: null,
     };
@@ -111,10 +92,10 @@ function getVisualTheme(category: string, isHoliday: boolean, title: string) {
 
   if (category === "MAKEUP_CLASS") {
     return {
-      dateBg: "#fef3c7",
-      dateColor: "#b45309",
-      pillBg: "#f3e8ff",
-      pillColor: "#7e22ce",
+      dateBg: "#cffafe",
+      dateColor: "#0e7490",
+      pillBg: "#ecfeff",
+      pillColor: "#0e7490",
       pillLabel: "Makeup",
       subTag: null,
     };
@@ -123,9 +104,9 @@ function getVisualTheme(category: string, isHoliday: boolean, title: string) {
   if (category === "RESULT") {
     return {
       dateBg: "#ede9fe",
-      dateColor: "#7c3aed",
-      pillBg: "#f5f3ff",
-      pillColor: "#6d28d9",
+      dateColor: colors.semantic.violet.deep,
+      pillBg: colors.semantic.violet.tint,
+      pillColor: colors.semantic.violet.deep,
       pillLabel: "Result",
       subTag: null,
     };
@@ -134,10 +115,10 @@ function getVisualTheme(category: string, isHoliday: boolean, title: string) {
   // 2. Pure holiday category or marked holiday (when not covered by above specific categories)
   if (category === "HOLIDAY" || isHoliday) {
     return {
-      dateBg: "#d1fae5",
-      dateColor: "#059669",
-      pillBg: "#dcfce7",
-      pillColor: "#15803d",
+      dateBg: colors.semantic.emerald.border,
+      dateColor: colors.semantic.emerald.darker,
+      pillBg: colors.semantic.emerald.tint,
+      pillColor: colors.semantic.emerald.darkText,
       pillLabel: "Holiday",
       subTag: null,
     };
@@ -145,10 +126,10 @@ function getVisualTheme(category: string, isHoliday: boolean, title: string) {
 
   // 3. CLASS default
   return {
-    dateBg: "#e0f2fe",
-    dateColor: "#0284c7",
-    pillBg: "#f0f9ff",
-    pillColor: "#0369a1",
+    dateBg: colors.semantic.sky.soft,
+    dateColor: colors.semantic.sky.deep,
+    pillBg: colors.semantic.sky.tint,
+    pillColor: colors.semantic.sky.deep,
     pillLabel: "Class",
     subTag: t.includes("start") ? "Saturday Session" : null,
   };
@@ -207,10 +188,18 @@ export const NestedTimelineEventRow = React.memo(
               { backgroundColor: theme.dateBg },
             ]}
           >
-            <Text style={[styles.dateMonth, { color: theme.dateColor }]}>
+            <Text
+              style={[styles.dateMonth, { color: theme.dateColor }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.15}
+            >
               {dateInfo.month}
             </Text>
-            <Text style={[styles.dateDay, { color: theme.dateColor }]}>
+            <Text
+              style={[styles.dateDay, { color: theme.dateColor }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.15}
+            >
               {dateInfo.dayText}
             </Text>
           </View>
@@ -225,6 +214,7 @@ export const NestedTimelineEventRow = React.memo(
             >
               <Text
                 style={[styles.categoryPillText, { color: theme.pillColor }]}
+                maxFontSizeMultiplier={1.2}
               >
                 {theme.pillLabel}
               </Text>
@@ -242,6 +232,7 @@ export const NestedTimelineEventRow = React.memo(
                     styles.subTagText,
                     theme.subTag === "STRICT" && styles.strictText,
                   ]}
+                  maxFontSizeMultiplier={1.15}
                 >
                   {theme.subTag}
                 </Text>
@@ -264,88 +255,104 @@ export const NestedTimelineEventRow = React.memo(
 
         {/* Right WhatsApp-Style 3-Dots Button */}
         <View style={styles.rightCol}>
-          <TouchableOpacity
+          <Pressable
             ref={moreBtnRef}
-            style={styles.moreBtn}
+            style={({ pressed }) => [styles.moreBtn, pressed && styles.moreBtnPressed]}
+            android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
             onPress={handleOpenMenu}
-            activeOpacity={0.6}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel={`Options for ${event.title}`}
           >
-            <Feather name="more-vertical" size={18} color="#64748b" />
-          </TouchableOpacity>
+            <Feather name="more-vertical" size={18} color={colors.slate600} />
+          </Pressable>
         </View>
 
-        {/* WhatsApp-Style Floating Dropdown Popover */}
-        <Modal
-          visible={isMenuOpen}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setIsMenuOpen(false)}
-          statusBarTranslucent={true}
-        >
-          <TouchableOpacity
-            style={styles.menuBackdrop}
-            activeOpacity={1}
-            onPress={() => setIsMenuOpen(false)}
+        {/* WhatsApp-Style Floating Dropdown Popover (mounted lazily when opened) */}
+        {isMenuOpen && (
+          <Modal
+            visible={true}
+            transparent={true}
+            animationType="fade"
+            onRequestClose={() => setIsMenuOpen(false)}
+            statusBarTranslucent={true}
           >
-            <View
-              style={[
-                styles.dropdownMenu,
-                {
-                  top: menuCoords.top,
-                  right: menuCoords.right,
-                },
-              ]}
-              onStartShouldSetResponder={() => true}
+            <Pressable
+              style={styles.menuBackdrop}
+              onPress={() => setIsMenuOpen(false)}
             >
-              {/* Edit Event */}
-              <TouchableOpacity
-                style={styles.dropdownItem}
-                activeOpacity={0.7}
-                onPress={() => {
-                  setIsMenuOpen(false);
-                  onEdit();
-                }}
+              <View
+                style={[
+                  styles.dropdownMenu,
+                  {
+                    top: menuCoords.top,
+                    right: menuCoords.right,
+                  },
+                ]}
+                onStartShouldSetResponder={() => true}
               >
-                <View
-                  style={[styles.dropdownIconBox, styles.dropdownIconBoxEdit]}
-                >
-                  <Feather name="edit-2" size={13} color="#0284c7" />
-                </View>
-                <Text style={styles.dropdownItemText}>Edit Event</Text>
-              </TouchableOpacity>
-
-              <View style={styles.dropdownDivider} />
-
-              {/* Delete Event */}
-              <TouchableOpacity
-                style={styles.dropdownItem}
-                activeOpacity={0.7}
-                onPress={() => {
-                  setIsMenuOpen(false);
-                  onDelete();
-                }}
-              >
-                <View
-                  style={[styles.dropdownIconBox, styles.dropdownIconBoxDelete]}
-                >
-                  <Feather name="trash-2" size={13} color="#e11d48" />
-                </View>
-                <Text
-                  style={[
-                    styles.dropdownItemText,
-                    styles.dropdownItemTextDelete,
+                {/* Edit Event */}
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.dropdownItem,
+                    pressed && styles.dropdownItemPressed,
                   ]}
+                  android_ripple={{ color: "rgba(3, 105, 161, 0.08)" }}
+                  onPress={() => {
+                    setIsMenuOpen(false);
+                    onEdit();
+                  }}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit ${event.title}`}
                 >
-                  Delete Event
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        </Modal>
+                  <View
+                    style={[styles.dropdownIconBox, styles.dropdownIconBoxEdit]}
+                  >
+                    <Feather name="edit-2" size={13} color={colors.semantic.sky.deep} />
+                  </View>
+                  <Text style={styles.dropdownItemText} maxFontSizeMultiplier={1.2}>
+                    Edit Event
+                  </Text>
+                </Pressable>
+
+                <View style={styles.dropdownDivider} />
+
+                {/* Delete Event */}
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.dropdownItem,
+                    pressed && styles.dropdownItemPressed,
+                  ]}
+                  android_ripple={{ color: "rgba(190, 18, 60, 0.08)" }}
+                  onPress={() => {
+                    setIsMenuOpen(false);
+                    onDelete();
+                  }}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${event.title}`}
+                >
+                  <View
+                    style={[styles.dropdownIconBox, styles.dropdownIconBoxDelete]}
+                  >
+                    <Feather name="trash-2" size={13} color={colors.semantic.rose.deep} />
+                  </View>
+                  <Text
+                    style={[
+                      styles.dropdownItemText,
+                      styles.dropdownItemTextDelete,
+                    ]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    Delete Event
+                  </Text>
+                </Pressable>
+              </View>
+            </Pressable>
+          </Modal>
+        )}
       </View>
     );
   },
@@ -359,7 +366,7 @@ const styles = StyleSheet.create({
   },
   bottomBorder: {
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: colors.slate100,
   },
   leftCol: {
     marginRight: 12,
@@ -381,15 +388,20 @@ const styles = StyleSheet.create({
     minWidth: 54,
   },
   dateMonth: {
+    fontFamily,
     fontSize: 9,
     fontWeight: "800",
     letterSpacing: 0.5,
     textTransform: "uppercase",
+    includeFontPadding: false,
   },
   dateDay: {
+    fontFamily,
     fontSize: 14,
     fontWeight: "800",
     lineHeight: 18,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   centerCol: {
     flex: 1,
@@ -398,47 +410,54 @@ const styles = StyleSheet.create({
   tagRow: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 6,
     marginBottom: 4,
   },
   categoryPill: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 2.5,
     borderRadius: 6,
   },
   categoryPillText: {
+    fontFamily,
     fontSize: 11,
     fontWeight: "700",
+    includeFontPadding: false,
   },
   subTagPill: {
     paddingHorizontal: 6,
-    paddingVertical: 1.5,
+    paddingVertical: 2,
     borderRadius: 4,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
   },
   strictPill: {
-    backgroundColor: "#dc2626",
+    backgroundColor: colors.semantic.red.accent,
   },
   subTagText: {
+    fontFamily,
     fontSize: 10,
     fontWeight: "700",
-    color: "#64748b",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   strictText: {
-    color: "#ffffff",
+    color: colors.white,
     fontWeight: "900",
     letterSpacing: 0.3,
   },
   title: {
+    fontFamily,
     fontSize: 14.5,
     fontWeight: "700",
-    color: "#0f172a",
+    color: colors.navyInk,
     lineHeight: 20,
     marginBottom: 3,
   },
   subtitle: {
+    fontFamily,
     fontSize: 12,
-    color: "#64748b",
+    color: colors.slate600,
     lineHeight: 17,
   },
   rightCol: {
@@ -447,11 +466,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   moreBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
+  },
+  moreBtnPressed: {
+    opacity: 0.75,
   },
   menuBackdrop: {
     flex: 1,
@@ -459,25 +482,25 @@ const styles = StyleSheet.create({
   },
   dropdownMenu: {
     position: "absolute",
-    minWidth: 155,
-    backgroundColor: "#ffffff",
+    minWidth: 162,
+    backgroundColor: colors.white,
     borderRadius: 14,
     paddingVertical: 5,
     paddingHorizontal: 5,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
-    shadowColor: "#0f172a",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 8,
+    borderColor: colors.slate200,
+    elevation: 4,
   },
   dropdownItem: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 42,
     paddingVertical: 8,
     paddingHorizontal: 8,
     borderRadius: 9,
+  },
+  dropdownItemPressed: {
+    backgroundColor: colors.adminBackground,
   },
   dropdownIconBox: {
     width: 26,
@@ -488,22 +511,24 @@ const styles = StyleSheet.create({
     marginRight: 9,
   },
   dropdownIconBoxEdit: {
-    backgroundColor: "#e0f2fe",
+    backgroundColor: colors.semantic.sky.soft,
   },
   dropdownIconBoxDelete: {
-    backgroundColor: "#fff1f2",
+    backgroundColor: colors.semantic.rose.tint,
   },
   dropdownItemText: {
+    fontFamily,
     fontSize: 13,
     fontWeight: "600",
-    color: "#0f172a",
+    color: colors.navyInk,
+    includeFontPadding: false,
   },
   dropdownItemTextDelete: {
-    color: "#e11d48",
+    color: colors.semantic.rose.deep,
   },
   dropdownDivider: {
     height: 1,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     marginVertical: 3,
     marginHorizontal: 4,
   },

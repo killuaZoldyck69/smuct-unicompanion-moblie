@@ -3,20 +3,20 @@ import {
   getBusSchedulesAPI,
   createBusRouteAPI,
   deleteBusRouteAPI,
-  getAcademicCalendarsAPI,
-  getCurrentAcademicCalendarAPI,
-  getUpcomingAcademicEventsAPI,
-  getAdminCalendarsAPI,
-  getCalendarByIdAPI,
-  createAcademicCalendarAPI,
-  updateAcademicCalendarAPI,
-  updateCalendarStatusAPI,
-  duplicateAcademicCalendarAPI,
-  deleteAcademicCalendarAPI,
-  createCalendarEventAPI,
-  updateCalendarEventAPI,
-  deleteCalendarEventAPI,
-  importCalendarCsvAPI,
+  getAcademicCalendars,
+  getCurrentAcademicCalendar,
+  getUpcomingAcademicEvents,
+  getAdminCalendars,
+  getCalendarById,
+  createAcademicCalendar,
+  updateAcademicCalendar,
+  updateCalendarStatus,
+  duplicateAcademicCalendar,
+  deleteAcademicCalendar,
+  createCalendarEvent,
+  updateCalendarEvent,
+  deleteCalendarEvent,
+  importCalendarCsv,
   getTeachersDirectoryAPI,
   CreateAcademicCalendarInput,
   UpdateAcademicCalendarInput,
@@ -31,8 +31,10 @@ import { CreateBusRouteInput } from "./types";
 
 const calendarKeys = {
   all: ["academicCalendars"] as const,
+  root: ["academicCalendar"] as const,
   current: ["academicCalendar", "current"] as const,
   detail: (id: string) => ["academicCalendar", id] as const,
+  adminRoot: ["adminCalendars"] as const,
   admin: (status?: CalendarStatus, page = 1, limit = 25) =>
     ["adminCalendars", status ?? "all", page, limit] as const,
   upcoming: ["academicEvents", "upcoming"] as const,
@@ -73,7 +75,7 @@ export const useDeleteBusRoute = () => {
 export const useAcademicCalendars = (enabled = true) =>
   useQuery<AcademicCalendarItem[], Error>({
     queryKey: calendarKeys.all,
-    queryFn: () => getAcademicCalendarsAPI(),
+    queryFn: ({ signal }) => getAcademicCalendars(1, 25, signal),
     enabled,
     ...CALENDAR_CACHE,
   });
@@ -81,7 +83,7 @@ export const useAcademicCalendars = (enabled = true) =>
 export const useCurrentAcademicCalendar = (enabled = true) =>
   useQuery<AcademicCalendarItem | null, Error>({
     queryKey: calendarKeys.current,
-    queryFn: () => getCurrentAcademicCalendarAPI(),
+    queryFn: ({ signal }) => getCurrentAcademicCalendar(signal),
     enabled,
     ...CALENDAR_CACHE,
   });
@@ -89,14 +91,14 @@ export const useCurrentAcademicCalendar = (enabled = true) =>
 export const useUpcomingAcademicEvents = () =>
   useQuery<AcademicEventItem[], Error>({
     queryKey: calendarKeys.upcoming,
-    queryFn: () => getUpcomingAcademicEventsAPI(),
+    queryFn: ({ signal }) => getUpcomingAcademicEvents(undefined, signal),
     ...CALENDAR_CACHE,
   });
 
 const invalidateCalendarQueries = (qc: ReturnType<typeof useQueryClient>, calendarId?: string) => {
-  qc.invalidateQueries({ queryKey: ["academicCalendars"] });
-  qc.invalidateQueries({ queryKey: ["academicCalendar"] });
-  qc.invalidateQueries({ queryKey: ["adminCalendars"] });
+  qc.invalidateQueries({ queryKey: calendarKeys.all });
+  qc.invalidateQueries({ queryKey: calendarKeys.root });
+  qc.invalidateQueries({ queryKey: calendarKeys.adminRoot });
   qc.invalidateQueries({ queryKey: calendarKeys.upcoming });
   if (calendarId) {
     qc.invalidateQueries({ queryKey: calendarKeys.detail(calendarId) });
@@ -113,23 +115,22 @@ export const useAdminCalendars = (
 ) =>
   useQuery<AcademicCalendarListResponse, Error>({
     queryKey: calendarKeys.admin(status, page, limit),
-    queryFn: () => getAdminCalendarsAPI(status, page, limit),
+    queryFn: ({ signal }) => getAdminCalendars(status, page, limit, signal),
     enabled,
-    staleTime: 1000 * 60 * 5,
-    gcTime: 1000 * 60 * 30,
+    ...CALENDAR_CACHE,
   });
 
 export const useCalendarDetails = (id?: string) =>
   useQuery({
     queryKey: calendarKeys.detail(id ?? ""),
-    queryFn: () => (id ? getCalendarByIdAPI(id) : null),
+    queryFn: ({ signal }) => (id ? getCalendarById(id, signal) : null),
     enabled: !!id,
   });
 
 export const useCreateCalendar = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: CreateAcademicCalendarInput) => createAcademicCalendarAPI(data),
+    mutationFn: (data: CreateAcademicCalendarInput) => createAcademicCalendar(data),
     onSuccess: () => {
       invalidateCalendarQueries(qc);
     },
@@ -140,7 +141,7 @@ export const useUpdateCalendar = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateAcademicCalendarInput }) =>
-      updateAcademicCalendarAPI(id, data),
+      updateAcademicCalendar(id, data),
     onSuccess: (_, { id }) => {
       invalidateCalendarQueries(qc, id);
     },
@@ -151,10 +152,9 @@ export const useUpdateCalendarStatus = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: CalendarStatus }) =>
-      updateCalendarStatusAPI(id, status),
+      updateCalendarStatus(id, status),
     onSuccess: (_, { id }) => {
       invalidateCalendarQueries(qc, id);
-      qc.invalidateQueries({ queryKey: calendarKeys.current });
     },
   });
 };
@@ -162,7 +162,7 @@ export const useUpdateCalendarStatus = () => {
 export const useDuplicateCalendar = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => duplicateAcademicCalendarAPI(id),
+    mutationFn: (id: string) => duplicateAcademicCalendar(id),
     onSuccess: () => {
       invalidateCalendarQueries(qc);
     },
@@ -172,10 +172,9 @@ export const useDuplicateCalendar = () => {
 export const useDeleteCalendar = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => deleteAcademicCalendarAPI(id),
+    mutationFn: (id: string) => deleteAcademicCalendar(id),
     onSuccess: () => {
       invalidateCalendarQueries(qc);
-      qc.invalidateQueries({ queryKey: calendarKeys.current });
     },
   });
 };
@@ -184,7 +183,7 @@ export const useCreateCalendarEvent = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ calendarId, data }: { calendarId: string; data: CreateEventInput }) =>
-      createCalendarEventAPI(calendarId, data),
+      createCalendarEvent(calendarId, data),
     onSuccess: (_, { calendarId }) => {
       invalidateCalendarQueries(qc, calendarId);
     },
@@ -202,7 +201,7 @@ export const useUpdateCalendarEvent = () => {
       calendarId: string;
       eventId: string;
       data: UpdateEventInput;
-    }) => updateCalendarEventAPI(calendarId, eventId, data),
+    }) => updateCalendarEvent(calendarId, eventId, data),
     onSuccess: (_, { calendarId }) => {
       invalidateCalendarQueries(qc, calendarId);
     },
@@ -213,7 +212,7 @@ export const useDeleteCalendarEvent = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ calendarId, eventId }: { calendarId: string; eventId: string }) =>
-      deleteCalendarEventAPI(calendarId, eventId),
+      deleteCalendarEvent(calendarId, eventId),
     onSuccess: (_, { calendarId }) => {
       invalidateCalendarQueries(qc, calendarId);
     },
@@ -224,7 +223,7 @@ export const useImportCalendarCsv = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ calendarId, csvContent }: { calendarId: string; csvContent: string }) =>
-      importCalendarCsvAPI(calendarId, csvContent),
+      importCalendarCsv(calendarId, csvContent),
     onSuccess: (_, { calendarId }) => {
       invalidateCalendarQueries(qc, calendarId);
     },

@@ -3,19 +3,17 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   LayoutAnimation,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { AcademicCalendarItem } from "@/services/calendar-service";
 import { universityPrograms, getProgramShortName } from "@/data/programs";
-import { BENTO_COLORS } from "../constants";
+import { colors } from "@/theme/colors";
+import { BENTO_COLORS, fontFamily } from "../constants";
 
 interface CalendarHeroBentoGridProps {
   calendar: AcademicCalendarItem;
-  totalWeeks?: number;
-  currentWeek?: number;
-  daysRemaining?: number;
   onManageCohorts: () => void;
 }
 
@@ -23,7 +21,11 @@ const COLLAPSED_LIMIT = 6;
 
 function getFacultyPillTheme(facultyOrProgName?: string) {
   if (!facultyOrProgName) {
-    return { color: "#0284c7", bg: "#f0f9ff", border: "#bae6fd" };
+    return {
+      color: colors.semantic.sky.deep,
+      bg: colors.semantic.sky.tint,
+      border: colors.semantic.sky.border,
+    };
   }
   const upper = facultyOrProgName.toUpperCase();
   if (
@@ -33,7 +35,11 @@ function getFacultyPillTheme(facultyOrProgName?: string) {
     upper.includes("CSIT") ||
     upper.includes("COMPUTER")
   ) {
-    return { color: "#0284c7", bg: "#f0f9ff", border: "#bae6fd" };
+    return {
+      color: colors.semantic.sky.deep,
+      bg: colors.semantic.sky.tint,
+      border: colors.semantic.sky.border,
+    };
   }
   if (
     upper.includes("DESIGN") ||
@@ -45,7 +51,11 @@ function getFacultyPillTheme(facultyOrProgName?: string) {
     upper.includes("APPAREL") ||
     upper.includes("INTERIOR")
   ) {
-    return { color: "#7c3aed", bg: "#faf5ff", border: "#e9d5ff" };
+    return {
+      color: colors.semantic.violet.deep,
+      bg: colors.semantic.violet.tint,
+      border: colors.semantic.violet.border,
+    };
   }
   if (
     upper.includes("BUSINESS") ||
@@ -53,7 +63,7 @@ function getFacultyPillTheme(facultyOrProgName?: string) {
     upper.includes("BBA") ||
     upper.includes("MBA")
   ) {
-    return { color: "#0d9488", bg: "#f0fdfa", border: "#99f6e4" };
+    return { color: "#0f766e", bg: "#f0fdfa", border: "#99f6e4" };
   }
   if (
     upper.includes("HUMANITIES") ||
@@ -68,7 +78,11 @@ function getFacultyPillTheme(facultyOrProgName?: string) {
     upper.includes("ISLAMIC") ||
     upper.includes("SOCIOLOGY")
   ) {
-    return { color: "#e11d48", bg: "#fff1f2", border: "#fecdd3" };
+    return {
+      color: colors.semantic.rose.deep,
+      bg: colors.semantic.rose.tint,
+      border: colors.semantic.rose.border,
+    };
   }
   if (
     upper.includes("FINE") ||
@@ -79,9 +93,17 @@ function getFacultyPillTheme(facultyOrProgName?: string) {
     upper.includes("MUSIC") ||
     upper.includes("DANCE")
   ) {
-    return { color: "#d97706", bg: "#fffbeb", border: "#fde68a" };
+    return {
+      color: colors.semantic.amber.deep,
+      bg: colors.semantic.amber.tint,
+      border: colors.semantic.amber.border,
+    };
   }
-  return { color: "#475569", bg: "#f8fafc", border: "#e2e8f0" };
+  return {
+    color: colors.slate600,
+    bg: colors.adminBackground,
+    border: colors.slate200,
+  };
 }
 
 export const CalendarHeroBentoGrid: React.FC<CalendarHeroBentoGridProps> = ({
@@ -152,17 +174,19 @@ export const CalendarHeroBentoGrid: React.FC<CalendarHeroBentoGridProps> = ({
         {/* Top Chips Row */}
         <View style={styles.topChipsRow}>
           <View style={styles.ayChip}>
-            <Feather name="calendar" size={11} color="#0284c7" />
-            <Text style={styles.ayChipText}>
+            <Feather name="calendar" size={11} color={colors.semantic.sky.deep} />
+            <Text style={styles.ayChipText} maxFontSizeMultiplier={1.15}>
               {calendar.semester} {calendar.academicYear ? `• AY ${calendar.academicYear}` : ""}
             </Text>
           </View>
 
           <View style={styles.durationChip}>
-            <Text style={styles.durationChipText}>{durationLabel}</Text>
+            <Text style={styles.durationChipText} maxFontSizeMultiplier={1.15}>
+              {durationLabel}
+            </Text>
           </View>
 
-          {/* Status Badge (LIVE / DRAFT / ARCHIVED) */}
+          {/* Status Badge (Active / Draft / Archived) */}
           <View
             style={[
               styles.statusChip,
@@ -176,18 +200,19 @@ export const CalendarHeroBentoGrid: React.FC<CalendarHeroBentoGridProps> = ({
             <View
               style={[
                 styles.statusDot,
-                isPub && { backgroundColor: "#059669" },
-                isDraft && { backgroundColor: "#d97706" },
-                !isPub && !isDraft && { backgroundColor: "#64748b" },
+                isPub && { backgroundColor: colors.semantic.emerald.accent },
+                isDraft && { backgroundColor: colors.semantic.amber.accent },
+                !isPub && !isDraft && { backgroundColor: colors.slate500 },
               ]}
             />
             <Text
               style={[
                 styles.statusChipText,
-                isPub && { color: "#047857" },
-                isDraft && { color: "#b45309" },
-                !isPub && !isDraft && { color: "#475569" },
+                isPub && { color: colors.semantic.emerald.darker },
+                isDraft && { color: colors.semantic.amber.deep },
+                !isPub && !isDraft && { color: colors.slate600 },
               ]}
+              maxFontSizeMultiplier={1.15}
             >
               {isPub ? "Active" : isDraft ? "Draft" : "Archived"}
             </Text>
@@ -206,31 +231,39 @@ export const CalendarHeroBentoGrid: React.FC<CalendarHeroBentoGridProps> = ({
         <View style={styles.cohortsSection}>
           <View style={styles.cohortsHeader}>
             <View style={styles.cohortsHeaderLeft}>
-              <Text style={styles.cohortsLabel}>TARGET COHORTS</Text>
+              <Text style={styles.cohortsLabel} maxFontSizeMultiplier={1.2}>
+                TARGET COHORTS
+              </Text>
               {!isGlobalAudience && targetedProgramsList.length > 0 && (
                 <View style={styles.countBadge}>
-                  <Text style={styles.countBadgeText}>
+                  <Text style={styles.countBadgeText} maxFontSizeMultiplier={1.15}>
                     {targetedProgramsList.length} Selected
                   </Text>
                 </View>
               )}
             </View>
 
-            <TouchableOpacity
+            <Pressable
               onPress={onManageCohorts}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={styles.manageLink}
+              android_ripple={{ color: "rgba(79, 70, 229, 0.12)" }}
+              style={({ pressed }) => [styles.manageLink, pressed && styles.linkPressed]}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Manage target cohorts"
             >
-              <Text style={styles.manageText}>Manage ↗</Text>
-            </TouchableOpacity>
+              <Text style={styles.manageText} maxFontSizeMultiplier={1.2}>
+                Manage ↗
+              </Text>
+            </Pressable>
           </View>
 
           {/* Cohorts Pills Flow */}
           <View style={styles.cohortPillsRow}>
             {isGlobalAudience ? (
               <View style={[styles.cohortPill, styles.globalPill]}>
-                <Feather name="globe" size={12} color="#0284c7" />
-                <Text style={[styles.cohortText, { color: "#0284c7" }]}>
+                <Feather name="globe" size={12} color={colors.semantic.sky.deep} />
+                <Text style={[styles.cohortText, { color: colors.semantic.sky.deep }]}>
                   All Faculties & Programs (Universal)
                 </Text>
               </View>
@@ -264,12 +297,20 @@ export const CalendarHeroBentoGrid: React.FC<CalendarHeroBentoGridProps> = ({
 
                 {/* Inline expand/collapse pill */}
                 {hasMoreThanLimit && (
-                  <TouchableOpacity
+                  <Pressable
                     onPress={toggleExpand}
-                    activeOpacity={0.75}
-                    style={styles.morePill}
+                    android_ripple={{ color: "rgba(79, 70, 229, 0.14)" }}
+                    style={({ pressed }) => [styles.morePill, pressed && styles.linkPressed]}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isExpanded }}
+                    accessibilityLabel={
+                      isExpanded
+                        ? "Collapse cohort list"
+                        : `Show ${targetedProgramsList.length - COLLAPSED_LIMIT} more cohorts`
+                    }
                   >
-                    <Text style={styles.morePillText}>
+                    <Text style={styles.morePillText} maxFontSizeMultiplier={1.15}>
                       {isExpanded
                         ? "Collapse"
                         : `+${targetedProgramsList.length - COLLAPSED_LIMIT} more`}
@@ -277,9 +318,9 @@ export const CalendarHeroBentoGrid: React.FC<CalendarHeroBentoGridProps> = ({
                     <Feather
                       name={isExpanded ? "chevron-up" : "chevron-down"}
                       size={11}
-                      color="#4f46e5"
+                      color={colors.semantic.indigo.solid}
                     />
-                  </TouchableOpacity>
+                  </Pressable>
                 )}
               </>
             ) : targetedFacultiesList.length > 0 ? (
@@ -307,8 +348,8 @@ export const CalendarHeroBentoGrid: React.FC<CalendarHeroBentoGridProps> = ({
               ))
             ) : (
               <View style={[styles.cohortPill, styles.globalPill]}>
-                <Feather name="globe" size={12} color="#0284c7" />
-                <Text style={[styles.cohortText, { color: "#0284c7" }]}>
+                <Feather name="globe" size={12} color={colors.semantic.sky.deep} />
+                <Text style={[styles.cohortText, { color: colors.semantic.sky.deep }]}>
                   All Faculties & Programs
                 </Text>
               </View>
@@ -325,16 +366,17 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 20,
+    backgroundColor: colors.white,
+    borderRadius: BENTO_COLORS.cardRadius,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
-    ...BENTO_COLORS.shadow,
+    borderColor: colors.slate200,
+    elevation: 1,
   },
   topChipsRow: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 6,
     marginBottom: 8,
   },
@@ -342,26 +384,34 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#e0f2fe",
+    backgroundColor: colors.semantic.sky.soft,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
   },
   ayChipText: {
+    fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   durationChip: {
-    backgroundColor: "#f3e8ff",
+    backgroundColor: colors.semantic.violet.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.violet.border,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 2.5,
     borderRadius: 6,
   },
   durationChipText: {
+    fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#7e22ce",
+    color: colors.semantic.violet.deep,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statusChip: {
     flexDirection: "row",
@@ -373,16 +423,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   statusChipLive: {
-    backgroundColor: "#ecfdf5",
-    borderColor: "#a7f3d0",
+    backgroundColor: colors.semantic.emerald.tint,
+    borderColor: colors.semantic.emerald.mintBorderStrong,
   },
   statusChipDraft: {
-    backgroundColor: "#fffbeb",
-    borderColor: "#fde68a",
+    backgroundColor: colors.semantic.amber.tint,
+    borderColor: colors.semantic.amber.border,
   },
   statusChipArchived: {
-    backgroundColor: "#f1f5f9",
-    borderColor: "#e2e8f0",
+    backgroundColor: colors.slate100,
+    borderColor: colors.slate200,
   },
   statusDot: {
     width: 5,
@@ -390,87 +440,86 @@ const styles = StyleSheet.create({
     borderRadius: 2.5,
   },
   statusChipText: {
+    fontFamily,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.3,
+    includeFontPadding: false,
   },
   mainTitle: {
+    fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: -0.3,
     marginBottom: 4,
   },
   subtitle: {
+    fontFamily,
     fontSize: 12,
-    color: "#64748b",
+    color: colors.slate600,
     lineHeight: 17,
     marginBottom: 14,
   },
   cohortsSection: {
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
+    borderTopColor: colors.slate100,
   },
   cohortsHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 8,
+    gap: 8,
   },
   cohortsHeaderLeft: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    flexShrink: 1,
   },
   cohortsLabel: {
+    fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#94a3b8",
+    color: colors.slate600,
     letterSpacing: 0.5,
-  },
-  cohortsHeaderRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+    includeFontPadding: false,
   },
   countBadge: {
-    backgroundColor: "#eff6ff",
+    backgroundColor: colors.semantic.blue.tint,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: "#dbeafe",
+    borderColor: colors.semantic.blue.border,
   },
   countBadgeText: {
-    fontSize: 9,
+    fontFamily,
+    fontSize: 9.5,
     fontWeight: "800",
-    color: "#2563eb",
-  },
-  collapseToggleBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    backgroundColor: "#f5f3ff",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#ede9fe",
-  },
-  collapseToggleText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#6366f1",
+    color: colors.semantic.blue.darker,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   manageLink: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 28,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    overflow: "hidden",
+  },
+  linkPressed: {
+    opacity: 0.78,
   },
   manageText: {
-    fontSize: 11,
+    fontFamily,
+    fontSize: 11.5,
     fontWeight: "700",
-    color: "#6366f1",
+    color: colors.semantic.indigo.solid,
+    includeFontPadding: false,
   },
   cohortPillsRow: {
     flexDirection: "row",
@@ -487,8 +536,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   globalPill: {
-    backgroundColor: "#e0f2fe",
-    borderColor: "#bae6fd",
+    backgroundColor: colors.semantic.sky.soft,
+    borderColor: colors.semantic.sky.border,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
@@ -499,14 +548,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 6,
-    backgroundColor: "#eef2ff",
+    backgroundColor: colors.semantic.indigo.tint,
     borderWidth: 1,
-    borderColor: "#c7d2fe",
+    borderColor: colors.semantic.indigo.border,
+    overflow: "hidden",
   },
   morePillText: {
+    fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#4f46e5",
+    color: colors.semantic.indigo.solid,
+    includeFontPadding: false,
   },
   cohortDot: {
     width: 6,
@@ -514,7 +566,9 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   cohortText: {
+    fontFamily,
     fontSize: 11,
     fontWeight: "700",
+    includeFontPadding: false,
   },
 });

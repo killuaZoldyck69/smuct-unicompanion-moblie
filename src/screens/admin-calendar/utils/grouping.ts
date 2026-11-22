@@ -107,17 +107,13 @@ function isSamePhaseBlock(
   }
   const nextStart = cleanDateYmd(nextEvent.startDate);
 
-  try {
-    const endMs = new Date(maxCurrentEnd).getTime();
-    const startMs = new Date(nextStart).getTime();
-    if (!isNaN(endMs) && !isNaN(startMs)) {
-      const gapDays = Math.round((startMs - endMs) / (1000 * 60 * 60 * 24));
-      if (gapDays > 7) {
-        return false;
-      }
+  const endMs = new Date(maxCurrentEnd).getTime();
+  const startMs = new Date(nextStart).getTime();
+  if (!isNaN(endMs) && !isNaN(startMs)) {
+    const gapDays = Math.round((startMs - endMs) / (1000 * 60 * 60 * 24));
+    if (gapDays > 7) {
+      return false;
     }
-  } catch {
-    // fallback
   }
 
   return true;
@@ -127,10 +123,7 @@ function isSamePhaseBlock(
  * Determines a human-readable title for consecutive null-week event blocks.
  * Dynamically derives the title from the events themselves rather than hardcoded static text.
  */
-function determinePhaseTitle(
-  events: AcademicEventItem[],
-  _previousWeekNumber: number | null,
-): string {
+function determinePhaseTitle(events: AcademicEventItem[]): string {
   if (!events || events.length === 0) return "Academic Milestone";
 
   // Single event in the phase: Use its exact title directly!
@@ -246,7 +239,6 @@ export function groupEventsChronologically(
   let currentGroupEvents: AcademicEventItem[] = [];
   let currentWeekNumber: number | null = null;
   let isCurrentGroupPhase = false;
-  let lastObservedWeekNumber: number | null = null;
 
   for (let i = 0; i < sorted.length; i++) {
     const ev = sorted[i];
@@ -260,7 +252,6 @@ export function groupEventsChronologically(
       currentGroupEvents.push(ev);
       currentWeekNumber = evWk;
       isCurrentGroupPhase = isPhaseEvent;
-      if (evWk !== null) lastObservedWeekNumber = evWk;
     } else {
       const sameGroup =
         (!isCurrentGroupPhase && !isPhaseEvent && currentWeekNumber === evWk) ||
@@ -268,24 +259,19 @@ export function groupEventsChronologically(
 
       if (sameGroup) {
         currentGroupEvents.push(ev);
-        if (evWk !== null) lastObservedWeekNumber = evWk;
       } else {
-        // Flush completed group
         groups.push(
           buildWeekGroup(
             currentGroupEvents,
             isCurrentGroupPhase,
             currentWeekNumber,
-            lastObservedWeekNumber,
             groups.length,
           ),
         );
 
-        // Start new group
         currentGroupEvents = [ev];
         currentWeekNumber = evWk;
         isCurrentGroupPhase = isPhaseEvent;
-        if (evWk !== null) lastObservedWeekNumber = evWk;
       }
     }
   }
@@ -296,7 +282,6 @@ export function groupEventsChronologically(
         currentGroupEvents,
         isCurrentGroupPhase,
         currentWeekNumber,
-        lastObservedWeekNumber,
         groups.length,
       ),
     );
@@ -309,7 +294,6 @@ function buildWeekGroup(
   events: AcademicEventItem[],
   isPhase: boolean,
   weekNumber: number | null,
-  previousWeekNumber: number | null,
   index: number,
 ): WeekGroup {
   // Sort events within group chronologically
@@ -334,7 +318,7 @@ function buildWeekGroup(
   const classDaysSummary = extractClassDaysSummary(events);
 
   if (isPhase) {
-    const title = determinePhaseTitle(events, previousWeekNumber);
+    const title = determinePhaseTitle(events);
     return {
       id: `phase-${index}-${minStart}`,
       type: "PHASE",

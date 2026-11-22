@@ -1,9 +1,11 @@
 import React from "react";
-import { View, Text, StyleSheet, Platform } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { AcademicEventItem } from "@/services/calendar-service";
+import { colors } from "@/theme/colors";
+import { formatEventMonthYear, formatShortMonthDay } from "@/utils/calendar-date";
 import { BENTO_COLORS, CATEGORY_CONFIG, fontFamily } from "../constants";
-import { getMonthAndDay, calculateDurationDays } from "../utils";
+import { calculateDurationDays } from "../utils";
 
 interface TimelineEventCardProps {
   event: AcademicEventItem;
@@ -12,33 +14,14 @@ interface TimelineEventCardProps {
 }
 
 const CARD_ACCENT_STYLES: Partial<Record<string, object>> = {
-  EXAM: { borderRightWidth: 3.5, borderRightColor: "#facc15" },
-  REGISTRATION: { borderLeftWidth: 3.5, borderLeftColor: "#60a5fa" },
-  HOLIDAY: { borderLeftWidth: 3.5, borderLeftColor: "#34d399" },
-  DEADLINE: { borderRightWidth: 3.5, borderRightColor: "#fb7185" },
-  MAKEUP_CLASS: { borderRightWidth: 3.5, borderRightColor: "#f43f5e" },
+  EXAM: { borderRightWidth: 3.5, borderRightColor: colors.semantic.amber.solid },
+  REGISTRATION: { borderLeftWidth: 3.5, borderLeftColor: colors.semantic.violet.solid },
+  HOLIDAY: { borderLeftWidth: 3.5, borderLeftColor: colors.semantic.emerald.accent },
+  DEADLINE: { borderRightWidth: 3.5, borderRightColor: colors.semantic.rose.solid },
+  MAKEUP_CLASS: { borderRightWidth: 3.5, borderRightColor: "#0e7490" },
 };
 
-const DEFAULT_CARD_ACCENT = { borderLeftWidth: 3.5, borderLeftColor: "#93c5fd" };
-
-const formatShortMonthDay = (dateStr?: string | null): string => {
-  if (!dateStr) return "TBA";
-  const { month, day } = getMonthAndDay(dateStr);
-  const m = month.length > 0 ? month.charAt(0) + month.slice(1).toLowerCase() : "";
-  return `${m} ${parseInt(day, 10)}`;
-};
-
-const getEventMonthYear = (dateStr?: string | null): string => {
-  if (!dateStr) return "";
-  const m = dateStr.match(/^(\d{4})-(\d{2})/);
-  if (m) {
-    const d = new Date(+m[1], +m[2] - 1, 1);
-    return d.toLocaleDateString("en-US", { month: "short", year: "numeric" }).toUpperCase();
-  }
-  return new Date(dateStr)
-    .toLocaleDateString("en-US", { month: "short", year: "numeric" })
-    .toUpperCase();
-};
+const DEFAULT_CARD_ACCENT = { borderLeftWidth: 3.5, borderLeftColor: colors.semantic.sky.solid };
 
 export const TimelineEventCard: React.FC<TimelineEventCardProps> = React.memo(
   ({ event, isLast, highlight }) => {
@@ -63,13 +46,17 @@ export const TimelineEventCard: React.FC<TimelineEventCardProps> = React.memo(
         <View style={styles.content}>
           {event.category === "MAKEUP_CLASS" ? (
             <View style={styles.makeupPill}>
-              <Feather name="clock" size={11} color="#ffffff" style={styles.pillIcon} />
-              <Text style={styles.makeupPillText}>MAKEUP CLASS</Text>
+              <Feather name="clock" size={11} color={colors.white} style={styles.pillIcon} />
+              <Text style={styles.makeupPillText} maxFontSizeMultiplier={1.2}>
+                MAKEUP CLASS
+              </Text>
             </View>
           ) : event.isHoliday ? (
             <View style={styles.holidayPill}>
-              <Feather name="sun" size={11} color="#047857" style={styles.pillIcon} />
-              <Text style={styles.holidayPillText}>UNIVERSITY HOLIDAY</Text>
+              <Feather name="sun" size={11} color={colors.semantic.emerald.darker} style={styles.pillIcon} />
+              <Text style={styles.holidayPillText} maxFontSizeMultiplier={1.2}>
+                UNIVERSITY HOLIDAY
+              </Text>
             </View>
           ) : null}
 
@@ -81,10 +68,12 @@ export const TimelineEventCard: React.FC<TimelineEventCardProps> = React.memo(
           >
             <View style={styles.cardHeader}>
               <View style={styles.headerLeft}>
-                <Text style={styles.monthYear}>{getEventMonthYear(event.startDate)}</Text>
+                <Text style={styles.monthYear} maxFontSizeMultiplier={1.2}>
+                  {formatEventMonthYear(event.startDate)}
+                </Text>
                 <View style={styles.durationBadge}>
-                  <Feather name="clock" size={10} color="#475569" style={styles.pillIcon} />
-                  <Text style={styles.durationText}>
+                  <Feather name="clock" size={10} color={colors.slate600} style={styles.pillIcon} />
+                  <Text style={styles.durationText} maxFontSizeMultiplier={1.2}>
                     {totalDays} {totalDays === 1 ? "Day" : "Days"}
                   </Text>
                 </View>
@@ -104,29 +93,41 @@ export const TimelineEventCard: React.FC<TimelineEventCardProps> = React.memo(
             {isMultiDay ? (
               <View style={styles.rangeFooter}>
                 <View style={styles.rangeCol}>
-                  <Text style={styles.rangeLabel}>Starts</Text>
-                  <Text style={styles.rangeDate}>{formatShortMonthDay(event.startDate)}</Text>
+                  <Text style={styles.rangeLabel} maxFontSizeMultiplier={1.2}>
+                    Starts
+                  </Text>
+                  <Text style={styles.rangeDate} maxFontSizeMultiplier={1.25}>
+                    {formatShortMonthDay(event.startDate)}
+                  </Text>
                 </View>
                 <View style={styles.rangeCenter}>
                   <View style={styles.rangeLine} />
                   <View style={styles.rangeBadge}>
-                    <Text style={styles.rangeBadgeText}>{totalDays} Days Total</Text>
+                    <Text style={styles.rangeBadgeText} maxFontSizeMultiplier={1.2}>
+                      {totalDays} Days Total
+                    </Text>
                   </View>
                   <View style={styles.rangeLine} />
                 </View>
                 <View style={styles.rangeCol}>
-                  <Text style={styles.rangeLabel}>Ends</Text>
-                  <Text style={styles.rangeDate}>{formatShortMonthDay(event.endDate)}</Text>
+                  <Text style={styles.rangeLabel} maxFontSizeMultiplier={1.2}>
+                    Ends
+                  </Text>
+                  <Text style={styles.rangeDate} maxFontSizeMultiplier={1.25}>
+                    {formatShortMonthDay(event.endDate)}
+                  </Text>
                 </View>
               </View>
             ) : (
               <View style={styles.singleFooter}>
                 <View style={[styles.singleDot, { backgroundColor: catConfig.pillText }]} />
-                <Text style={styles.singleText}>
+                <Text style={styles.singleText} numberOfLines={1} maxFontSizeMultiplier={1.25}>
                   {formatShortMonthDay(event.startDate)} — {catConfig.label}
                 </Text>
                 <View style={styles.singleBadge}>
-                  <Text style={styles.singleBadgeText}>1 Day</Text>
+                  <Text style={styles.singleBadgeText} maxFontSizeMultiplier={1.2}>
+                    1 Day
+                  </Text>
                 </View>
               </View>
             )}
@@ -152,7 +153,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: -16,
     width: 2,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
   },
   lineLast: {
     bottom: "50%",
@@ -183,66 +184,53 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-    backgroundColor: "#f43f5e",
+    backgroundColor: "#0e7490",
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: BENTO_COLORS.pillRadius,
     marginBottom: 8,
-    ...Platform.select({
-      web: { boxShadow: "0 2px 8px rgba(244, 63, 94, 0.28)" } as any,
-      default: { elevation: 2 },
-    }),
+    elevation: 1,
   },
   makeupPillText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "900",
-    color: "#ffffff",
+    color: colors.white,
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   holidayPill: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-    backgroundColor: "#d1fae5",
+    backgroundColor: colors.semantic.emerald.border,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: BENTO_COLORS.pillRadius,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: "#a7f3d0",
+    borderColor: colors.semantic.emerald.mintBorderStrong,
   },
   holidayPillText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "800",
-    color: "#047857",
+    color: colors.semantic.emerald.darker,
     letterSpacing: 0.3,
+    includeFontPadding: false,
   },
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 22,
+    backgroundColor: colors.white,
+    borderRadius: BENTO_COLORS.cardRadius,
     padding: 16,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
-    ...Platform.select({
-      web: { boxShadow: "0 3px 12px rgba(0, 0, 0, 0.04)" } as any,
-      default: {
-        elevation: 2,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.04,
-        shadowRadius: 6,
-      },
-    }),
+    borderColor: colors.slate200,
+    elevation: 1,
   },
   cardHighlight: {
-    borderColor: "#93c5fd",
-    backgroundColor: "#f8fafc",
-    ...Platform.select({
-      web: { boxShadow: "0 4px 16px rgba(59, 130, 246, 0.16)" } as any,
-      default: { elevation: 3 },
-    }),
+    borderColor: colors.semantic.sky.accent,
+    backgroundColor: colors.adminBackground,
+    elevation: 2,
   },
   cardHeader: {
     flexDirection: "row",
@@ -259,25 +247,29 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "800",
-    color: "#64748b",
+    color: colors.slate600,
     letterSpacing: 0.8,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   durationBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
   },
   durationText: {
     fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#475569",
+    color: colors.slate600,
     letterSpacing: 0.2,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   iconCircle: {
     width: 26,
@@ -297,20 +289,20 @@ const styles = StyleSheet.create({
   desc: {
     fontFamily,
     fontSize: 12.5,
-    color: "#64748b",
+    color: colors.slate600,
     lineHeight: 18,
     marginBottom: 12,
   },
   rangeFooter: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.adminBackground,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 10,
     marginTop: 4,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.04)",
+    borderColor: colors.slate200,
   },
   rangeCol: {
     alignItems: "flex-start",
@@ -319,14 +311,17 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10,
     fontWeight: "700",
-    color: "#94a3b8",
+    color: colors.slate600,
     marginBottom: 2,
+    includeFontPadding: false,
   },
   rangeDate: {
     fontFamily,
     fontSize: 13,
     fontWeight: "800",
     color: BENTO_COLORS.deepNavy,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   rangeCenter: {
     flex: 1,
@@ -337,59 +332,64 @@ const styles = StyleSheet.create({
   rangeLine: {
     flex: 1,
     height: 1.5,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: colors.slate300,
   },
   rangeBadge: {
-    backgroundColor: "#e0f2fe",
+    backgroundColor: colors.semantic.sky.soft,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#bae6fd",
+    borderColor: colors.semantic.sky.border,
     marginHorizontal: 6,
   },
   rangeBadgeText: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
     letterSpacing: 0.3,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   singleFooter: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "stretch",
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: BENTO_COLORS.pillRadius,
     marginTop: 4,
+    gap: 6,
   },
   singleDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    marginRight: 6,
   },
   singleText: {
     fontFamily,
     fontSize: 11.5,
     fontWeight: "700",
-    color: "#334155",
+    color: colors.slate700,
     flex: 1,
+    flexShrink: 1,
   },
   singleBadge: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
   },
   singleBadgeText: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#475569",
+    color: colors.slate600,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
 });

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
+  BackHandler,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { BENTO_COLORS } from "../constants";
@@ -24,6 +25,7 @@ export interface AdminConfirmModalProps {
   confirmLabel?: string;
   cancelLabel?: string;
   isLoading?: boolean;
+  renderInline?: boolean;
 }
 
 const VARIANT_CONFIGS: Record<
@@ -40,11 +42,11 @@ const VARIANT_CONFIGS: Record<
 > = {
   archive: {
     icon: "archive",
-    iconColor: "#d97706",
+    iconColor: "#b45309",
     haloBg: "#fffbeb",
     haloBorder: "#fde68a",
     innerBg: "#fef3c7",
-    btnBg: "#d97706",
+    btnBg: "#b45309",
     defaultConfirmLabel: "Archive Calendar",
   },
   delete: {
@@ -58,11 +60,11 @@ const VARIANT_CONFIGS: Record<
   },
   publish: {
     icon: "send",
-    iconColor: "#059669",
+    iconColor: "#047857",
     haloBg: "#ecfdf5",
     haloBorder: "#a7f3d0",
     innerBg: "#d1fae5",
-    btnBg: "#059669",
+    btnBg: "#047857",
     defaultConfirmLabel: "Publish Live",
   },
   revert: {
@@ -97,9 +99,105 @@ export const AdminConfirmModal: React.FC<AdminConfirmModalProps> = ({
   confirmLabel,
   cancelLabel = "Cancel",
   isLoading = false,
+  renderInline = false,
 }) => {
   const config = VARIANT_CONFIGS[variant] || VARIANT_CONFIGS.warning;
   const effectiveConfirmLabel = confirmLabel || config.defaultConfirmLabel;
+
+  useEffect(() => {
+    if (!renderInline || !visible) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!isLoading) {
+        onClose();
+      }
+      return true;
+    });
+    return () => sub.remove();
+  }, [renderInline, visible, isLoading, onClose]);
+
+  if (!visible) return null;
+
+  const content = (
+    <View style={[styles.overlay, renderInline && styles.inlineOverlay]}>
+      {/* Backdrop tap to dismiss */}
+      <TouchableOpacity
+        style={StyleSheet.absoluteFill}
+        activeOpacity={1}
+        onPress={() => !isLoading && onClose()}
+        accessible={false}
+      />
+
+      {/* Modal Card */}
+      <View style={styles.cardContainer}>
+        {/* Visual Hero Icon Halo */}
+        <View
+          style={[
+            styles.haloOuter,
+            { backgroundColor: config.haloBg, borderColor: config.haloBorder },
+          ]}
+        >
+          <View style={[styles.haloInner, { backgroundColor: config.innerBg }]}>
+            <Feather name={config.icon} size={24} color={config.iconColor} />
+          </View>
+        </View>
+
+        {/* Title */}
+        <Text style={styles.titleText}>{title}</Text>
+
+        {/* Context Badge (e.g. "Summer 2026") */}
+        {targetBadge ? (
+          <View style={styles.targetBadge}>
+            <Feather name={targetBadgeIcon} size={12} color="#0369a1" />
+            <Text style={styles.targetBadgeText} numberOfLines={1}>
+              {targetBadge}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Explanatory Message */}
+        <Text style={styles.messageText}>{message}</Text>
+
+        {/* Buttons Row */}
+        <View style={styles.actionRow}>
+          <TouchableOpacity
+            style={styles.cancelBtn}
+            onPress={onClose}
+            disabled={isLoading}
+            activeOpacity={0.7}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={cancelLabel}
+          >
+            <Text style={styles.cancelBtnText}>{cancelLabel}</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.confirmBtn,
+              { backgroundColor: config.btnBg },
+              isLoading && styles.confirmBtnDisabled,
+            ]}
+            onPress={onConfirm}
+            disabled={isLoading}
+            activeOpacity={0.8}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={effectiveConfirmLabel}
+          >
+            {isLoading ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <Text style={styles.confirmBtnText}>{effectiveConfirmLabel}</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  );
+
+  if (renderInline) {
+    return content;
+  }
 
   return (
     <Modal
@@ -109,81 +207,7 @@ export const AdminConfirmModal: React.FC<AdminConfirmModalProps> = ({
       animationType="fade"
       onRequestClose={() => !isLoading && onClose()}
     >
-      <View style={styles.overlay}>
-        {/* Backdrop tap to dismiss */}
-        <TouchableOpacity
-          style={StyleSheet.absoluteFill}
-          activeOpacity={1}
-          onPress={() => !isLoading && onClose()}
-          accessible={false}
-        />
-
-        {/* Modal Card */}
-        <View style={styles.cardContainer}>
-          {/* Visual Hero Icon Halo */}
-          <View
-            style={[
-              styles.haloOuter,
-              { backgroundColor: config.haloBg, borderColor: config.haloBorder },
-            ]}
-          >
-            <View style={[styles.haloInner, { backgroundColor: config.innerBg }]}>
-              <Feather name={config.icon} size={24} color={config.iconColor} />
-            </View>
-          </View>
-
-          {/* Title */}
-          <Text style={styles.titleText}>{title}</Text>
-
-          {/* Context Badge (e.g. "Summer 2026") */}
-          {targetBadge ? (
-            <View style={styles.targetBadge}>
-              <Feather name={targetBadgeIcon} size={12} color="#0369a1" />
-              <Text style={styles.targetBadgeText} numberOfLines={1}>
-                {targetBadge}
-              </Text>
-            </View>
-          ) : null}
-
-          {/* Explanatory Message */}
-          <Text style={styles.messageText}>{message}</Text>
-
-          {/* Buttons Row */}
-          <View style={styles.actionRow}>
-            <TouchableOpacity
-              style={styles.cancelBtn}
-              onPress={onClose}
-              disabled={isLoading}
-              activeOpacity={0.7}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel={cancelLabel}
-            >
-              <Text style={styles.cancelBtnText}>{cancelLabel}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.confirmBtn,
-                { backgroundColor: config.btnBg },
-                isLoading && styles.confirmBtnDisabled,
-              ]}
-              onPress={onConfirm}
-              disabled={isLoading}
-              activeOpacity={0.8}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel={effectiveConfirmLabel}
-            >
-              {isLoading ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <Text style={styles.confirmBtnText}>{effectiveConfirmLabel}</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
+      {content}
     </Modal>
   );
 };
@@ -195,6 +219,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 22,
+  },
+  inlineOverlay: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 999,
+    elevation: 20,
   },
   cardContainer: {
     width: "100%",

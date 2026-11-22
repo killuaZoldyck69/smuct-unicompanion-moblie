@@ -39,7 +39,7 @@ export interface AcademicCalendarItem {
   isGlobal?: boolean;
   targetFaculties: string[];
   targetPrograms?: string[];
-  semesterDuration?: "6 Months" | "4 Months" | string | null;
+  semesterDuration?: string | null;
   targetBatch?: string | null;
   publishedAt?: string | null;
   createdBy?: string | null;
@@ -78,7 +78,7 @@ export interface CreateAcademicCalendarInput {
   academicYear: number;
   targetFaculties?: string[];
   targetPrograms?: string[];
-  semesterDuration?: "6 Months" | "4 Months" | string | null;
+  semesterDuration?: string | null;
   targetBatch?: string | null;
   status?: CalendarStatus;
   events?: Partial<AcademicEventItem>[];
@@ -90,7 +90,7 @@ export interface UpdateAcademicCalendarInput {
   academicYear?: number;
   targetFaculties?: string[];
   targetPrograms?: string[];
-  semesterDuration?: "6 Months" | "4 Months" | string | null;
+  semesterDuration?: string | null;
   targetBatch?: string | null;
   isActive?: boolean;
 }
@@ -173,38 +173,53 @@ export interface CsvValidationResult {
 // STUDENT & COMMON API
 // ==========================================
 
+export const CALENDAR_REQUEST_TIMEOUT_MS = 45_000;
+
 export const getAcademicCalendars = async (
   page = 1,
   limit = 25,
+  signal?: AbortSignal,
 ): Promise<AcademicCalendarItem[]> => {
   const res = await api.get("/calendars", {
     params: { page, limit },
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+    signal,
   });
   return res.data?.data || [];
 };
-export const getAcademicCalendarsAPI = getAcademicCalendars;
 
-export const getCurrentAcademicCalendar = async (): Promise<AcademicCalendarItem | null> => {
-  const res = await api.get("/calendars/current");
+export const getCurrentAcademicCalendar = async (
+  signal?: AbortSignal,
+): Promise<AcademicCalendarItem | null> => {
+  const res = await api.get("/calendars/current", {
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+    signal,
+  });
   return res.data?.data || null;
 };
-export const getCurrentAcademicCalendarAPI = getCurrentAcademicCalendar;
 
 export const getUpcomingAcademicEvents = async (
   limit?: number,
+  signal?: AbortSignal,
 ): Promise<AcademicEventItem[]> => {
   const res = await api.get("/calendars/events/upcoming", {
     params: limit ? { limit } : undefined,
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+    signal,
   });
   return res.data?.data || [];
 };
-export const getUpcomingAcademicEventsAPI = getUpcomingAcademicEvents;
 
-export const getCalendarById = async (id: string): Promise<AcademicCalendarItem> => {
-  const res = await api.get(`/calendars/${id}`);
+export const getCalendarById = async (
+  id: string,
+  signal?: AbortSignal,
+): Promise<AcademicCalendarItem> => {
+  const res = await api.get(`/calendars/${id}`, {
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+    signal,
+  });
   return res.data?.data;
 };
-export const getCalendarByIdAPI = getCalendarById;
 
 // ==========================================
 // ADMIN API
@@ -214,6 +229,7 @@ export const getAdminCalendars = async (
   status?: CalendarStatus,
   page = 1,
   limit = 25,
+  signal?: AbortSignal,
 ): Promise<AcademicCalendarListResponse> => {
   const res = await api.get("/calendars/admin/all", {
     params: {
@@ -221,6 +237,8 @@ export const getAdminCalendars = async (
       page,
       limit,
     },
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+    signal,
   });
 
   const payload = res.data ?? {};
@@ -236,108 +254,123 @@ export const getAdminCalendars = async (
     },
   };
 };
-export const getAdminCalendarsAPI = getAdminCalendars;
 
 export const createAcademicCalendar = async (
   data: CreateAcademicCalendarInput,
 ): Promise<AcademicCalendarItem> => {
-  const res = await api.post("/calendars", data);
+  const res = await api.post("/calendars", data, {
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
-export const createAcademicCalendarAPI = createAcademicCalendar;
 
 export const updateAcademicCalendar = async (
   id: string,
   data: UpdateAcademicCalendarInput,
 ): Promise<AcademicCalendarItem> => {
-  const res = await api.put(`/calendars/${id}`, data);
+  const res = await api.put(`/calendars/${id}`, data, {
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
-export const updateAcademicCalendarAPI = updateAcademicCalendar;
 
 export const updateCalendarStatus = async (
   id: string,
   status: CalendarStatus,
 ): Promise<AcademicCalendarItem> => {
-  const res = await api.patch(`/calendars/${id}/status`, { status });
+  const res = await api.patch(
+    `/calendars/${id}/status`,
+    { status },
+    { timeout: CALENDAR_REQUEST_TIMEOUT_MS },
+  );
   return res.data?.data;
 };
-export const updateCalendarStatusAPI = updateCalendarStatus;
 
 export const duplicateAcademicCalendar = async (
   id: string,
 ): Promise<AcademicCalendarItem> => {
-  const res = await api.post(`/calendars/${id}/duplicate`);
+  const res = await api.post(`/calendars/${id}/duplicate`, undefined, {
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
-export const duplicateAcademicCalendarAPI = duplicateAcademicCalendar;
 
 export const deleteAcademicCalendar = async (id: string) => {
-  const res = await api.delete(`/calendars/${id}`);
+  const res = await api.delete(`/calendars/${id}`, {
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
-export const deleteAcademicCalendarAPI = deleteAcademicCalendar;
 
 // Event CRUD
 export const createCalendarEvent = async (
   calendarId: string,
   data: CreateEventInput,
 ): Promise<AcademicEventItem> => {
-  const res = await api.post(`/calendars/${calendarId}/events`, data);
+  const res = await api.post(`/calendars/${calendarId}/events`, data, {
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
-export const createCalendarEventAPI = createCalendarEvent;
 
 export const updateCalendarEvent = async (
   calendarId: string,
   eventId: string,
   data: UpdateEventInput,
 ): Promise<AcademicEventItem> => {
-  const res = await api.put(`/calendars/${calendarId}/events/${eventId}`, data);
+  const res = await api.put(`/calendars/${calendarId}/events/${eventId}`, data, {
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
-export const updateCalendarEventAPI = updateCalendarEvent;
 
 export const deleteCalendarEvent = async (
   calendarId: string,
   eventId: string,
 ) => {
-  const res = await api.delete(`/calendars/${calendarId}/events/${eventId}`);
+  const res = await api.delete(`/calendars/${calendarId}/events/${eventId}`, {
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
-export const deleteCalendarEventAPI = deleteCalendarEvent;
 
 // CSV Operations
 export const validateCalendarCsv = async (
   csvContent: string,
   calendarId?: string,
 ): Promise<CsvValidationResult> => {
-  const res = await api.post("/calendars/validate-csv", {
-    csvContent,
-    calendarId,
-  });
+  const res = await api.post(
+    "/calendars/validate-csv",
+    {
+      csvContent,
+      calendarId,
+    },
+    { timeout: CALENDAR_REQUEST_TIMEOUT_MS },
+  );
   return res.data?.data;
 };
-export const validateCalendarCsvAPI = validateCalendarCsv;
 
 export const importCalendarCsv = async (
   calendarId: string,
   csvContent: string,
 ): Promise<{ calendar: AcademicCalendarItem; importedCount: number; warnings: CsvValidationWarning[] }> => {
-  const res = await api.post(`/calendars/${calendarId}/import-csv`, {
-    csvContent,
-  });
+  const res = await api.post(
+    `/calendars/${calendarId}/import-csv`,
+    {
+      csvContent,
+    },
+    { timeout: CALENDAR_REQUEST_TIMEOUT_MS },
+  );
   return res.data?.data;
 };
-export const importCalendarCsvAPI = importCalendarCsv;
 
 export const exportCalendarCsv = async (calendarId: string): Promise<string> => {
   const res = await api.get(`/calendars/${calendarId}/export-csv`, {
     responseType: "text",
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
   });
   return res.data;
 };
-export const exportCalendarCsvAPI = exportCalendarCsv;
 
 export const getCalendarApiErrorMessage = (
   err: unknown,
@@ -360,7 +393,7 @@ export const getCalendarApiErrorMessage = (
 export const getCalendarTemplateCsv = async (): Promise<string> => {
   const res = await api.get("/calendars/template/csv", {
     responseType: "text",
+    timeout: CALENDAR_REQUEST_TIMEOUT_MS,
   });
   return res.data;
 };
-export const getCalendarTemplateCsvAPI = getCalendarTemplateCsv;

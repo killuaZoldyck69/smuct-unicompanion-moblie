@@ -4,27 +4,28 @@ import {
   Text,
   StyleSheet,
   Modal,
-  TouchableOpacity,
+  Pressable,
   ScrollView,
   TextInput,
   ActivityIndicator,
-  Platform,
   Alert,
+  useWindowDimensions,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
-import * as FileSystem from "expo-file-system/legacy";
-import * as Sharing from "expo-sharing";
 import {
   CsvValidationResult,
   getCalendarApiErrorMessage,
-  getCalendarTemplateCsvAPI,
-  validateCalendarCsvAPI,
+  getCalendarTemplateCsv,
+  validateCalendarCsv,
 } from "@/services/calendar-service";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { colors } from "@/theme/colors";
 import { FacultyProgramSelector } from "./FacultyProgramSelector";
-import { BENTO_COLORS, SMUCT_SEMESTERS, SmuctSemester } from "../constants";
+import { BENTO_COLORS, SMUCT_SEMESTERS, SmuctSemester, fontFamily } from "../constants";
 import { formatFormattedDateRange } from "../utils/date-helpers";
+import { readPickedCsvText, shareOrDownloadCsv } from "../utils/csv-file-io";
 
 export interface CalendarMetaInput {
   title?: string;
@@ -55,6 +56,9 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   onImportSuccess,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isNarrow = width < 380;
+  const isTablet = width >= 768;
   const currentYear = new Date().getFullYear();
 
   // Term & Metadata State (Used when creating a NEW calendar from CSV)
@@ -105,35 +109,17 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   // Template Download Handler
   const handleDownloadTemplate = async () => {
     try {
-      const template = await getCalendarTemplateCsvAPI();
+      const template = await getCalendarTemplateCsv();
+      const outcome = await shareOrDownloadCsv({
+        filename: "smuct_academic_calendar_template.csv",
+        content: template,
+        dialogTitle: "Download Calendar CSV Template",
+      });
 
-      if (Platform.OS === "web") {
-        const blob = new Blob([template], { type: "text/csv;charset=utf-8;" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.setAttribute("download", "smuct_academic_calendar_template.csv");
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
+      if (outcome === "saved") {
+        Alert.alert("Template Saved", "Template saved to local app storage.");
+      } else if (outcome === "downloaded") {
         Alert.alert("Success", "CSV Template downloaded.");
-      } else {
-        const baseDir =
-          FileSystem.documentDirectory || FileSystem.cacheDirectory || "";
-        const fileUri = `${baseDir}smuct_academic_calendar_template.csv`;
-        await FileSystem.writeAsStringAsync(fileUri, template, {
-          encoding: FileSystem.EncodingType.UTF8,
-        });
-
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(fileUri, {
-            mimeType: "text/csv",
-            dialogTitle: "Download Calendar CSV Template",
-          });
-        } else {
-          Alert.alert("Template Saved", "Template saved to local app storage.");
-        }
       }
     } catch (err: unknown) {
       Alert.alert(
@@ -143,7 +129,6 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
     }
   };
 
-  // Pick CSV File
   const handlePickFile = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -172,32 +157,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
         return;
       }
 
-      let content = "";
-
-      if (Platform.OS === "web" && asset.file) {
-        content = await asset.file.text();
-      } else {
-        // Universal robust file reader: avoids Android ExponentFileSystem unreadable cache path issues
-        try {
-          const res = await fetch(asset.uri);
-          content = await res.text();
-        } catch {
-          try {
-            content = await FileSystem.readAsStringAsync(asset.uri, {
-              encoding: FileSystem.EncodingType.UTF8,
-            });
-          } catch {
-            const res = await fetch(asset.uri);
-            const blob = await res.blob();
-            content = await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve((reader.result as string) || "");
-              reader.onerror = reject;
-              reader.readAsText(blob);
-            });
-          }
-        }
-      }
+      const content = await readPickedCsvText(asset);
 
       if (!content || !content.trim()) {
         Alert.alert("Empty File", "The selected CSV file has no content.");
@@ -214,10 +174,9 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
 
       setPickedFile({ name: asset.name, content });
 
-      // Run dry-run validation
       setIsValidating(true);
       try {
-        const validRes = await validateCalendarCsvAPI(
+        const validRes = await validateCalendarCsv(
           content,
           calendarId || undefined,
         );
@@ -238,10 +197,10 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
     }
   };
 
-  // Commit Import
   const handleCommit = async () => {
     if (!pickedFile?.content || !validationResult?.isValid) return;
 
+    let meta: CalendarMetaInput | undefined;
     if (!calendarId) {
       if (
         targetBatch.trim().length > 0 &&
@@ -269,46 +228,35 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
       }
 
       const suffix = semesterDuration === "4 Months" ? " (4-Month)" : "";
-      const finalTitle =
-        title.trim() || `${semester} Semester ${finalYear}${suffix}`;
+      meta = {
+        title: title.trim() || `${semester} Semester ${finalYear}${suffix}`,
+        semester,
+        academicYear: finalYear,
+        semesterDuration,
+        targetFaculties: isGlobal ? [] : selectedFaculties,
+        targetPrograms: isGlobal ? [] : selectedPrograms,
+        targetBatch: targetBatch.trim() || undefined,
+      };
+    }
 
-      try {
-        setIsCommitting(true);
-        await onImportSuccess(pickedFile.content, {
-          title: finalTitle,
-          semester,
-          academicYear: finalYear,
-          semesterDuration,
-          targetFaculties: isGlobal ? [] : selectedFaculties,
-          targetPrograms: isGlobal ? [] : selectedPrograms,
-          targetBatch: targetBatch.trim() || undefined,
-        });
-        onClose();
-        setPickedFile(null);
-        setValidationResult(null);
-      } catch (err: unknown) {
-        Alert.alert(
-          "Creation Failed",
-          getCalendarApiErrorMessage(err, "Failed to create calendar from CSV."),
-        );
-      } finally {
-        setIsCommitting(false);
-      }
-    } else {
-      try {
-        setIsCommitting(true);
-        await onImportSuccess(pickedFile.content);
-        onClose();
-        setPickedFile(null);
-        setValidationResult(null);
-      } catch (err: unknown) {
-        Alert.alert(
-          "Import Failed",
-          getCalendarApiErrorMessage(err, "Failed to import schedule."),
-        );
-      } finally {
-        setIsCommitting(false);
-      }
+    try {
+      setIsCommitting(true);
+      await onImportSuccess(pickedFile.content, meta);
+      onClose();
+      setPickedFile(null);
+      setValidationResult(null);
+    } catch (err: unknown) {
+      Alert.alert(
+        calendarId ? "Import Failed" : "Creation Failed",
+        getCalendarApiErrorMessage(
+          err,
+          calendarId
+            ? "Failed to import schedule."
+            : "Failed to create calendar from CSV.",
+        ),
+      );
+    } finally {
+      setIsCommitting(false);
     }
   };
 
@@ -320,19 +268,19 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
       onRequestClose={onClose}
       statusBarTranslucent={true}
     >
-      <View
+      <ModalKeyboardAvoidingView
         style={[styles.modalOverlay, { paddingTop: Math.max(insets.top, 24) }]}
+        statusBarTranslucent={true}
       >
         {/* Backdrop tap to dismiss */}
-        <TouchableOpacity
+        <Pressable
           style={StyleSheet.absoluteFill}
-          activeOpacity={1}
           onPress={onClose}
         />
 
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, isTablet && styles.tabletSheet]}>
           <View style={styles.sheetHeader}>
-            <View>
+            <View style={{ flex: 1, marginRight: 8 }}>
               <Text style={styles.sheetTitle}>
                 {calendarId
                   ? "Import Academic Calendar"
@@ -344,15 +292,24 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                   : "Configure term details and bulk populate schedule"}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Feather name="x" size={18} color="#0f172a" />
-            </TouchableOpacity>
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
+              android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Close modal"
+            >
+              <Feather name="x" size={18} color={colors.navyInk} />
+            </Pressable>
           </View>
 
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
             {/* SECTION 1: CALENDAR CONFIGURATION (Only shown when creating new calendar) */}
             {!calendarId && (
@@ -380,46 +337,57 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                     {SMUCT_SEMESTERS.map((s) => {
                       const isSelected = semester === s;
                       return (
-                        <TouchableOpacity
+                        <Pressable
                           key={s}
-                          style={[
+                          style={({ pressed }) => [
                             styles.semesterPill,
                             isSelected && styles.semesterPillActive,
+                            pressed && styles.btnPressed,
                           ]}
+                          android_ripple={{
+                            color: isSelected
+                              ? "rgba(255, 255, 255, 0.16)"
+                              : "rgba(15, 23, 42, 0.08)",
+                          }}
                           onPress={() => handleSelectSemester(s)}
-                          activeOpacity={0.7}
+                          accessible={true}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isSelected }}
+                          accessibilityLabel={`${s} semester`}
                         >
                           <Text
                             style={[
                               styles.semesterPillText,
                               isSelected && styles.semesterPillTextActive,
                             ]}
+                            maxFontSizeMultiplier={1.2}
                           >
                             {s}
                           </Text>
-                        </TouchableOpacity>
+                        </Pressable>
                       );
                     })}
                   </View>
                 </View>
 
                 {/* Academic Year & Semester Duration Row */}
-                <View style={styles.twoColRow}>
-                  <View style={{ flex: 1 }}>
+                <View style={[styles.twoColRow, isNarrow && styles.twoColRowStacked]}>
+                  <View style={isNarrow ? undefined : { flex: 1 }}>
                     <Text style={styles.fieldLabel}>
                       Academic Year <Text style={styles.requiredAsterisk}>*</Text>
                     </Text>
                     <TextInput
                       style={styles.textInput}
                       placeholder="e.g. 2026"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor={colors.slate500}
                       value={academicYear}
                       onChangeText={handleYearChange}
                       keyboardType="number-pad"
+                      returnKeyType="next"
                       maxLength={4}
                     />
                   </View>
-                  <View style={{ flex: 1.35 }}>
+                  <View style={isNarrow ? undefined : { flex: 1.35 }}>
                     <Text style={styles.fieldLabel}>
                       Semester Duration <Text style={styles.requiredAsterisk}>*</Text>
                     </Text>
@@ -427,24 +395,34 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                       {["6 Months", "4 Months"].map((dur) => {
                         const isSelected = semesterDuration === dur;
                         return (
-                          <TouchableOpacity
+                          <Pressable
                             key={dur}
-                            style={[
+                            style={({ pressed }) => [
                               styles.durationPill,
                               isSelected && styles.durationPillActive,
+                              pressed && styles.btnPressed,
                             ]}
+                            android_ripple={{
+                              color: isSelected
+                                ? "rgba(255, 255, 255, 0.16)"
+                                : "rgba(15, 23, 42, 0.08)",
+                            }}
                             onPress={() => handleDurationChange(dur)}
-                            activeOpacity={0.75}
+                            accessible={true}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: isSelected }}
+                            accessibilityLabel={`${dur} semester duration`}
                           >
                             <Text
                               style={[
                                 styles.durationPillText,
                                 isSelected && styles.durationPillTextActive,
                               ]}
+                              maxFontSizeMultiplier={1.2}
                             >
                               {dur}
                             </Text>
-                          </TouchableOpacity>
+                          </Pressable>
                         );
                       })}
                     </View>
@@ -460,12 +438,13 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                   <TextInput
                     style={styles.textInput}
                     placeholder={`e.g. ${semester} Semester ${academicYear}`}
-                    placeholderTextColor="#94a3b8"
+                    placeholderTextColor={colors.slate500}
                     value={title}
                     onChangeText={(val) => {
                       setTitle(val);
                       setHasCustomTitle(val.trim().length > 0);
                     }}
+                    returnKeyType="done"
                   />
                 </View>
 
@@ -509,13 +488,16 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
             )}
 
             {/* Download Template Banner */}
-            <TouchableOpacity
-              style={styles.templateCard}
+            <Pressable
+              style={({ pressed }) => [styles.templateCard, pressed && styles.btnPressed]}
+              android_ripple={{ color: "rgba(3, 105, 161, 0.08)" }}
               onPress={handleDownloadTemplate}
-              activeOpacity={0.8}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Download Standard CSV template"
             >
               <View style={styles.templateIconBox}>
-                <Feather name="download" size={18} color="#0284c7" />
+                <Feather name="download" size={18} color={colors.semantic.sky.deep} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.templateTitle}>Download Standard CSV</Text>
@@ -524,23 +506,27 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                   weekNumber...
                 </Text>
               </View>
-              <Feather name="chevron-right" size={16} color="#94a3b8" />
-            </TouchableOpacity>
+              <Feather name="chevron-right" size={16} color={colors.slate500} />
+            </Pressable>
 
             {/* Upload Zone */}
-            <TouchableOpacity
-              style={[
+            <Pressable
+              style={({ pressed }) => [
                 styles.uploadZone,
                 pickedFile && styles.uploadZoneSelected,
+                pressed && styles.btnPressed,
               ]}
+              android_ripple={{ color: "rgba(15, 23, 42, 0.06)" }}
               onPress={handlePickFile}
-              activeOpacity={0.8}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel={pickedFile ? `Selected CSV file ${pickedFile.name}` : "Choose or Upload CSV File"}
             >
               <View style={styles.uploadIconCircle}>
                 <Feather
                   name={pickedFile ? "check" : "upload-cloud"}
                   size={26}
-                  color={pickedFile ? "#047857" : BENTO_COLORS.deepNavy}
+                  color={pickedFile ? colors.semantic.emerald.darker : BENTO_COLORS.deepNavy}
                 />
               </View>
               <Text style={styles.uploadZoneTitle}>
@@ -549,7 +535,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               <Text style={styles.uploadZoneDesc}>
                 Accepts spreadsheet dates (YYYY-MM-DD or M/D/YYYY)
               </Text>
-            </TouchableOpacity>
+            </Pressable>
 
             {/* Validating indicator */}
             {isValidating && (
@@ -678,32 +664,44 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               { paddingBottom: Math.max(insets.bottom + 14, 22) },
             ]}
           >
-            <TouchableOpacity
-              style={[
+            <Pressable
+              style={({ pressed }) => [
                 styles.importBtn,
                 (!pickedFile || !validationResult?.isValid || isCommitting) && {
                   opacity: 0.5,
                 },
+                pressed && pickedFile && validationResult?.isValid && !isCommitting && styles.btnPressed,
               ]}
+              android_ripple={{ color: "rgba(255, 255, 255, 0.18)" }}
               onPress={handleCommit}
               disabled={
                 !pickedFile || !validationResult?.isValid || isCommitting
               }
-              activeOpacity={0.8}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel={
+                calendarId
+                  ? "Import and Replace Calendar Events"
+                  : "Create Calendar from CSV"
+              }
+              accessibilityState={{
+                disabled: !pickedFile || !validationResult?.isValid || isCommitting,
+                busy: isCommitting,
+              }}
             >
               {isCommitting ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={colors.white} />
               ) : (
-                <Text style={styles.importBtnText}>
+                <Text style={styles.importBtnText} maxFontSizeMultiplier={1.2}>
                   {calendarId
                     ? "Import & Replace Calendar Events"
                     : "Create Calendar from CSV"}
                 </Text>
               )}
-            </TouchableOpacity>
+            </Pressable>
           </View>
         </View>
-      </View>
+      </ModalKeyboardAvoidingView>
     </Modal>
   );
 };
@@ -715,10 +713,18 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "88%",
+  },
+  tabletSheet: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+  },
+  btnPressed: {
+    opacity: 0.85,
   },
   sheetHeader: {
     flexDirection: "row",
@@ -846,19 +852,24 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 14,
   },
+  twoColRowStacked: {
+    flexDirection: "column",
+  },
   durationRow: {
     flexDirection: "row",
     gap: 6,
   },
   durationPill: {
     flex: 1,
-    height: 38,
+    minHeight: 40,
+    height: 40,
     borderRadius: 8,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   durationPillActive: {
     backgroundColor: BENTO_COLORS.deepNavy,
@@ -1100,15 +1111,19 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
   },
   importBtn: {
+    minHeight: 48,
     backgroundColor: BENTO_COLORS.deepNavy,
     borderRadius: 12,
     paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   importBtnText: {
+    fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
+    includeFontPadding: false,
   },
 });

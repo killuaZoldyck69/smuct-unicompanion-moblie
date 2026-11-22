@@ -1,5 +1,6 @@
 import React from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, Platform } from "react-native";
+import { colors } from "@/theme/colors";
 import { BENTO_COLORS, fontFamily } from "../constants";
 
 export interface CalendarFilterItem {
@@ -32,13 +33,21 @@ export const CalendarFilterPills = React.memo(function CalendarFilterPills({
           if (cat.key !== "ALL" && cat.count === 0) return null;
 
           return (
-            <TouchableOpacity
+            <Pressable
               key={cat.key}
-              style={[styles.pill, isSelected && styles.pillActive]}
+              style={({ pressed }) => [
+                styles.pill,
+                isSelected && styles.pillActive,
+                pressed && styles.pillPressed,
+              ]}
+              android_ripple={{
+                color: isSelected ? "rgba(255, 255, 255, 0.18)" : "rgba(15, 23, 42, 0.08)",
+              }}
+              hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
               onPress={() => onSelectCategory(cat.key)}
-              activeOpacity={0.75}
               accessible={true}
               accessibilityRole="tab"
+              accessibilityState={{ selected: isSelected }}
               accessibilityLabel={`${cat.label}, ${cat.count} events`}
             >
               <Text
@@ -46,6 +55,7 @@ export const CalendarFilterPills = React.memo(function CalendarFilterPills({
                   styles.pillLabel,
                   isSelected && styles.pillLabelActive,
                 ]}
+                maxFontSizeMultiplier={1.2}
               >
                 {cat.label}
               </Text>
@@ -60,11 +70,12 @@ export const CalendarFilterPills = React.memo(function CalendarFilterPills({
                     styles.pillCountText,
                     isSelected && styles.pillCountTextActive,
                   ]}
+                  maxFontSizeMultiplier={1.2}
                 >
                   {cat.count}
                 </Text>
               </View>
-            </TouchableOpacity>
+            </Pressable>
           );
         })}
         {/* Trailing Spacer to fix Android horizontal scroll padding clipping */}
@@ -95,25 +106,30 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 40,
     backgroundColor: BENTO_COLORS.white,
     paddingLeft: 14,
     paddingRight: 10,
     paddingVertical: 9,
     borderRadius: BENTO_COLORS.pillRadius,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: colors.slate200,
+    overflow: "hidden",
     gap: 8,
     ...Platform.select({
       ios: {
-        shadowColor: "#0f172a",
+        shadowColor: colors.navyInk,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.06,
         shadowRadius: 6,
       },
       android: {
-        elevation: 2,
+        elevation: 1,
       },
     }),
+  },
+  pillPressed: {
+    opacity: 0.88,
   },
   pillActive: {
     backgroundColor: BENTO_COLORS.deepNavy,
@@ -126,7 +142,7 @@ const styles = StyleSheet.create({
         shadowRadius: 6,
       },
       android: {
-        elevation: 3,
+        elevation: 2,
       },
     }),
   },
@@ -135,12 +151,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: BENTO_COLORS.neutralText,
+    includeFontPadding: false,
   },
   pillLabelActive: {
-    color: "#ffffff",
+    color: colors.white,
   },
   pillCount: {
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: BENTO_COLORS.pillRadius,
@@ -152,9 +169,11 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: BENTO_COLORS.subtleText,
+    color: colors.slate600,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   pillCountTextActive: {
-    color: "#ffffff",
+    color: colors.white,
   },
 });

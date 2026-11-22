@@ -4,11 +4,12 @@ import {
   Text,
   StyleSheet,
   Modal,
-  TouchableOpacity,
+  Pressable,
   ScrollView,
   TextInput,
   ActivityIndicator,
   Alert,
+  useWindowDimensions,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,8 +17,10 @@ import {
   CreateAcademicCalendarInput,
   getCalendarApiErrorMessage,
 } from "@/services/calendar-service";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { colors } from "@/theme/colors";
 import { FacultyProgramSelector } from "./FacultyProgramSelector";
-import { BENTO_COLORS, SMUCT_SEMESTERS, SmuctSemester } from "../constants";
+import { BENTO_COLORS, SMUCT_SEMESTERS, SmuctSemester, fontFamily } from "../constants";
 
 interface CreateCalendarModalProps {
   visible: boolean;
@@ -31,6 +34,9 @@ export const CreateCalendarModal: React.FC<CreateCalendarModalProps> = ({
   onCreate,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isNarrow = width < 380;
+  const isTablet = width >= 768;
   const currentYear = new Date().getFullYear();
   const [title, setTitle] = useState("Summer 2026");
   const [semester, setSemester] = useState<SmuctSemester>("Summer");
@@ -127,36 +133,45 @@ export const CreateCalendarModal: React.FC<CreateCalendarModalProps> = ({
       onRequestClose={onClose}
       statusBarTranslucent={true}
     >
-      <View
+      <ModalKeyboardAvoidingView
         style={[
           styles.modalOverlay,
           { paddingTop: Math.max(insets.top, 24) },
         ]}
+        statusBarTranslucent={true}
       >
         {/* Backdrop tap to dismiss */}
-        <TouchableOpacity
+        <Pressable
           style={StyleSheet.absoluteFill}
-          activeOpacity={1}
           onPress={onClose}
         />
 
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, isTablet && styles.tabletSheet]}>
           <View style={styles.sheetHeader}>
-            <View>
+            <View style={{ flex: 1, marginRight: 8 }}>
               <Text style={styles.sheetTitle}>New Academic Calendar</Text>
               <Text style={styles.sheetSubtitle}>
                 Create a fresh semester draft schedule
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Feather name="x" size={18} color="#0f172a" />
-            </TouchableOpacity>
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.closeBtn, pressed && styles.btnPressed]}
+              android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Close modal"
+            >
+              <Feather name="x" size={18} color={colors.navyInk} />
+            </Pressable>
           </View>
 
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
             {/* Semester Selector (4 options) */}
             <View style={styles.fieldBlock}>
@@ -170,46 +185,57 @@ export const CreateCalendarModal: React.FC<CreateCalendarModalProps> = ({
                 {SMUCT_SEMESTERS.map((s) => {
                   const isSelected = semester === s;
                   return (
-                    <TouchableOpacity
+                    <Pressable
                       key={s}
-                      style={[
+                      style={({ pressed }) => [
                         styles.semesterPill,
                         isSelected && styles.semesterPillActive,
+                        pressed && styles.btnPressed,
                       ]}
+                      android_ripple={{
+                        color: isSelected
+                          ? "rgba(255, 255, 255, 0.16)"
+                          : "rgba(15, 23, 42, 0.08)",
+                      }}
                       onPress={() => handleSelectSemester(s)}
-                      activeOpacity={0.7}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={`${s} semester`}
                     >
                       <Text
                         style={[
                           styles.semesterPillText,
                           isSelected && styles.semesterPillTextActive,
                         ]}
+                        maxFontSizeMultiplier={1.2}
                       >
                         {s}
                       </Text>
-                    </TouchableOpacity>
+                    </Pressable>
                   );
                 })}
               </View>
             </View>
 
             {/* Academic Year & Semester Duration Row */}
-            <View style={styles.twoColRow}>
-              <View style={{ flex: 1 }}>
+            <View style={[styles.twoColRow, isNarrow && styles.twoColRowStacked]}>
+              <View style={isNarrow ? undefined : { flex: 1 }}>
                 <Text style={styles.fieldLabel}>
                   Academic Year <Text style={styles.requiredAsterisk}>*</Text>
                 </Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. 2026"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.slate500}
                   value={academicYear}
                   onChangeText={handleYearChange}
                   keyboardType="number-pad"
+                  returnKeyType="next"
                   maxLength={4}
                 />
               </View>
-              <View style={{ flex: 1.35 }}>
+              <View style={isNarrow ? undefined : { flex: 1.35 }}>
                 <Text style={styles.fieldLabel}>
                   Semester Duration <Text style={styles.requiredAsterisk}>*</Text>
                 </Text>
@@ -217,24 +243,34 @@ export const CreateCalendarModal: React.FC<CreateCalendarModalProps> = ({
                   {["6 Months", "4 Months"].map((dur) => {
                     const isSelected = semesterDuration === dur;
                     return (
-                      <TouchableOpacity
+                      <Pressable
                         key={dur}
-                        style={[
+                        style={({ pressed }) => [
                           styles.durationPill,
                           isSelected && styles.durationPillActive,
+                          pressed && styles.btnPressed,
                         ]}
+                        android_ripple={{
+                          color: isSelected
+                            ? "rgba(255, 255, 255, 0.16)"
+                            : "rgba(15, 23, 42, 0.08)",
+                        }}
                         onPress={() => handleDurationChange(dur)}
-                        activeOpacity={0.75}
+                        accessible={true}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        accessibilityLabel={`${dur} semester duration`}
                       >
                         <Text
                           style={[
                             styles.durationPillText,
                             isSelected && styles.durationPillTextActive,
                           ]}
+                          maxFontSizeMultiplier={1.2}
                         >
                           {dur}
                         </Text>
-                      </TouchableOpacity>
+                      </Pressable>
                     );
                   })}
                 </View>
@@ -249,12 +285,13 @@ export const CreateCalendarModal: React.FC<CreateCalendarModalProps> = ({
               <TextInput
                 style={styles.textInput}
                 placeholder={`e.g. ${semester} ${academicYear || currentYear}`}
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.slate500}
                 value={title}
                 onChangeText={(t) => {
                   setTitle(t);
                   setHasCustomTitle(t.trim().length > 0);
                 }}
+                returnKeyType="done"
               />
             </View>
 
@@ -280,21 +317,31 @@ export const CreateCalendarModal: React.FC<CreateCalendarModalProps> = ({
               { paddingBottom: Math.max(insets.bottom + 14, 22) },
             ]}
           >
-            <TouchableOpacity
-              style={[styles.createBtn, isCreating && { opacity: 0.6 }]}
+            <Pressable
+              style={({ pressed }) => [
+                styles.createBtn,
+                isCreating && { opacity: 0.6 },
+                pressed && !isCreating && styles.btnPressed,
+              ]}
+              android_ripple={{ color: "rgba(255, 255, 255, 0.18)" }}
               onPress={handleCreate}
               disabled={isCreating}
-              activeOpacity={0.8}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Create Draft Calendar"
+              accessibilityState={{ disabled: isCreating, busy: isCreating }}
             >
               {isCreating ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={colors.white} />
               ) : (
-                <Text style={styles.createBtnText}>Create Draft Calendar</Text>
+                <Text style={styles.createBtnText} maxFontSizeMultiplier={1.2}>
+                  Create Draft Calendar
+                </Text>
               )}
-            </TouchableOpacity>
+            </Pressable>
           </View>
         </View>
-      </View>
+      </ModalKeyboardAvoidingView>
     </Modal>
   );
 };
@@ -306,10 +353,18 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "88%",
+  },
+  tabletSheet: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+  },
+  btnPressed: {
+    opacity: 0.85,
   },
   sheetHeader: {
     flexDirection: "row",
@@ -319,25 +374,28 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: colors.slate100,
   },
   sheetTitle: {
+    fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   sheetSubtitle: {
+    fontFamily,
     fontSize: 12,
-    color: "#64748b",
+    color: colors.slate600,
     marginTop: 2,
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#f1f5f9",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.slate100,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
   },
   scroll: {
     paddingHorizontal: 20,
@@ -380,31 +438,38 @@ const styles = StyleSheet.create({
   },
   semesterPill: {
     flex: 1,
+    minHeight: 40,
     paddingVertical: 10,
     paddingHorizontal: 4,
     borderRadius: 10,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.adminBackground,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   semesterPillActive: {
     backgroundColor: BENTO_COLORS.deepNavy,
     borderColor: BENTO_COLORS.deepNavy,
   },
   semesterPillText: {
+    fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   semesterPillTextActive: {
-    color: "#ffffff",
+    color: colors.white,
   },
   twoColRow: {
     flexDirection: "row",
     gap: 12,
     marginBottom: 14,
+  },
+  twoColRowStacked: {
+    flexDirection: "column",
   },
   durationRow: {
     flexDirection: "row",
@@ -412,44 +477,53 @@ const styles = StyleSheet.create({
   },
   durationPill: {
     flex: 1,
+    minHeight: 42,
     paddingVertical: 10,
     paddingHorizontal: 4,
     borderRadius: 10,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.adminBackground,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   durationPillActive: {
     backgroundColor: BENTO_COLORS.deepNavy,
     borderColor: BENTO_COLORS.deepNavy,
   },
   durationPillText: {
+    fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   durationPillTextActive: {
-    color: "#ffffff",
+    color: colors.white,
   },
   footer: {
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
-    backgroundColor: "#ffffff",
+    borderTopColor: colors.slate100,
+    backgroundColor: colors.white,
   },
   createBtn: {
+    minHeight: 48,
     backgroundColor: BENTO_COLORS.deepNavy,
     borderRadius: 12,
     paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   createBtnText: {
+    fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
+    includeFontPadding: false,
   },
 });

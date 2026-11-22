@@ -1,6 +1,8 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, Pressable, useWindowDimensions } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
+import { fontFamily } from "../constants";
 
 interface ActionTilesRowProps {
   onAddEvent: () => void;
@@ -17,87 +19,131 @@ export const ActionTilesRow: React.FC<ActionTilesRowProps> = ({
   onArchive,
   isArchived = false,
 }) => {
+  const { width } = useWindowDimensions();
+  const isCompact = width < 360;
+
   return (
-    <View style={styles.container}>
-      {/* 1. Add Event (Green) */}
-      <TouchableOpacity
-        style={[styles.tile, styles.addTile]}
+    <View style={[styles.container, isCompact && styles.containerCompact]}>
+      {/* 1. Add Event (Emerald) */}
+      <Pressable
+        style={({ pressed }) => [
+          styles.tile,
+          styles.addTile,
+          isCompact && styles.tileCompact,
+          pressed && styles.tilePressed,
+        ]}
+        android_ripple={{ color: "rgba(4, 120, 87, 0.14)" }}
+        hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
         onPress={onAddEvent}
-        activeOpacity={0.75}
         accessible={true}
         accessibilityRole="button"
+        accessibilityState={{ selected: false }}
         accessibilityLabel="Add Event"
       >
-        <View style={styles.iconCircleGreen}>
-          <Feather name="plus-circle" size={17} color="#059669" />
+        <View style={styles.iconWrap}>
+          <Feather name="plus-circle" size={17} color={colors.semantic.emerald.darker} />
         </View>
-        <Text style={[styles.tileText, { color: "#047857" }]}>Add Event</Text>
-      </TouchableOpacity>
+        <Text
+          style={[styles.tileText, { color: colors.semantic.emerald.darker }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.2}
+        >
+          Add Event
+        </Text>
+      </Pressable>
 
-      {/* 2. Import (Purple) */}
-      <TouchableOpacity
-        style={[styles.tile, styles.importTile]}
+      {/* 2. Import (Violet) */}
+      <Pressable
+        style={({ pressed }) => [
+          styles.tile,
+          styles.importTile,
+          isCompact && styles.tileCompact,
+          pressed && styles.tilePressed,
+        ]}
+        android_ripple={{ color: "rgba(109, 40, 217, 0.14)" }}
+        hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
         onPress={onImport}
-        activeOpacity={0.75}
         accessible={true}
         accessibilityRole="button"
+        accessibilityState={{ selected: false }}
         accessibilityLabel="Import CSV"
       >
-        <View style={styles.iconCirclePurple}>
-          <Feather name="file-text" size={17} color="#7c3aed" />
+        <View style={styles.iconWrap}>
+          <Feather name="file-text" size={17} color={colors.semantic.violet.deep} />
         </View>
-        <Text style={[styles.tileText, { color: "#7c3aed" }]}>Import</Text>
-      </TouchableOpacity>
+        <Text
+          style={[styles.tileText, { color: colors.semantic.violet.deep }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.2}
+        >
+          Import
+        </Text>
+      </Pressable>
 
-      {/* 3. Preview (Blue) */}
-      <TouchableOpacity
-        style={[styles.tile, styles.previewTile]}
+      {/* 3. Preview (Sky) */}
+      <Pressable
+        style={({ pressed }) => [
+          styles.tile,
+          styles.previewTile,
+          isCompact && styles.tileCompact,
+          pressed && styles.tilePressed,
+        ]}
+        android_ripple={{ color: "rgba(3, 105, 161, 0.14)" }}
+        hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
         onPress={onPreview}
-        activeOpacity={0.75}
         accessible={true}
         accessibilityRole="button"
+        accessibilityState={{ selected: false }}
         accessibilityLabel="Preview student view"
       >
-        <View style={styles.iconCircleBlue}>
-          <Feather name="eye" size={17} color="#0284c7" />
+        <View style={styles.iconWrap}>
+          <Feather name="eye" size={17} color={colors.semantic.sky.deep} />
         </View>
-        <Text style={[styles.tileText, { color: "#0284c7" }]}>Preview</Text>
-      </TouchableOpacity>
+        <Text
+          style={[styles.tileText, { color: colors.semantic.sky.deep }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.2}
+        >
+          Preview
+        </Text>
+      </Pressable>
 
       {/* 4. Archive / Restore (Slate / Amber) */}
-      <TouchableOpacity
-        style={[
+      <Pressable
+        style={({ pressed }) => [
           styles.tile,
-          styles.archiveTile,
-          isArchived && { backgroundColor: "#fffbeb", borderColor: "#fde68a" },
+          isArchived ? styles.restoreTile : styles.archiveTile,
+          isCompact && styles.tileCompact,
+          pressed && styles.tilePressed,
         ]}
+        android_ripple={{
+          color: isArchived ? "rgba(180, 83, 9, 0.14)" : "rgba(71, 85, 105, 0.14)",
+        }}
+        hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
         onPress={onArchive}
-        activeOpacity={0.75}
         accessible={true}
         accessibilityRole="button"
+        accessibilityState={{ selected: false }}
         accessibilityLabel={isArchived ? "Restore calendar" : "Archive calendar"}
       >
-        <View
-          style={[
-            styles.iconCircleSlate,
-            isArchived && { backgroundColor: "#fef3c7" },
-          ]}
-        >
+        <View style={styles.iconWrap}>
           <Feather
             name={isArchived ? "rotate-ccw" : "archive"}
             size={17}
-            color={isArchived ? "#d97706" : "#475569"}
+            color={isArchived ? colors.semantic.amber.deep : colors.slate600}
           />
         </View>
         <Text
           style={[
             styles.tileText,
-            { color: isArchived ? "#d97706" : "#475569" },
+            { color: isArchived ? colors.semantic.amber.deep : colors.slate600 },
           ]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.2}
         >
           {isArchived ? "Restore" : "Archive"}
         </Text>
-      </TouchableOpacity>
+      </Pressable>
     </View>
   );
 };
@@ -108,44 +154,55 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 16,
   },
+  containerCompact: {
+    flexWrap: "wrap",
+  },
   tile: {
     flex: 1,
+    minHeight: 68,
     borderRadius: 16,
     paddingVertical: 12,
+    paddingHorizontal: 6,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
+    overflow: "hidden",
+  },
+  tileCompact: {
+    flexGrow: 1,
+    flexBasis: "47%",
+    minWidth: "46%",
+  },
+  tilePressed: {
+    opacity: 0.85,
   },
   addTile: {
-    backgroundColor: "#ecfdf5",
-    borderColor: "#a7f3d0",
+    backgroundColor: colors.semantic.emerald.tint,
+    borderColor: colors.semantic.emerald.mintBorderStrong,
   },
   importTile: {
-    backgroundColor: "#faf5ff",
-    borderColor: "#e9d5ff",
+    backgroundColor: colors.semantic.violet.tint,
+    borderColor: colors.semantic.violet.border,
   },
   previewTile: {
-    backgroundColor: "#f0f9ff",
-    borderColor: "#bae6fd",
+    backgroundColor: colors.semantic.sky.tint,
+    borderColor: colors.semantic.sky.border,
   },
   archiveTile: {
-    backgroundColor: "#f8fafc",
-    borderColor: "#e2e8f0",
+    backgroundColor: colors.adminBackground,
+    borderColor: colors.slate200,
   },
-  iconCircleGreen: {
-    marginBottom: 4,
+  restoreTile: {
+    backgroundColor: colors.semantic.amber.tint,
+    borderColor: colors.semantic.amber.border,
   },
-  iconCirclePurple: {
-    marginBottom: 4,
-  },
-  iconCircleBlue: {
-    marginBottom: 4,
-  },
-  iconCircleSlate: {
+  iconWrap: {
     marginBottom: 4,
   },
   tileText: {
+    fontFamily,
     fontSize: 11,
     fontWeight: "700",
+    includeFontPadding: false,
   },
 });

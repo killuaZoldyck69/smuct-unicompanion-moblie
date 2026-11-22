@@ -1,52 +1,11 @@
 import { AcademicEventItem } from "@/services/calendar-service";
+import {
+  formatEventDate,
+  formatLocalDateYmd,
+  getMonthAndDay,
+} from "@/utils/calendar-date";
 
-// ─── Date parsing ───────────────────────────────────────────────────────────
-
-const parseSafeDate = (str: string): Date => {
-  const m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m
-    ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
-    : new Date(str);
-};
-
-// ─── Public formatters ───────────────────────────────────────────────────────
-
-export const formatEventDate = (startStr: string, endStr?: string | null): string => {
-  if (!startStr) return "TBA";
-
-  const start = parseSafeDate(startStr);
-  const startMonth = start.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
-  const startDay = start.getUTCDate();
-
-  if (!endStr) return `${startDay} ${startMonth}`;
-
-  const end = parseSafeDate(endStr);
-  const endMonth = end.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
-  const endDay = end.getUTCDate();
-
-  return startMonth === endMonth
-    ? `${startDay} – ${endDay} ${startMonth}`
-    : `${startDay} ${startMonth} – ${endDay} ${endMonth}`;
-};
-
-export const getMonthAndDay = (dateStr: string): { month: string; day: string } => {
-  if (!dateStr) return { month: "TBA", day: "00" };
-
-  const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) {
-    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-    return {
-      month: d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase(),
-      day: String(d.getUTCDate()).padStart(2, "0"),
-    };
-  }
-
-  const d = new Date(dateStr);
-  return {
-    month: d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase(),
-    day: String(d.getUTCDate()).padStart(2, "0"),
-  };
-};
+export { formatEventDate, getMonthAndDay };
 
 // ─── Calendar meta resolver ──────────────────────────────────────────────────
 
@@ -87,14 +46,27 @@ export const resolveCurrentWeekNumber = (
   return null;
 };
 
+export const dedupeCalendarEvents = (
+  events: AcademicEventItem[],
+): AcademicEventItem[] => {
+  const seen = new Set<string>();
+  return events.filter((ev) => {
+    const key = `${ev.category}|${(ev.title || "").toLowerCase().trim()}|${ev.startDate?.substring(0, 10) ?? ""}|${ev.endDate?.substring(0, 10) ?? ""}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
 export const resolveCalendarMeta = (events: AcademicEventItem[]) => {
-  if (!events.length) {
-    return { allEvents: events, currentWeekNumber: null, totalCount: 0 };
+  const deduped = dedupeCalendarEvents(events);
+  if (!deduped.length) {
+    return { allEvents: deduped, currentWeekNumber: null, totalCount: 0 };
   }
 
-  const currentWeekNumber = resolveCurrentWeekNumber(events, new Date());
+  const currentWeekNumber = resolveCurrentWeekNumber(deduped, new Date());
 
-  return { allEvents: events, currentWeekNumber, totalCount: events.length };
+  return { allEvents: deduped, currentWeekNumber, totalCount: deduped.length };
 };
 
 // ─── Calendar day strip types & helpers ─────────────────────────────────────
@@ -110,12 +82,7 @@ export interface CalendarDayItem {
 
 const DAY_NAMES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-export const toISODateString = (date: Date): string => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-};
+export const toISODateString = formatLocalDateYmd;
 
 export const getWeekDates = (startDate: Date, count = 7): CalendarDayItem[] => {
   const todayStr = toISODateString(new Date());
@@ -142,24 +109,6 @@ export const isEventOnDate = (event: AcademicEventItem, dateStr: string): boolea
   return dateStr >= start && dateStr <= end;
 };
 
-export const getEventDatesSet = (events: AcademicEventItem[]): Set<string> => {
-  const set = new Set<string>();
-  events.forEach((ev) => {
-    if (!ev.startDate) return;
-    const startStr = ev.startDate.substring(0, 10);
-    const endStr = ev.endDate ? ev.endDate.substring(0, 10) : startStr;
-    const cur = new Date(`${startStr}T00:00:00`);
-    const end = new Date(`${endStr}T00:00:00`);
-    let guard = 0;
-    while (cur <= end && guard < 60) {
-      set.add(toISODateString(cur));
-      cur.setDate(cur.getDate() + 1);
-      guard++;
-    }
-  });
-  return set;
-};
-
 // ─── Chronological grouping ──────────────────────────────────────────────────
 
 export interface WeekHeadingInfo {
@@ -184,12 +133,12 @@ export const groupEventsChronologically = (
 ): ChronologicalDateGroup[] => {
   if (!events.length) return [];
 
-  const seen = new Set<string>();
-  const deduped = events.filter((ev) => {
-    const key = `${ev.title.toLowerCase().trim()}|${ev.startDate?.substring(0, 10) ?? ""}|${ev.endDate?.substring(0, 10) ?? ""}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
+  const deduped = dedupeCalendarEvents(events);
+  const examWeeks = new Set<number>();
+  deduped.forEach((ev) => {
+    if (ev.category === "EXAM" && ev.weekNumber != null) {
+      examWeeks.add(ev.weekNumber);
+    }
   });
 
   const sorted = [...deduped].sort((a, b) => {
@@ -233,7 +182,7 @@ export const groupEventsChronologically = (
         weekNumber,
         isCurrentWeek:
           currentWeekNumber != null && weekNumber === currentWeekNumber,
-        hasExam: evList.some((e) => e.category === "EXAM"),
+        hasExam: examWeeks.has(weekNumber),
       };
       lastWeekNumber = weekNumber;
     }

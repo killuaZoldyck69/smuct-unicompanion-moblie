@@ -1,9 +1,10 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { AcademicEventItem } from "@/services/calendar-service";
+import { colors } from "@/theme/colors";
 import { WeekGroup } from "../utils/grouping";
-import { BENTO_COLORS } from "../constants";
+import { BENTO_COLORS, fontFamily } from "../constants";
 import { NestedTimelineEventRow } from "./NestedTimelineEventRow";
 
 interface WeekBentoContainerProps {
@@ -21,35 +22,27 @@ export const WeekBentoContainer = React.memo(function WeekBentoContainer({
 }: WeekBentoContainerProps) {
   const isPhase = group.type === "PHASE";
 
-  // Days badge text e.g. "06 Class Days", "15 Exam Days", or "03 Days Break"
   const daysBadgeText = React.useMemo(() => {
-    // 1. Regular academic weeks (e.g. WEEK 01)
     if (!isPhase) {
       if (group.classDaysSummary) {
         return group.classDaysSummary;
       }
-      // Calculate dynamically from date difference
-      try {
-        const s = new Date(group.startDate).getTime();
-        const e = new Date(group.endDate).getTime();
-        if (!isNaN(s) && !isNaN(e) && e >= s) {
-          const totalSpan = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
-          const holidaysInWeek = group.events.filter(
-            (ev) => ev.isHoliday || ev.category === "HOLIDAY",
-          ).length;
-          const workingDays = Math.max(
-            1,
-            totalSpan - (holidaysInWeek > 0 ? holidaysInWeek : 1),
-          );
-          return `${String(workingDays).padStart(2, "0")} Class Days`;
-        }
-      } catch {
-        // Fallback
+      const s = new Date(group.startDate).getTime();
+      const e = new Date(group.endDate).getTime();
+      if (!isNaN(s) && !isNaN(e) && e >= s) {
+        const totalSpan = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+        const holidaysInWeek = group.events.filter(
+          (ev) => ev.isHoliday || ev.category === "HOLIDAY",
+        ).length;
+        const workingDays = Math.max(
+          1,
+          totalSpan - (holidaysInWeek > 0 ? holidaysInWeek : 1),
+        );
+        return `${String(workingDays).padStart(2, "0")} Class Days`;
       }
       return "06 Class Days";
     }
 
-    // 2. Future Semester / Tentative Milestone
     const isTentative = group.events.some(
       (ev) =>
         (ev.remarks || "").toLowerCase().includes("tentative") ||
@@ -60,30 +53,22 @@ export const WeekBentoContainer = React.memo(function WeekBentoContainer({
       return "Tentative Date";
     }
 
-    // 3. Examination Period / Mid-term / Final Exam phase blocks
     const examEvent = group.events.find((ev) => ev.category === "EXAM");
     if (examEvent) {
-      // Check remarks for explicit day count (e.g. "Offline Mode; 15 days")
       const match = (examEvent.remarks || "").match(/(\d{1,2})\s*days/i);
       if (match) {
         const count = parseInt(match[1], 10);
         return `${String(count).padStart(2, "0")} Exam Days`;
       }
 
-      // Calculate days dynamically from start and end date
-      try {
-        const s = new Date(examEvent.startDate).getTime();
-        const e = new Date(examEvent.endDate || examEvent.startDate).getTime();
-        if (!isNaN(s) && !isNaN(e) && e >= s) {
-          const diff = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
-          return `${String(diff).padStart(2, "0")} Exam Days`;
-        }
-      } catch {
-        // ignore
+      const s = new Date(examEvent.startDate).getTime();
+      const e = new Date(examEvent.endDate || examEvent.startDate).getTime();
+      if (!isNaN(s) && !isNaN(e) && e >= s) {
+        const diff = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+        return `${String(diff).padStart(2, "0")} Exam Days`;
       }
     }
 
-    // 4. Semester Break / Recess phase blocks
     const holidayEvent = group.events.find(
       (ev) => ev.category === "HOLIDAY" || ev.isHoliday,
     );
@@ -93,29 +78,20 @@ export const WeekBentoContainer = React.memo(function WeekBentoContainer({
         const count = parseInt(match[1], 10);
         return `${String(count).padStart(2, "0")} Days Break`;
       }
-      try {
-        const s = new Date(group.startDate).getTime();
-        const e = new Date(group.endDate).getTime();
-        if (!isNaN(s) && !isNaN(e) && e >= s) {
-          const diff = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
-          return `${String(diff).padStart(2, "0")} Days Break`;
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    // 5. Fallback: Calculate actual span in calendar days for this phase block dynamically
-    try {
       const s = new Date(group.startDate).getTime();
       const e = new Date(group.endDate).getTime();
       if (!isNaN(s) && !isNaN(e) && e >= s) {
         const diff = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
-        if (diff === 1) return "1 Day";
-        return `${String(diff).padStart(2, "0")} Days`;
+        return `${String(diff).padStart(2, "0")} Days Break`;
       }
-    } catch {
-      // Fallback
+    }
+
+    const s = new Date(group.startDate).getTime();
+    const e = new Date(group.endDate).getTime();
+    if (!isNaN(s) && !isNaN(e) && e >= s) {
+      const diff = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+      if (diff === 1) return "1 Day";
+      return `${String(diff).padStart(2, "0")} Days`;
     }
     return "Event";
   }, [group.classDaysSummary, isPhase, group.events, group.startDate, group.endDate]);
@@ -175,31 +151,38 @@ export const WeekBentoContainer = React.memo(function WeekBentoContainer({
                 styles.badgeText,
                 isPhase ? styles.phaseBadgeText : styles.weekBadgeText,
               ]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
             >
               {isPhase ? phasePillTitle : group.title}
             </Text>
           </View>
 
           {/* Date Range String */}
-          <Text style={styles.dateRangeText}>{group.dateRangeLabel}</Text>
+          <Text style={styles.dateRangeText} maxFontSizeMultiplier={1.2}>
+            {group.dateRangeLabel}
+          </Text>
 
           {/* Days summary outline pill */}
           <View style={styles.daysBadge}>
-            <Text style={styles.daysBadgeText}>{daysBadgeText}</Text>
+            <Text style={styles.daysBadgeText} maxFontSizeMultiplier={1.2}>
+              {daysBadgeText}
+            </Text>
           </View>
         </View>
 
         {/* Circular + Button */}
-        <TouchableOpacity
-          style={styles.plusBtn}
+        <Pressable
+          style={({ pressed }) => [styles.plusBtn, pressed && styles.plusBtnPressed]}
+          android_ripple={{ color: "rgba(15, 23, 42, 0.1)", borderless: true }}
           onPress={() => onAddEventToWeek(group.weekNumber)}
-          activeOpacity={0.75}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel={`Add event to ${group.title}`}
         >
-          <Feather name="plus" size={15} color="#475569" />
-        </TouchableOpacity>
+          <Feather name="plus" size={15} color={colors.slate600} />
+        </Pressable>
       </View>
 
       {/* Events Timeline Container */}
@@ -220,19 +203,19 @@ export const WeekBentoContainer = React.memo(function WeekBentoContainer({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 22,
+    borderRadius: BENTO_COLORS.cardRadius,
     borderWidth: 1,
     marginBottom: 16,
     overflow: "hidden",
-    ...BENTO_COLORS.shadow,
+    elevation: 1,
   },
   weekCard: {
-    backgroundColor: "#ffffff",
-    borderColor: "#e2e8f0",
+    backgroundColor: colors.white,
+    borderColor: colors.slate200,
   },
   phaseCard: {
-    backgroundColor: "#fffdf0",
-    borderColor: "#fef08a",
+    backgroundColor: colors.semantic.amber.tint,
+    borderColor: colors.semantic.amber.border,
   },
   header: {
     flexDirection: "row",
@@ -241,10 +224,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: colors.slate100,
   },
   phaseHeader: {
-    borderBottomColor: "rgba(254, 240, 138, 0.6)",
+    borderBottomColor: colors.semantic.amber.border,
   },
   headerLeft: {
     flexDirection: "row",
@@ -258,51 +241,64 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4.5,
     borderRadius: 8,
+    flexShrink: 1,
   },
   weekBadge: {
-    backgroundColor: "#6366f1",
+    backgroundColor: colors.semantic.indigo.solid,
   },
   phaseBadge: {
-    backgroundColor: "#f59e0b",
+    backgroundColor: "#b45309",
   },
   badgeText: {
+    fontFamily,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.4,
+    includeFontPadding: false,
   },
   weekBadgeText: {
-    color: "#ffffff",
+    color: colors.white,
   },
   phaseBadgeText: {
-    color: "#ffffff",
+    color: colors.white,
   },
   dateRangeText: {
+    fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#0f172a",
+    color: colors.navyInk,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   daysBadge: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
   },
   daysBadgeText: {
+    fontFamily,
     fontSize: 10,
     fontWeight: "700",
-    color: "#64748b",
+    color: colors.slate600,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   plusBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#ffffff",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
+  },
+  plusBtnPressed: {
+    opacity: 0.78,
   },
   eventsContainer: {
     paddingHorizontal: 16,

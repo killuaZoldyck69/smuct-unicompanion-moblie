@@ -3,16 +3,19 @@ import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
-  TouchableOpacity,
+  FlatList,
+  Pressable,
   RefreshControl,
-  StatusBar,
   BackHandler,
   Platform,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { colors } from "@/theme/colors";
+import { formatDisplayDate, formatShortMonthDay } from "@/utils/calendar-date";
 
 import {
   useAcademicCalendars,
@@ -58,10 +61,13 @@ const WeekBanner = React.memo(function WeekBanner({ info }: WeekBannerProps) {
             <Feather
               name="flag"
               size={12}
-              color={info.isCurrentWeek ? "#ffffff" : "#0284c7"}
+              color={info.isCurrentWeek ? colors.white : colors.semantic.sky.deep}
             />
           </View>
-          <Text style={[subStyles.weekTitle, info.isCurrentWeek && subStyles.weekTitleCurrent]}>
+          <Text
+            style={[subStyles.weekTitle, info.isCurrentWeek && subStyles.weekTitleCurrent]}
+            maxFontSizeMultiplier={1.2}
+          >
             WEEK {String(info.weekNumber).padStart(2, "0")}
           </Text>
         </View>
@@ -70,13 +76,22 @@ const WeekBanner = React.memo(function WeekBanner({ info }: WeekBannerProps) {
           {info.isCurrentWeek && (
             <View style={subStyles.currentWeekPill}>
               <View style={subStyles.activeDot} />
-              <Text style={subStyles.currentWeekText}>CURRENT WEEK</Text>
+              <Text style={subStyles.currentWeekText} maxFontSizeMultiplier={1.15}>
+                CURRENT WEEK
+              </Text>
             </View>
           )}
           {info.hasExam && (
             <View style={subStyles.examPill}>
-              <Feather name="alert-circle" size={10} color="#b45309" style={{ marginRight: 3 }} />
-              <Text style={subStyles.examPillText}>EXAM WEEK</Text>
+              <Feather
+                name="alert-circle"
+                size={10}
+                color={colors.semantic.amber.deep}
+                style={{ marginRight: 3 }}
+              />
+              <Text style={subStyles.examPillText} maxFontSizeMultiplier={1.15}>
+                EXAM WEEK
+              </Text>
             </View>
           )}
         </View>
@@ -103,28 +118,20 @@ const SemesterBar = React.memo(function SemesterBar({
       ? `${months} Month${months !== 1 ? "s" : ""}${days > 0 ? ` ${days} Day${days !== 1 ? "s" : ""}` : ""}`
       : `${days} Day${days !== 1 ? "s" : ""}`;
 
-  const fmt = (d: string) =>
-    new Date(`${d}T00:00:00`).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
-
-  const fmtEnd = (d: string) =>
-    new Date(`${d}T00:00:00`).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-
   return (
     <View style={subStyles.semesterBar}>
-      <Feather name="clock" size={12} color="#64748b" />
-      <Text style={subStyles.semesterLabel}>Full Semester</Text>
-      <View style={subStyles.semesterDot} />
-      <Text style={subStyles.semesterDuration}>{duration}</Text>
-      <View style={subStyles.semesterSpacer} />
-      <Text style={subStyles.semesterRange}>
-        {fmt(startDate)} – {fmtEnd(endDate)}
+      <View style={subStyles.semesterLeft}>
+        <Feather name="clock" size={12} color={colors.slate600} />
+        <Text style={subStyles.semesterLabel} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+          Full Semester
+        </Text>
+        <View style={subStyles.semesterDot} />
+        <Text style={subStyles.semesterDuration} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+          {duration}
+        </Text>
+      </View>
+      <Text style={subStyles.semesterRange} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+        {formatShortMonthDay(startDate)} – {formatDisplayDate(endDate)}
       </Text>
     </View>
   );
@@ -146,18 +153,22 @@ const DateGroupHeader = React.memo(function DateGroupHeader({
   return (
     <View style={subStyles.dateHeaderRow}>
       <View style={subStyles.dateHeaderLeft}>
-        <Text style={[subStyles.dateHeading, (isToday || isSelected) && subStyles.dateHeadingActive]}>
+        <Text
+          style={[subStyles.dateHeading, (isToday || isSelected) && subStyles.dateHeadingActive]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.2}
+        >
           {displayDate}
         </Text>
         {isToday && (
           <View style={subStyles.todayPill}>
-            <Text style={subStyles.todayPillText} numberOfLines={1}>
+            <Text style={subStyles.todayPillText} numberOfLines={1} maxFontSizeMultiplier={1.15}>
               TODAY
             </Text>
           </View>
         )}
       </View>
-      <Text style={subStyles.eventCount}>
+      <Text style={subStyles.eventCount} maxFontSizeMultiplier={1.2}>
         {eventCount} {eventCount === 1 ? "event" : "events"}
       </Text>
     </View>
@@ -175,137 +186,149 @@ const subStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.adminBackground,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     borderRadius: 10,
     paddingVertical: 7,
     paddingHorizontal: 12,
+    gap: 8,
   },
   weekBannerCurrent: {
-    backgroundColor: "#f0f9ff",
-    borderColor: "#bae6fd",
+    backgroundColor: colors.semantic.sky.tint,
+    borderColor: colors.semantic.sky.border,
     borderLeftWidth: 3,
-    borderLeftColor: "#0284c7",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#0284c7",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.08,
-        shadowRadius: 4,
-      },
-      android: { elevation: 1 },
-    }),
+    borderLeftColor: colors.semantic.sky.deep,
+    elevation: 1,
   },
   weekBannerLeft: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    flexShrink: 1,
   },
   weekIcon: {
     width: 22,
     height: 22,
     borderRadius: 6,
-    backgroundColor: "#e0f2fe",
+    backgroundColor: colors.semantic.sky.soft,
     alignItems: "center",
     justifyContent: "center",
   },
   weekIconCurrent: {
-    backgroundColor: "#0284c7",
+    backgroundColor: colors.semantic.sky.deep,
   },
   weekTitle: {
     fontFamily,
     fontSize: 12,
     fontWeight: "800",
-    color: "#334155",
+    color: colors.slate700,
     letterSpacing: 0.8,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   weekTitleCurrent: {
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
     fontWeight: "900",
   },
   weekBannerRight: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
     gap: 6,
   },
   currentWeekPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#dcfce7",
+    backgroundColor: colors.semantic.emerald.soft,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#bbf7d0",
+    borderColor: colors.semantic.emerald.mintBorderStrong,
     gap: 5,
   },
   activeDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#16a34a",
+    backgroundColor: colors.semantic.emerald.accent,
   },
   currentWeekText: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#15803d",
+    color: colors.semantic.emerald.darkText,
     letterSpacing: 0.4,
+    includeFontPadding: false,
   },
   examPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fef3c7",
+    backgroundColor: colors.semantic.amber.soft,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#fde68a",
+    borderColor: colors.semantic.amber.border,
   },
   examPillText: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#b45309",
+    color: colors.semantic.amber.darkText,
     letterSpacing: 0.4,
+    includeFontPadding: false,
   },
   semesterBar: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingVertical: 6,
-    backgroundColor: "#f8fafc",
+    paddingVertical: 7,
+    backgroundColor: colors.adminBackground,
     borderTopWidth: 1,
-    borderTopColor: "rgba(0,0,0,0.05)",
+    borderTopColor: colors.borderSubtle,
+    gap: 8,
+  },
+  semesterLeft: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 5,
+    flexShrink: 1,
   },
   semesterLabel: {
     fontFamily,
     fontSize: 11,
     fontWeight: "600",
-    color: "#64748b",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   semesterDot: {
     width: 3,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: "#94a3b8",
+    backgroundColor: colors.slate500,
   },
   semesterDuration: {
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: "#0f172a",
-  },
-  semesterSpacer: {
-    flex: 1,
+    color: colors.navyInk,
+    flexShrink: 1,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   semesterRange: {
     fontFamily,
     fontSize: 10.5,
-    fontWeight: "500",
-    color: "#94a3b8",
+    fontWeight: "600",
+    color: colors.slate600,
+    flexShrink: 1,
+    textAlign: "right",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   dateHeaderRow: {
     flexDirection: "row",
@@ -314,11 +337,13 @@ const subStyles = StyleSheet.create({
     marginBottom: 10,
     paddingLeft: 4,
     paddingRight: 4,
+    gap: 8,
   },
   dateHeaderLeft: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    flexShrink: 1,
   },
   dateHeading: {
     fontFamily,
@@ -326,12 +351,14 @@ const subStyles = StyleSheet.create({
     fontWeight: "800",
     color: BENTO_COLORS.deepNavy,
     letterSpacing: -0.2,
+    flexShrink: 1,
+    includeFontPadding: false,
   },
   dateHeadingActive: {
-    color: "#0284c7",
+    color: colors.semantic.sky.deep,
   },
   todayPill: {
-    backgroundColor: "#dbeafe",
+    backgroundColor: colors.semantic.blue.soft,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,
@@ -340,14 +367,17 @@ const subStyles = StyleSheet.create({
     fontFamily,
     fontSize: 9.5,
     fontWeight: "900",
-    color: "#1e40af",
+    color: colors.semantic.blue.deep,
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   eventCount: {
     fontFamily,
     fontSize: 11.5,
-    color: BENTO_COLORS.subtleText,
+    color: colors.slate600,
     fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
 });
 
@@ -364,6 +394,8 @@ export function AcademicCalendarScreen({
 }: AcademicCalendarScreenProps = {}) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
   const { isOffline } = useNetworkStatus();
   const isPreviewMode = Boolean(previewCalendar);
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
@@ -372,9 +404,20 @@ export function AcademicCalendarScreen({
   );
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const mainScrollRef = useRef<ScrollView>(null);
-  const groupPositions = useRef<{ [dateKey: string]: number }>({});
+  const mainListRef = useRef<FlatList<ChronologicalDateGroup>>(null);
+  const autoScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasAutoScrolled = useRef(false);
+
+  const clearAutoScrollTimer = useCallback(() => {
+    if (autoScrollTimerRef.current) {
+      clearTimeout(autoScrollTimerRef.current);
+      autoScrollTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return clearAutoScrollTimer;
+  }, [clearAutoScrollTimer]);
 
   const {
     data: currentCalendar,
@@ -456,38 +499,42 @@ export function AcademicCalendarScreen({
     (targetDate: string, animated = true) => {
       const bestDate = findTargetScrollDate(chronologicalGroups, targetDate);
       if (!bestDate) return;
-      const y = groupPositions.current[bestDate];
-      if (typeof y === "number") {
-        mainScrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated });
-      }
+      const index = chronologicalGroups.findIndex((g) => g.dateString === bestDate);
+      if (index < 0) return;
+      mainListRef.current?.scrollToIndex({ index, animated, viewPosition: 0 });
     },
     [chronologicalGroups],
   );
 
-  const handleGroupLayout = useCallback(
-    (dateString: string, y: number) => {
-      groupPositions.current[dateString] = y;
-      if (!hasAutoScrolled.current && selectedDate) {
-        const target = findTargetScrollDate(chronologicalGroups, selectedDate);
-        if (target && typeof groupPositions.current[target] === "number") {
-          hasAutoScrolled.current = true;
-          setTimeout(() => scrollToTargetDate(target, true), 250);
-        }
-      }
+  const handleScrollToIndexFailed = useCallback(
+    (info: { index: number; averageItemLength: number }) => {
+      mainListRef.current?.scrollToOffset({
+        offset: Math.max(0, info.averageItemLength * info.index),
+        animated: true,
+      });
+      clearAutoScrollTimer();
+      autoScrollTimerRef.current = setTimeout(() => {
+        mainListRef.current?.scrollToIndex({
+          index: info.index,
+          animated: true,
+          viewPosition: 0,
+        });
+      }, 150);
     },
-    [selectedDate, chronologicalGroups, scrollToTargetDate],
+    [clearAutoScrollTimer],
   );
 
   useEffect(() => {
     if (!hasAutoScrolled.current && chronologicalGroups.length > 0 && selectedDate) {
       const target = findTargetScrollDate(chronologicalGroups, selectedDate);
-      if (target && typeof groupPositions.current[target] === "number") {
+      if (target) {
         hasAutoScrolled.current = true;
-        const timer = setTimeout(() => scrollToTargetDate(target, true), 300);
-        return () => clearTimeout(timer);
+        clearAutoScrollTimer();
+        autoScrollTimerRef.current = setTimeout(() => scrollToTargetDate(target, true), 250);
+        return clearAutoScrollTimer;
       }
     }
-  }, [chronologicalGroups, selectedDate, scrollToTargetDate]);
+  }, [chronologicalGroups, selectedDate, scrollToTargetDate, clearAutoScrollTimer]);
 
   const handleSelectDate = useCallback(
     (dateStr: string | null) => {
@@ -497,11 +544,14 @@ export function AcademicCalendarScreen({
     [scrollToTargetDate],
   );
 
-  const handleSelectCategory = useCallback((category: string) => {
-    setSelectedCategory(category);
-    hasAutoScrolled.current = false;
-    groupPositions.current = {};
-  }, []);
+  const handleSelectCategory = useCallback(
+    (category: string) => {
+      setSelectedCategory(category);
+      hasAutoScrolled.current = false;
+      clearAutoScrollTimer();
+    },
+    [clearAutoScrollTimer],
+  );
 
   const handleBack = useCallback(() => {
     if (isPreviewMode && onClosePreview) {
@@ -523,7 +573,7 @@ export function AcademicCalendarScreen({
     }
     setIsRefreshing(true);
     hasAutoScrolled.current = false;
-    groupPositions.current = {};
+    clearAutoScrollTimer();
     try {
       const currentRes = await refetchCurrent();
       if (!currentRes.data) {
@@ -532,7 +582,7 @@ export function AcademicCalendarScreen({
     } finally {
       setIsRefreshing(false);
     }
-  }, [isPreviewMode, isOffline, refetchCurrent, refetchAll]);
+  }, [isPreviewMode, isOffline, refetchCurrent, refetchAll, clearAutoScrollTimer]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -542,27 +592,72 @@ export function AcademicCalendarScreen({
     return () => sub.remove();
   }, [handleBack]);
 
-  return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+  const showTimelineList =
+    !isLoading &&
+    !(isError && !activeCalendar) &&
+    Boolean(activeCalendar) &&
+    allEvents.length > 0;
 
-      <View style={styles.navHeader}>
-        <TouchableOpacity
+  const renderDateGroupItem = useCallback(
+    ({ item: group, index: groupIndex }: { item: ChronologicalDateGroup; index: number }) => {
+      const isSelected =
+        Boolean(selectedDate) &&
+        (selectedDate === group.dateString ||
+          group.events.some((ev) => isEventOnDate(ev, selectedDate!)));
+      const isLastGroup = groupIndex === chronologicalGroups.length - 1;
+
+      return (
+        <View style={[styles.dateGroup, group.isPast && styles.dateGroupPast]}>
+          {group.weekHeading && <WeekBanner info={group.weekHeading} />}
+
+          <DateGroupHeader
+            displayDate={group.displayDate}
+            isToday={group.isToday}
+            isSelected={isSelected}
+            eventCount={group.events.length}
+          />
+
+          {group.events.map((ev, evIdx) => (
+            <TimelineEventCard
+              key={ev.id}
+              event={ev}
+              isLast={isLastGroup && evIdx === group.events.length - 1}
+              highlight={isSelected}
+            />
+          ))}
+        </View>
+      );
+    },
+    [chronologicalGroups.length, selectedDate],
+  );
+
+  const keyExtractorGroup = useCallback(
+    (item: ChronologicalDateGroup) => item.dateString,
+    [],
+  );
+
+  return (
+    <SafeAreaView style={styles.safe} edges={isPreviewMode ? [] : ["top"]}>
+      <StatusBar style="dark" />
+
+      <View style={[styles.navHeader, isTablet && styles.tabletConstraint]}>
+        <Pressable
           onPress={handleBack}
-          style={styles.backBtn}
+          style={({ pressed }) => [styles.backBtn, pressed && styles.btnPressed]}
+          android_ripple={{ color: "rgba(15, 23, 42, 0.08)", borderless: true }}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           accessible
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          activeOpacity={0.7}
         >
           <Feather name="arrow-left" size={22} color={BENTO_COLORS.deepNavy} />
-        </TouchableOpacity>
+        </Pressable>
 
         <View style={styles.navTitleBox}>
-          <Text style={styles.navTitle} numberOfLines={1}>
+          <Text style={styles.navTitle} numberOfLines={1} maxFontSizeMultiplier={1.25}>
             Academic Calendar
           </Text>
-          <Text style={styles.navSubtitle}>
+          <Text style={styles.navSubtitle} numberOfLines={1} maxFontSizeMultiplier={1.2}>
             {isPreviewMode
               ? `Student Preview • ${activeCalendar?.semester ?? "University Schedule"}`
               : activeCalendar?.semester ?? "University Schedule"}
@@ -571,9 +666,9 @@ export function AcademicCalendarScreen({
       </View>
 
       {isOffline && !isPreviewMode && (
-        <View style={styles.offlineBanner}>
-          <Feather name="wifi-off" size={14} color="#92400e" />
-          <Text style={styles.offlineBannerText}>
+        <View style={[styles.offlineBanner, isTablet && styles.tabletConstraint]}>
+          <Feather name="wifi-off" size={14} color={colors.semantic.amber.darkText} />
+          <Text style={styles.offlineBannerText} maxFontSizeMultiplier={1.2}>
             {activeCalendar
               ? "Offline mode — showing cached schedule"
               : "Offline mode — connect to load the academic calendar"}
@@ -582,36 +677,47 @@ export function AcademicCalendarScreen({
       )}
 
       <View style={styles.fixedTop}>
-        {isLoading ? (
-          <CalendarHeaderLoadingSkeleton />
-        ) : (
-          <>
-            <CalendarDateStrip
-              events={allEvents}
-              selectedDate={selectedDate}
-              onSelectDate={handleSelectDate}
-            />
-            <CalendarFilterPills
-              filters={categoryFilterList}
-              selectedCategory={selectedCategory}
-              onSelectCategory={handleSelectCategory}
-            />
-            {semesterDuration && (
-              <SemesterBar
-                months={semesterDuration.months}
-                days={semesterDuration.days}
-                startDate={semesterDuration.startDate}
-                endDate={semesterDuration.endDate}
+        <View style={isTablet ? styles.tabletConstraint : undefined}>
+          {isLoading ? (
+            <CalendarHeaderLoadingSkeleton />
+          ) : (
+            <>
+              <CalendarDateStrip
+                events={allEvents}
+                selectedDate={selectedDate}
+                onSelectDate={handleSelectDate}
               />
-            )}
-          </>
-        )}
+              <CalendarFilterPills
+                filters={categoryFilterList}
+                selectedCategory={selectedCategory}
+                onSelectCategory={handleSelectCategory}
+              />
+              {semesterDuration && (
+                <SemesterBar
+                  months={semesterDuration.months}
+                  days={semesterDuration.days}
+                  startDate={semesterDuration.startDate}
+                  endDate={semesterDuration.endDate}
+                />
+              )}
+            </>
+          )}
+        </View>
       </View>
 
-      <ScrollView
-        ref={mainScrollRef}
+      <FlatList
+        ref={mainListRef}
+        data={showTimelineList ? chronologicalGroups : []}
+        keyExtractor={keyExtractorGroup}
+        renderItem={renderDateGroupItem}
+        onScrollToIndexFailed={handleScrollToIndexFailed}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === "android"}
         contentContainerStyle={[
           styles.scrollContent,
+          isTablet && styles.tabletConstraint,
           { paddingBottom: insets.bottom > 0 ? insets.bottom + 40 : 56 },
         ]}
         showsVerticalScrollIndicator={false}
@@ -625,74 +731,41 @@ export function AcademicCalendarScreen({
             />
           )
         }
-      >
-        {isLoading ? (
-          <CalendarLoadingState />
-        ) : isError && !activeCalendar ? (
-          <CalendarErrorState onRetry={onRefresh} />
-        ) : !activeCalendar || allEvents.length === 0 ? (
-          <CalendarEmptyState />
-        ) : (
-          <>
-            {chronologicalGroups.length > 0 ? (
-              <View style={styles.stream}>
-                {chronologicalGroups.map((group: ChronologicalDateGroup, groupIndex) => {
-                  const isSelected =
-                    Boolean(selectedDate) &&
-                    (selectedDate === group.dateString ||
-                      group.events.some((ev) => isEventOnDate(ev, selectedDate!)));
-                  const isLastGroup = groupIndex === chronologicalGroups.length - 1;
-
-                  return (
-                    <View
-                      key={group.dateString}
-                      onLayout={(e) => handleGroupLayout(group.dateString, e.nativeEvent.layout.y)}
-                      style={[styles.dateGroup, group.isPast && styles.dateGroupPast]}
-                    >
-                      {group.weekHeading && <WeekBanner info={group.weekHeading} />}
-
-                      <DateGroupHeader
-                        displayDate={group.displayDate}
-                        isToday={group.isToday}
-                        isSelected={isSelected}
-                        eventCount={group.events.length}
-                      />
-
-                      {group.events.map((ev, evIdx) => (
-                        <TimelineEventCard
-                          key={ev.id}
-                          event={ev}
-                          isLast={isLastGroup && evIdx === group.events.length - 1}
-                          highlight={isSelected}
-                        />
-                      ))}
-                    </View>
-                  );
-                })}
+        ListEmptyComponent={
+          isLoading ? (
+            <CalendarLoadingState />
+          ) : isError && !activeCalendar ? (
+            <CalendarErrorState onRetry={onRefresh} />
+          ) : !activeCalendar || allEvents.length === 0 ? (
+            <CalendarEmptyState />
+          ) : (
+            <View style={styles.emptyFilter}>
+              <View style={styles.emptyFilterIcon}>
+                <Feather name="calendar" size={24} color={colors.slate600} />
               </View>
-            ) : (
-              <View style={styles.emptyFilter}>
-                <View style={styles.emptyFilterIcon}>
-                  <Feather name="calendar" size={24} color="#94a3b8" />
-                </View>
-                <Text style={styles.emptyFilterTitle}>
-                  No {selectedCategory} Events
+              <Text style={styles.emptyFilterTitle}>
+                No {selectedCategory} Events
+              </Text>
+              <Text style={styles.emptyFilterDesc}>
+                There are no scheduled events found under this category.
+              </Text>
+              <Pressable
+                onPress={() => setSelectedCategory("ALL")}
+                style={({ pressed }) => [styles.showAllBtn, pressed && styles.btnPressed]}
+                android_ripple={{ color: "rgba(255, 255, 255, 0.2)" }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Show all events"
+              >
+                <Text style={styles.showAllBtnText} maxFontSizeMultiplier={1.2}>
+                  Show All Events
                 </Text>
-                <Text style={styles.emptyFilterDesc}>
-                  There are no scheduled events found under this category.
-                </Text>
-                <TouchableOpacity
-                  onPress={() => setSelectedCategory("ALL")}
-                  style={styles.showAllBtn}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.showAllBtnText}>Show All Events</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </>
-        )}
-      </ScrollView>
+              </Pressable>
+            </View>
+          )
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -704,6 +777,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: BENTO_COLORS.background,
   },
+  tabletConstraint: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
+  },
   navHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -713,16 +791,20 @@ const styles = StyleSheet.create({
     backgroundColor: BENTO_COLORS.background,
   },
   backBtn: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: BENTO_COLORS.pillRadius,
     backgroundColor: BENTO_COLORS.white,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: colors.slate200,
+    overflow: "hidden",
     marginRight: 14,
-    ...BENTO_COLORS.shadow,
+    elevation: 1,
+  },
+  btnPressed: {
+    opacity: 0.85,
   },
   navTitleBox: {
     flex: 1,
@@ -734,6 +816,7 @@ const styles = StyleSheet.create({
     color: BENTO_COLORS.deepNavy,
     letterSpacing: -0.4,
     lineHeight: 30,
+    includeFontPadding: false,
   },
   navSubtitle: {
     fontFamily,
@@ -743,6 +826,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     lineHeight: 18,
     letterSpacing: -0.1,
+    includeFontPadding: false,
   },
   offlineBanner: {
     flexDirection: "row",
@@ -753,37 +837,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: "#fffbeb",
+    backgroundColor: colors.semantic.amber.tint,
     borderWidth: 1,
-    borderColor: "#fde68a",
+    borderColor: colors.semantic.amber.border,
   },
   offlineBannerText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "600",
-    color: "#92400e",
+    color: colors.semantic.amber.darkText,
     flex: 1,
+    includeFontPadding: false,
   },
   fixedTop: {
     backgroundColor: BENTO_COLORS.background,
     paddingTop: 4,
     zIndex: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(0, 0, 0, 0.08)",
+    borderBottomColor: colors.slate200,
   },
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 12,
   },
-  stream: {
-    marginTop: 2,
-    paddingBottom: 20,
-  },
   dateGroup: {
     marginBottom: 16,
   },
   dateGroupPast: {
-    opacity: 0.42,
+    opacity: 0.68,
   },
   emptyFilter: {
     backgroundColor: BENTO_COLORS.white,
@@ -791,15 +872,15 @@ const styles = StyleSheet.create({
     padding: 28,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: colors.slate200,
     marginTop: 20,
-    ...BENTO_COLORS.shadow,
+    elevation: 1,
   },
   emptyFilterIcon: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
@@ -820,15 +901,20 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   showAllBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    minHeight: 44,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
     borderRadius: BENTO_COLORS.pillRadius,
-    backgroundColor: "#0284c7",
+    backgroundColor: colors.semantic.sky.deep,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
   },
   showAllBtnText: {
     fontFamily,
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
+    includeFontPadding: false,
   },
 });
