@@ -1,8 +1,15 @@
 import { PASTEL_THEMES, PastelTheme } from "./constants";
 export {
   type ClassIntervalInfo,
+  normalizeWeekday,
+  formatLocalDateYmd,
+  parseLocalOrIsoDate,
+  resolveUpcomingDateForWeekday,
+  normalizeSafeMeetUrl,
+  getScheduleRoomLabel,
   parseTimeToMinutes,
   timeToMinutes,
+  formatMinutes12h,
   formatTimeDisplay,
   calculateDuration,
   getEffectiveClassTimes,
@@ -11,6 +18,7 @@ export {
   isSameCalendarDay,
   isClassNoticeEffective,
   isClassLiveNow,
+  isRoutineItemLiveNow,
   getCurrentWeekDays,
   parseWeeklySchedule,
 } from "./schedule-logic";
@@ -85,4 +93,3 @@ export const getDeterministicColorTheme = (
   ];
   return themes[sum % themes.length];
 };
-

@@ -1,7 +1,8 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { colors } from "@/theme/colors";
 import { BENTO_COLORS, fontFamily } from "../constants";
 
 export const ScheduleSkeleton = React.memo(function ScheduleSkeleton() {
@@ -11,16 +12,16 @@ export const ScheduleSkeleton = React.memo(function ScheduleSkeleton() {
       <View style={styles.skeletonCard}>
         <View style={styles.skeletonRow}>
           <View style={styles.skeletonPill} />
-          <View style={[styles.skeletonPill, { width: 60 }]} />
+          <View style={[styles.skeletonPill, styles.skeletonPillShort]} />
         </View>
         <View style={styles.skeletonTimeBar} />
         <View style={styles.skeletonTitleBar} />
         <View style={styles.skeletonFooterBar} />
       </View>
-      <View style={[styles.skeletonCard, { marginTop: 14 }]}>
+      <View style={[styles.skeletonCard, styles.skeletonCardSpacing]}>
         <View style={styles.skeletonRow}>
           <View style={styles.skeletonPill} />
-          <View style={[styles.skeletonPill, { width: 50 }]} />
+          <View style={[styles.skeletonPill, styles.skeletonPillShorter]} />
         </View>
         <View style={styles.skeletonTimeBar} />
         <View style={styles.skeletonTitleBar} />
@@ -40,16 +41,21 @@ export const ScheduleError = React.memo(function ScheduleError({
   return (
     <View style={styles.card}>
       <View style={styles.errorIconCircle}>
-        <Feather name="alert-circle" size={32} color="#dc2626" />
+        <Feather
+          name="alert-circle"
+          size={32}
+          color={colors.semantic.red.accent}
+        />
       </View>
       <Text style={styles.title}>Couldn't load your schedule</Text>
       <Text style={styles.desc}>
-        We couldn't connect to retrieve your weekly routines. Please check your connection.
+        We couldn't connect to retrieve your weekly routines. Please check your
+        connection.
       </Text>
-      <TouchableOpacity
+      <Pressable
         style={styles.retryBtn}
         onPress={onRetry}
-        activeOpacity={0.8}
+        android_ripple={{ color: colors.whiteAlpha20 }}
         accessible={true}
         accessibilityRole="button"
         accessibilityLabel="Retry loading class schedule"
@@ -57,11 +63,11 @@ export const ScheduleError = React.memo(function ScheduleError({
         <Feather
           name="refresh-cw"
           size={14}
-          color="#ffffff"
-          style={{ marginRight: 8 }}
+          color={colors.white}
+          style={styles.btnIcon}
         />
         <Text style={styles.retryBtnText}>Try Again</Text>
-      </TouchableOpacity>
+      </Pressable>
     </View>
   );
 });
@@ -80,7 +86,7 @@ export const ScheduleEmpty = React.memo(function ScheduleEmpty({
   return (
     <View style={styles.card}>
       <View style={styles.emptyIconCircle}>
-        <Feather name="coffee" size={36} color="#64748b" />
+        <Feather name="coffee" size={36} color={colors.slate500} />
       </View>
       <Text style={styles.title}>
         {selectedDay !== "ALL"
@@ -93,27 +99,27 @@ export const ScheduleEmpty = React.memo(function ScheduleEmpty({
           : "Join your semester course hubs to automatically build your routine."}
       </Text>
       {selectedDay !== "ALL" ? (
-        <TouchableOpacity
+        <Pressable
           style={styles.actionBtn}
           onPress={onResetDay}
-          activeOpacity={0.8}
+          android_ripple={{ color: colors.whiteAlpha20 }}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="View entire week"
         >
           <Text style={styles.actionBtnText}>View Full Week</Text>
-        </TouchableOpacity>
+        </Pressable>
       ) : (
-        <TouchableOpacity
+        <Pressable
           style={styles.actionBtn}
           onPress={() => router.push("/(tabs)/hubs")}
-          activeOpacity={0.8}
+          android_ripple={{ color: colors.whiteAlpha20 }}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Explore Course Hubs"
         >
           <Text style={styles.actionBtnText}>Explore Hubs</Text>
-        </TouchableOpacity>
+        </Pressable>
       )}
     </View>
   );
@@ -133,7 +139,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#fef2f2",
+    backgroundColor: colors.semantic.red.tint,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -142,7 +148,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -164,31 +170,42 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     paddingHorizontal: 12,
   },
+  btnIcon: {
+    marginRight: 8,
+  },
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    minHeight: 48,
     backgroundColor: BENTO_COLORS.deepNavy,
     paddingVertical: 12,
     paddingHorizontal: 22,
     borderRadius: BENTO_COLORS.pillRadius,
+    overflow: "hidden",
   },
   retryBtnText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
+    includeFontPadding: false,
   },
   actionBtn: {
+    minHeight: 48,
+    justifyContent: "center",
     backgroundColor: BENTO_COLORS.deepNavy,
     paddingVertical: 12,
     paddingHorizontal: 24,
     borderRadius: BENTO_COLORS.pillRadius,
+    overflow: "hidden",
   },
   actionBtnText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
+    includeFontPadding: false,
   },
   skeletonContainer: {
     paddingVertical: 8,
@@ -196,7 +213,7 @@ const styles = StyleSheet.create({
   skeletonHeader: {
     width: 120,
     height: 20,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
     borderRadius: 8,
     marginBottom: 14,
   },
@@ -207,6 +224,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: BENTO_COLORS.subtleBorder,
   },
+  skeletonCardSpacing: {
+    marginTop: 14,
+  },
   skeletonRow: {
     flexDirection: "row",
     gap: 8,
@@ -215,27 +235,33 @@ const styles = StyleSheet.create({
   skeletonPill: {
     width: 70,
     height: 22,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     borderRadius: 11,
+  },
+  skeletonPillShort: {
+    width: 60,
+  },
+  skeletonPillShorter: {
+    width: 50,
   },
   skeletonTimeBar: {
     width: 140,
     height: 24,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
     borderRadius: 6,
     marginBottom: 10,
   },
   skeletonTitleBar: {
     width: "80%",
     height: 18,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     borderRadius: 6,
     marginBottom: 14,
   },
   skeletonFooterBar: {
     width: 90,
     height: 22,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     borderRadius: 11,
   },
 });

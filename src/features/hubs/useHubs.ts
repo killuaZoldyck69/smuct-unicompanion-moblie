@@ -46,6 +46,9 @@ import {
   deleteAnnouncementAPI,
   deleteResourceAPI,
   toggleLiveClassAPI,
+  createClassNoticeAPI,
+  deleteClassNoticeAPI,
+  type CreateClassNoticeInput,
 } from "@/services/hub-service";
 import {
   CreateHubInput,
@@ -68,12 +71,12 @@ export const useMyHubs = () => {
   });
 };
 
-export const useMyHubsSchedule = () => {
+export const useMyHubsSchedule = (enabled = true) => {
   const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["myHubs", "schedule"],
-    queryFn: getMyHubsScheduleAPI,
-    enabled: isAuthenticated,
+    queryFn: ({ signal }) => getMyHubsScheduleAPI(signal),
+    enabled: isAuthenticated && enabled,
   });
 };
 
@@ -537,6 +540,39 @@ export const useToggleLiveClass = (hubId: string) => {
       queryClient.invalidateQueries({ queryKey: ["hubDetails", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       queryClient.invalidateQueries({ queryKey: ["adminCourseHubs"] });
+    },
+  });
+};
+
+export const useCreateClassNotice = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      hubId,
+      data,
+    }: {
+      hubId: string;
+      data: CreateClassNoticeInput;
+    }) => createClassNoticeAPI(hubId, data),
+    onSuccess: (_res, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["myHubs"] });
+      queryClient.invalidateQueries({
+        queryKey: ["hubDetails", variables.hubId],
+      });
+    },
+  });
+};
+
+export const useDeleteClassNotice = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ hubId, noticeId }: { hubId: string; noticeId: string }) =>
+      deleteClassNoticeAPI(hubId, noticeId),
+    onSuccess: (_res, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["myHubs"] });
+      queryClient.invalidateQueries({
+        queryKey: ["hubDetails", variables.hubId],
+      });
     },
   });
 };

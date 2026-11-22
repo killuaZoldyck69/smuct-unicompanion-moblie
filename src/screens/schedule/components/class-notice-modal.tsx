@@ -1,39 +1,54 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  TouchableOpacity,
-  TextInput,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
-  StatusBar,
   Keyboard,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import Toast from "react-native-toast-message";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { useCreateClassNotice, useDeleteClassNotice } from "@/features/hubs/useHubs";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { colors } from "@/theme/colors";
 import {
   BENTO_COLORS,
+  ClassNoticeType,
   ClassRoutineItem,
   fontFamily,
 } from "../constants";
-import { timeToMinutes } from "../utils";
 import {
-  ClassNoticeType,
-  createClassNoticeAPI,
-  deleteClassNoticeAPI,
-} from "@/services/hub-service";
+  formatMinutes12h,
+  formatTimeDisplay,
+  resolveUpcomingDateForWeekday,
+} from "../utils";
+import {
+  CLASS_NOTICE_LIMITS,
+  buildClassNoticeSubmission,
+  buildDisplayTimeRange,
+  extractClassNoticeErrorMessage,
+  parseMinutesRangeFromNotice,
+  resolveOriginalSessionMinutes,
+  shiftSameDayMinutes,
+  updateEndMinuteSameDay,
+  updateStartMinuteSameDay,
+} from "./class-notice-logic";
+import { ClassNoticeClearConfirm } from "./class-notice-clear-confirm";
+import { ClassNoticeTimePicker } from "./class-notice-time-picker";
 
 interface ClassNoticeModalProps {
   visible: boolean;
   item: ClassRoutineItem | null;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess?: () => void;
 }
 
 interface TypeOption {
@@ -50,73 +65,43 @@ const TYPE_OPTIONS: TypeOption[] = [
     type: "CANCELLED",
     label: "Cancelled",
     icon: "slash",
-    color: "#b91c1c",
-    bgColor: "#fef2f2",
-    borderColor: "#fecaca",
+    color: colors.semantic.red.deep,
+    bgColor: colors.semantic.red.tint,
+    borderColor: colors.semantic.red.border,
   },
   {
     type: "ROOM_CHANGE",
     label: "Room Change",
     icon: "map-pin",
-    color: "#b45309",
-    bgColor: "#fffbeb",
-    borderColor: "#fde68a",
+    color: colors.semantic.amber.deep,
+    bgColor: colors.semantic.amber.tint,
+    borderColor: colors.semantic.amber.border,
   },
   {
     type: "ONLINE_CLASS",
     label: "Online Class",
     icon: "video",
-    color: "#0369a1",
-    bgColor: "#f0f9ff",
-    borderColor: "#bae6fd",
+    color: colors.semantic.sky.deep,
+    bgColor: colors.semantic.sky.tint,
+    borderColor: colors.semantic.sky.border,
   },
   {
     type: "TIME_CHANGE",
     label: "Rescheduled",
     icon: "clock",
-    color: "#6d28d9",
-    bgColor: "#f5f3ff",
-    borderColor: "#ddd6fe",
+    color: colors.semantic.violet.deep,
+    bgColor: colors.semantic.violet.tint,
+    borderColor: colors.semantic.violet.border,
   },
   {
     type: "URGENT_NOTICE",
     label: "Notice",
     icon: "alert-circle",
-    color: "#334155",
-    bgColor: "#f8fafc",
-    borderColor: "#e2e8f0",
+    color: colors.slate700,
+    bgColor: colors.slate50,
+    borderColor: colors.slate200,
   },
 ];
-
-const parseTimeToDate = (timeStr?: string): Date => {
-  const d = new Date();
-  if (!timeStr) return d;
-  try {
-    const trimmed = timeStr.trim();
-    const match = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
-    if (match) {
-      let h = parseInt(match[1], 10);
-      const m = parseInt(match[2], 10);
-      const mod = match[3]?.toUpperCase();
-      if (mod === "AM" && h === 12) h = 0;
-      if (mod === "PM" && h !== 12) h += 12;
-      d.setHours(h, m, 0, 0);
-      return d;
-    }
-  } catch {
-    // fallback
-  }
-  return d;
-};
-
-const formatTime12h = (date: Date): string => {
-  let h = date.getHours();
-  const m = String(date.getMinutes()).padStart(2, "0");
-  const period = h >= 12 ? "PM" : "AM";
-  const h12 = h % 12 || 12;
-  const paddedH = h12 < 10 ? `0${h12}` : `${h12}`;
-  return `${paddedH}:${m} ${period}`;
-};
 
 export function ClassNoticeModal({
   visible,
@@ -125,216 +110,252 @@ export function ClassNoticeModal({
   onSuccess,
 }: ClassNoticeModalProps) {
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const isTablet = width >= 768;
+  const { isOffline } = useNetworkStatus();
+
+  const createNoticeMutation = useCreateClassNotice();
+  const deleteNoticeMutation = useDeleteClassNotice();
+
   const [selectedType, setSelectedType] = useState<ClassNoticeType>("CANCELLED");
   const [message, setMessage] = useState<string>("");
   const [newRoom, setNewRoom] = useState<string>("");
-  const [newTime, setNewTime] = useState<string>("");
   const [meetUrl, setMeetUrl] = useState<string>("");
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [isDeleting, setIsDeleting] = useState<boolean>(false);
-  const [showConfirmClear, setShowConfirmClear] = useState<boolean>(false);
-
-  // Time Picker states for rescheduling
-  const [reschedStart, setReschedStart] = useState<Date>(() => new Date());
-  const [reschedEnd, setReschedEnd] = useState<Date>(() => new Date());
+  const [reschedStartMin, setReschedStartMin] = useState<number>(9 * 60);
+  const [reschedEndMin, setReschedEndMin] = useState<number>(10 * 60 + 20);
   const [activePicker, setActivePicker] = useState<"start" | "end" | null>(null);
+  const [showConfirmClear, setShowConfirmClear] = useState<boolean>(false);
+  const [inlineError, setInlineError] = useState<string | null>(null);
 
-  // Duration of original class routine in minutes (default: 80 mins)
-  const classDurationMinutes = useMemo(() => {
-    if (!item) return 80;
-    const startM = timeToMinutes(item.startTime);
-    const endM = timeToMinutes(item.endTime);
-    if (endM > startM) return endM - startM;
-    return 80;
-  }, [item]);
+  const actionLockRef = useRef<boolean>(false);
+  const isSubmitting = createNoticeMutation.isPending;
+  const isDeleting = deleteNoticeMutation.isPending;
+  const isBusy = isSubmitting || isDeleting;
 
-  // Compute safe bottom padding ensuring buttons never clash with Android nav bar or iOS home indicator
+  const originalSession = useMemo(
+    () =>
+      resolveOriginalSessionMinutes(item?.startTime, item?.endTime, 80),
+    [item?.startTime, item?.endTime],
+  );
+
+  const targetDateLabel = useMemo(() => {
+    if (!item?.day) return "";
+    return resolveUpcomingDateForWeekday(item.day).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    });
+  }, [item?.day]);
+
   const bottomSafePadding = Platform.select({
     ios: Math.max(insets.bottom, 24),
-    android: insets.bottom > 0 ? insets.bottom + 18 : 32,
+    android: insets.bottom > 0 ? insets.bottom + 18 : 28,
     default: 24,
   });
 
-  const updateReschedTimes = (startD: Date, endD: Date) => {
-    setReschedStart(startD);
-    setReschedEnd(endD);
-    setNewTime(`${formatTime12h(startD)} – ${formatTime12h(endD)}`);
-  };
-
-  const handleStartTimeChange = (newStart: Date) => {
-    let newEnd = reschedEnd;
-    if (newStart.getTime() >= newEnd.getTime()) {
-      newEnd = new Date(newStart.getTime() + classDurationMinutes * 60 * 1000);
-    }
-    updateReschedTimes(newStart, newEnd);
-  };
-
-  const handleEndTimeChange = (newEnd: Date) => {
-    let newStart = reschedStart;
-    if (newEnd.getTime() <= newStart.getTime()) {
-      newStart = new Date(newEnd.getTime() - classDurationMinutes * 60 * 1000);
-    }
-    updateReschedTimes(newStart, newEnd);
-  };
-
-  const applyPresetOffset = (minutes: number) => {
-    const newStart = new Date(reschedStart.getTime() + minutes * 60 * 1000);
-    const newEnd = new Date(reschedEnd.getTime() + minutes * 60 * 1000);
-    updateReschedTimes(newStart, newEnd);
-  };
-
-  const resetToOriginal = () => {
-    if (!item) return;
-    const origStart = parseTimeToDate(item.startTime);
-    const origEnd = parseTimeToDate(item.endTime);
-    updateReschedTimes(origStart, origEnd);
-  };
-
-  // Sync state when modal opens or item changes
   useEffect(() => {
-    setShowConfirmClear(false);
-    if (!item) return;
+    if (!visible || !item) return;
 
-    const origStart = parseTimeToDate(item.startTime);
-    const origEnd = parseTimeToDate(item.endTime);
+    setShowConfirmClear(false);
+    setActivePicker(null);
+    setInlineError(null);
+    actionLockRef.current = false;
 
     if (item.activeNotice) {
       setSelectedType(item.activeNotice.type);
       setMessage(item.activeNotice.message || "");
       setNewRoom(item.activeNotice.newRoom || "");
-      const existingTime = item.activeNotice.newTime || "";
-      setNewTime(existingTime);
       setMeetUrl(item.activeNotice.meetUrl || "");
 
-      // Parse existing range if present
-      if (existingTime.includes("–") || existingTime.includes("-")) {
-        const parts = existingTime.split(/[–-]/);
-        if (parts.length >= 2) {
-          setReschedStart(parseTimeToDate(parts[0]));
-          setReschedEnd(parseTimeToDate(parts[1]));
-        } else {
-          setReschedStart(origStart);
-          setReschedEnd(origEnd);
-        }
-      } else if (existingTime) {
-        const parsed = parseTimeToDate(existingTime);
-        setReschedStart(parsed);
-        setReschedEnd(new Date(parsed.getTime() + 80 * 60 * 1000));
-      } else {
-        setReschedStart(origStart);
-        setReschedEnd(origEnd);
-      }
+      const range = parseMinutesRangeFromNotice(
+        item.activeNotice.newTime,
+        originalSession.startMin,
+        originalSession.endMin,
+        originalSession.durationMin,
+      );
+      setReschedStartMin(range.startMin);
+      setReschedEndMin(range.endMin);
     } else {
       setSelectedType("CANCELLED");
       setMessage("");
       setNewRoom("");
-      setReschedStart(origStart);
-      setReschedEnd(origEnd);
-      setNewTime(`${formatTime12h(origStart)} – ${formatTime12h(origEnd)}`);
       setMeetUrl("");
+      setReschedStartMin(originalSession.startMin);
+      setReschedEndMin(originalSession.endMin);
     }
-  }, [item, visible]);
+  }, [
+    visible,
+    item,
+    originalSession.startMin,
+    originalSession.endMin,
+    originalSession.durationMin,
+  ]);
 
-  if (!item) return null;
+  const handleRequestClose = useCallback(() => {
+    if (isBusy || actionLockRef.current) return;
+    if (activePicker) {
+      setActivePicker(null);
+      return;
+    }
+    if (showConfirmClear) {
+      setShowConfirmClear(false);
+      return;
+    }
+    onClose();
+  }, [isBusy, activePicker, showConfirmClear, onClose]);
 
-  const handleSubmit = async () => {
-    const trimmedMessage = message.trim();
+  const handlePickerSelect = useCallback(
+    (target: "start" | "end", nextMinutes: number) => {
+      setInlineError(null);
+      if (target === "start") {
+        const next = updateStartMinuteSameDay(
+          nextMinutes,
+          reschedEndMin,
+          originalSession.durationMin,
+        );
+        setReschedStartMin(next.startMin);
+        setReschedEndMin(next.endMin);
+      } else {
+        const next = updateEndMinuteSameDay(
+          reschedStartMin,
+          nextMinutes,
+          originalSession.durationMin,
+        );
+        setReschedStartMin(next.startMin);
+        setReschedEndMin(next.endMin);
+      }
+    },
+    [reschedEndMin, reschedStartMin, originalSession.durationMin],
+  );
 
-    if (selectedType === "ROOM_CHANGE" && !newRoom.trim()) {
-      Toast.show({
-        type: "error",
-        text1: "Room Required",
-        text2: "Please specify the new room number.",
-      });
+  const applyPresetOffset = useCallback(
+    (offsetMinutes: number) => {
+      setInlineError(null);
+      const next = shiftSameDayMinutes(
+        reschedStartMin,
+        reschedEndMin,
+        offsetMinutes,
+      );
+      setReschedStartMin(next.startMin);
+      setReschedEndMin(next.endMin);
+    },
+    [reschedStartMin, reschedEndMin],
+  );
+
+  const resetToOriginal = useCallback(() => {
+    setInlineError(null);
+    setReschedStartMin(originalSession.startMin);
+    setReschedEndMin(originalSession.endMin);
+  }, [originalSession.startMin, originalSession.endMin]);
+
+  const handleSubmit = useCallback(async () => {
+    if (!item || actionLockRef.current || isBusy) return;
+
+    if (isOffline) {
+      setInlineError(
+        "You appear to be offline. Reconnect before publishing a class notice.",
+      );
       return;
     }
 
-    const effectiveTime =
-      newTime.trim() ||
-      `${formatTime12h(reschedStart)} – ${formatTime12h(reschedEnd)}`;
+    const built = buildClassNoticeSubmission({
+      selectedType,
+      day: item.day,
+      message,
+      newRoom,
+      reschedStartMin,
+      reschedEndMin,
+      meetUrl,
+    });
 
-    if (selectedType === "TIME_CHANGE" && !effectiveTime.trim()) {
-      Toast.show({
-        type: "error",
-        text1: "Time Required",
-        text2: "Please specify the rescheduled class time.",
-      });
+    if (!built.ok) {
+      setInlineError(built.message);
       return;
     }
 
-    setIsSubmitting(true);
+    actionLockRef.current = true;
+    setInlineError(null);
     try {
-      // Effective date defaults to today
-      const now = new Date();
-      const effectiveDate = now.toISOString();
-
-      await createClassNoticeAPI(item.hubId, {
-        type: selectedType,
-        message: trimmedMessage || undefined,
-        targetDay: item.day,
-        effectiveDate,
-        newRoom: newRoom.trim() || undefined,
-        newTime: selectedType === "TIME_CHANGE" ? effectiveTime : undefined,
-        meetUrl: meetUrl.trim() || undefined,
+      await createNoticeMutation.mutateAsync({
+        hubId: item.hubId,
+        data: built.payload,
       });
 
       Keyboard.dismiss();
       onClose();
-      onSuccess();
-      setTimeout(() => {
-        Toast.show({
-          type: "success",
-          text1: "Notice Published",
-          text2: "Students will now see this update on their schedule.",
-          visibilityTime: 4000,
-        });
-      }, 100);
-    } catch (err: any) {
-      const errMsg = err?.response?.data?.message || err?.message || "Failed to publish notice";
+      onSuccess?.();
       Toast.show({
-        type: "error",
-        text1: "Failed to Publish Notice",
-        text2: errMsg,
+        type: "success",
+        text1: "Notice Published",
+        text2: "Students will now see this update on their schedule.",
+        visibilityTime: 4000,
       });
+    } catch (err) {
+      setInlineError(
+        extractClassNoticeErrorMessage(err, "Failed to publish notice."),
+      );
     } finally {
-      setIsSubmitting(false);
+      actionLockRef.current = false;
     }
-  };
+  }, [
+    item,
+    isBusy,
+    isOffline,
+    selectedType,
+    message,
+    newRoom,
+    reschedStartMin,
+    reschedEndMin,
+    meetUrl,
+    createNoticeMutation,
+    onClose,
+    onSuccess,
+  ]);
 
-  const handleClearNoticePress = () => {
-    if (!item.activeNotice) return;
-    setShowConfirmClear(true);
-  };
+  const handleConfirmClear = useCallback(async () => {
+    if (!item?.activeNotice || actionLockRef.current || isBusy) return;
 
-  const handleConfirmClear = async () => {
-    if (!item.activeNotice) return;
-    setIsDeleting(true);
+    if (isOffline) {
+      setShowConfirmClear(false);
+      setInlineError(
+        "You appear to be offline. Reconnect before clearing this notice.",
+      );
+      return;
+    }
+
+    actionLockRef.current = true;
+    setInlineError(null);
     try {
-      await deleteClassNoticeAPI(item.hubId, item.activeNotice.id);
+      await deleteNoticeMutation.mutateAsync({
+        hubId: item.hubId,
+        noticeId: item.activeNotice.id,
+      });
+
       Keyboard.dismiss();
       setShowConfirmClear(false);
       onClose();
-      onSuccess();
-      setTimeout(() => {
-        Toast.show({
-          type: "success",
-          text1: "Notice Cleared",
-          text2: "Class routine has returned to standard schedule.",
-          visibilityTime: 4000,
-        });
-      }, 100);
-    } catch (err: any) {
-      const errMsg =
-        err?.response?.data?.message || err?.message || "Failed to clear notice";
+      onSuccess?.();
       Toast.show({
-        type: "error",
-        text1: "Failed to Clear Notice",
-        text2: errMsg,
+        type: "success",
+        text1: "Notice Cleared",
+        text2: "Class routine has returned to standard schedule.",
+        visibilityTime: 4000,
       });
+    } catch (err) {
+      setShowConfirmClear(false);
+      setInlineError(
+        extractClassNoticeErrorMessage(err, "Failed to clear notice."),
+      );
     } finally {
-      setIsDeleting(false);
+      actionLockRef.current = false;
     }
-  };
+  }, [item, isBusy, isOffline, deleteNoticeMutation, onClose, onSuccess]);
+
+  if (!item) return null;
+
+  const formattedDisplayRange = buildDisplayTimeRange(
+    reschedStartMin,
+    reschedEndMin,
+  );
 
   return (
     <Modal
@@ -342,56 +363,59 @@ export function ClassNoticeModal({
       animationType="slide"
       transparent={true}
       statusBarTranslucent={true}
-      onRequestClose={onClose}
+      navigationBarTranslucent={true}
+      onRequestClose={handleRequestClose}
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
       <View style={styles.modalOverlay}>
-        {/* Backdrop dismiss touchable */}
-        <TouchableOpacity
+        <Pressable
           style={StyleSheet.absoluteFill}
-          activeOpacity={1}
-          onPress={onClose}
+          onPress={handleRequestClose}
+          disabled={isBusy}
           accessible={false}
         />
 
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <ModalKeyboardAvoidingView
           style={styles.keyboardWrap}
           pointerEvents="box-none"
         >
           <View
             style={[
               styles.sheetContainer,
-              { paddingBottom: bottomSafePadding },
+              isTablet && styles.sheetContainerTablet,
+              {
+                maxHeight: Math.round(height * 0.9),
+                paddingBottom: bottomSafePadding,
+              },
             ]}
           >
-            {/* Top Drag Handle */}
             <View style={styles.dragHandleWrap}>
               <View style={styles.dragHandle} />
             </View>
 
-            {/* Header */}
             <View style={styles.sheetHeader}>
               <View style={styles.headerTitles}>
                 <Text style={styles.sheetTitle}>Class Notice & Status</Text>
-                <Text style={styles.sheetSubtitle}>
-                  {item.courseCode} · {item.day} ({item.startTime} – {item.endTime})
+                <Text style={styles.sheetSubtitle} numberOfLines={2}>
+                  {item.courseCode} · {item.day}
+                  {targetDateLabel ? `, ${targetDateLabel}` : ""} (
+                  {formatTimeDisplay(item.startTime)} –{" "}
+                  {formatTimeDisplay(item.endTime)})
                 </Text>
               </View>
 
-              <TouchableOpacity
-                onPress={onClose}
+              <Pressable
+                onPress={handleRequestClose}
+                disabled={isBusy}
+                hitSlop={8}
                 style={styles.closeBtn}
+                android_ripple={{ color: colors.slate200, borderless: true }}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Close notice modal"
+                accessibilityState={{ disabled: isBusy }}
               >
                 <Feather name="x" size={18} color={BENTO_COLORS.deepNavy} />
-              </TouchableOpacity>
+              </Pressable>
             </View>
 
             <ScrollView
@@ -399,446 +423,392 @@ export function ClassNoticeModal({
               contentContainerStyle={styles.scrollBody}
               keyboardShouldPersistTaps="handled"
             >
-            {/* Active Notice Alert if currently set */}
-            {item.activeNotice && (
-              <View style={styles.activeNoticeBanner}>
-                <Feather name="info" size={14} color="#0284c7" style={{ marginRight: 6 }} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.activeNoticeTitle}>
-                    Active Update: {item.activeNotice.type.replace("_", " ")}
-                  </Text>
-                  <Text style={styles.activeNoticeText} numberOfLines={2}>
-                    "{item.activeNotice.message}"
-                  </Text>
-                </View>
-              </View>
-            )}
-
-            {/* Type Selector */}
-            <Text style={styles.sectionLabel}>UPDATE TYPE</Text>
-            <View style={styles.typeGrid}>
-              {TYPE_OPTIONS.map((opt) => {
-                const isSelected = selectedType === opt.type;
-                return (
-                  <TouchableOpacity
-                    key={opt.type}
-                    onPress={() => setSelectedType(opt.type)}
-                    style={[
-                      styles.typeCard,
-                      { borderColor: isSelected ? opt.color : "#e2e8f0" },
-                      isSelected && { backgroundColor: opt.bgColor },
-                    ]}
-                    activeOpacity={0.7}
-                  >
-                    <Feather
-                      name={opt.icon}
-                      size={15}
-                      color={isSelected ? opt.color : "#64748b"}
-                      style={{ marginRight: 6 }}
-                    />
-                    <Text
-                      style={[
-                        styles.typeCardText,
-                        isSelected && { color: opt.color, fontWeight: "800" },
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Conditional Input: Room Change */}
-            {selectedType === "ROOM_CHANGE" && (
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>NEW ROOM NUMBER</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="e.g., 1501, UB 204 or Lab 3"
-                  placeholderTextColor="#94a3b8"
-                  value={newRoom}
-                  onChangeText={setNewRoom}
-                />
-              </View>
-            )}
-
-            {/* Conditional Input: Time Change with Native TimePicker */}
-            {selectedType === "TIME_CHANGE" && (
-              <View style={styles.fieldGroup}>
-                <View style={styles.fieldLabelRow}>
-                  <Text style={styles.fieldLabel}>RESCHEDULED CLASS TIME</Text>
-                  <Text style={styles.fieldHint}>Tap card to pick time</Text>
-                </View>
-
-                {/* Time Picker Cards (Start Time & End Time) */}
-                <View style={styles.timePickerRow}>
-                  {/* Start Time Card */}
-                  <TouchableOpacity
-                    style={[
-                      styles.timePickerCard,
-                      activePicker === "start" && styles.timePickerCardActive,
-                    ]}
-                    onPress={() => setActivePicker("start")}
-                    activeOpacity={0.7}
-                    accessible={true}
-                    accessibilityRole="button"
-                    accessibilityLabel="Select rescheduled start time"
-                  >
-                    <Text style={styles.timePickerCardLabel}>START TIME</Text>
-                    <View style={styles.timePickerValueWrap}>
-                      <Feather
-                        name="clock"
-                        size={14}
-                        color="#7c3aed"
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.timePickerValueText}>
-                        {formatTime12h(reschedStart)}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  {/* Arrow Indicator */}
-                  <View style={styles.timeArrowBox}>
-                    <Feather name="arrow-right" size={15} color="#94a3b8" />
-                  </View>
-
-                  {/* End Time Card */}
-                  <TouchableOpacity
-                    style={[
-                      styles.timePickerCard,
-                      activePicker === "end" && styles.timePickerCardActive,
-                    ]}
-                    onPress={() => setActivePicker("end")}
-                    activeOpacity={0.7}
-                    accessible={true}
-                    accessibilityRole="button"
-                    accessibilityLabel="Select rescheduled end time"
-                  >
-                    <Text style={styles.timePickerCardLabel}>END TIME</Text>
-                    <View style={styles.timePickerValueWrap}>
-                      <Feather
-                        name="clock"
-                        size={14}
-                        color="#7c3aed"
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.timePickerValueText}>
-                        {formatTime12h(reschedEnd)}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                </View>
-
-                {/* Rescheduled Slot Summary Banner */}
-                <View style={styles.timeSummaryBanner}>
-                  <Feather
-                    name="calendar"
-                    size={13}
-                    color="#6d28d9"
-                    style={{ marginRight: 6 }}
-                  />
-                  <Text style={styles.timeSummaryText}>
-                    New Routine:{" "}
-                    <Text style={styles.timeSummaryBold}>
-                      {newTime || `${formatTime12h(reschedStart)} – ${formatTime12h(reschedEnd)}`}
-                    </Text>
-                  </Text>
-                </View>
-
-                {/* Quick Shift Presets */}
-                <View style={styles.timePresetsRow}>
-                  <Text style={styles.timePresetsLabel}>Quick shift:</Text>
-                  <TouchableOpacity
-                    onPress={() => applyPresetOffset(30)}
-                    style={styles.timePresetPill}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.timePresetPillText}>+30 min</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => applyPresetOffset(60)}
-                    style={styles.timePresetPill}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.timePresetPillText}>+1 hr</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => applyPresetOffset(120)}
-                    style={styles.timePresetPill}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.timePresetPillText}>+2 hrs</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={resetToOriginal}
-                    style={[styles.timePresetPill, styles.timePresetResetPill]}
-                    activeOpacity={0.7}
-                  >
-                    <Feather name="rotate-ccw" size={10} color="#64748b" style={{ marginRight: 3 }} />
-                    <Text style={styles.timePresetResetText}>Reset</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-
-            {/* Conditional Input: Online Class Meet Link */}
-            {selectedType === "ONLINE_CLASS" && (
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>GOOGLE MEET / CLASS LINK</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="https://meet.google.com/xyz-abcd-efg"
-                  placeholderTextColor="#94a3b8"
-                  value={meetUrl}
-                  onChangeText={setMeetUrl}
-                  autoCapitalize="none"
-                  keyboardType="url"
-                />
-              </View>
-            )}
-
-            {/* Reason / Message Textarea (Optional) */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>
-                REASON / MESSAGE FOR STUDENTS <Text style={styles.optionalLabel}>(OPTIONAL)</Text>
-              </Text>
-              <TextInput
-                style={styles.textArea}
-                placeholder={
-                  selectedType === "CANCELLED"
-                    ? "(Optional) e.g., Teacher is unwell with fever / class suspended."
-                    : selectedType === "ROOM_CHANGE"
-                      ? "(Optional) e.g., Projector issue in previous room."
-                      : selectedType === "ONLINE_CLASS"
-                        ? "(Optional) e.g., Due to rain, class will be held online."
-                        : "(Optional) Write any additional details..."
-                }
-                placeholderTextColor="#94a3b8"
-                value={message}
-                onChangeText={setMessage}
-                multiline
-                numberOfLines={3}
-                textAlignVertical="top"
-              />
-            </View>
-          </ScrollView>
-
-          {/* Action Buttons Footer */}
-          <View style={styles.sheetFooter}>
-            {item.activeNotice && (
-              <TouchableOpacity
-                onPress={handleClearNoticePress}
-                style={styles.clearBtn}
-                disabled={isDeleting || isSubmitting}
-                activeOpacity={0.7}
-              >
-                {isDeleting ? (
-                  <ActivityIndicator size="small" color="#dc2626" />
-                ) : (
-                  <>
-                    <Feather name="trash-2" size={15} color="#dc2626" style={{ marginRight: 6 }} />
-                    <Text style={styles.clearBtnText}>Clear Notice</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              onPress={handleSubmit}
-              style={[
-                styles.submitBtn,
-                !item.activeNotice && { flex: 1 },
-              ]}
-              disabled={isSubmitting || isDeleting}
-              activeOpacity={0.8}
-            >
-              {isSubmitting ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <>
-                  <Feather name="check" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-                  <Text style={styles.submitBtnText}>
-                    {item.activeNotice ? "Update Notice" : "Publish Notice"}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-
-      {/* Native DateTimePicker for Android */}
-      {Platform.OS === "android" && activePicker && (
-        <DateTimePicker
-          value={activePicker === "start" ? reschedStart : reschedEnd}
-          mode="time"
-          is24Hour={false}
-          display="default"
-          onValueChange={(_event, selectedDate) => {
-            const picker = activePicker;
-            setActivePicker(null);
-            if (!selectedDate) return;
-            if (picker === "start") {
-              handleStartTimeChange(selectedDate);
-            } else if (picker === "end") {
-              handleEndTimeChange(selectedDate);
-            }
-          }}
-          onDismiss={() => setActivePicker(null)}
-        />
-      )}
-
-      {/* Native DateTimePicker Modal for iOS */}
-      {Platform.OS === "ios" && (
-        <Modal
-          visible={Boolean(activePicker)}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setActivePicker(null)}
-        >
-          <TouchableOpacity
-            style={styles.iosPickerBackdrop}
-            activeOpacity={1}
-            onPress={() => setActivePicker(null)}
-          >
-            <View style={styles.iosPickerContent}>
-              <View style={styles.iosPickerHeader}>
-                <Text style={styles.iosPickerTitle}>
-                  {activePicker === "start" ? "Select Start Time" : "Select End Time"}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => setActivePicker(null)}
-                  style={styles.iosPickerDoneBtn}
+              {isOffline && (
+                <View
+                  style={styles.offlineBanner}
+                  accessible={true}
+                  accessibilityRole="alert"
                 >
-                  <Text style={styles.iosPickerDoneText}>Done</Text>
-                </TouchableOpacity>
-              </View>
-              <DateTimePicker
-                value={activePicker === "start" ? reschedStart : reschedEnd}
-                mode="time"
-                display="spinner"
-                is24Hour={false}
-                onValueChange={(_event, selectedDate) => {
-                  if (!selectedDate) return;
-                  if (activePicker === "start") {
-                    handleStartTimeChange(selectedDate);
-                  } else if (activePicker === "end") {
-                    handleEndTimeChange(selectedDate);
-                  }
-                }}
-                onDismiss={() => setActivePicker(null)}
-              />
-            </View>
-          </TouchableOpacity>
-        </Modal>
-      )}
-
-      {/* Custom Bento Confirmation Alert Modal */}
-      {showConfirmClear && (
-        <View style={styles.confirmOverlay}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => !isDeleting && setShowConfirmClear(false)}
-            accessible={false}
-          />
-
-          <View style={styles.confirmCard}>
-            {/* Top Warning Icon Halo */}
-            <View style={styles.confirmIconHalo}>
-              <View style={styles.confirmIconCircle}>
-                <Feather name="trash-2" size={24} color="#dc2626" />
-              </View>
-            </View>
-
-            {/* Title & Description */}
-            <Text style={styles.confirmTitle}>Clear Class Notice?</Text>
-            <Text style={styles.confirmMessage}>
-              Are you sure you want to remove this notice? The routine will immediately restore its standard scheduled time and room for all students.
-            </Text>
-
-            {/* Active Notice Snapshot Preview */}
-            {item.activeNotice && (
-              <View style={styles.confirmNoticePreview}>
-                <Feather
-                  name="info"
-                  size={14}
-                  color="#b45309"
-                  style={{ marginRight: 8, marginTop: 1 }}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.confirmNoticePreviewTitle}>
-                    ACTIVE: {item.activeNotice.type.replace(/_/g, " ")}
+                  <Feather
+                    name="wifi-off"
+                    size={14}
+                    color={colors.semantic.amber.darkText}
+                    style={styles.bannerIcon}
+                  />
+                  <Text style={styles.offlineBannerText}>
+                    You are offline. Reconnect to publish or clear notices.
                   </Text>
-                  {item.activeNotice.message ? (
-                    <Text
-                      style={styles.confirmNoticePreviewMsg}
-                      numberOfLines={2}
-                    >
+                </View>
+              )}
+
+              {inlineError && (
+                <View
+                  style={styles.errorBanner}
+                  accessible={true}
+                  accessibilityRole="alert"
+                >
+                  <Feather
+                    name="alert-circle"
+                    size={14}
+                    color={colors.semantic.red.deep}
+                    style={styles.bannerIcon}
+                  />
+                  <Text style={styles.errorBannerText}>{inlineError}</Text>
+                </View>
+              )}
+
+              {item.activeNotice && (
+                <View style={styles.activeNoticeBanner}>
+                  <Feather
+                    name="info"
+                    size={14}
+                    color={colors.semantic.sky.accent}
+                    style={styles.bannerIcon}
+                  />
+                  <View style={styles.flexOne}>
+                    <Text style={styles.activeNoticeTitle}>
+                      Active Update: {item.activeNotice.type.replace(/_/g, " ")}
+                    </Text>
+                    <Text style={styles.activeNoticeText} numberOfLines={2}>
                       "{item.activeNotice.message}"
                     </Text>
-                  ) : null}
+                  </View>
                 </View>
+              )}
+
+              <Text style={styles.sectionLabel}>UPDATE TYPE</Text>
+              <View style={styles.typeGrid}>
+                {TYPE_OPTIONS.map((opt) => {
+                  const isSelected = selectedType === opt.type;
+                  return (
+                    <Pressable
+                      key={opt.type}
+                      onPress={() => {
+                        setSelectedType(opt.type);
+                        setInlineError(null);
+                      }}
+                      android_ripple={{ color: colors.slate100 }}
+                      style={[
+                        styles.typeCard,
+                        {
+                          borderColor: isSelected
+                            ? opt.color
+                            : colors.slate200,
+                        },
+                        isSelected && { backgroundColor: opt.bgColor },
+                      ]}
+                      accessible={true}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={opt.label}
+                    >
+                      <Feather
+                        name={opt.icon}
+                        size={15}
+                        color={isSelected ? opt.color : colors.slate500}
+                        style={styles.typeIcon}
+                      />
+                      <Text
+                        style={[
+                          styles.typeCardText,
+                          isSelected && { color: opt.color, fontWeight: "800" },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
-            )}
 
-            {/* Action Buttons */}
-            <View style={styles.confirmActionsRow}>
-              <TouchableOpacity
-                style={styles.confirmCancelBtn}
-                onPress={() => setShowConfirmClear(false)}
-                disabled={isDeleting}
-                activeOpacity={0.7}
+              {selectedType === "ROOM_CHANGE" && (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>NEW ROOM NUMBER</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="e.g., 1501, UB 204 or Lab 3"
+                    placeholderTextColor={colors.slate400}
+                    value={newRoom}
+                    maxLength={CLASS_NOTICE_LIMITS.newRoomMax}
+                    onChangeText={(val) => {
+                      setNewRoom(val);
+                      setInlineError(null);
+                    }}
+                    returnKeyType="next"
+                  />
+                </View>
+              )}
+
+              {selectedType === "TIME_CHANGE" && (
+                <View style={styles.fieldGroup}>
+                  <View style={styles.fieldLabelRow}>
+                    <Text style={styles.fieldLabel}>RESCHEDULED CLASS TIME</Text>
+                    <Text style={styles.fieldHint}>Tap card to pick time</Text>
+                  </View>
+
+                  <View style={styles.timePickerRow}>
+                    <Pressable
+                      style={[
+                        styles.timePickerCard,
+                        activePicker === "start" && styles.timePickerCardActive,
+                      ]}
+                      onPress={() => setActivePicker("start")}
+                      android_ripple={{ color: colors.semantic.violet.soft }}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityLabel="Select rescheduled start time"
+                    >
+                      <Text style={styles.timePickerCardLabel}>START TIME</Text>
+                      <View style={styles.timePickerValueWrap}>
+                        <Feather
+                          name="clock"
+                          size={14}
+                          color={colors.semantic.violet.accent}
+                          style={styles.typeIcon}
+                        />
+                        <Text style={styles.timePickerValueText}>
+                          {formatMinutes12h(reschedStartMin)}
+                        </Text>
+                      </View>
+                    </Pressable>
+
+                    <View style={styles.timeArrowBox}>
+                      <Feather
+                        name="arrow-right"
+                        size={15}
+                        color={colors.slate400}
+                      />
+                    </View>
+
+                    <Pressable
+                      style={[
+                        styles.timePickerCard,
+                        activePicker === "end" && styles.timePickerCardActive,
+                      ]}
+                      onPress={() => setActivePicker("end")}
+                      android_ripple={{ color: colors.semantic.violet.soft }}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityLabel="Select rescheduled end time"
+                    >
+                      <Text style={styles.timePickerCardLabel}>END TIME</Text>
+                      <View style={styles.timePickerValueWrap}>
+                        <Feather
+                          name="clock"
+                          size={14}
+                          color={colors.semantic.violet.accent}
+                          style={styles.typeIcon}
+                        />
+                        <Text style={styles.timePickerValueText}>
+                          {formatMinutes12h(reschedEndMin)}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.timeSummaryBanner}>
+                    <Feather
+                      name="calendar"
+                      size={13}
+                      color={colors.semantic.violet.deep}
+                      style={styles.typeIcon}
+                    />
+                    <Text style={styles.timeSummaryText}>
+                      New Routine:{" "}
+                      <Text style={styles.timeSummaryBold}>
+                        {formattedDisplayRange}
+                      </Text>
+                    </Text>
+                  </View>
+
+                  <View style={styles.timePresetsRow}>
+                    <Text style={styles.timePresetsLabel}>Quick shift:</Text>
+                    {[
+                      { label: "+30 min", offset: 30 },
+                      { label: "+1 hr", offset: 60 },
+                      { label: "+2 hrs", offset: 120 },
+                    ].map((preset) => (
+                      <Pressable
+                        key={preset.label}
+                        onPress={() => applyPresetOffset(preset.offset)}
+                        hitSlop={8}
+                        style={styles.timePresetPill}
+                        android_ripple={{ color: colors.slate200 }}
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.timePresetPillText}>
+                          {preset.label}
+                        </Text>
+                      </Pressable>
+                    ))}
+
+                    <Pressable
+                      onPress={resetToOriginal}
+                      hitSlop={8}
+                      style={[styles.timePresetPill, styles.timePresetResetPill]}
+                      android_ripple={{ color: colors.slate200 }}
+                      accessibilityRole="button"
+                    >
+                      <Feather
+                        name="rotate-ccw"
+                        size={10}
+                        color={colors.slate500}
+                        style={styles.resetIcon}
+                      />
+                      <Text style={styles.timePresetResetText}>Reset</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+
+              {selectedType === "ONLINE_CLASS" && (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>GOOGLE MEET / CLASS LINK</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="https://meet.google.com/xyz-abcd-efg"
+                    placeholderTextColor={colors.slate400}
+                    value={meetUrl}
+                    maxLength={CLASS_NOTICE_LIMITS.meetUrlMax}
+                    onChangeText={(val) => {
+                      setMeetUrl(val);
+                      setInlineError(null);
+                    }}
+                    autoCapitalize="none"
+                    keyboardType="url"
+                    returnKeyType="next"
+                  />
+                </View>
+              )}
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>
+                  REASON / MESSAGE FOR STUDENTS{" "}
+                  <Text style={styles.optionalLabel}>(OPTIONAL)</Text>
+                </Text>
+                <TextInput
+                  style={styles.textArea}
+                  placeholder={
+                    selectedType === "CANCELLED"
+                      ? "(Optional) e.g., Teacher is unwell / class suspended."
+                      : selectedType === "ROOM_CHANGE"
+                        ? "(Optional) e.g., Projector issue in previous room."
+                        : selectedType === "ONLINE_CLASS"
+                          ? "(Optional) e.g., Due to rain, class will be held online."
+                          : "(Optional) Write any additional details..."
+                  }
+                  placeholderTextColor={colors.slate400}
+                  value={message}
+                  maxLength={CLASS_NOTICE_LIMITS.messageMax}
+                  onChangeText={(val) => {
+                    setMessage(val);
+                    setInlineError(null);
+                  }}
+                  multiline
+                  numberOfLines={3}
+                  textAlignVertical="top"
+                />
+              </View>
+            </ScrollView>
+
+            <View style={styles.sheetFooter}>
+              {item.activeNotice && (
+                <Pressable
+                  onPress={() => setShowConfirmClear(true)}
+                  style={styles.clearBtn}
+                  disabled={isBusy}
+                  android_ripple={{ color: colors.semantic.red.softBorder }}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear active notice"
+                  accessibilityState={{ disabled: isBusy }}
+                >
+                  {isDeleting ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.semantic.red.accent}
+                    />
+                  ) : (
+                    <>
+                      <Feather
+                        name="trash-2"
+                        size={15}
+                        color={colors.semantic.red.accent}
+                        style={styles.typeIcon}
+                      />
+                      <Text style={styles.clearBtnText}>Clear Notice</Text>
+                    </>
+                  )}
+                </Pressable>
+              )}
+
+              <Pressable
+                onPress={() => {
+                  void handleSubmit();
+                }}
+                style={[
+                  styles.submitBtn,
+                  !item.activeNotice && styles.flexOne,
+                  isOffline && styles.submitBtnDisabled,
+                ]}
+                disabled={isBusy}
+                android_ripple={{ color: colors.whiteAlpha20 }}
                 accessible={true}
                 accessibilityRole="button"
-                accessibilityLabel="Cancel clearing notice"
+                accessibilityLabel={
+                  item.activeNotice ? "Update Notice" : "Publish Notice"
+                }
+                accessibilityState={{ disabled: isBusy, busy: isSubmitting }}
               >
-                <Text style={styles.confirmCancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.confirmDeleteBtn}
-                onPress={handleConfirmClear}
-                disabled={isDeleting}
-                activeOpacity={0.8}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel="Confirm remove notice"
-              >
-                {isDeleting ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color={colors.white} />
                 ) : (
                   <>
                     <Feather
-                      name="trash-2"
-                      size={15}
-                      color="#ffffff"
-                      style={{ marginRight: 6 }}
+                      name="check"
+                      size={16}
+                      color={colors.white}
+                      style={styles.typeIcon}
                     />
-                    <Text style={styles.confirmDeleteBtnText}>
-                      Remove Notice
+                    <Text style={styles.submitBtnText}>
+                      {item.activeNotice ? "Update Notice" : "Publish Notice"}
                     </Text>
                   </>
                 )}
-              </TouchableOpacity>
+              </Pressable>
             </View>
           </View>
-        </View>
-      )}
-    </View>
-  </Modal>
-);
+        </ModalKeyboardAvoidingView>
+
+        <ClassNoticeTimePicker
+          activePicker={activePicker}
+          startMinutes={reschedStartMin}
+          endMinutes={reschedEndMin}
+          onSelectMinutes={handlePickerSelect}
+          onClose={() => setActivePicker(null)}
+        />
+
+        <ClassNoticeClearConfirm
+          visible={showConfirmClear}
+          activeNotice={item.activeNotice}
+          isDeleting={isDeleting}
+          onCancel={() => setShowConfirmClear(false)}
+          onConfirm={() => {
+            void handleConfirmClear();
+          }}
+        />
+      </View>
+    </Modal>
+  );
 }
 
 const styles = StyleSheet.create({
+  flexOne: {
+    flex: 1,
+  },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "flex-end",
   },
   keyboardWrap: {
@@ -846,19 +816,15 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     paddingTop: 6,
     paddingHorizontal: 20,
     width: "100%",
-    maxHeight: Platform.select({
-      android: "92%",
-      default: "88%",
-    }),
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: colors.black,
         shadowOffset: { width: 0, height: -4 },
         shadowOpacity: 0.12,
         shadowRadius: 16,
@@ -867,6 +833,10 @@ const styles = StyleSheet.create({
         elevation: 16,
       },
     }),
+  },
+  sheetContainerTablet: {
+    maxWidth: 560,
+    alignSelf: "center",
   },
   dragHandleWrap: {
     alignItems: "center",
@@ -877,7 +847,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#d1d5db",
+    backgroundColor: colors.slate250,
   },
   sheetHeader: {
     flexDirection: "row",
@@ -885,7 +855,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: colors.slate100,
   },
   headerTitles: {
     flex: 1,
@@ -895,32 +865,75 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "800",
     color: BENTO_COLORS.deepNavy,
+    includeFontPadding: false,
   },
   sheetSubtitle: {
     fontFamily,
     fontSize: 12,
     fontWeight: "600",
-    color: "#64748b",
-    marginTop: 2,
+    color: colors.slate500,
+    marginTop: 3,
+    fontVariant: ["tabular-nums"],
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#f1f5f9",
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
     marginLeft: 12,
+    overflow: "hidden",
   },
   scrollBody: {
     paddingVertical: 14,
   },
+  bannerIcon: {
+    marginRight: 8,
+    marginTop: 1,
+  },
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.semantic.amber.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.amber.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 12,
+  },
+  offlineBannerText: {
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.semantic.amber.darkText,
+    flex: 1,
+  },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 12,
+  },
+  errorBannerText: {
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.semantic.red.deep,
+    flex: 1,
+  },
   activeNoticeBanner: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f0f9ff",
+    backgroundColor: colors.semantic.sky.tint,
     borderWidth: 1,
-    borderColor: "#bae6fd",
+    borderColor: colors.semantic.sky.border,
     borderRadius: 12,
     padding: 10,
     marginBottom: 14,
@@ -929,19 +942,19 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11.5,
     fontWeight: "800",
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
   },
   activeNoticeText: {
     fontFamily,
     fontSize: 11,
-    color: "#334155",
+    color: colors.slate700,
     marginTop: 1,
   },
   sectionLabel: {
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: "#64748b",
+    color: colors.slate500,
     letterSpacing: 0.6,
     marginBottom: 10,
   },
@@ -954,17 +967,23 @@ const styles = StyleSheet.create({
   typeCard: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 40,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
+    overflow: "hidden",
+  },
+  typeIcon: {
+    marginRight: 6,
   },
   typeCardText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "600",
-    color: "#475569",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   fieldGroup: {
     marginBottom: 14,
@@ -973,37 +992,38 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10.5,
     fontWeight: "800",
-    color: "#64748b",
+    color: colors.slate500,
     letterSpacing: 0.5,
     marginBottom: 6,
   },
   optionalLabel: {
     fontSize: 10,
     fontWeight: "600",
-    color: "#94a3b8",
+    color: colors.slate400,
   },
   textInput: {
     fontFamily,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
+    minHeight: 44,
     fontSize: 13.5,
     color: BENTO_COLORS.deepNavy,
   },
   textArea: {
     fontFamily,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13.5,
     color: BENTO_COLORS.deepNavy,
-    minHeight: 70,
+    minHeight: 74,
   },
   sheetFooter: {
     flexDirection: "row",
@@ -1011,40 +1031,47 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
+    borderTopColor: colors.slate100,
   },
   clearBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#fef2f2",
+    minHeight: 48,
+    backgroundColor: colors.semantic.red.tint,
     borderWidth: 1,
-    borderColor: "#fecaca",
+    borderColor: colors.semantic.red.border,
     borderRadius: 12,
     paddingHorizontal: 16,
-    paddingVertical: 13,
+    overflow: "hidden",
   },
   clearBtnText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#dc2626",
+    color: colors.semantic.red.accent,
+    includeFontPadding: false,
   },
   submitBtn: {
     flex: 1,
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: BENTO_COLORS.deepNavy,
     borderRadius: 12,
-    paddingVertical: 13,
     paddingHorizontal: 16,
+    overflow: "hidden",
+  },
+  submitBtnDisabled: {
+    opacity: 0.72,
   },
   submitBtnText: {
     fontFamily,
     fontSize: 13.5,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
+    includeFontPadding: false,
   },
   fieldLabelRow: {
     flexDirection: "row",
@@ -1056,7 +1083,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10.5,
     fontWeight: "600",
-    color: "#7c3aed",
+    color: colors.semantic.violet.accent,
   },
   timePickerRow: {
     flexDirection: "row",
@@ -1066,25 +1093,29 @@ const styles = StyleSheet.create({
   },
   timePickerCard: {
     flex: 1,
-    backgroundColor: "#f8fafc",
+    minHeight: 56,
+    backgroundColor: colors.slate50,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 10,
     alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
   },
   timePickerCardActive: {
-    borderColor: "#7c3aed",
-    backgroundColor: "#f5f3ff",
+    borderColor: colors.semantic.violet.accent,
+    backgroundColor: colors.semantic.violet.tint,
   },
   timePickerCardLabel: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#64748b",
+    color: colors.slate500,
     letterSpacing: 0.5,
     marginBottom: 4,
+    includeFontPadding: false,
   },
   timePickerValueWrap: {
     flexDirection: "row",
@@ -1094,22 +1125,24 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14.5,
     fontWeight: "800",
-    color: "#1e293b",
+    color: colors.slate800,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   timeArrowBox: {
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
   },
   timeSummaryBanner: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f5f3ff",
+    backgroundColor: colors.semantic.violet.tint,
     borderWidth: 1,
-    borderColor: "#ddd6fe",
+    borderColor: colors.semantic.violet.border,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -1118,11 +1151,12 @@ const styles = StyleSheet.create({
   timeSummaryText: {
     fontFamily,
     fontSize: 12,
-    color: "#5b21b6",
+    color: colors.semantic.violet.darkText,
+    fontVariant: ["tabular-nums"],
   },
   timeSummaryBold: {
     fontWeight: "800",
-    color: "#6d28d9",
+    color: colors.semantic.violet.deep,
   },
   timePresetsRow: {
     flexDirection: "row",
@@ -1134,213 +1168,41 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#94a3b8",
+    color: colors.slate400,
     marginRight: 2,
   },
   timePresetPill: {
+    minHeight: 32,
+    justifyContent: "center",
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 8,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
+    overflow: "hidden",
   },
   timePresetPillText: {
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   timePresetResetPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
-    borderColor: "#cbd5e1",
+    backgroundColor: colors.white,
+    borderColor: colors.slate300,
+  },
+  resetIcon: {
+    marginRight: 3,
   },
   timePresetResetText: {
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#64748b",
-  },
-  iosPickerBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
-    justifyContent: "flex-end",
-  },
-  iosPickerContent: {
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingBottom: 24,
-  },
-  iosPickerHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
-  },
-  iosPickerTitle: {
-    fontFamily,
-    fontSize: 15,
-    fontWeight: "700",
-    color: BENTO_COLORS.deepNavy,
-  },
-  iosPickerDoneBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    backgroundColor: "#7c3aed",
-    borderRadius: 8,
-  },
-  iosPickerDoneText: {
-    fontFamily,
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#ffffff",
-  },
-  confirmOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 24,
-    zIndex: 100,
-    elevation: 20,
-  },
-  confirmCard: {
-    width: "100%",
-    maxWidth: 360,
-    backgroundColor: "#ffffff",
-    borderRadius: 24,
-    paddingHorizontal: 22,
-    paddingTop: 24,
-    paddingBottom: 20,
-    alignItems: "center",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 12 },
-        shadowOpacity: 0.25,
-        shadowRadius: 24,
-      },
-      android: {
-        elevation: 24,
-      },
-    }),
-  },
-  confirmIconHalo: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: "#fef2f2",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: "#fee2e2",
-  },
-  confirmIconCircle: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: "#fee2e2",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  confirmTitle: {
-    fontFamily,
-    fontSize: 19,
-    fontWeight: "800",
-    color: "#0f172a",
-    textAlign: "center",
-    marginBottom: 8,
-    letterSpacing: -0.3,
-  },
-  confirmMessage: {
-    fontFamily,
-    fontSize: 13,
-    color: "#64748b",
-    textAlign: "center",
-    lineHeight: 19,
-    marginBottom: 16,
-    paddingHorizontal: 6,
-  },
-  confirmNoticePreview: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    backgroundColor: "#fffbeb",
-    borderWidth: 1,
-    borderColor: "#fde68a",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    width: "100%",
-    marginBottom: 18,
-  },
-  confirmNoticePreviewTitle: {
-    fontFamily,
-    fontSize: 11.5,
-    fontWeight: "800",
-    color: "#b45309",
-  },
-  confirmNoticePreviewMsg: {
-    fontFamily,
-    fontSize: 11,
-    color: "#78350f",
-    marginTop: 2,
-    fontStyle: "italic",
-  },
-  confirmActionsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    width: "100%",
-  },
-  confirmCancelBtn: {
-    flex: 1,
-    paddingVertical: 13,
-    borderRadius: 12,
-    backgroundColor: "#f1f5f9",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  confirmCancelBtnText: {
-    fontFamily,
-    fontSize: 13.5,
-    fontWeight: "700",
-    color: "#475569",
-  },
-  confirmDeleteBtn: {
-    flex: 1.2,
-    flexDirection: "row",
-    paddingVertical: 13,
-    borderRadius: 12,
-    backgroundColor: "#dc2626",
-    alignItems: "center",
-    justifyContent: "center",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#dc2626",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.25,
-        shadowRadius: 8,
-      },
-      android: {
-        elevation: 3,
-      },
-    }),
-  },
-  confirmDeleteBtnText: {
-    fontFamily,
-    fontSize: 13.5,
-    fontWeight: "700",
-    color: "#ffffff",
+    color: colors.slate500,
+    includeFontPadding: false,
   },
 });

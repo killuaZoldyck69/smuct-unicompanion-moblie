@@ -1,15 +1,30 @@
 import React from "react";
-import { View, Text, StyleSheet, Platform, TouchableOpacity, Linking, Alert } from "react-native";
+import {
+  Alert,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
+import {
+  parseSemesterDisplay,
+  SemesterDisplayParts,
+} from "@/utils/academic-ordinal";
 import {
   BENTO_COLORS,
   ClassRoutineItem,
   fontFamily,
 } from "../constants";
 import {
-  getDeterministicColorTheme,
-  isClassLiveNow,
   formatTimeDisplay,
+  getDeterministicColorTheme,
+  getScheduleRoomLabel,
+  isRoutineItemLiveNow,
+  normalizeSafeMeetUrl,
 } from "../utils";
 import { LiveBeepDot } from "./live-beep-indicator";
 
@@ -17,98 +32,105 @@ interface ClassRoutineCardProps {
   item: ClassRoutineItem;
   isToday: boolean;
   isLast?: boolean;
+  isLive?: boolean;
   nextClassId?: string;
   onOpenNotice?: (item: ClassRoutineItem) => void;
   sequenceNumber?: number;
   totalInDay?: number;
 }
 
+const SemesterOrdinalText = ({
+  parts,
+  baseStyle,
+  supStyle,
+}: {
+  parts: SemesterDisplayParts;
+  baseStyle: object;
+  supStyle: object;
+}) => (
+  <View style={styles.semesterOrdinalRow}>
+    <Text style={baseStyle}>{parts.numberPart}</Text>
+    {!!parts.suffix && <Text style={supStyle}>{parts.suffix}</Text>}
+    <Text style={baseStyle}>{parts.trailingText}</Text>
+  </View>
+);
+
 export const ClassRoutineCard = React.memo(function ClassRoutineCard({
   item,
   isToday,
+  isLive: isLiveProp,
   nextClassId,
   onOpenNotice,
   sequenceNumber,
   totalInDay,
 }: ClassRoutineCardProps) {
-  const isLive = isClassLiveNow(item.day, item.startTime, item.endTime);
-  const isNext = !isLive && isToday && nextClassId === item.id;
-  const theme = getDeterministicColorTheme(item.courseCode, item.courseName);
-
-  const formattedStart = formatTimeDisplay(item.startTime);
-  const formattedEnd = formatTimeDisplay(item.endTime);
-
   const notice = item.activeNotice;
   const isCancelled = notice?.type === "CANCELLED";
   const isRoomChange = notice?.type === "ROOM_CHANGE";
   const isOnline = notice?.type === "ONLINE_CLASS";
   const isTimeChange = notice?.type === "TIME_CHANGE";
 
-  // Accent color adapts based on notice or live/next state
+  const isLive = isCancelled ? false : (isLiveProp ?? isRoutineItemLiveNow(item));
+  const isNext = !isCancelled && !isLive && isToday && nextClassId === item.id;
+  const theme = getDeterministicColorTheme(item.courseCode, item.courseName);
+
+  const formattedStart = formatTimeDisplay(item.startTime);
+  const formattedEnd = formatTimeDisplay(item.endTime);
+
   const accentColor = isCancelled
-    ? "#ef4444"
+    ? colors.semantic.red.solid
     : isRoomChange
-      ? "#f59e0b"
+      ? colors.semantic.amber.solid
       : isOnline
-        ? "#0284c7"
+        ? colors.semantic.sky.accent
         : isTimeChange
-          ? "#7c3aed"
+          ? colors.semantic.violet.accent
           : isLive
-            ? "#ef4444"
+            ? colors.semantic.red.solid
             : isNext
-              ? "#0284c7"
+              ? colors.semantic.sky.accent
               : theme.accent;
 
-  // Format section badge cleanly e.g. "SEC B" or "SEC 6B"
   const formattedSection = item.section
     ? item.section.trim().toUpperCase().startsWith("SEC")
       ? item.section.trim().toUpperCase()
       : `SEC ${item.section.trim().toUpperCase()}`
     : null;
 
-  // Format semester badge cleanly e.g. "6th Sem" or "SEM 6"
-  const formattedSemester = React.useMemo(() => {
-    if (item.semester === undefined || item.semester === null || item.semester === "") {
-      return null;
-    }
-    const str = String(item.semester).trim();
-    if (!str) return null;
+  const semesterParts = React.useMemo(
+    () => parseSemesterDisplay(item.semester),
+    [item.semester],
+  );
 
-    if (/^sem/i.test(str)) {
-      return str.toUpperCase();
-    }
-
-    const num = parseInt(str, 10);
-    if (!isNaN(num) && num > 0) {
-      const j = num % 10;
-      const k = num % 100;
-      let suffix = "th";
-      if (j === 1 && k !== 11) suffix = "st";
-      else if (j === 2 && k !== 12) suffix = "nd";
-      else if (j === 3 && k !== 13) suffix = "rd";
-      return `${num}${suffix} Sem`;
-    }
-
-    return `${str} Sem`;
-  }, [item.semester]);
-
-  // Format room label cleanly (reflecting room change if active)
-  const displayRoom = isRoomChange && notice?.newRoom ? notice.newRoom : item.room;
-  const formattedRoom = displayRoom
-    ? displayRoom.toLowerCase().startsWith("room")
-      ? displayRoom
-      : `Room ${displayRoom}`
-    : "Room TBA";
-
+  const formattedRoom = getScheduleRoomLabel(item.room, notice);
   const isStaff = item.userRole === "TEACHER" || item.userRole === "CR";
 
-  const handleOpenLink = (url?: string | null) => {
-    if (!url) return;
-    const formattedUrl = url.startsWith("http") ? url : `https://${url}`;
-    Linking.openURL(formattedUrl).catch(() => {
-      Alert.alert("Unable to open link", url);
+  const safeMeetUrl = React.useMemo(
+    () => (isOnline ? normalizeSafeMeetUrl(notice?.meetUrl) : null),
+    [isOnline, notice?.meetUrl],
+  );
+
+  const handleOpenLink = (rawUrl?: string | null) => {
+    const safeUrl = normalizeSafeMeetUrl(rawUrl);
+    if (!safeUrl) {
+      Alert.alert(
+        "Invalid link",
+        "Only valid HTTP and HTTPS class links are supported.",
+      );
+      return;
+    }
+    Linking.openURL(safeUrl).catch(() => {
+      Alert.alert("Unable to open link", safeUrl);
     });
   };
+
+  const cardSummaryLabel = `${sequenceNumber ? `Class ${sequenceNumber} of ${totalInDay || 1}. ` : ""}${item.courseCode}, ${item.courseName}.${
+    semesterParts ? ` Semester: ${semesterParts.accessibilityLabel}.` : ""
+  } From ${formattedStart} to ${formattedEnd}. Section: ${
+    item.section || "Not specified"
+  }. Teacher: ${item.teacherName || "Not specified"}. Location: ${formattedRoom}.${
+    isCancelled ? " Notice: Class is cancelled." : ""
+  }${isLive ? " Live right now." : isNext ? " Next class." : ""}`;
 
   return (
     <View
@@ -118,17 +140,7 @@ export const ClassRoutineCard = React.memo(function ClassRoutineCard({
         isLive && styles.cardLive,
         isCancelled && styles.cardCancelled,
       ]}
-      accessible={true}
-      accessibilityRole="summary"
-      accessibilityLabel={`${sequenceNumber ? `Class ${sequenceNumber} of ${totalInDay || 1}. ` : ""}${item.courseCode}, ${item.courseName}.${
-        formattedSemester ? ` Semester: ${formattedSemester}.` : ""
-      } From ${formattedStart} to ${formattedEnd}. Section: ${
-        item.section || "Not specified"
-      }. Teacher: ${item.teacherName || "Not specified"}. Location: ${formattedRoom}.${
-        isCancelled ? " Notice: Class is cancelled." : ""
-      }${isLive ? " Live right now." : isNext ? " Next class." : ""}`}
     >
-      {/* Top Notice Banner (If active notice exists) */}
       {notice && (
         <View
           style={[
@@ -154,19 +166,19 @@ export const ClassRoutineCard = React.memo(function ClassRoutineCard({
             size={13}
             color={
               isCancelled
-                ? "#b91c1c"
+                ? colors.semantic.red.deep
                 : isRoomChange
-                  ? "#b45309"
+                  ? colors.semantic.amber.deep
                   : isOnline
-                    ? "#0369a1"
+                    ? colors.semantic.sky.deep
                     : isTimeChange
-                      ? "#6d28d9"
-                      : "#334155"
+                      ? colors.semantic.violet.deep
+                      : colors.slate700
             }
-            style={{ marginRight: 7, marginTop: 1 }}
+            style={styles.noticeRibbonIcon}
           />
 
-          <View style={{ flex: 1 }}>
+          <View style={styles.flexOne}>
             <Text
               style={[
                 styles.noticeRibbonTitle,
@@ -198,202 +210,225 @@ export const ClassRoutineCard = React.memo(function ClassRoutineCard({
               </Text>
             )}
 
-            {isOnline && notice.meetUrl && (
-              <TouchableOpacity
-                onPress={() => handleOpenLink(notice.meetUrl)}
+            {safeMeetUrl && (
+              <Pressable
+                onPress={() => handleOpenLink(safeMeetUrl)}
                 style={styles.meetJoinBtn}
-                activeOpacity={0.8}
+                hitSlop={6}
+                android_ripple={{ color: colors.whiteAlpha20 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Join online class for ${item.courseCode}`}
               >
-                <Feather name="external-link" size={11} color="#ffffff" style={{ marginRight: 4 }} />
+                <Feather
+                  name="external-link"
+                  size={11}
+                  color={colors.white}
+                  style={styles.meetJoinIcon}
+                />
                 <Text style={styles.meetJoinBtnText}>Join Online Class</Text>
-              </TouchableOpacity>
+              </Pressable>
             )}
           </View>
         </View>
       )}
 
-      {/* Top Meta Row: Badges, Duration & Notice Action */}
-      <View style={styles.headerRow}>
-        <View style={styles.badgeGroup}>
-          {isCancelled ? (
-            <View style={styles.cancelledBadge}>
-              <Text style={styles.cancelledBadgeText}>CANCELLED</Text>
-            </View>
-          ) : isLive ? (
-            <View style={styles.liveBadge}>
-              <LiveBeepDot size={5.5} style={{ marginRight: 2 }} />
-              <Text style={styles.liveBadgeText}>LIVE NOW</Text>
-            </View>
-          ) : isNext ? (
-            <View style={styles.nextBadge}>
-              <Text style={styles.nextBadgeText}>NEXT CLASS</Text>
-            </View>
-          ) : null}
+      <View
+        accessible={true}
+        accessibilityRole="text"
+        accessibilityLabel={cardSummaryLabel}
+      >
+        <View style={styles.headerRow}>
+          <View style={styles.badgeGroup}>
+            {isCancelled ? (
+              <View style={styles.cancelledBadge}>
+                <Text style={styles.cancelledBadgeText}>CANCELLED</Text>
+              </View>
+            ) : isLive ? (
+              <View style={styles.liveBadge}>
+                <LiveBeepDot size={5.5} style={styles.liveDotMargin} />
+                <Text style={styles.liveBadgeText}>LIVE NOW</Text>
+              </View>
+            ) : isNext ? (
+              <View style={styles.nextBadge}>
+                <Text style={styles.nextBadgeText}>NEXT CLASS</Text>
+              </View>
+            ) : null}
 
-          {/* Course Code Pill */}
-          <View
-            style={[
-              styles.codePill,
-              { backgroundColor: theme.codePillBg },
-            ]}
-          >
-            <Text
+            <View
               style={[
-                styles.codeText,
-                { color: theme.codePillText },
+                styles.codePill,
+                { backgroundColor: theme.codePillBg },
               ]}
             >
-              {item.courseCode}
-            </Text>
-          </View>
-        </View>
-
-        {/* Right Actions: Duration & Teacher/CR Notice Button */}
-        <View style={styles.rightHeaderActions}>
-          {item.duration ? (
-            <View style={styles.durationChip}>
-              <Feather
-                name="clock"
-                size={11}
-                color={BENTO_COLORS.subtleText}
-                style={{ marginRight: 4 }}
-              />
-              <Text style={styles.durationText}>{item.duration}</Text>
-            </View>
-          ) : null}
-
-          {isStaff && (
-            <TouchableOpacity
-              onPress={() => onOpenNotice?.(item)}
-              style={[
-                styles.staffNoticeBtn,
-                notice && styles.staffNoticeBtnActive,
-              ]}
-              activeOpacity={0.7}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Update class notice or status"
-            >
-              <Feather
-                name={notice ? "edit-2" : "bell"}
-                size={11}
-                color={notice ? "#b45309" : "#475569"}
-                style={{ marginRight: 3 }}
-              />
-              <Text
-                style={[
-                  styles.staffNoticeBtnText,
-                  notice && styles.staffNoticeBtnTextActive,
-                ]}
-              >
-                {notice ? "Edit" : "Notice"}
+              <Text style={[styles.codeText, { color: theme.codePillText }]}>
+                {item.courseCode}
               </Text>
-            </TouchableOpacity>
-          )}
+            </View>
+          </View>
+
+          <View style={styles.rightHeaderActions}>
+            {item.duration ? (
+              <View style={styles.durationChip}>
+                <Feather
+                  name="clock"
+                  size={11}
+                  color={BENTO_COLORS.subtleText}
+                  style={styles.chipIcon}
+                />
+                <Text style={styles.durationText}>{item.duration}</Text>
+              </View>
+            ) : null}
+
+            {isStaff && (
+              <Pressable
+                onPress={() => onOpenNotice?.(item)}
+                hitSlop={8}
+                android_ripple={{ color: colors.slate200 }}
+                style={[
+                  styles.staffNoticeBtn,
+                  notice && styles.staffNoticeBtnActive,
+                ]}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  notice
+                    ? `Edit class notice for ${item.courseCode} on ${item.day}`
+                    : `Post class notice for ${item.courseCode} on ${item.day}`
+                }
+              >
+                <Feather
+                  name={notice ? "edit-2" : "bell"}
+                  size={11}
+                  color={
+                    notice ? colors.semantic.amber.deep : colors.slate600
+                  }
+                  style={styles.staffBtnIcon}
+                />
+                <Text
+                  style={[
+                    styles.staffNoticeBtnText,
+                    notice && styles.staffNoticeBtnTextActive,
+                  ]}
+                >
+                  {notice ? "Edit" : "Notice"}
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
-      </View>
 
-      {/* Time Interval Row */}
-      <View style={styles.timeRow}>
-        <Feather
-          name="clock"
-          size={13}
-          color={accentColor}
-          style={{ marginRight: 6 }}
-        />
-        <Text
-          style={[
-            styles.timeMainText,
-            isCancelled && styles.timeTextStrikethrough,
-          ]}
-        >
-          {formattedStart}
-        </Text>
-        <Text style={styles.timeSeparatorText}>→</Text>
-        <Text
-          style={[
-            styles.timeSecondaryText,
-            isCancelled && styles.timeTextStrikethrough,
-          ]}
-        >
-          {formattedEnd}
-        </Text>
-
-        {isTimeChange && notice?.newTime && (
-          <View style={styles.rescheduledBadge}>
-            <Text style={styles.rescheduledBadgeText}>Now {notice.newTime}</Text>
-          </View>
-        )}
-      </View>
-
-      {/* Course Title with Inline Semester & Section Badges */}
-      <View style={styles.courseTitleWrapper}>
-        <Text style={styles.courseTitleText} numberOfLines={2}>
-          {item.courseName}
-        </Text>
-        {(formattedSemester || formattedSection) && (
-          <View style={styles.courseMetaInline}>
-            {formattedSemester && (
-              <View style={styles.semesterBadge}>
-                <Feather
-                  name="award"
-                  size={10}
-                  color="#0284c7"
-                  style={{ marginRight: 3 }}
-                />
-                <Text style={styles.semesterBadgeText}>{formattedSemester}</Text>
-              </View>
-            )}
-            {formattedSection && (
-              <View style={styles.sectionBadge}>
-                <Feather
-                  name="layers"
-                  size={10}
-                  color="#6d28d9"
-                  style={{ marginRight: 3 }}
-                />
-                <Text style={styles.sectionBadgeText}>{formattedSection}</Text>
-              </View>
-            )}
-          </View>
-        )}
-      </View>
-
-      {/* Footer Meta Row: Room & Teacher Name */}
-      <View style={styles.footerRow}>
-        <View
-          style={[
-            styles.locationPill,
-            isRoomChange && styles.locationPillChanged,
-          ]}
-        >
+        <View style={styles.timeRow}>
           <Feather
-            name="map-pin"
-            size={12}
-            color={isRoomChange ? "#b45309" : "#0284c7"}
-            style={{ marginRight: 5 }}
+            name="clock"
+            size={13}
+            color={accentColor}
+            style={styles.timeIcon}
           />
           <Text
             style={[
-              styles.locationText,
-              isRoomChange && styles.locationTextChanged,
+              styles.timeMainText,
+              isCancelled && styles.timeTextStrikethrough,
             ]}
-            numberOfLines={1}
           >
-            {formattedRoom}
+            {formattedStart}
           </Text>
+          <Text style={styles.timeSeparatorText}>→</Text>
+          <Text
+            style={[
+              styles.timeSecondaryText,
+              isCancelled && styles.timeTextStrikethrough,
+            ]}
+          >
+            {formattedEnd}
+          </Text>
+
+          {isTimeChange && notice?.newTime && (
+            <View style={styles.rescheduledBadge}>
+              <Text style={styles.rescheduledBadgeText}>
+                Now {notice.newTime}
+              </Text>
+            </View>
+          )}
         </View>
 
-        <View style={styles.teacherPill}>
-          <Feather
-            name="user"
-            size={12}
-            color="#475569"
-            style={{ marginRight: 5 }}
-          />
-          <Text style={styles.teacherText} numberOfLines={1}>
-            {item.teacherName || "Instructor TBA"}
+        <View style={styles.courseTitleWrapper}>
+          <Text style={styles.courseTitleText} numberOfLines={2}>
+            {item.courseName}
           </Text>
+          {(semesterParts || formattedSection) && (
+            <View style={styles.courseMetaInline}>
+              {semesterParts && (
+                <View style={styles.semesterBadge}>
+                  <Feather
+                    name="award"
+                    size={10}
+                    color={colors.semantic.sky.accent}
+                    style={styles.metaBadgeIcon}
+                  />
+                  <SemesterOrdinalText
+                    parts={semesterParts}
+                    baseStyle={styles.semesterBadgeText}
+                    supStyle={styles.semesterBadgeSupText}
+                  />
+                </View>
+              )}
+              {formattedSection && (
+                <View style={styles.sectionBadge}>
+                  <Feather
+                    name="layers"
+                    size={10}
+                    color={colors.semantic.violet.deep}
+                    style={styles.metaBadgeIcon}
+                  />
+                  <Text style={styles.sectionBadgeText}>
+                    {formattedSection}
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+
+        <View style={styles.footerRow}>
+          <View
+            style={[
+              styles.locationPill,
+              isRoomChange && styles.locationPillChanged,
+            ]}
+          >
+            <Feather
+              name="map-pin"
+              size={12}
+              color={
+                isRoomChange
+                  ? colors.semantic.amber.deep
+                  : colors.semantic.sky.accent
+              }
+              style={styles.footerPillIcon}
+            />
+            <Text
+              style={[
+                styles.locationText,
+                isRoomChange && styles.locationTextChanged,
+              ]}
+              numberOfLines={1}
+            >
+              {formattedRoom}
+            </Text>
+          </View>
+
+          <View style={styles.teacherPill}>
+            <Feather
+              name="user"
+              size={12}
+              color={colors.slate600}
+              style={styles.footerPillIcon}
+            />
+            <Text style={styles.teacherText} numberOfLines={1}>
+              {item.teacherName || "Instructor TBA"}
+            </Text>
+          </View>
         </View>
       </View>
     </View>
@@ -401,6 +436,9 @@ export const ClassRoutineCard = React.memo(function ClassRoutineCard({
 });
 
 const styles = StyleSheet.create({
+  flexOne: {
+    flex: 1,
+  },
   card: {
     backgroundColor: BENTO_COLORS.white,
     borderRadius: 16,
@@ -408,11 +446,11 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     marginBottom: 0,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
+    borderColor: colors.borderCard,
     borderLeftWidth: 4,
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: colors.black,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.04,
         shadowRadius: 8,
@@ -423,61 +461,66 @@ const styles = StyleSheet.create({
     }),
   },
   cardLive: {
-    backgroundColor: "#fffdfd",
-    borderColor: "rgba(239, 68, 68, 0.25)",
+    backgroundColor: colors.semantic.red.liveSurface,
+    borderColor: colors.semantic.red.alpha25,
   },
   cardCancelled: {
-    backgroundColor: "#fffafa",
-    borderColor: "rgba(239, 68, 68, 0.25)",
+    backgroundColor: colors.semantic.red.cancelledSurface,
+    borderColor: colors.semantic.red.alpha25,
   },
   noticeRibbon: {
     flexDirection: "row",
     alignItems: "flex-start",
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     borderRadius: 10,
     padding: 9,
     marginBottom: 10,
   },
+  noticeRibbonIcon: {
+    marginRight: 7,
+    marginTop: 1,
+  },
   noticeRibbonCancelled: {
-    backgroundColor: "#fef2f2",
-    borderColor: "#fecaca",
+    backgroundColor: colors.semantic.red.tint,
+    borderColor: colors.semantic.red.border,
   },
   noticeRibbonRoom: {
-    backgroundColor: "#fffbeb",
-    borderColor: "#fde68a",
+    backgroundColor: colors.semantic.amber.tint,
+    borderColor: colors.semantic.amber.border,
   },
   noticeRibbonOnline: {
-    backgroundColor: "#f0f9ff",
-    borderColor: "#bae6fd",
+    backgroundColor: colors.semantic.sky.tint,
+    borderColor: colors.semantic.sky.border,
   },
   noticeRibbonTime: {
-    backgroundColor: "#f5f3ff",
-    borderColor: "#ddd6fe",
+    backgroundColor: colors.semantic.violet.tint,
+    borderColor: colors.semantic.violet.border,
   },
   noticeRibbonTitle: {
     fontFamily,
     fontSize: 12,
     fontWeight: "800",
-    color: "#334155",
+    color: colors.slate700,
+    includeFontPadding: false,
   },
   noticeTextCancelled: {
-    color: "#b91c1c",
+    color: colors.semantic.red.deep,
   },
   noticeTextRoom: {
-    color: "#b45309",
+    color: colors.semantic.amber.deep,
   },
   noticeTextOnline: {
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
   },
   noticeTextTime: {
-    color: "#6d28d9",
+    color: colors.semantic.violet.deep,
   },
   noticeRibbonMessage: {
     fontFamily,
     fontSize: 11.5,
-    color: "#475569",
+    color: colors.slate600,
     marginTop: 2,
     lineHeight: 16,
   },
@@ -485,24 +528,30 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10,
     fontWeight: "600",
-    color: "#64748b",
+    color: colors.slate500,
     marginTop: 3,
   },
   meetJoinBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0284c7",
+    minHeight: 34,
+    backgroundColor: colors.semantic.sky.accent,
     alignSelf: "flex-start",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 6,
     marginTop: 6,
+    overflow: "hidden",
+  },
+  meetJoinIcon: {
+    marginRight: 4,
   },
   meetJoinBtnText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "800",
-    color: "#ffffff",
+    color: colors.white,
+    includeFontPadding: false,
   },
   headerRow: {
     flexDirection: "row",
@@ -520,50 +569,55 @@ const styles = StyleSheet.create({
   liveBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fef2f2",
+    backgroundColor: colors.semantic.red.tint,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#fecaca",
+    borderColor: colors.semantic.red.border,
   },
-
+  liveDotMargin: {
+    marginRight: 2,
+  },
   liveBadgeText: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#b91c1c",
+    color: colors.semantic.red.deep,
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   nextBadge: {
-    backgroundColor: "#f0f9ff",
+    backgroundColor: colors.semantic.sky.tint,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#bae6fd",
+    borderColor: colors.semantic.sky.border,
   },
   nextBadgeText: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   cancelledBadge: {
-    backgroundColor: "#fef2f2",
+    backgroundColor: colors.semantic.red.tint,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#fca5a5",
+    borderColor: colors.semantic.red.borderStrong,
   },
   cancelledBadgeText: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#dc2626",
+    color: colors.semantic.red.accent,
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   codePill: {
     paddingHorizontal: 8,
@@ -575,8 +629,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.4,
+    includeFontPadding: false,
   },
-
   rightHeaderActions: {
     flexDirection: "row",
     alignItems: "center",
@@ -585,74 +639,94 @@ const styles = StyleSheet.create({
   durationChip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     paddingHorizontal: 7,
     paddingVertical: 3.5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#f1f5f9",
+    borderColor: colors.slate100,
+  },
+  chipIcon: {
+    marginRight: 4,
   },
   durationText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "600",
     color: BENTO_COLORS.subtleText,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   staffNoticeBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f1f5f9",
-    paddingHorizontal: 7,
-    paddingVertical: 3.5,
+    minHeight: 30,
+    backgroundColor: colors.slate100,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
+    overflow: "hidden",
+  },
+  staffBtnIcon: {
+    marginRight: 3,
   },
   staffNoticeBtnActive: {
-    backgroundColor: "#fffbeb",
-    borderColor: "#fde68a",
+    backgroundColor: colors.semantic.amber.tint,
+    borderColor: colors.semantic.amber.border,
   },
   staffNoticeBtnText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   staffNoticeBtnTextActive: {
-    color: "#b45309",
+    color: colors.semantic.amber.deep,
   },
   timeRow: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     marginBottom: 6,
+  },
+  timeIcon: {
+    marginRight: 6,
   },
   timeMainText: {
     fontFamily,
     fontSize: 15.5,
     fontWeight: "800",
     color: BENTO_COLORS.deepNavy,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   timeSeparatorText: {
     fontFamily,
     fontSize: 13.5,
     fontWeight: "600",
-    color: "#94a3b8",
+    color: colors.slate400,
     marginHorizontal: 6,
+    includeFontPadding: false,
   },
   timeSecondaryText: {
     fontFamily,
     fontSize: 14,
     fontWeight: "600",
-    color: "#475569",
+    color: colors.slate600,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   timeTextStrikethrough: {
     textDecorationLine: "line-through",
-    color: "#94a3b8",
+    color: colors.slate400,
   },
   rescheduledBadge: {
-    backgroundColor: "#f5f3ff",
+    backgroundColor: colors.semantic.violet.tint,
     borderWidth: 1,
-    borderColor: "#ddd6fe",
+    borderColor: colors.semantic.violet.border,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 5,
@@ -662,7 +736,9 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#6d28d9",
+    color: colors.semantic.violet.deep,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   courseTitleWrapper: {
     flexDirection: "row",
@@ -686,29 +762,47 @@ const styles = StyleSheet.create({
     gap: 5,
     flexShrink: 0,
   },
+  metaBadgeIcon: {
+    marginRight: 3,
+  },
   semesterBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f0f9ff",
+    backgroundColor: colors.semantic.sky.tint,
     borderWidth: 1,
-    borderColor: "#bae6fd",
+    borderColor: colors.semantic.sky.border,
     paddingHorizontal: 6.5,
     paddingVertical: 2.5,
     borderRadius: 6,
+  },
+  semesterOrdinalRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
   },
   semesterBadgeText: {
     fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#0284c7",
+    color: colors.semantic.sky.accent,
     letterSpacing: 0.3,
+    includeFontPadding: false,
+  },
+  semesterBadgeSupText: {
+    fontFamily,
+    fontSize: 7.5,
+    lineHeight: 9,
+    marginTop: 0.5,
+    marginRight: 2.5,
+    fontWeight: "800",
+    color: colors.semantic.sky.accent,
+    includeFontPadding: false,
   },
   sectionBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f5f3ff",
+    backgroundColor: colors.semantic.violet.tint,
     borderWidth: 1,
-    borderColor: "#ddd6fe",
+    borderColor: colors.semantic.violet.border,
     paddingHorizontal: 6.5,
     paddingVertical: 2.5,
     borderRadius: 6,
@@ -717,8 +811,9 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#6d28d9",
+    color: colors.semantic.violet.deep,
     letterSpacing: 0.3,
+    includeFontPadding: false,
   },
   footerRow: {
     flexDirection: "row",
@@ -726,15 +821,18 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
     borderTopWidth: 1,
-    borderTopColor: "rgba(0, 0, 0, 0.05)",
+    borderTopColor: colors.borderSubtle,
     paddingTop: 9,
+  },
+  footerPillIcon: {
+    marginRight: 5,
   },
   locationPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f0f9ff",
+    backgroundColor: colors.semantic.sky.tint,
     borderWidth: 1,
-    borderColor: "#e0f2fe",
+    borderColor: colors.semantic.sky.soft,
     paddingHorizontal: 8,
     paddingVertical: 4.5,
     borderRadius: 6,
@@ -742,24 +840,25 @@ const styles = StyleSheet.create({
     maxWidth: "48%",
   },
   locationPillChanged: {
-    backgroundColor: "#fffbeb",
-    borderColor: "#fde68a",
+    backgroundColor: colors.semantic.amber.tint,
+    borderColor: colors.semantic.amber.border,
   },
   locationText: {
     fontFamily,
     fontSize: 11.5,
     fontWeight: "700",
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
+    includeFontPadding: false,
   },
   locationTextChanged: {
-    color: "#b45309",
+    color: colors.semantic.amber.deep,
   },
   teacherPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     paddingHorizontal: 8,
     paddingVertical: 4.5,
     borderRadius: 6,
@@ -770,6 +869,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "600",
-    color: "#334155",
+    color: colors.slate700,
+    includeFontPadding: false,
   },
 });

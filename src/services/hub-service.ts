@@ -131,14 +131,20 @@ export interface EditReviewInput {
 }
 
 
+const HUB_SCHEDULE_TIMEOUT_MS = 45_000;
+
 export const getMyHubs = async () => {
   const res = await api.get("/hubs/my");
   return res.data?.data || [];
 };
 export const getMyHubsAPI = getMyHubs;
 
-export const getMyHubsSchedule = async () => {
-  const res = await api.get("/hubs/my", { params: { view: "schedule" } });
+export const getMyHubsSchedule = async (signal?: AbortSignal) => {
+  const res = await api.get("/hubs/my", {
+    params: { view: "schedule" },
+    timeout: HUB_SCHEDULE_TIMEOUT_MS,
+    signal,
+  });
   return res.data?.data || [];
 };
 export const getMyHubsScheduleAPI = getMyHubsSchedule;
@@ -569,7 +575,9 @@ export const createClassNotice = async (
   hubId: string,
   data: CreateClassNoticeInput,
 ) => {
-  const res = await api.post(`/hubs/${hubId}/class-notices`, data);
+  const res = await api.post(`/hubs/${hubId}/class-notices`, data, {
+    timeout: HUB_SCHEDULE_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
 export const createClassNoticeAPI = createClassNotice;
@@ -578,7 +586,9 @@ export const deleteClassNotice = async (
   hubId: string,
   noticeId: string,
 ) => {
-  const res = await api.delete(`/hubs/${hubId}/class-notices/${noticeId}`);
+  const res = await api.delete(`/hubs/${hubId}/class-notices/${noticeId}`, {
+    timeout: HUB_SCHEDULE_TIMEOUT_MS,
+  });
   return res.data;
 };
 export const deleteClassNoticeAPI = deleteClassNotice;

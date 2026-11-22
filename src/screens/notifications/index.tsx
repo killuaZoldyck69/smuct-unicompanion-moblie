@@ -23,6 +23,7 @@ const TYPE_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
   NOTICE: "file-text",
   HUB_ANNOUNCEMENT: "users",
   CLASS_NOTICE: "clock",
+  CLASS_REMINDER: "clock",
   ASSESSMENT: "book-open",
   GRADE: "award",
   MATERIAL: "book-open",

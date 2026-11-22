@@ -1,12 +1,13 @@
 import React, { useEffect, useRef } from "react";
 import {
-  View,
   Animated,
-  StyleSheet,
   Easing,
   StyleProp,
+  StyleSheet,
+  View,
   ViewStyle,
 } from "react-native";
+import { colors } from "@/theme/colors";
 
 interface LiveBeepDotProps {
   size?: number;
@@ -17,8 +18,8 @@ interface LiveBeepDotProps {
 
 export const LiveBeepDot = React.memo(function LiveBeepDot({
   size = 6,
-  color = "#ef4444",
-  pulseColor = "rgba(239, 68, 68, 0.25)",
+  color = colors.semantic.red.solid,
+  pulseColor = colors.semantic.red.alpha25,
   style,
 }: LiveBeepDotProps) {
   const pulseAnim = useRef(new Animated.Value(0)).current;
@@ -30,25 +31,22 @@ export const LiveBeepDot = React.memo(function LiveBeepDot({
         duration: 1500,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
-      })
+      }),
     );
     animation.start();
     return () => animation.stop();
   }, [pulseAnim]);
 
-  // Expanding wave scale from core outward
   const ringScale = pulseAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [1, 2.8],
   });
 
-  // Fade out as it expands outward
   const ringOpacity = pulseAnim.interpolate({
     inputRange: [0, 0.2, 0.7, 1],
     outputRange: [0.9, 0.7, 0.25, 0],
   });
 
-  // Subtle core heartbeat
   const coreScale = pulseAnim.interpolate({
     inputRange: [0, 0.15, 0.35, 1],
     outputRange: [1, 1.2, 1, 1],
@@ -64,7 +62,6 @@ export const LiveBeepDot = React.memo(function LiveBeepDot({
         style,
       ]}
     >
-      {/* Expanding Beep Ring */}
       <Animated.View
         style={[
           styles.pulseRing,
@@ -80,7 +77,6 @@ export const LiveBeepDot = React.memo(function LiveBeepDot({
         ]}
       />
 
-      {/* Central Solid Beep Dot */}
       <Animated.View
         style={[
           styles.coreDot,
@@ -105,7 +101,7 @@ interface LiveNodeBeepRingProps {
 
 export const LiveNodeBeepRing = React.memo(function LiveNodeBeepRing({
   size = 24,
-  color = "#ef4444",
+  color = colors.semantic.red.solid,
   style,
 }: LiveNodeBeepRingProps) {
   const pulseAnim = useRef(new Animated.Value(0)).current;
@@ -117,7 +113,7 @@ export const LiveNodeBeepRing = React.memo(function LiveNodeBeepRing({
         duration: 1600,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
-      })
+      }),
     );
     animation.start();
     return () => animation.stop();
@@ -143,7 +139,7 @@ export const LiveNodeBeepRing = React.memo(function LiveNodeBeepRing({
           height: size,
           borderRadius: size / 2,
           borderColor: color,
-          backgroundColor: "rgba(239, 68, 68, 0.2)",
+          backgroundColor: colors.semantic.red.alpha20,
           transform: [{ scale: ringScale }],
           opacity: ringOpacity,
         },

@@ -1,13 +1,14 @@
-import React, { useMemo, useRef, useEffect } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
   Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { BENTO_COLORS, fontFamily } from "../constants";
 import { getCurrentWeekDays } from "../utils";
 
@@ -17,6 +18,7 @@ interface ScheduleDayFiltersProps {
   daysWithClasses: Set<string>;
   todayWeekday: string;
   classesCountByDay?: Map<string, number>;
+  now?: Date;
 }
 
 const CARD_WIDTH = 56;
@@ -29,12 +31,14 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
   daysWithClasses,
   todayWeekday,
   classesCountByDay = new Map(),
+  now,
 }: ScheduleDayFiltersProps) {
   const scrollRef = useRef<ScrollView>(null);
 
-  const weekDays = useMemo(() => {
-    return getCurrentWeekDays(classesCountByDay);
-  }, [classesCountByDay]);
+  const weekDays = useMemo(
+    () => getCurrentWeekDays(classesCountByDay, now),
+    [classesCountByDay, now],
+  );
 
   useEffect(() => {
     if (selectedDay === "ALL") {
@@ -43,7 +47,6 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
     }
     const idx = weekDays.findIndex((d) => d.dayName === selectedDay);
     if (idx >= 0) {
-      // +1 to account for the "ALL" button at index 0
       const targetX = Math.max(0, (idx + 1) * CARD_STEP - 60);
       const timer = setTimeout(() => {
         scrollRef.current?.scrollTo({ x: targetX, animated: true });
@@ -61,22 +64,24 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
         style={styles.scrollView}
         contentContainerStyle={styles.content}
       >
-        {/* "ALL" Pill / Card */}
-        <TouchableOpacity
+        <Pressable
           onPress={() => onSelectDay("ALL")}
+          android_ripple={{ color: colors.slate200 }}
           style={[
             styles.dateCard,
             selectedDay === "ALL" && styles.dateCardActive,
           ]}
           accessible={true}
-          accessibilityRole="button"
+          accessibilityRole="tab"
+          accessibilityState={{ selected: selectedDay === "ALL" }}
           accessibilityLabel="Show entire week schedule"
-          activeOpacity={0.8}
         >
           <Feather
             name="grid"
             size={14}
-            color={selectedDay === "ALL" ? "#ffffff" : BENTO_COLORS.subtleText}
+            color={
+              selectedDay === "ALL" ? colors.white : BENTO_COLORS.subtleText
+            }
             style={styles.allIcon}
           />
           <Text
@@ -88,18 +93,18 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
             ALL
           </Text>
           <View style={styles.dotPlaceholder} />
-        </TouchableOpacity>
+        </Pressable>
 
-        {/* Day of the Week Cards */}
         {weekDays.map((item) => {
           const isSelected = selectedDay === item.dayName;
           const hasClasses = daysWithClasses.has(item.dayName);
           const isToday = item.dayName === todayWeekday;
 
           return (
-            <TouchableOpacity
+            <Pressable
               key={item.dayName}
               onPress={() => onSelectDay(item.dayName)}
+              android_ripple={{ color: colors.slate200 }}
               style={[
                 styles.dateCard,
                 isToday && styles.dateCardToday,
@@ -107,11 +112,11 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
                 !hasClasses && !isSelected && styles.dateCardEmpty,
               ]}
               accessible={true}
-              accessibilityRole="button"
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isSelected }}
               accessibilityLabel={`${item.dayName}, ${item.dateFormatted}. ${
                 hasClasses ? `${item.classCount} classes` : "no classes"
               }${isToday ? ", today" : ""}${isSelected ? ", selected" : ""}`}
-              activeOpacity={0.8}
             >
               {isToday ? (
                 <View
@@ -151,7 +156,6 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
                 {item.dateNumber}
               </Text>
 
-              {/* Class Indicator Dot */}
               {hasClasses ? (
                 <View
                   style={[
@@ -162,7 +166,7 @@ export const ScheduleDayFilters = React.memo(function ScheduleDayFilters({
               ) : (
                 <View style={styles.dotPlaceholder} />
               )}
-            </TouchableOpacity>
+            </Pressable>
           );
         })}
       </ScrollView>
@@ -196,9 +200,10 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderWidth: 1,
     borderColor: BENTO_COLORS.subtleBorder,
+    overflow: "hidden",
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: colors.black,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.04,
         shadowRadius: 8,
@@ -209,7 +214,7 @@ const styles = StyleSheet.create({
     }),
   },
   dateCardToday: {
-    borderColor: "#059669",
+    borderColor: colors.semantic.emerald.accent,
     borderWidth: 1.5,
   },
   dateCardActive: {
@@ -228,7 +233,7 @@ const styles = StyleSheet.create({
     }),
   },
   dateCardEmpty: {
-    opacity: 0.65,
+    opacity: 0.68,
   },
   allIcon: {
     marginTop: 2,
@@ -239,6 +244,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: BENTO_COLORS.neutralText,
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   dayAbbrev: {
     fontFamily,
@@ -246,25 +252,27 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: BENTO_COLORS.subtleText,
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   todayBadge: {
-    backgroundColor: "#ecfdf5",
+    backgroundColor: colors.semantic.emerald.tint,
     paddingHorizontal: 5,
     paddingVertical: 1.5,
     borderRadius: 6,
   },
   todayBadgeActive: {
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    backgroundColor: colors.whiteAlpha20,
   },
   todayBadgeText: {
     fontFamily,
     fontSize: 8.5,
     fontWeight: "800",
-    color: "#059669",
+    color: colors.semantic.emerald.darker,
     letterSpacing: 0.3,
+    includeFontPadding: false,
   },
   todayBadgeTextActive: {
-    color: "#34d399",
+    color: colors.semantic.emerald.light,
   },
   dateNumber: {
     fontFamily,
@@ -272,27 +280,29 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: BENTO_COLORS.deepNavy,
     lineHeight: 20,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   classDot: {
     width: 5,
     height: 5,
     borderRadius: 2.5,
-    backgroundColor: "#0284c7",
+    backgroundColor: colors.semantic.sky.accent,
   },
   classDotActive: {
-    backgroundColor: "#38bdf8",
+    backgroundColor: colors.semantic.sky.light,
   },
   dotPlaceholder: {
     width: 5,
     height: 5,
   },
   textWhite: {
-    color: "#ffffff",
+    color: colors.white,
   },
   textWhiteMuted: {
-    color: "#94a3b8",
+    color: colors.slate400,
   },
   textMuted: {
-    color: "#94a3b8",
+    color: colors.slate500,
   },
 });
