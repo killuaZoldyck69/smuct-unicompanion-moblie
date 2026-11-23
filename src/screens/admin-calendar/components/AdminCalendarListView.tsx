@@ -1,8 +1,10 @@
 import React from "react";
 import {
+  ActivityIndicator,
   FlatList,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,9 +33,11 @@ interface AdminCalendarListViewProps {
   statusTabs: Array<{ key: "ALL" | CalendarStatus; label: string }>;
   calendars: AcademicCalendarItem[];
   filteredCalendars: AcademicCalendarItem[];
-  pagination: { page: number; totalPages: number };
-  page: number;
-  onPageChange: (updater: (current: number) => number) => void;
+  hasMoreCalendars: boolean;
+  isFetchingNextCalendars: boolean;
+  isRefreshingCalendars: boolean;
+  onLoadMore: () => void;
+  onRefresh: () => void;
   isLoadingCalendars: boolean;
   isErrorCalendars: boolean;
   onRetryCalendars: () => void;
@@ -55,9 +59,11 @@ export const AdminCalendarListView: React.FC<AdminCalendarListViewProps> = ({
   statusTabs,
   calendars,
   filteredCalendars,
-  pagination,
-  page,
-  onPageChange,
+  hasMoreCalendars,
+  isFetchingNextCalendars,
+  isRefreshingCalendars,
+  onLoadMore,
+  onRefresh,
   isLoadingCalendars,
   isErrorCalendars,
   onRetryCalendars,
@@ -69,7 +75,6 @@ export const AdminCalendarListView: React.FC<AdminCalendarListViewProps> = ({
   onExportCsv,
 }) => {
   const insets = useSafeAreaInsets();
-  const totalPages = Math.max(1, pagination.totalPages);
 
   return (
     <>
@@ -209,6 +214,16 @@ export const AdminCalendarListView: React.FC<AdminCalendarListViewProps> = ({
         maxToRenderPerBatch={5}
         windowSize={5}
         removeClippedSubviews={Platform.OS === "android"}
+        onEndReached={onLoadMore}
+        onEndReachedThreshold={0.35}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshingCalendars}
+            onRefresh={onRefresh}
+            colors={[colors.navyInk]}
+            tintColor={colors.navyInk}
+          />
+        }
         renderItem={({ item: cal }) => (
           <CalendarListCard
             calendar={cal}
@@ -220,47 +235,29 @@ export const AdminCalendarListView: React.FC<AdminCalendarListViewProps> = ({
           />
         )}
         ListFooterComponent={
-          !isLoadingCalendars && calendars.length > 0 ? (
-            <View style={styles.paginationBar}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.paginationButton,
-                  page <= 1 && styles.paginationButtonDisabled,
-                  pressed && page > 1 && adminCalendarSharedStyles.btnPressed,
-                ]}
-                android_ripple={{ color: "rgba(15, 23, 42, 0.1)" }}
-                disabled={page <= 1}
-                onPress={() => onPageChange((current) => Math.max(1, current - 1))}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: page <= 1 }}
-                accessibilityLabel="Previous page"
-              >
-                <Text style={styles.paginationButtonText} maxFontSizeMultiplier={1.2}>
-                  Previous
-                </Text>
-              </Pressable>
-
-              <Text style={styles.paginationText} maxFontSizeMultiplier={1.2}>
-                Page {pagination.page} / {totalPages}
+          isFetchingNextCalendars ? (
+            <View style={styles.loadMoreFooter}>
+              <ActivityIndicator size="small" color={colors.navyInk} />
+              <Text style={styles.loadMoreText} maxFontSizeMultiplier={1.2}>
+                Loading more calendars...
               </Text>
-
+            </View>
+          ) : isErrorCalendars && calendars.length > 0 && hasMoreCalendars ? (
+            <View style={styles.loadMoreFooter}>
               <Pressable
                 style={({ pressed }) => [
-                  styles.paginationButton,
-                  page >= totalPages && styles.paginationButtonDisabled,
-                  pressed && page < totalPages && adminCalendarSharedStyles.btnPressed,
+                  styles.loadMoreRetryBtn,
+                  pressed && adminCalendarSharedStyles.btnPressed,
                 ]}
-                android_ripple={{ color: "rgba(15, 23, 42, 0.1)" }}
-                disabled={page >= totalPages}
-                onPress={() => onPageChange((current) => Math.min(totalPages, current + 1))}
+                android_ripple={{ color: "rgba(15, 23, 42, 0.08)" }}
+                onPress={onLoadMore}
                 accessible={true}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: page >= totalPages }}
-                accessibilityLabel="Next page"
+                accessibilityLabel="Retry loading more calendars"
               >
-                <Text style={styles.paginationButtonText} maxFontSizeMultiplier={1.2}>
-                  Next
+                <Feather name="refresh-cw" size={13} color={colors.navyInk} />
+                <Text style={styles.loadMoreRetryText} maxFontSizeMultiplier={1.2}>
+                  Failed to load more. Tap to retry
                 </Text>
               </Pressable>
             </View>
@@ -483,45 +480,38 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 130,
   },
-  paginationBar: {
+  loadMoreFooter: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginTop: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    backgroundColor: colors.white,
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
   },
-  paginationButton: {
-    minWidth: 84,
+  loadMoreText: {
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.slate600,
+    includeFontPadding: false,
+  },
+  loadMoreRetryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     minHeight: 40,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: colors.slate200,
-    alignItems: "center",
-    justifyContent: "center",
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.slate200,
     overflow: "hidden",
   },
-  paginationButtonDisabled: {
-    opacity: 0.45,
-  },
-  paginationButtonText: {
+  loadMoreRetryText: {
     fontFamily,
-    color: colors.navyInk,
     fontSize: 12,
     fontWeight: "700",
-    includeFontPadding: false,
-  },
-  paginationText: {
-    fontFamily,
-    color: colors.slate600,
-    fontSize: 12,
-    fontWeight: "600",
-    fontVariant: ["tabular-nums"],
+    color: colors.navyInk,
     includeFontPadding: false,
   },
 });

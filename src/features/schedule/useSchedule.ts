@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getBusSchedulesAPI,
   createBusRouteAPI,
@@ -35,8 +35,8 @@ const calendarKeys = {
   current: ["academicCalendar", "current"] as const,
   detail: (id: string) => ["academicCalendar", id] as const,
   adminRoot: ["adminCalendars"] as const,
-  admin: (status?: CalendarStatus, page = 1, limit = 25) =>
-    ["adminCalendars", status ?? "all", page, limit] as const,
+  admin: (status?: CalendarStatus, limit = 20) =>
+    ["adminCalendars", status ?? "all", limit] as const,
   upcoming: ["academicEvents", "upcoming"] as const,
 };
 
@@ -109,13 +109,19 @@ const invalidateCalendarQueries = (qc: ReturnType<typeof useQueryClient>, calend
 
 export const useAdminCalendars = (
   status?: CalendarStatus,
-  page = 1,
-  limit = 25,
+  limit = 20,
   enabled = true,
 ) =>
-  useQuery<AcademicCalendarListResponse, Error>({
-    queryKey: calendarKeys.admin(status, page, limit),
-    queryFn: ({ signal }) => getAdminCalendars(status, page, limit, signal),
+  useInfiniteQuery<AcademicCalendarListResponse, Error>({
+    queryKey: calendarKeys.admin(status, limit),
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) =>
+      getAdminCalendars(status, pageParam as number, limit, signal),
+    getNextPageParam: (lastPage) => {
+      const cur = lastPage.pagination?.page ?? 1;
+      const total = lastPage.pagination?.totalPages ?? 1;
+      return cur < total ? cur + 1 : undefined;
+    },
     enabled,
     ...CALENDAR_CACHE,
   });

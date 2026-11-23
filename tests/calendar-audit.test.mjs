@@ -273,6 +273,10 @@ describe("Academic Calendar security, DB & reliability audit checks", () => {
     assert.ok(adminScreen.includes("useWindowDimensions"));
     assert.ok(adminListView.includes("AdminStatusTabsSkeleton"));
     assert.ok(adminListView.includes("ListFooterComponent"));
+    assert.ok(adminListView.includes("onEndReached"));
+    assert.ok(adminListView.includes("onEndReachedThreshold"));
+    assert.ok(adminListView.includes("RefreshControl"));
+    assert.equal(adminListView.includes("paginationBar"), false);
     assert.ok(adminListView.includes("insets.bottom + 112"));
     assert.ok(adminDetailView.includes("CATEGORY_VISUALS"));
     assert.equal(adminDetailView.includes("borderless: true"), false);
@@ -330,6 +334,12 @@ describe("Academic Calendar security, DB & reliability audit checks", () => {
     const mutationHandlersSrc = controllerSrc.slice(controllerSrc.indexOf("const handleStatusChange"));
     assert.equal(mutationHandlersSrc.includes("refetchCalendars()"), false);
     assert.equal(mutationHandlersSrc.includes("refetchCalendarDetail()"), false);
+    assert.ok(controllerSrc.includes("new Set<string>()"));
+    assert.ok(controllerSrc.includes("handleLoadMoreCalendars"));
+
+    const useScheduleSrc = readSrc("src/features/schedule/useSchedule.ts");
+    assert.ok(useScheduleSrc.includes("useInfiniteQuery<AcademicCalendarListResponse, Error>"));
+    assert.ok(useScheduleSrc.includes("getNextPageParam"));
 
     const createModalSrc = readSrc("src/screens/admin-calendar/components/CreateCalendarModal.tsx");
     const editAudienceSrc = readSrc("src/screens/admin-calendar/components/EditAudienceModal.tsx");

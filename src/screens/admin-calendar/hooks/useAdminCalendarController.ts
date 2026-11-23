@@ -7,6 +7,7 @@ import Toast from "react-native-toast-message";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import {
+  AcademicCalendarItem,
   AcademicEventItem,
   CalendarStatus,
   CreateAcademicCalendarInput,
@@ -68,36 +69,42 @@ export function useAdminCalendarController() {
   const [defaultWeekNumber, setDefaultWeekNumber] = useState<number | null | undefined>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
-  const [page, setPage] = useState(1);
-  const pageSize = 25;
+  const pageSize = 20;
 
   const isAdmin = !isPending && role === "ADMIN";
   const {
-    data: adminPage = { data: [], pagination: { page, limit: pageSize, total: 0, totalPages: 1 } },
+    data: adminPages,
     isLoading: isLoadingCalendars,
     isError: isErrorCalendars,
+    isFetchingNextPage: isFetchingNextCalendars,
+    hasNextPage: hasMoreCalendars,
+    fetchNextPage: fetchNextCalendarsPage,
+    isRefetching: isRefetchingCalendars,
     refetch: refetchCalendars,
   } = useAdminCalendars(
     selectedStatusTab === "ALL" ? undefined : selectedStatusTab,
-    page,
     pageSize,
     isAdmin,
   );
 
-  const calendars = useMemo(() => adminPage.data ?? [], [adminPage.data]);
-  const pagination = adminPage.pagination ?? {
-    page,
-    limit: pageSize,
-    total: calendars.length,
-    totalPages: 1,
-  };
+  const calendars = useMemo(() => {
+    const pages = adminPages?.pages ?? [];
+    const seen = new Set<string>();
+    const merged: AcademicCalendarItem[] = [];
+    for (const pageData of pages) {
+      for (const item of pageData.data ?? []) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
+        }
+      }
+    }
+    return merged;
+  }, [adminPages]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [selectedStatusTab, searchQuery]);
-
-  const statusCounts = adminPage.pagination?.counts;
-  const allTermsCount = statusCounts?.all ?? pagination.total ?? calendars.length;
+  const firstPagination = adminPages?.pages[0]?.pagination;
+  const statusCounts = firstPagination?.counts;
+  const allTermsCount = statusCounts?.all ?? firstPagination?.total ?? calendars.length;
   const activeTermsCount = useMemo(
     () => statusCounts?.published ?? calendars.filter((c) => c.status === "PUBLISHED").length,
     [statusCounts?.published, calendars],
@@ -255,6 +262,21 @@ export function useAdminCalendarController() {
   const handleOpenDetail = (id: string) => {
     setSelectedCalendarId(id);
     setCurrentView("DETAIL");
+  };
+
+  const handleLoadMoreCalendars = () => {
+    if (isOffline || !hasMoreCalendars || isFetchingNextCalendars || isLoadingCalendars) {
+      return;
+    }
+    void fetchNextCalendarsPage();
+  };
+
+  const isRefreshingCalendars = isRefetchingCalendars && !isFetchingNextCalendars;
+
+  const handleRefreshCalendars = () => {
+    if (!isOffline) {
+      void refetchCalendars();
+    }
   };
 
   const handleStatusChange = async (
@@ -598,10 +620,12 @@ export function useAdminCalendarController() {
     defaultWeekNumber,
     isPreviewOpen,
     setIsPreviewOpen,
-    page,
-    setPage,
     calendars,
-    pagination,
+    hasMoreCalendars: Boolean(hasMoreCalendars),
+    isFetchingNextCalendars,
+    isRefreshingCalendars,
+    handleLoadMoreCalendars,
+    handleRefreshCalendars,
     statusTabs,
     filteredCalendars,
     isLoadingCalendars,

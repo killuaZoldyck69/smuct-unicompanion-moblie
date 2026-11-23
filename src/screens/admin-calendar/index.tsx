@@ -41,9 +41,11 @@ export function AdminCalendarScreen() {
           statusTabs={ctrl.statusTabs}
           calendars={ctrl.calendars}
           filteredCalendars={ctrl.filteredCalendars}
-          pagination={ctrl.pagination}
-          page={ctrl.page}
-          onPageChange={ctrl.setPage}
+          hasMoreCalendars={ctrl.hasMoreCalendars}
+          isFetchingNextCalendars={ctrl.isFetchingNextCalendars}
+          isRefreshingCalendars={ctrl.isRefreshingCalendars}
+          onLoadMore={ctrl.handleLoadMoreCalendars}
+          onRefresh={ctrl.handleRefreshCalendars}
           isLoadingCalendars={ctrl.isLoadingCalendars}
           isErrorCalendars={ctrl.isErrorCalendars}
           onRetryCalendars={() => {
