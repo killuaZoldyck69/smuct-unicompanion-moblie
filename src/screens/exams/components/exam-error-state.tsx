@@ -1,7 +1,7 @@
-// src/screens/exams/components/exam-error-state.tsx
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { ExamTheme, fontFamily } from "../theme";
 
 interface ErrorStateProps {
@@ -20,21 +20,18 @@ export const ExamErrorState = React.memo(function ExamErrorState({
         {
           backgroundColor: theme.surface,
           borderColor: theme.cardBorder,
+          borderRadius: theme.cardRadius,
           ...theme.shadow,
         },
       ]}
     >
-      <View
-        style={[
-          styles.iconCircle,
-          {
-            backgroundColor: theme.isDark
-              ? "rgba(220, 38, 38, 0.15)"
-              : "#fee2e2",
-          },
-        ]}
-      >
-        <Feather name="alert-circle" size={30} color="#dc2626" />
+      <View style={[styles.iconCircle, { backgroundColor: theme.dangerBg }]}>
+        <Feather
+          name="alert-circle"
+          size={30}
+          color={theme.dangerText}
+          importantForAccessibility="no"
+        />
       </View>
       <Text style={[styles.title, { color: theme.textPrimary }]}>
         Unable to load exam schedule
@@ -42,29 +39,38 @@ export const ExamErrorState = React.memo(function ExamErrorState({
       <Text style={[styles.desc, { color: theme.textSecondary }]}>
         Please check your network connection and try again.
       </Text>
-      <TouchableOpacity
-        style={[styles.retryBtn, { backgroundColor: theme.deepNavy }]}
+      <Pressable
+        style={({ pressed }) => [
+          styles.retryBtn,
+          { backgroundColor: theme.deepNavy },
+          pressed && { opacity: 0.85 },
+        ]}
+        android_ripple={{ color: colors.whiteAlpha18, borderless: false }}
         onPress={onRetry}
-        activeOpacity={0.8}
-        accessible={true}
+        accessible
         accessibilityRole="button"
         accessibilityLabel="Retry loading exam routines"
       >
         <Feather
           name="refresh-cw"
-          size={14}
-          color="#ffffff"
-          style={{ marginRight: 8 }}
+          size={15}
+          color={theme.white}
+          style={styles.retryIcon}
+          importantForAccessibility="no"
         />
-        <Text style={styles.retryBtnText}>Retry</Text>
-      </TouchableOpacity>
+        <Text
+          maxFontSizeMultiplier={1.25}
+          style={[styles.retryBtnText, { color: theme.white }]}
+        >
+          Retry
+        </Text>
+      </Pressable>
     </View>
   );
 });
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 20,
     borderWidth: 1,
     paddingHorizontal: 24,
     paddingVertical: 28,
@@ -98,14 +104,21 @@ const styles = StyleSheet.create({
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    justifyContent: "center",
+    minHeight: 48,
+    minWidth: 120,
+    paddingHorizontal: 22,
     borderRadius: 9999,
+    overflow: "hidden",
+  },
+  retryIcon: {
+    marginRight: 8,
   },
   retryBtnText: {
     fontFamily,
-    fontSize: 13,
+    fontSize: 13.5,
+    lineHeight: 17,
     fontWeight: "700",
-    color: "#ffffff",
+    includeFontPadding: false,
   },
 });

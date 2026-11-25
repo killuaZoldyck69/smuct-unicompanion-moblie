@@ -1,19 +1,19 @@
-import React, { useCallback, useEffect } from "react";
+import React from "react";
 import {
   Modal,
   View,
   Text,
   ScrollView,
-  TouchableOpacity,
-  KeyboardAvoidingView,
+  Pressable,
   Platform,
-  StatusBar,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { BENTO_THEME, DayPickerModal } from "@/screens/hubs/components/create-hub";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { colors } from "@/theme/colors";
 
 import { useEditHub } from "./use-edit-hub";
 import { editHubStyles as s } from "./styles";
@@ -33,37 +33,10 @@ export function EditHubModal({
   onSubmit,
   isPending,
   hubDetails,
+  submitError,
 }: EditHubModalProps) {
   const insets = useSafeAreaInsets();
-
-  const topPadding =
-    Platform.OS === "android"
-      ? Math.max(insets.top, StatusBar.currentHeight ?? 0, 24)
-      : 0;
-
-  const applyDarkStatusBar = useCallback(() => {
-    StatusBar.setBarStyle("dark-content", true);
-    if (Platform.OS === "android") {
-      StatusBar.setBackgroundColor("transparent", true);
-      StatusBar.setTranslucent(true);
-    }
-  }, []);
-
-  // Ensure status bar icons/text are dark and visible on Android & iOS
-  useEffect(() => {
-    if (isVisible) {
-      applyDarkStatusBar();
-      const t1 = setTimeout(applyDarkStatusBar, 100);
-      const t2 = setTimeout(applyDarkStatusBar, 250);
-      const t3 = setTimeout(applyDarkStatusBar, 500);
-
-      return () => {
-        clearTimeout(t1);
-        clearTimeout(t2);
-        clearTimeout(t3);
-      };
-    }
-  }, [isVisible, applyDarkStatusBar]);
+  const topPadding = Platform.OS === "android" ? Math.max(insets.top, 24) : 0;
 
   const {
     form,
@@ -87,7 +60,7 @@ export function EditHubModal({
     pickerDateValue,
     handleSubmit,
     isFormValid,
-  } = useEditHub({ isVisible, hubDetails, onSubmit });
+  } = useEditHub({ isVisible, isPending, hubDetails, onSubmit });
 
   const handleMidtermChange = (patch: Partial<ExamState>) =>
     setMidterm((prev) => ({ ...prev, ...patch }));
@@ -102,41 +75,42 @@ export function EditHubModal({
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       onRequestClose={onClose}
       statusBarTranslucent={true}
-      onShow={applyDarkStatusBar}
     >
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
       <ExpoStatusBar style="dark" />
 
       <View style={[s.container, { paddingTop: topPadding }]}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <ModalKeyboardAvoidingView
           style={{ flex: 1 }}
+          statusBarTranslucent={true}
         >
-          {/* ── Header ── */}
           <View style={s.header}>
             <View style={s.headerLeft}>
-              <Text style={s.headerTitle}>Edit Course Hub</Text>
+              <Text accessibilityRole="header" style={s.headerTitle}>
+                Edit Course Hub
+              </Text>
             </View>
-            <TouchableOpacity
+            <Pressable
               onPress={onClose}
-              style={s.closeBtn}
-              activeOpacity={0.7}
+              style={({ pressed }) => [s.closeBtn, pressed && s.pressedOpacity]}
+              android_ripple={{ color: colors.navyAlpha08, borderless: false }}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               accessible
               accessibilityRole="button"
               accessibilityLabel="Close edit hub modal"
             >
-              <Feather name="x" size={18} color={BENTO_THEME.navy} />
-            </TouchableOpacity>
+              <Feather
+                name="x"
+                size={18}
+                color={BENTO_THEME.navy}
+                importantForAccessibility="no"
+              />
+            </Pressable>
           </View>
 
-          {/* ── Scrollable Form ── */}
           <ScrollView
             contentContainerStyle={[
               s.scrollContent,
+              s.scrollContentInner,
               { paddingBottom: Math.max(insets.bottom + 24, 32) },
             ]}
             keyboardShouldPersistTaps="handled"
@@ -172,6 +146,22 @@ export function EditHubModal({
               onOpenPicker={setActivePicker}
             />
 
+            {submitError ? (
+              <View
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                style={s.submitErrorBanner}
+              >
+                <Feather
+                  name="alert-circle"
+                  size={16}
+                  color={colors.semantic.red.darkText}
+                  importantForAccessibility="no"
+                />
+                <Text style={s.submitErrorText}>{submitError}</Text>
+              </View>
+            ) : null}
+
             <FooterActions
               isFormValid={isFormValid}
               isPending={isPending}
@@ -179,23 +169,52 @@ export function EditHubModal({
               onCancel={onClose}
             />
           </ScrollView>
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
       </View>
 
-      {/* ── Native DateTimePicker (iOS / Android) ── */}
-      {Platform.OS !== "web" && activePicker && (
+      {Platform.OS === "android" && activePicker && (
         <DateTimePicker
           value={pickerDateValue}
           mode={activePicker.target === "schedule" ? "time" : activePicker.mode}
           is24Hour={false}
-          display={Platform.OS === "ios" ? "spinner" : "default"}
+          display="default"
           onValueChange={handlePickerChange}
           onDismiss={handlePickerDismiss}
           onNeutralButtonPress={handlePickerDismiss}
         />
       )}
 
-      {/* ── Day Picker Bottom Sheet ── */}
+      {Platform.OS === "ios" && activePicker && (
+        <View
+          style={[
+            s.iosPickerWrap,
+            { paddingBottom: Math.max(insets.bottom, 12) },
+          ]}
+        >
+          <View style={s.iosPickerBar}>
+            <Pressable
+              onPress={handlePickerDismiss}
+              style={({ pressed }) => [
+                s.iosPickerDoneBtn,
+                pressed && s.pressedOpacity,
+              ]}
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel="Done selecting date or time"
+            >
+              <Text style={s.iosPickerDoneText}>Done</Text>
+            </Pressable>
+          </View>
+          <DateTimePicker
+            value={pickerDateValue}
+            mode={activePicker.target === "schedule" ? "time" : activePicker.mode}
+            is24Hour={false}
+            display="spinner"
+            onValueChange={handlePickerChange}
+          />
+        </View>
+      )}
+
       <DayPickerModal
         visible={!!activeDayPickerId}
         selectedDay={selectedDayForPicker}

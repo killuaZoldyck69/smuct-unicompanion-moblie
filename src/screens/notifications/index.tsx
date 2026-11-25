@@ -11,7 +11,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import type { AppNotification } from "@/services/notification-service";
 import {
   useMarkAllNotificationsRead,
@@ -25,6 +25,8 @@ const TYPE_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
   HUB_ANNOUNCEMENT: "users",
   CLASS_NOTICE: "clock",
   CLASS_REMINDER: "clock",
+  EXAM_REMINDER: "award",
+  EXAM_SCHEDULE_UPDATE: "calendar",
   ASSESSMENT: "book-open",
   GRADE: "award",
   MATERIAL: "book-open",
@@ -66,12 +68,15 @@ export function NotificationsScreen() {
       if (
         item.type === "CLASS_NOTICE" ||
         item.type === "CLASS_REMINDER" ||
+        item.type === "EXAM_REMINDER" ||
+        item.type === "EXAM_SCHEDULE_UPDATE" ||
         item.route.includes("my-schedule") ||
+        item.route.includes("exams") ||
         item.route.startsWith("/hub/")
       ) {
         void queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       }
-      router.push(item.route as any);
+      router.push(item.route as Href);
     },
     [markRead, queryClient, router],
   );

@@ -1,4 +1,4 @@
-// src/screens/exams/types.ts
+import type { TermExamItem } from "@/features/hubs/types";
 
 export type ExamTimingStatus =
   | "upcoming"
@@ -16,24 +16,36 @@ export type HeroTimingStatus =
 
 export type ExamTabType = "Midterms" | "Finals";
 
+export interface ExamHubMembershipInput {
+  id?: string;
+  hub?: {
+    id?: string;
+    courseCode?: string | null;
+    courseName?: string | null;
+    title?: string | null;
+    isArchived?: boolean;
+    termExams?: TermExamItem[] | string | null;
+  } | null;
+}
+
 export interface ExamItem {
   id: string;
+  hubId: string;
   courseCode: string | null;
   courseName: string;
-  type: string; // "Midterm" or "Final"
-  date: string; // YYYY-MM-DD
-  time: string; // Raw start time from backend
-  room: string; // "Room 123" or "Room not assigned"
-  startTime: string; // e.g. "14:49" or "10:30 AM"
-  endTime: string; // dynamically calculated e.g. "16:19"
-  durationMinutes: number; // 90 for Midterm, 120 for Final
-  formattedDuration: string; // "1h 30m" or "2h"
-  formattedDateHeader: string; // "MON, JUN 22, 2026"
-  formattedHeroDate: string; // "Jun 22, 2026"
+  type: string;
+  date: string;
+  time: string;
+  room: string;
+  hasTime: boolean;
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  formattedDateHeader: string;
+  formattedHeroDate: string;
   startDateTime: Date;
   endDateTime: Date;
   sortTimestamp: number;
-  isToday: boolean;
 }
 
 export interface ExamCountdownInfo {
@@ -44,10 +56,4 @@ export interface ExamCountdownInfo {
   diffMinutes: number;
   formattedText: string;
   sublabel: string;
-}
-
-export interface GroupedExamDate {
-  dateHeader: string;
-  isToday: boolean;
-  items: ExamItem[];
 }

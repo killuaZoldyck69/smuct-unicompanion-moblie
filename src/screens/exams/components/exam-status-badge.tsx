@@ -1,4 +1,3 @@
-// src/screens/exams/components/exam-status-badge.tsx
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { ExamTimingStatus } from "../types";
@@ -16,8 +15,8 @@ export const ExamStatusBadge = React.memo(function ExamStatusBadge({
   isFinal = false,
 }: StatusBadgeProps) {
   let label = "UPCOMING";
-  let bg = isFinal ? theme.lavenderBg : theme.softBlueBg;
-  let textColor = isFinal ? theme.lavenderText : theme.softBlueText;
+  let bg: string = isFinal ? theme.lavenderBg : theme.softBlueBg;
+  let textColor: string = isFinal ? theme.lavenderText : theme.softBlueText;
 
   switch (status) {
     case "inProgress":
@@ -50,7 +49,13 @@ export const ExamStatusBadge = React.memo(function ExamStatusBadge({
 
   return (
     <View style={[styles.pill, { backgroundColor: bg }]}>
-      <Text style={[styles.text, { color: textColor }]}>{label}</Text>
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.2}
+        style={[styles.text, { color: textColor }]}
+      >
+        {label}
+      </Text>
     </View>
   );
 });
@@ -58,13 +63,16 @@ export const ExamStatusBadge = React.memo(function ExamStatusBadge({
 const styles = StyleSheet.create({
   pill: {
     paddingHorizontal: 8,
-    paddingVertical: 2.5,
+    paddingVertical: 4,
     borderRadius: 9999,
+    flexShrink: 0,
   },
   text: {
     fontFamily,
-    fontSize: 9.5,
+    fontSize: 10,
+    lineHeight: 13,
     fontWeight: "800",
     letterSpacing: 0.4,
+    includeFontPadding: false,
   },
 });

@@ -32,6 +32,27 @@ export interface TermExamItem {
   room?: string;
 }
 
+export interface ExamHubMembership {
+  id: string;
+  userId: string;
+  hubId: string;
+  role: string;
+  isActive?: boolean;
+  hub: {
+    id: string;
+    courseCode?: string | null;
+    courseName?: string | null;
+    department?: string | null;
+    batch?: string | null;
+    section?: string | null;
+    semesterNumber?: number | null;
+    termOffer?: string | null;
+    isArchived?: boolean;
+    termExams?: TermExamItem[] | string | null;
+    createdAt?: string;
+  };
+}
+
 export interface CreateHubInput {
   title?: string;
   courseCode: string;
@@ -63,7 +84,7 @@ export interface UpdateHubInput {
   description?: string;
   weeklyClassSchedule?: WeeklyClassScheduleItem[];
   isReviewOpen?: boolean;
-  termExams?: TermExamItem[];
+  termExams?: TermExamItem[] | null;
   meetUrl?: string | null;
   isClassLive?: boolean;
 }

@@ -1,83 +1,81 @@
-// src/screens/exams/theme.ts
-import { Platform } from "react-native";
-
+import { colors } from "@/theme/colors";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
+
 export { fontFamily, titleFontFamily };
 
-export function getExamTheme(isDark: boolean) {
-  return {
-    isDark,
+export const EXAM_THEME = {
+  background: colors.background,
+  surface: colors.white,
+  surfaceMuted: colors.slate100,
+  surfaceHighlight: colors.slate50,
 
-    // Foundations
-    background: isDark ? "#0b101c" : "#f8f9fa",
-    surface: isDark ? "#131b2e" : "#ffffff",
-    surfaceMuted: isDark ? "#18233a" : "#f1f4f8",
-    surfaceHighlight: isDark ? "#1d2a45" : "#f8fafc",
+  cardBorder: colors.borderCard,
+  divider: colors.borderSubtle,
+  slateBorder: colors.slate300,
 
-    // Borders & Dividers (Subtle 1px)
-    cardBorder: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(15, 23, 42, 0.06)",
-    divider: isDark ? "rgba(255, 255, 255, 0.07)" : "rgba(15, 23, 42, 0.05)",
+  textPrimary: colors.navyInk,
+  textSecondary: colors.slate500,
+  textMuted: colors.slate400,
 
-    // Typography
-    textPrimary: isDark ? "#f8fafc" : "#0f172a", // deep navy
-    textSecondary: isDark ? "#94a3b8" : "#64748b", // muted blue-gray
-    textMuted: isDark ? "#64748b" : "#94a3b8",
+  deepNavy: colors.navyInk,
+  white: colors.white,
 
-    // Primary Brand
-    deepNavy: isDark ? "#1e293b" : "#0f172a",
+  tabBarBg: colors.softNeutralSurface,
+  tabActiveBg: colors.navyInk,
+  tabActiveText: colors.white,
+  tabInactiveText: colors.slate500,
 
-    // Segmented Tabs
-    tabBarBg: isDark ? "#162137" : "#eef2f6",
-    tabActiveBg: isDark ? "#253452" : "#0f172a",
-    tabActiveText: "#ffffff",
-    tabInactiveText: isDark ? "#94a3b8" : "#64748b",
+  mint: colors.semantic.teal.solid,
+  mintHero: colors.semantic.emerald.accent,
+  mintBg: colors.semantic.emerald.tint,
+  mintHeroSurface: colors.semantic.emerald.softSurface,
+  mintBorder: colors.semantic.emerald.border,
+  mintDivider: colors.semantic.teal.alpha18,
+  mintText: colors.semantic.emerald.darkText,
+  emeraldLight: colors.semantic.emerald.light,
 
-    // Subtle Bento Accents (85-90% neutral, 10-15% accent)
-    mint: isDark ? "#2dd4bf" : "#0d9488",
-    mintBg: isDark ? "rgba(45, 212, 191, 0.12)" : "rgba(13, 148, 136, 0.08)",
-    mintBorder: isDark ? "rgba(45, 212, 191, 0.25)" : "rgba(13, 148, 136, 0.18)",
-    mintText: isDark ? "#5eead4" : "#0f766e",
+  softBlue: colors.semantic.blue.accent,
+  softBlueBg: colors.semantic.blue.tint,
+  softBlueSoft: colors.semantic.blue.soft,
+  softBlueBorder: colors.semantic.blue.border,
+  softBlueText: colors.semantic.blue.darker,
 
-    softBlue: isDark ? "#60a5fa" : "#2563eb",
-    softBlueBg: isDark ? "rgba(96, 165, 250, 0.12)" : "rgba(37, 99, 235, 0.08)",
-    softBlueBorder: isDark ? "rgba(96, 165, 250, 0.25)" : "rgba(37, 99, 235, 0.15)",
-    softBlueText: isDark ? "#93c5fd" : "#1d4ed8",
+  skySoft: colors.semantic.sky.soft,
 
-    // Midterm semantic accent: soft amber/yellow
-    amber: isDark ? "#fbbf24" : "#d97706",
-    amberBg: isDark ? "rgba(251, 191, 36, 0.14)" : "rgba(217, 119, 6, 0.09)",
-    amberBorder: isDark ? "rgba(251, 191, 36, 0.28)" : "rgba(217, 119, 6, 0.18)",
-    amberText: isDark ? "#fde68a" : "#b45309",
+  amber: colors.semantic.amber.accent,
+  amberBg: colors.semantic.amber.tint,
+  amberBorder: colors.semantic.amber.border,
+  amberText: colors.semantic.amber.deep,
 
-    // Final semantic accent: soft lavender/purple
-    lavender: isDark ? "#c084fc" : "#7c3aed",
-    lavenderBg: isDark ? "rgba(192, 132, 252, 0.12)" : "rgba(124, 58, 237, 0.08)",
-    lavenderBorder: isDark ? "rgba(192, 132, 252, 0.25)" : "rgba(124, 58, 237, 0.16)",
-    lavenderText: isDark ? "#d8b4fe" : "#6d28d9",
+  lavender: colors.semantic.violet.accent,
+  lavenderBg: colors.semantic.violet.tint,
+  lavenderBorder: colors.semantic.violet.border,
+  lavenderText: colors.semantic.violet.deep,
 
-    // Completed & Quiet state
-    completedBg: isDark ? "rgba(148, 163, 184, 0.10)" : "#f1f5f9",
-    completedText: isDark ? "#64748b" : "#64748b",
+  danger: colors.semantic.red.accent,
+  dangerBg: colors.semantic.red.softBorder,
+  dangerBorder: colors.semantic.red.border,
+  dangerText: colors.semantic.red.darkText,
 
-    // Geometry & Elevations
-    cardRadius: 20,
-    heroRadius: 24,
-    pillRadius: 9999,
-    shadow: {
-      shadowColor: isDark ? "#000" : "#0f172a",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: isDark ? 0.35 : 0.04,
-      shadowRadius: 14,
-      elevation: 2,
-    },
-    heroShadow: {
-      shadowColor: isDark ? "#000" : "#0f172a",
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: isDark ? 0.45 : 0.06,
-      shadowRadius: 20,
-      elevation: 3,
-    },
-  };
-}
+  completedBg: colors.slate100,
+  completedText: colors.slate600,
 
-export type ExamTheme = ReturnType<typeof getExamTheme>;
+  cardRadius: 20,
+  pillRadius: 9999,
+  shadow: {
+    shadowColor: colors.navyInk,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 14,
+    elevation: 2,
+  },
+  heroShadow: {
+    shadowColor: colors.navyInk,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.06,
+    shadowRadius: 20,
+    elevation: 3,
+  },
+} as const;
+
+export type ExamTheme = typeof EXAM_THEME;

@@ -1,6 +1,6 @@
-// src/screens/exams/components/exam-routine-header.tsx
 import React from "react";
-import { View, Text, StyleSheet, Image } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import { ExamTheme, fontFamily, titleFontFamily } from "../theme";
 
 interface HeaderProps {
@@ -13,22 +13,32 @@ export const ExamRoutineHeader = React.memo(function ExamRoutineHeader({
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.topRow}>
-        {/* Left: Title + subtitle */}
         <View style={styles.titleGroup}>
-          <Text style={[styles.title, { color: theme.textPrimary }]}>
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.25}
+            style={[styles.title, { color: theme.textPrimary }]}
+          >
             Exam Routines
           </Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Upcoming midterms & finals schedule
+          <Text
+            numberOfLines={2}
+            maxFontSizeMultiplier={1.3}
+            style={[styles.subtitle, { color: theme.textSecondary }]}
+          >
+            Upcoming midterms &amp; finals schedule
           </Text>
         </View>
 
-        {/* Right: Exam study illustration matching Explore header style */}
-        <View style={styles.illustrationWrap} pointerEvents="none">
+        <View
+          style={styles.illustrationWrap}
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+        >
           <Image
             source={require("@/assets/header-bg-images/exam-routine-screen-bg.png")}
             style={styles.illustration}
-            resizeMode="contain"
+            contentFit="contain"
             accessible={false}
           />
         </View>
@@ -45,12 +55,13 @@ const styles = StyleSheet.create({
   },
   topRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
   },
   titleGroup: {
     flex: 1,
-    paddingTop: 6,
+    flexShrink: 1,
+    paddingTop: 4,
   },
   title: {
     fontFamily: titleFontFamily,
@@ -68,15 +79,16 @@ const styles = StyleSheet.create({
     letterSpacing: -0.1,
   },
   illustrationWrap: {
-    width: 116,
-    height: 66,
+    width: 108,
+    height: 64,
+    marginLeft: 8,
     justifyContent: "center",
     alignItems: "center",
-    marginTop: -4,
+    overflow: "hidden",
   },
   illustration: {
-    width: 135,
-    height: 90,
-    opacity: 0.8,
+    width: 108,
+    height: 64,
+    opacity: 0.85,
   },
 });

@@ -4,6 +4,7 @@ import type {
   ClassNoticeType,
   CreateClassNoticeInput,
   CreateHubInput,
+  ExamHubMembership,
   TermExamItem,
   UpdateHubInput,
   WeeklyClassScheduleItem,
@@ -14,6 +15,7 @@ export type {
   ClassNoticeType,
   CreateClassNoticeInput,
   CreateHubInput,
+  ExamHubMembership,
   TermExamItem,
   UpdateHubInput,
   WeeklyClassScheduleItem,
@@ -115,6 +117,17 @@ export const getMyHubsSchedule = async (signal?: AbortSignal) => {
   return res.data?.data || [];
 };
 
+export const getMyHubsExams = async (
+  signal?: AbortSignal,
+): Promise<ExamHubMembership[]> => {
+  const res = await api.get("/hubs/my", {
+    params: { view: "exams" },
+    timeout: HUB_SCHEDULE_TIMEOUT_MS,
+    signal,
+  });
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+};
+
 export const getHubDetails = async (hubId: string) => {
   const res = await api.get(`/hubs/${hubId}`);
   return res.data?.data;
@@ -187,7 +200,9 @@ export const joinHub = async (joinCode: string) => {
 export const joinHubAPI = joinHub;
 
 export const updateHub = async (hubId: string, data: UpdateHubInput) => {
-  const res = await api.patch(`/hubs/${hubId}`, data);
+  const res = await api.patch(`/hubs/${hubId}`, data, {
+    timeout: HUB_SCHEDULE_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
 export const updateHubAPI = updateHub;

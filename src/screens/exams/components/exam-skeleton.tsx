@@ -1,4 +1,3 @@
-// src/screens/exams/components/exam-skeleton.tsx
 import React from "react";
 import { View, StyleSheet } from "react-native";
 import { ExamTheme } from "../theme";
@@ -11,54 +10,84 @@ export const ExamLoadingSkeleton = React.memo(function ExamLoadingSkeleton({
   theme,
 }: SkeletonProps) {
   return (
-    <View style={styles.container}>
-      {/* Hero Skeleton */}
+    <View
+      accessible
+      accessibilityLabel="Loading exam schedule"
+      style={styles.container}
+    >
       <View
         style={[
           styles.heroSkeleton,
           {
             backgroundColor: theme.surface,
             borderColor: theme.cardBorder,
+            borderRadius: theme.cardRadius,
           },
         ]}
       >
         <View
-          style={[
-            styles.skeletonBlock,
-            { width: 90, height: 16, backgroundColor: theme.surfaceMuted },
-          ]}
+          style={[styles.leftBar, { backgroundColor: theme.surfaceMuted }]}
         />
-        <View
-          style={[
-            styles.skeletonBlock,
-            {
-              width: "60%",
-              height: 18,
-              marginTop: 10,
-              backgroundColor: theme.surfaceMuted,
-            },
-          ]}
-        />
-        <View
-          style={[
-            styles.skeletonBlock,
-            {
-              width: "40%",
-              height: 13,
-              marginTop: 8,
-              backgroundColor: theme.surfaceMuted,
-            },
-          ]}
-        />
-        <View
-          style={[
-            styles.bottomBarSkeleton,
-            { backgroundColor: theme.surfaceMuted, marginTop: 14 },
-          ]}
-        />
+        <View style={styles.heroInner}>
+          <View
+            style={[
+              styles.skeletonPill,
+              { width: 88, height: 22, backgroundColor: theme.surfaceMuted },
+            ]}
+          />
+          <View
+            style={[
+              styles.skeletonBlock,
+              {
+                width: "68%",
+                height: 24,
+                marginTop: 10,
+                backgroundColor: theme.surfaceMuted,
+              },
+            ]}
+          />
+          <View
+            style={[
+              styles.skeletonBlock,
+              {
+                width: 64,
+                height: 20,
+                marginTop: 8,
+                backgroundColor: theme.surfaceMuted,
+              },
+            ]}
+          />
+          <View
+            style={[
+              styles.skeletonBlock,
+              {
+                width: "54%",
+                height: 15,
+                marginTop: 10,
+                backgroundColor: theme.surfaceMuted,
+              },
+            ]}
+          />
+          <View
+            style={[
+              styles.skeletonBlock,
+              {
+                width: "44%",
+                height: 15,
+                marginTop: 6,
+                backgroundColor: theme.surfaceMuted,
+              },
+            ]}
+          />
+          <View
+            style={[
+              styles.bottomBarSkeleton,
+              { backgroundColor: theme.surfaceMuted, marginTop: 14 },
+            ]}
+          />
+        </View>
       </View>
 
-      {/* Tabs Skeleton */}
       <View
         style={[
           styles.tabsSkeleton,
@@ -66,7 +95,6 @@ export const ExamLoadingSkeleton = React.memo(function ExamLoadingSkeleton({
         ]}
       />
 
-      {/* Compact Exam Card Skeletons */}
       {[1, 2, 3].map((key) => (
         <View
           key={key}
@@ -75,6 +103,7 @@ export const ExamLoadingSkeleton = React.memo(function ExamLoadingSkeleton({
             {
               backgroundColor: theme.surface,
               borderColor: theme.cardBorder,
+              borderRadius: theme.cardRadius,
             },
           ]}
         >
@@ -85,32 +114,39 @@ export const ExamLoadingSkeleton = React.memo(function ExamLoadingSkeleton({
             ]}
           />
           <View style={styles.cardInner}>
-            <View style={styles.rowBetween}>
+            <View
+              style={[
+                styles.skeletonBlock,
+                { width: 120, height: 12, backgroundColor: theme.surfaceMuted },
+              ]}
+            />
+
+            <View style={[styles.rowBetween, { marginTop: 8 }]}>
               <View
                 style={[
                   styles.skeletonBlock,
-                  { width: 110, height: 12, backgroundColor: theme.surfaceMuted },
+                  { width: 130, height: 15, backgroundColor: theme.surfaceMuted },
                 ]}
               />
               <View
                 style={[
-                  styles.skeletonBlock,
-                  { width: 14, height: 14, backgroundColor: theme.surfaceMuted },
+                  styles.skeletonPill,
+                  { width: 68, height: 20, backgroundColor: theme.surfaceMuted },
                 ]}
               />
             </View>
 
-            <View style={[styles.rowBetween, { marginTop: 6 }]}>
+            <View style={styles.pillRow}>
               <View
                 style={[
                   styles.skeletonBlock,
-                  { width: 95, height: 13, backgroundColor: theme.surfaceMuted },
+                  { width: 62, height: 18, backgroundColor: theme.surfaceMuted },
                 ]}
               />
               <View
                 style={[
                   styles.skeletonBlock,
-                  { width: 60, height: 16, borderRadius: 10, backgroundColor: theme.surfaceMuted },
+                  { width: 88, height: 18, backgroundColor: theme.surfaceMuted },
                 ]}
               />
             </View>
@@ -118,21 +154,7 @@ export const ExamLoadingSkeleton = React.memo(function ExamLoadingSkeleton({
             <View
               style={[
                 styles.skeletonBlock,
-                { width: "55%", height: 16, marginTop: 6, backgroundColor: theme.surfaceMuted },
-              ]}
-            />
-
-            <View
-              style={[
-                styles.skeletonBlock,
-                { width: 50, height: 13, marginTop: 6, backgroundColor: theme.surfaceMuted },
-              ]}
-            />
-
-            <View
-              style={[
-                styles.skeletonBlock,
-                { width: 70, height: 12, marginTop: 6, backgroundColor: theme.surfaceMuted },
+                { width: "68%", height: 18, marginTop: 8, backgroundColor: theme.surfaceMuted },
               ]}
             />
           </View>
@@ -147,22 +169,27 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   heroSkeleton: {
-    borderRadius: 18,
     borderWidth: 1,
-    padding: 16,
+    overflow: "hidden",
+    position: "relative",
     marginBottom: 16,
+  },
+  heroInner: {
+    paddingLeft: 18,
+    paddingRight: 16,
+    paddingTop: 16,
+    paddingBottom: 16,
   },
   bottomBarSkeleton: {
-    height: 38,
-    borderRadius: 12,
+    height: 44,
+    borderRadius: 14,
   },
   tabsSkeleton: {
-    height: 38,
+    height: 56,
     borderRadius: 14,
-    marginBottom: 16,
+    marginBottom: 18,
   },
   cardSkeleton: {
-    borderRadius: 16,
     borderWidth: 1,
     overflow: "hidden",
     position: "relative",
@@ -186,7 +213,15 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
+  pillRow: {
+    flexDirection: "row",
+    gap: 6,
+    marginTop: 8,
+  },
   skeletonBlock: {
-    borderRadius: 4,
+    borderRadius: 6,
+  },
+  skeletonPill: {
+    borderRadius: 9999,
   },
 });

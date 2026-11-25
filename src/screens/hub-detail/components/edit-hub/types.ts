@@ -1,3 +1,4 @@
+import type { TermExamItem } from "@/features/hubs/types";
 import type { ScheduleBlock } from "@/screens/hubs/components/create-hub";
 
 export type { ScheduleBlock };
@@ -15,13 +16,14 @@ export interface EditHubFormState {
 }
 
 export interface ExamState {
-  date: Date | null;
+  date: string | null; // YYYY-MM-DD
+  time: string | null; // Canonical 12h e.g. "10:00 AM"
   room: string;
 }
 
 export interface TermExamPayload {
   type: "Midterm" | "Final";
-  date?: string;
+  date: string;
   time?: string;
   room?: string;
 }
@@ -44,20 +46,13 @@ export interface EditHubPayload {
   termOffer: string;
   meetUrl: string | null;
   weeklyClassSchedule: WeeklySchedulePayload[];
-  termExams?: TermExamPayload[];
+  termExams: TermExamPayload[];
 }
 
 export interface EditableScheduleEntry {
   day?: string;
   startTime?: string;
   endTime?: string;
-  room?: string;
-}
-
-export interface EditableTermExamEntry {
-  type?: string;
-  date?: string;
-  time?: string;
   room?: string;
 }
 
@@ -73,7 +68,7 @@ export interface EditableHubDetails {
   meetUrl?: string | null;
   weeklyClassSchedule?: EditableScheduleEntry[] | null;
   schedule?: EditableScheduleEntry[] | null;
-  termExams?: EditableTermExamEntry[] | null;
+  termExams?: TermExamItem[] | string | null;
 }
 
 export interface EditHubModalProps {
@@ -82,6 +77,7 @@ export interface EditHubModalProps {
   onSubmit: (payload: EditHubPayload) => void;
   isPending: boolean;
   hubDetails: EditableHubDetails | null | undefined;
+  submitError?: string | null;
 }
 
 // Discriminated union keeps native picker dispatch exhaustive and type-safe

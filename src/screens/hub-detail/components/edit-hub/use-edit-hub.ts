@@ -1,7 +1,18 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
-import { Alert } from "react-native";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { Alert, Platform } from "react-native";
 import type { DateTimePickerChangeEvent } from "@react-native-community/datetimepicker";
-import { validateScheduleTimeRanges } from "@/screens/schedule/schedule-logic";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { formatLocalDateYmd } from "@/utils/calendar-date";
+import {
+  formatDateTo12hTime,
+  validateScheduleTimeRanges,
+} from "@/screens/schedule/schedule-logic";
+import {
+  parseExamState,
+  parseTime12hToLocalDate,
+  parseYmdToLocalDate,
+  validateExamDrafts,
+} from "@/utils/exam-schedule";
 import {
   createDefaultScheduleBlock,
   formatCourseName,
@@ -22,16 +33,13 @@ import type {
 } from "./types";
 import {
   parseScheduleBlocks,
-  parseExamState,
   buildSchedulePayload,
-  buildExamPayload,
-  mergeDatePart,
-  mergeTimePart,
   isEditFormValid,
 } from "./utils";
 
 interface UseEditHubProps {
   isVisible: boolean;
+  isPending?: boolean;
   hubDetails: EditableHubDetails | null | undefined;
   onSubmit: (payload: EditHubPayload) => void;
 }
@@ -48,16 +56,32 @@ const EMPTY_FORM: EditHubFormState = {
   meetUrl: "",
 };
 
-export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps) {
+const EMPTY_EXAM_STATE: ExamState = { date: null, time: null, room: "" };
+
+export function useEditHub({
+  isVisible,
+  isPending = false,
+  hubDetails,
+  onSubmit,
+}: UseEditHubProps) {
+  const { isOffline } = useNetworkStatus();
+  const wasVisibleRef = useRef(false);
   const [form, setForm] = useState<EditHubFormState>(EMPTY_FORM);
   const [schedules, setSchedules] = useState<ScheduleBlock[]>([]);
-  const [midterm, setMidterm] = useState<ExamState>({ date: null, room: "" });
-  const [final, setFinal] = useState<ExamState>({ date: null, room: "" });
+  const [midterm, setMidterm] = useState<ExamState>(EMPTY_EXAM_STATE);
+  const [final, setFinal] = useState<ExamState>(EMPTY_EXAM_STATE);
   const [activePicker, setActivePicker] = useState<DateTimePickerTarget | null>(null);
   const [activeDayPickerId, setActiveDayPickerId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isVisible || !hubDetails) return;
+    if (!isVisible) {
+      wasVisibleRef.current = false;
+      setActivePicker(null);
+      setActiveDayPickerId(null);
+      return;
+    }
+    if (!hubDetails || wasVisibleRef.current) return;
+    wasVisibleRef.current = true;
 
     setForm({
       courseName: hubDetails.courseName ?? "",
@@ -146,24 +170,22 @@ export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps)
         const field = activePicker.type === "start" ? "startTime" : "endTime";
         updateScheduleField(activePicker.id, field, selectedDate);
       } else if (activePicker?.target === "midterm") {
-        setMidterm((prev) => ({
-          ...prev,
-          date:
-            activePicker.mode === "date"
-              ? mergeDatePart(prev.date, selectedDate)
-              : mergeTimePart(prev.date, selectedDate),
-        }));
+        setMidterm((prev) =>
+          activePicker.mode === "date"
+            ? { ...prev, date: formatLocalDateYmd(selectedDate) }
+            : { ...prev, time: formatDateTo12hTime(selectedDate) },
+        );
       } else if (activePicker?.target === "final") {
-        setFinal((prev) => ({
-          ...prev,
-          date:
-            activePicker.mode === "date"
-              ? mergeDatePart(prev.date, selectedDate)
-              : mergeTimePart(prev.date, selectedDate),
-        }));
+        setFinal((prev) =>
+          activePicker.mode === "date"
+            ? { ...prev, date: formatLocalDateYmd(selectedDate) }
+            : { ...prev, time: formatDateTo12hTime(selectedDate) },
+        );
       }
 
-      setActivePicker(null);
+      if (Platform.OS !== "ios") {
+        setActivePicker(null);
+      }
     },
     [activePicker, updateScheduleField],
   );
@@ -176,43 +198,77 @@ export function useEditHub({ isVisible, hubDetails, onSubmit }: UseEditHubProps)
         activePicker.type === "start" ? s?.startTime : s?.endTime;
       return val instanceof Date && !isNaN(val.getTime()) ? val : new Date();
     }
-    const examDate =
-      activePicker.target === "midterm" ? midterm.date : final.date;
-    return examDate instanceof Date && !isNaN(examDate.getTime())
-      ? examDate
-      : new Date();
-  }, [activePicker, schedules, midterm.date, final.date]);
+    const exam = activePicker.target === "midterm" ? midterm : final;
+    return activePicker.mode === "date"
+      ? parseYmdToLocalDate(exam.date)
+      : parseTime12hToLocalDate(exam.time);
+  }, [activePicker, schedules, midterm, final]);
 
   const handleSubmit = useCallback(() => {
+    if (isPending) return;
+
+    if (isOffline) {
+      Alert.alert(
+        "You're Offline",
+        "Please reconnect to the internet before saving course hub changes.",
+      );
+      return;
+    }
+
+    const trimmedCredit = form.credit.trim();
+    const parsedCredit = trimmedCredit ? Number(trimmedCredit) : undefined;
+    if (
+      parsedCredit !== undefined &&
+      (!Number.isFinite(parsedCredit) || parsedCredit <= 0)
+    ) {
+      Alert.alert(
+        "Invalid Credit",
+        "Credit must be a positive number (e.g. 3 or 1.5).",
+      );
+      return;
+    }
+
+    const trimmedSemester = form.semesterNumber.trim();
+    const parsedSemester = trimmedSemester ? Number(trimmedSemester) : undefined;
+    if (
+      parsedSemester !== undefined &&
+      (!Number.isInteger(parsedSemester) || parsedSemester <= 0)
+    ) {
+      Alert.alert(
+        "Invalid Semester",
+        "Semester number must be a positive whole number.",
+      );
+      return;
+    }
+
     const rangeCheck = validateScheduleTimeRanges(schedules);
     if (!rangeCheck.ok) {
       Alert.alert("Invalid Class Time", rangeCheck.message);
       return;
     }
 
-    const examEntries = [
-      buildExamPayload("Midterm", midterm),
-      buildExamPayload("Final", final),
-    ].filter((e): e is NonNullable<typeof e> => e !== null);
+    const examCheck = validateExamDrafts(midterm, final);
+    if (!examCheck.ok) {
+      Alert.alert("Invalid Exam Schedule", examCheck.message);
+      return;
+    }
 
     const payload: EditHubPayload = {
       courseName: form.courseName.trim(),
       courseCode: form.courseCode.trim() || undefined,
-      credit: form.credit ? parseFloat(form.credit) : undefined,
+      credit: parsedCredit,
       department: form.department.trim(),
       batch: form.batch.trim(),
       section: form.section.trim() || undefined,
-      semesterNumber: form.semesterNumber
-        ? parseInt(form.semesterNumber, 10)
-        : undefined,
+      semesterNumber: parsedSemester,
       termOffer: form.termOffer.trim(),
       meetUrl: form.meetUrl.trim() || null,
       weeklyClassSchedule: buildSchedulePayload(schedules),
-      termExams: examEntries.length > 0 ? examEntries : undefined,
+      termExams: examCheck.entries,
     };
 
     onSubmit(payload);
-  }, [form, schedules, midterm, final, onSubmit]);
+  }, [isPending, isOffline, form, schedules, midterm, final, onSubmit]);
 
   const isFormValid = useMemo(
     () => isEditFormValid(form.courseName, form.department, form.batch),

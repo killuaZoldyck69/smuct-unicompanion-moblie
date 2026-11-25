@@ -3,26 +3,12 @@ import {
   formatDateTo12hTime,
   parseScheduleTimeToDate,
 } from "@/screens/schedule/schedule-logic";
-import type {
-  EditableHubDetails,
-  ExamState,
-  TermExamPayload,
-  WeeklySchedulePayload,
-} from "./types";
+import type { EditableHubDetails, WeeklySchedulePayload } from "./types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function toHHMM(d: Date): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-export function toISODate(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-export function formatShortDate(d: Date | null): string {
-  if (!d || !(d instanceof Date) || isNaN(d.getTime())) return "Select Date";
-  return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
 }
 
 export function buildSchedulePayload(
@@ -34,31 +20,6 @@ export function buildSchedulePayload(
     endTime: formatDateTo12hTime(s.endTime),
     room: s.room.trim() || "TBA",
   }));
-}
-
-export function buildExamPayload(
-  type: "Midterm" | "Final",
-  exam: ExamState,
-): TermExamPayload | null {
-  if (!exam.date && !exam.room.trim()) return null;
-  return {
-    type,
-    date: exam.date ? toISODate(exam.date) : undefined,
-    time: exam.date ? formatDateTo12hTime(exam.date) : undefined,
-    room: exam.room.trim() || undefined,
-  };
-}
-
-export function mergeDatePart(base: Date | null, incoming: Date): Date {
-  const d = base ? new Date(base) : new Date();
-  d.setFullYear(incoming.getFullYear(), incoming.getMonth(), incoming.getDate());
-  return d;
-}
-
-export function mergeTimePart(base: Date | null, incoming: Date): Date {
-  const d = base ? new Date(base) : new Date();
-  d.setHours(incoming.getHours(), incoming.getMinutes(), 0, 0);
-  return d;
 }
 
 export function parseScheduleBlocks(
@@ -82,21 +43,6 @@ export function parseScheduleBlocks(
     endTime: parseScheduleTimeToDate(s.endTime),
     room: s.room || "",
   }));
-}
-
-export function parseExamState(
-  hubDetails: EditableHubDetails | null | undefined,
-  type: "Midterm" | "Final",
-): ExamState {
-  const entry = hubDetails?.termExams?.find((e) => e.type === type);
-  if (!entry?.date) return { date: null, room: entry?.room || "" };
-
-  const d = new Date(entry.date);
-  if (entry.time) {
-    const t = parseScheduleTimeToDate(entry.time);
-    d.setHours(t.getHours(), t.getMinutes(), 0, 0);
-  }
-  return { date: d, room: entry.room || "" };
 }
 
 export function isEditFormValid(

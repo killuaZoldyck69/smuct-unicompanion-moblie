@@ -1,6 +1,6 @@
-// src/screens/exams/components/exam-type-tabs.tsx
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
+import { colors } from "@/theme/colors";
 import { ExamTabType } from "../types";
 import { ExamTheme, fontFamily } from "../theme";
 
@@ -19,67 +19,55 @@ export const ExamTypeTabs = React.memo(function ExamTypeTabs({
   finalCount,
   theme,
 }: TabsProps) {
-  return (
-    <View style={[styles.container, { backgroundColor: theme.tabBarBg }]}>
-      <TouchableOpacity
-        style={[
-          styles.tab,
-          selectedTab === "Midterms" && [
-            styles.tabActive,
-            { backgroundColor: theme.tabActiveBg },
-          ],
-        ]}
-        onPress={() => onSelectTab("Midterms")}
-        activeOpacity={0.8}
-        accessible={true}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: selectedTab === "Midterms" }}
-        accessibilityLabel={`Midterms tab, ${midtermCount} exams`}
-      >
-        <Text
-          style={[
-            styles.tabText,
-            {
-              color:
-                selectedTab === "Midterms"
-                  ? theme.tabActiveText
-                  : theme.tabInactiveText,
-            },
-          ]}
-        >
-          Midterms {midtermCount > 0 ? `(${midtermCount})` : ""}
-        </Text>
-      </TouchableOpacity>
+  const tabs: Array<{ key: ExamTabType; count: number }> = [
+    { key: "Midterms", count: midtermCount },
+    { key: "Finals", count: finalCount },
+  ];
 
-      <TouchableOpacity
-        style={[
-          styles.tab,
-          selectedTab === "Finals" && [
-            styles.tabActive,
-            { backgroundColor: theme.tabActiveBg },
-          ],
-        ]}
-        onPress={() => onSelectTab("Finals")}
-        activeOpacity={0.8}
-        accessible={true}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: selectedTab === "Finals" }}
-        accessibilityLabel={`Finals tab, ${finalCount} exams`}
-      >
-        <Text
-          style={[
-            styles.tabText,
-            {
-              color:
-                selectedTab === "Finals"
-                  ? theme.tabActiveText
-                  : theme.tabInactiveText,
-            },
-          ]}
-        >
-          Finals {finalCount > 0 ? `(${finalCount})` : ""}
-        </Text>
-      </TouchableOpacity>
+  return (
+    <View
+      style={[styles.container, { backgroundColor: theme.tabBarBg }]}
+      accessibilityRole="tablist"
+    >
+      {tabs.map(({ key, count }) => {
+        const isSelected = selectedTab === key;
+        return (
+          <Pressable
+            key={key}
+            style={({ pressed }) => [
+              styles.tab,
+              isSelected && [
+                styles.tabActive,
+                { backgroundColor: theme.tabActiveBg },
+              ],
+              pressed && !isSelected && { opacity: 0.78 },
+            ]}
+            android_ripple={{
+              color: isSelected ? colors.whiteAlpha18 : colors.navyAlpha08,
+              borderless: false,
+            }}
+            onPress={() => onSelectTab(key)}
+            accessible
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isSelected }}
+            accessibilityLabel={`${key} tab, ${count} ${count === 1 ? "exam" : "exams"}`}
+          >
+            <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.25}
+              style={[
+                styles.tabText,
+                {
+                  color: isSelected ? theme.tabActiveText : theme.tabInactiveText,
+                },
+              ]}
+            >
+              {key}
+              {count > 0 ? ` (${count})` : ""}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 });
@@ -93,22 +81,23 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    paddingVertical: 9,
-    borderRadius: 10,
+    minHeight: 48,
+    paddingHorizontal: 8,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   tabActive: {
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
+    elevation: 1,
   },
   tabText: {
     fontFamily,
     fontSize: 13,
+    lineHeight: 17,
     fontWeight: "700",
     letterSpacing: -0.2,
+    includeFontPadding: false,
+    fontVariant: ["tabular-nums"],
   },
 });

@@ -1,5 +1,6 @@
 import { StyleSheet } from "react-native";
 import { BENTO_THEME, BENTO_FONT_FAMILY } from "@/screens/hubs/components/create-hub";
+import { colors } from "@/theme/colors";
 
 export const editHubStyles = StyleSheet.create({
   // --- Modal Shell ---
@@ -31,25 +32,29 @@ export const editHubStyles = StyleSheet.create({
     letterSpacing: -0.4,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#ffffff",
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
     borderColor: BENTO_THEME.border,
-    shadowColor: "#131b2e",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 1,
+    overflow: "hidden",
+  },
+  pressedOpacity: {
+    opacity: 0.78,
   },
 
   // --- Scroll Content ---
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 12,
+  },
+  scrollContentInner: {
+    width: "100%",
+    maxWidth: 680,
+    alignSelf: "center",
   },
   subtitle: {
     fontFamily: BENTO_FONT_FAMILY,
@@ -83,6 +88,8 @@ export const editHubStyles = StyleSheet.create({
   roseBentoCard: {
     backgroundColor: BENTO_THEME.roseSoft,
     borderColor: BENTO_THEME.roseBorder,
+    shadowOpacity: 0,
+    elevation: 0,
   },
 
   // --- Card Header ---
@@ -123,9 +130,11 @@ export const editHubStyles = StyleSheet.create({
   },
   statusBadgeText: {
     fontFamily: BENTO_FONT_FAMILY,
-    fontSize: 9,
+    fontSize: 9.5,
+    lineHeight: 12,
     fontWeight: "700",
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
 
   // --- Form Fields ---
@@ -135,10 +144,12 @@ export const editHubStyles = StyleSheet.create({
   inputLabel: {
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 10,
+    lineHeight: 14,
     fontWeight: "700",
     letterSpacing: 0.6,
     textTransform: "uppercase",
     marginBottom: 6,
+    includeFontPadding: false,
   },
   inputRow: {
     flexDirection: "row",
@@ -146,23 +157,27 @@ export const editHubStyles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 12,
-    height: 44,
+    minHeight: 48,
+    overflow: "hidden",
   },
   blueInputRow: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderColor: BENTO_THEME.blueBorder,
   },
   mintInputRow: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderColor: BENTO_THEME.mintBorder,
   },
   amberInputRow: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderColor: BENTO_THEME.amberBorder,
   },
   roseInputRow: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderColor: BENTO_THEME.roseBorder,
+  },
+  roseInputLabel: {
+    color: colors.semantic.rose.darkText,
   },
   leadingIcon: {
     marginRight: 9,
@@ -173,8 +188,9 @@ export const editHubStyles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: "600",
     color: BENTO_THEME.navy,
-    paddingVertical: 0,
-    height: "100%",
+    paddingVertical: 8,
+    minHeight: 46,
+    includeFontPadding: false,
   },
   clearBtn: {
     padding: 4,
@@ -186,14 +202,22 @@ export const editHubStyles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
   },
+  gridStacked: {
+    flexDirection: "column",
+    gap: 0,
+  },
   gridItem: {
     flex: 1,
+    minWidth: 0,
     marginBottom: 12,
+  },
+  gridItemStacked: {
+    flex: 0,
   },
 
   // --- Schedule Item Card (Amber) ---
   scheduleItemCard: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: BENTO_THEME.amberBorder,
@@ -225,17 +249,20 @@ export const editHubStyles = StyleSheet.create({
   },
   pickerText: {
     flex: 1,
+    flexShrink: 1,
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 13.5,
+    lineHeight: 18,
     fontWeight: "600",
     color: BENTO_THEME.navy,
+    includeFontPadding: false,
   },
   addScheduleBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     minHeight: 48,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: BENTO_THEME.amberBorder,
     borderRadius: 12,
@@ -267,7 +294,7 @@ export const editHubStyles = StyleSheet.create({
 
   // --- Exam Card (Rose) ---
   examCard: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: BENTO_THEME.roseBorder,
@@ -278,28 +305,94 @@ export const editHubStyles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   examBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fee2e2",
+    backgroundColor: colors.semantic.red.softBorder,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: BENTO_THEME.pillRadius,
+  },
+  examBadgeIcon: {
+    marginRight: 5,
   },
   examBadgeText: {
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 10,
+    lineHeight: 13,
     fontWeight: "700",
-    color: BENTO_THEME.roseIcon,
+    color: colors.semantic.rose.darkText,
     letterSpacing: 0.3,
+    includeFontPadding: false,
+  },
+  clearExamBtn: {
+    minHeight: 48,
+    minWidth: 48,
+    justifyContent: "center",
+    alignItems: "flex-end",
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    overflow: "hidden",
   },
   clearExamText: {
     fontFamily: BENTO_FONT_FAMILY,
-    fontSize: 11,
+    fontSize: 11.5,
+    lineHeight: 15,
     fontWeight: "700",
-    color: BENTO_THEME.roseIcon,
+    color: colors.semantic.rose.darkText,
+    includeFontPadding: false,
+  },
+  roomFieldWrap: {
+    marginBottom: 0,
+  },
+  submitErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.semantic.red.tint,
+    borderColor: colors.semantic.red.border,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  submitErrorText: {
+    flex: 1,
+    fontFamily: BENTO_FONT_FAMILY,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: colors.semantic.red.darkText,
+    lineHeight: 17,
+  },
+  iosPickerWrap: {
+    borderTopWidth: 1,
+    borderTopColor: BENTO_THEME.borderSubtle,
+    backgroundColor: BENTO_THEME.card,
+  },
+  iosPickerBar: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    paddingHorizontal: 16,
+    paddingTop: 6,
+  },
+  iosPickerDoneBtn: {
+    minHeight: 48,
+    minWidth: 64,
+    justifyContent: "center",
+    alignItems: "flex-end",
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    overflow: "hidden",
+  },
+  iosPickerDoneText: {
+    fontFamily: BENTO_FONT_FAMILY,
+    fontSize: 15,
+    fontWeight: "700",
+    color: BENTO_THEME.navy,
+    includeFontPadding: false,
   },
 
   // --- Footer Actions ---
@@ -312,40 +405,46 @@ export const editHubStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#131b2e",
+    minHeight: 50,
+    backgroundColor: colors.navyDeep,
     borderRadius: 14,
     paddingVertical: 14,
-    shadowColor: "#131b2e",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 3,
+    overflow: "hidden",
   },
   saveBtnDisabled: {
-    backgroundColor: "#94a3b8",
-    shadowOpacity: 0,
-    elevation: 0,
+    backgroundColor: colors.slate200,
+    borderWidth: 1,
+    borderColor: colors.slate300,
   },
   saveBtnText: {
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 14,
+    lineHeight: 18,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
+    includeFontPadding: false,
+  },
+  saveBtnTextDisabled: {
+    color: colors.slate600,
   },
   cancelBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ffffff",
+    minHeight: 48,
+    backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: BENTO_THEME.border,
     borderRadius: 14,
     paddingVertical: 12,
+    overflow: "hidden",
   },
   cancelBtnText: {
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 13.5,
+    lineHeight: 18,
     fontWeight: "600",
     color: BENTO_THEME.slate,
+    includeFontPadding: false,
   },
 });

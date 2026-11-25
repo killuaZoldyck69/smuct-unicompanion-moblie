@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -26,7 +26,7 @@ import ReviewTab from "./tabs/ReviewTab";
 import MembersTab from "./tabs/MembersTab";
 
 // Options & Management Modals
-import EditHubModal from "./components/edit-hub-modal";
+import { EditHubModal, type EditHubPayload } from "./components/edit-hub";
 import HubOptionsModal from "./components/hub-options-modal";
 import EditClassLinkModal from "./components/edit-class-link-modal";
 import CourseHubSkeleton from "./components/course-hub-skeleton";
@@ -110,6 +110,8 @@ export function HubDetail({ hubId }: HubDetailProps) {
 
   // Modals state
   const [isEditHubModalVisible, setIsEditHubModalVisible] = useState(false);
+  const [editHubError, setEditHubError] = useState<string | null>(null);
+  const updateHubInFlightRef = useRef(false);
   const [isHubOptionsVisible, setIsHubOptionsVisible] = useState(false);
   const [isEditClassLinkModalVisible, setIsEditClassLinkModalVisible] = useState(false);
 
@@ -240,17 +242,23 @@ export function HubDetail({ hubId }: HubDetailProps) {
     return () => sub.remove();
   }, [handleBack]);
 
-  const handleUpdateHub = async (payload: any) => {
+  const handleUpdateHub = async (payload: EditHubPayload) => {
+    if (updateHubInFlightRef.current) return;
+    updateHubInFlightRef.current = true;
+    setEditHubError(null);
     try {
       await updateHubMutation.mutateAsync(payload);
-      Toast.show({ type: "success", text1: "Course Hub Updated" });
       setIsEditHubModalVisible(false);
-    } catch (err: any) {
-      Toast.show({
-        type: "error",
-        text1: "Update Failed",
-        text2: err?.response?.data?.message || err.message || "Could not update course hub",
-      });
+      Toast.show({ type: "success", text1: "Course Hub Updated" });
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+      setEditHubError(
+        apiErr?.response?.data?.message ||
+          apiErr?.message ||
+          "Could not update course hub. Please try again.",
+      );
+    } finally {
+      updateHubInFlightRef.current = false;
     }
   };
 
@@ -490,10 +498,14 @@ export function HubDetail({ hubId }: HubDetailProps) {
 
       <EditHubModal
         isVisible={isEditHubModalVisible}
-        onClose={() => setIsEditHubModalVisible(false)}
+        onClose={() => {
+          setEditHubError(null);
+          setIsEditHubModalVisible(false);
+        }}
         onSubmit={handleUpdateHub}
         isPending={updateHubMutation.isPending}
         hubDetails={hubDetails}
+        submitError={editHubError}
       />
 
       <HubOptionsModal
@@ -514,6 +526,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
           handleTabPress("members");
         }}
         onEditHub={() => {
+          setEditHubError(null);
           setIsHubOptionsVisible(false);
           setIsEditHubModalVisible(true);
         }}

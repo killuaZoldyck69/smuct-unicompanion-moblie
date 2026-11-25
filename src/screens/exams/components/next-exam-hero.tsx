@@ -1,10 +1,12 @@
-// src/screens/exams/components/next-exam-hero.tsx
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text, StyleSheet, useWindowDimensions } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { ExamItem, HeroTimingStatus, ExamCountdownInfo } from "../types";
 import { ExamTheme, fontFamily } from "../theme";
-import { HeroAcademicIllustration, AcademicEmptyIllustration } from "./academic-illustration";
+import {
+  HeroAcademicIllustration,
+  AcademicEmptyIllustration,
+} from "./academic-illustration";
 
 interface NextExamHeroProps {
   nextExam: ExamItem | null;
@@ -13,110 +15,196 @@ interface NextExamHeroProps {
   theme: ExamTheme;
 }
 
+function resolveCountdownHeader(
+  hasTime: boolean,
+  countdown: ExamCountdownInfo,
+): string {
+  if (!hasTime) return countdown.sublabel;
+  if (countdown.status === "inProgress") return "In progress";
+  if (countdown.status === "startingSoon" && countdown.diffMinutes <= 0) {
+    return "Starting now";
+  }
+  return "Starts in";
+}
+
+function CountdownUnits({
+  countdown,
+  isCompact,
+  theme,
+}: {
+  countdown: ExamCountdownInfo;
+  isCompact: boolean;
+  theme: ExamTheme;
+}) {
+  const units = [
+    ...(countdown.days > 0
+      ? [{ label: "Days", value: String(countdown.days).padStart(2, "0") }]
+      : []),
+    { label: "Hours", value: String(countdown.hours).padStart(2, "0") },
+    { label: "Minutes", value: String(countdown.minutes).padStart(2, "0") },
+  ];
+
+  return (
+    <View
+      style={[
+        styles.countdownColumnsRow,
+        isCompact && styles.countdownColumnsCompact,
+      ]}
+    >
+      {units.map((unit, idx) => (
+        <React.Fragment key={unit.label}>
+          {idx > 0 ? (
+            <View
+              style={[
+                styles.verticalDivider,
+                { backgroundColor: theme.mintDivider },
+              ]}
+            />
+          ) : null}
+          <View style={styles.countdownCol}>
+            <Text
+              maxFontSizeMultiplier={1.2}
+              style={[styles.countdownNumber, { color: theme.mintText }]}
+            >
+              {unit.value}
+            </Text>
+            <Text
+              maxFontSizeMultiplier={1.2}
+              style={[styles.countdownUnit, { color: theme.textSecondary }]}
+            >
+              {unit.label}
+            </Text>
+          </View>
+        </React.Fragment>
+      ))}
+    </View>
+  );
+}
+
 export const NextExamHero = React.memo(function NextExamHero({
   nextExam,
   heroStatus,
   countdown,
   theme,
 }: NextExamHeroProps) {
-  // If no upcoming exam exists: STRICT REQUIREMENT: Show ALL CLEAR, never "NEXT EXAM + COMPLETED"
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
+
   if (!nextExam) {
     return (
       <View
+        accessible
+        accessibilityLabel="All clear. You have no upcoming exams scheduled."
         style={[
           styles.heroCard,
           styles.allClearCard,
           {
             backgroundColor: theme.surface,
             borderColor: theme.cardBorder,
+            borderRadius: theme.cardRadius,
             ...theme.heroShadow,
           },
         ]}
       >
         <AcademicEmptyIllustration theme={theme} />
-        <Text style={[styles.allClearTitle, { color: theme.textPrimary }]}>
+        <Text
+          style={[styles.allClearTitle, { color: theme.textPrimary }]}
+          maxFontSizeMultiplier={1.3}
+        >
           All Clear
         </Text>
-        <Text style={[styles.allClearDesc, { color: theme.textSecondary }]}>
-          You have no upcoming exams scheduled. You're completely up to date!
+        <Text
+          style={[styles.allClearDesc, { color: theme.textSecondary }]}
+          maxFontSizeMultiplier={1.3}
+        >
+          You have no upcoming exams scheduled. You&apos;re completely up to date!
         </Text>
       </View>
     );
   }
 
-  const mintColor = theme.isDark ? "#2dd4bf" : "#059669";
-  const mintBg = theme.isDark ? "rgba(45, 212, 191, 0.12)" : "#e6f8f2";
-  const countdownBarBg = theme.isDark ? "rgba(45, 212, 191, 0.08)" : "#f0fdf9";
+  const countdownHeader = resolveCountdownHeader(nextExam.hasTime, countdown);
+  const statusBannerValue = !nextExam.hasTime
+    ? countdown.formattedText
+    : countdown.status === "inProgress"
+      ? "Exam is active"
+      : null;
+
+  const talkBackCountdown = !nextExam.hasTime
+    ? `${countdown.sublabel}, ${countdown.formattedText}`
+    : countdown.status === "inProgress"
+      ? "Exam is currently in progress"
+      : `${countdownHeader} ${countdown.formattedText}`;
+
+  const heroSummaryLabel = `${heroStatus}: ${nextExam.courseName}${
+    nextExam.courseCode ? `, ${nextExam.courseCode}` : ""
+  }. ${nextExam.formattedHeroDate} at ${nextExam.startTime}. ${nextExam.room}. ${talkBackCountdown}.`;
+
+  const illustrationReserve = isCompact ? 86 : 110;
 
   return (
     <View
+      accessible
+      accessibilityLabel={heroSummaryLabel}
       style={[
         styles.heroCard,
         {
           backgroundColor: theme.surface,
           borderColor: theme.cardBorder,
+          borderRadius: theme.cardRadius,
           ...theme.heroShadow,
         },
       ]}
     >
-      {/* 1. Left green vertical accent bar matching screenshot */}
       <View
-        style={[
-          styles.leftAccentBar,
-          { backgroundColor: mintColor },
-        ]}
+        style={[styles.leftAccentBar, { backgroundColor: theme.mintHero }]}
       />
 
-      {/* 2. Device & Books Illustration on right */}
-      <HeroAcademicIllustration theme={theme} />
+      <HeroAcademicIllustration theme={theme} compact={isCompact} />
 
       <View style={styles.cardContent}>
-        {/* 3. Top Row: 📅 NEXT EXAM Pill */}
-        <View style={styles.topRow}>
+        <View style={[styles.topRow, { paddingRight: illustrationReserve }]}>
           <View
-            style={[
-              styles.heroBadgePill,
-              { backgroundColor: mintBg },
-            ]}
+            style={[styles.heroBadgePill, { backgroundColor: theme.mintBg }]}
           >
             <Feather
               name="calendar"
               size={12}
-              color={mintColor}
-              style={{ marginRight: 6 }}
+              color={theme.mintText}
+              style={styles.iconGap}
+              importantForAccessibility="no"
             />
-            <Text style={[styles.heroBadgeText, { color: mintColor }]}>
+            <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+              style={[styles.heroBadgeText, { color: theme.mintText }]}
+            >
               {heroStatus}
             </Text>
           </View>
         </View>
 
-        {/* 4. Course Title */}
         <Text
-          style={[styles.courseTitle, { color: theme.textPrimary }]}
+          style={[
+            styles.courseTitle,
+            { color: theme.textPrimary, paddingRight: illustrationReserve },
+          ]}
           numberOfLines={2}
+          ellipsizeMode="tail"
+          maxFontSizeMultiplier={1.25}
         >
           {nextExam.courseName}
         </Text>
 
-        {/* 5. Course Code Pill */}
         {nextExam.courseCode ? (
           <View style={styles.codeRow}>
             <View
-              style={[
-                styles.codePill,
-                {
-                  backgroundColor: theme.isDark
-                    ? "rgba(96, 165, 250, 0.15)"
-                    : "#eff6ff",
-                },
-              ]}
+              style={[styles.codePill, { backgroundColor: theme.softBlueBg }]}
             >
               <Text
-                style={[
-                  styles.codeText,
-                  { color: theme.isDark ? "#93c5fd" : "#2563eb" },
-                ]}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+                style={[styles.codeText, { color: theme.softBlueText }]}
               >
                 {nextExam.courseCode}
               </Text>
@@ -124,126 +212,79 @@ export const NextExamHero = React.memo(function NextExamHero({
           </View>
         ) : null}
 
-        {/* 6. Date & Time Row */}
-        <View style={styles.metaRow}>
+        <View style={[styles.metaRow, { paddingRight: illustrationReserve }]}>
           <Feather
             name="calendar"
             size={13}
             color={theme.textSecondary}
-            style={{ marginRight: 6 }}
+            style={styles.iconGap}
+            importantForAccessibility="no"
           />
-          <Text style={[styles.metaText, { color: theme.textSecondary }]}>
-            {nextExam.formattedHeroDate}  ·  {nextExam.startTime}
+          <Text
+            numberOfLines={2}
+            maxFontSizeMultiplier={1.25}
+            style={[styles.metaText, { color: theme.textSecondary }]}
+          >
+            {nextExam.formattedHeroDate} · {nextExam.startTime}
           </Text>
         </View>
 
-        {/* 7. Room Location */}
         <View style={styles.roomRow}>
           <Feather
             name="map-pin"
             size={13}
             color={theme.textSecondary}
-            style={{ marginRight: 6 }}
+            style={styles.iconGap}
+            importantForAccessibility="no"
           />
-          <Text style={[styles.metaText, { color: theme.textSecondary }]}>
+          <Text
+            numberOfLines={2}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.25}
+            style={[styles.metaText, { color: theme.textSecondary }]}
+          >
             {nextExam.room}
           </Text>
         </View>
 
-        {/* 8. Bottom "Starts in" Section matching screenshot */}
         <View
           style={[
             styles.countdownBar,
-            { backgroundColor: countdownBarBg },
+            isCompact && countdown.days > 0 && styles.countdownBarStacked,
+            { backgroundColor: theme.mintHeroSurface },
           ]}
         >
           <View style={styles.startsInGroup}>
             <Feather
               name="clock"
               size={15}
-              color={mintColor}
-              style={{ marginRight: 7 }}
+              color={theme.mintText}
+              style={styles.clockGap}
+              importantForAccessibility="no"
             />
-            <Text style={[styles.startsInText, { color: mintColor }]}>
-              {countdown.status === "inProgress"
-                ? "In progress"
-                : countdown.status === "startingSoon" && countdown.diffMinutes <= 0
-                ? "Starting now"
-                : "Starts in"}
+            <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+              style={[styles.startsInText, { color: theme.mintText }]}
+            >
+              {countdownHeader}
             </Text>
           </View>
 
-          {countdown.status === "inProgress" ? (
-            <Text style={[styles.inProgressLabel, { color: mintColor }]}>
-              Exam is active
+          {statusBannerValue ? (
+            <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+              style={[styles.inProgressLabel, { color: theme.mintText }]}
+            >
+              {statusBannerValue}
             </Text>
           ) : (
-            <View style={styles.countdownColumnsRow}>
-              {countdown.days > 0 ? (
-                <>
-                  <View style={styles.countdownCol}>
-                    <Text
-                      style={[styles.countdownNumber, { color: mintColor }]}
-                    >
-                      {String(countdown.days).padStart(2, "0")}
-                    </Text>
-                    <Text
-                      style={[styles.countdownUnit, { color: theme.textSecondary }]}
-                    >
-                      Days
-                    </Text>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.verticalDivider,
-                      {
-                        backgroundColor: theme.isDark
-                          ? "rgba(255, 255, 255, 0.12)"
-                          : "rgba(13, 148, 136, 0.18)",
-                      },
-                    ]}
-                  />
-                </>
-              ) : null}
-
-              <View style={styles.countdownCol}>
-                <Text
-                  style={[styles.countdownNumber, { color: mintColor }]}
-                >
-                  {String(countdown.hours).padStart(2, "0")}
-                </Text>
-                <Text
-                  style={[styles.countdownUnit, { color: theme.textSecondary }]}
-                >
-                  Hours
-                </Text>
-              </View>
-
-              <View
-                style={[
-                  styles.verticalDivider,
-                  {
-                    backgroundColor: theme.isDark
-                      ? "rgba(255, 255, 255, 0.12)"
-                      : "rgba(13, 148, 136, 0.18)",
-                  },
-                ]}
-              />
-
-              <View style={styles.countdownCol}>
-                <Text
-                  style={[styles.countdownNumber, { color: mintColor }]}
-                >
-                  {String(countdown.minutes).padStart(2, "0")}
-                </Text>
-                <Text
-                  style={[styles.countdownUnit, { color: theme.textSecondary }]}
-                >
-                  Minutes
-                </Text>
-              </View>
-            </View>
+            <CountdownUnits
+              countdown={countdown}
+              isCompact={isCompact}
+              theme={theme}
+            />
           )}
         </View>
       </View>
@@ -253,7 +294,6 @@ export const NextExamHero = React.memo(function NextExamHero({
 
 const styles = StyleSheet.create({
   heroCard: {
-    borderRadius: 20,
     borderWidth: 1,
     overflow: "hidden",
     position: "relative",
@@ -264,7 +304,7 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    width: 4.5,
+    width: 4,
   },
   cardContent: {
     paddingLeft: 18,
@@ -277,27 +317,34 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 8,
   },
+  iconGap: {
+    marginRight: 6,
+  },
+  clockGap: {
+    marginRight: 7,
+  },
   heroBadgePill: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 10,
-    paddingVertical: 3.5,
+    paddingVertical: 4,
     borderRadius: 9999,
   },
   heroBadgeText: {
     fontFamily,
     fontSize: 10.5,
+    lineHeight: 14,
     fontWeight: "800",
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   courseTitle: {
     fontFamily,
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "800",
     letterSpacing: -0.4,
-    lineHeight: 27,
-    marginBottom: 5,
-    paddingRight: 50, // Space so text doesn't overlap device illustration
+    lineHeight: 26,
+    marginBottom: 6,
   },
   codeRow: {
     flexDirection: "row",
@@ -305,14 +352,16 @@ const styles = StyleSheet.create({
   },
   codePill: {
     paddingHorizontal: 8,
-    paddingVertical: 2.5,
+    paddingVertical: 3,
     borderRadius: 6,
   },
   codeText: {
     fontFamily,
     fontSize: 11,
+    lineHeight: 14,
     fontWeight: "800",
     letterSpacing: 0.2,
+    includeFontPadding: false,
   },
   metaRow: {
     flexDirection: "row",
@@ -320,9 +369,13 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   metaText: {
+    flex: 1,
+    flexShrink: 1,
     fontFamily,
     fontSize: 13,
+    lineHeight: 18,
     fontWeight: "600",
+    fontVariant: ["tabular-nums"],
   },
   roomRow: {
     flexDirection: "row",
@@ -333,45 +386,65 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
+    gap: 10,
+    paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: 14,
+  },
+  countdownBarStacked: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: 8,
   },
   startsInGroup: {
     flexDirection: "row",
     alignItems: "center",
+    flexShrink: 1,
   },
   startsInText: {
     fontFamily,
-    fontSize: 13.5,
+    fontSize: 13,
+    lineHeight: 17,
     fontWeight: "700",
+    includeFontPadding: false,
   },
   inProgressLabel: {
     fontFamily,
     fontSize: 12.5,
+    lineHeight: 16,
     fontWeight: "700",
+    includeFontPadding: false,
+    fontVariant: ["tabular-nums"],
   },
   countdownColumnsRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    justifyContent: "space-around",
+    gap: 10,
+  },
+  countdownColumnsCompact: {
+    gap: 8,
   },
   countdownCol: {
     alignItems: "center",
-    minWidth: 38,
+    minWidth: 36,
   },
   countdownNumber: {
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    lineHeight: 21,
+    lineHeight: 22,
     letterSpacing: -0.3,
+    includeFontPadding: false,
+    fontVariant: ["tabular-nums"],
   },
   countdownUnit: {
     fontFamily,
     fontSize: 10,
+    lineHeight: 13,
     fontWeight: "600",
     marginTop: 1,
+    includeFontPadding: false,
   },
   verticalDivider: {
     width: 1,
@@ -390,7 +463,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
     textAlign: "center",
     marginBottom: 6,
-    marginTop: 0,
   },
   allClearDesc: {
     fontFamily,
@@ -398,7 +470,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     lineHeight: 18,
     textAlign: "center",
-    paddingHorizontal: 16,
-    marginBottom: 0,
+    paddingHorizontal: 12,
   },
 });

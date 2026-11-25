@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useRouter, useSegments } from "expo-router";
+import { useRouter, useSegments, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { registerForPushNotificationsAsync } from "@/services/push-token.service";
@@ -11,7 +11,9 @@ function invalidateScheduleIfRelevant(
 ) {
   if (
     typeof route === "string" &&
-    (route.includes("my-schedule") || route.startsWith("/hub/"))
+    (route.includes("my-schedule") ||
+      route.includes("exams") ||
+      route.startsWith("/hub/"))
   ) {
     void queryClient.invalidateQueries({ queryKey: ["myHubs"] });
   }
@@ -91,7 +93,7 @@ export function useNotificationObserver() {
         invalidateScheduleIfRelevant(queryClient, targetRoute);
         if (typeof targetRoute === "string" && targetRoute.startsWith("/")) {
           if (isNavigationReady && isAuthenticated) {
-            router.push(targetRoute as any);
+            router.push(targetRoute as Href);
           } else {
             setPendingRoute(targetRoute);
           }
@@ -126,7 +128,7 @@ export function useNotificationObserver() {
       // Slight delay ensures the root layout stack transition finishes completely
       flushTimerRef.current = setTimeout(() => {
         flushTimerRef.current = null;
-        router.push(destination as any);
+        router.push(destination as Href);
       }, 150);
     }
   }, [isNavigationReady, isAuthenticated, pendingRoute, queryClient, router]);
