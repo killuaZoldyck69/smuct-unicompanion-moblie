@@ -53,6 +53,24 @@ export interface ExamHubMembership {
   };
 }
 
+export interface CgpaHubMembership {
+  id: string;
+  userId: string;
+  hubId: string;
+  role: string;
+  isActive?: boolean;
+  hub: {
+    id: string;
+    courseCode?: string | null;
+    courseName?: string | null;
+    credit?: number | null;
+    semesterNumber?: number | null;
+    termOffer?: string | null;
+    isArchived?: boolean;
+    createdAt?: string;
+  };
+}
+
 export interface CreateHubInput {
   title?: string;
   courseCode: string;

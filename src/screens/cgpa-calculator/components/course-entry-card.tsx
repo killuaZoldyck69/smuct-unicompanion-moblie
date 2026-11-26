@@ -1,7 +1,21 @@
-import React from "react";
-import { View, Text, StyleSheet, TextInput, TouchableOpacity } from "react-native";
+import React, { useRef } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO_COLORS, CourseEntry, fontFamily } from "../constants";
+import {
+  CGPA_THEME,
+  CGPA_TONE_STYLES,
+  fontFamily,
+} from "../constants";
+import {
+  COURSE_CODE_MAX_LENGTH,
+  COURSE_TITLE_MAX_LENGTH,
+  CourseEntry,
+  CREDIT_LIMITS,
+  formatCreditValue,
+  GRADE_ENTRY_MAP,
+  parseValidCredit,
+  stepCourseCredit,
+} from "../utils";
 
 interface CourseEntryCardProps {
   course: CourseEntry;
@@ -20,71 +34,60 @@ export const CourseEntryCard = React.memo(function CourseEntryCard({
   onRemove,
   onOpenGradePicker,
 }: CourseEntryCardProps) {
-  // Stepper increment / decrement
+  const titleInputRef = useRef<TextInput>(null);
+
+  const numericCredit =
+    parseValidCredit(course.credit) ?? CREDIT_LIMITS.defaultValue;
+  const canDecrement = numericCredit > CREDIT_LIMITS.min;
+  const canIncrement = numericCredit < CREDIT_LIMITS.max;
+
+  const selectedGradeEntry = GRADE_ENTRY_MAP[course.grade];
+  const selectedTone = selectedGradeEntry
+    ? CGPA_TONE_STYLES[selectedGradeEntry.tone]
+    : null;
+
   const handleDecrement = () => {
-    const current = parseFloat(course.credit) || 3;
-    const nextVal = Math.max(1, current - 0.5);
-    onUpdate(
-      course.id,
-      "credit",
-      nextVal % 1 === 0 ? nextVal.toFixed(0) : nextVal.toFixed(1)
-    );
+    if (!canDecrement) return;
+    onUpdate(course.id, "credit", stepCourseCredit(course.credit, "decrement"));
   };
 
   const handleIncrement = () => {
-    const current = parseFloat(course.credit) || 3;
-    const nextVal = Math.min(6, current + 0.5);
-    onUpdate(
-      course.id,
-      "credit",
-      nextVal % 1 === 0 ? nextVal.toFixed(0) : nextVal.toFixed(1)
-    );
+    if (!canIncrement) return;
+    onUpdate(course.id, "credit", stepCourseCredit(course.credit, "increment"));
   };
-
-  const displayCredit = () => {
-    const val = parseFloat(course.credit);
-    if (isNaN(val)) return "3";
-    return val % 1 === 0 ? val.toFixed(0) : val.toFixed(1);
-  };
-
-  // Resolve actual code and title from course data
-  const currentCode =
-    course.code !== undefined
-      ? course.code
-      : course.name
-        ? course.name.split("-")[0]?.trim() || ""
-        : "";
-
-  const currentTitle =
-    course.title !== undefined
-      ? course.title
-      : course.name && course.name.includes("-")
-        ? course.name.split("-").slice(1).join("-").trim()
-        : course.name || "";
 
   return (
     <View style={styles.card}>
-      {/* Top Row: Number Badge + Code/Title Inputs + Delete Button */}
       <View style={styles.topRow}>
         <View style={styles.indexCircle}>
-          <Text style={styles.indexNumber}>{index + 1}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={styles.indexNumber}>
+            {index + 1}
+          </Text>
         </View>
 
         <View style={styles.titleCol}>
           <TextInput
             style={styles.codeText}
-            value={currentCode}
+            value={course.code}
             placeholder="Course Code (e.g. CSE2011)"
-            placeholderTextColor={BENTO_COLORS.mutedText}
+            placeholderTextColor={CGPA_THEME.subtleText}
+            autoCapitalize="characters"
+            maxLength={COURSE_CODE_MAX_LENGTH}
+            returnKeyType="next"
+            blurOnSubmit={false}
             onChangeText={(val) => onUpdate(course.id, "code", val)}
+            onSubmitEditing={() => titleInputRef.current?.focus()}
             accessible={true}
             accessibilityLabel={`Course ${index + 1} code`}
           />
           <TextInput
+            ref={titleInputRef}
             style={styles.nameText}
-            value={currentTitle}
+            value={course.title}
             placeholder="Course Title (e.g. Data Structure)"
-            placeholderTextColor={BENTO_COLORS.mutedText}
+            placeholderTextColor={CGPA_THEME.subtleText}
+            maxLength={COURSE_TITLE_MAX_LENGTH}
+            returnKeyType="done"
             onChangeText={(val) => onUpdate(course.id, "title", val)}
             accessible={true}
             accessibilityLabel={`Course ${index + 1} name`}
@@ -92,58 +95,98 @@ export const CourseEntryCard = React.memo(function CourseEntryCard({
         </View>
 
         {canDelete && (
-          <TouchableOpacity
+          <Pressable
             onPress={() => onRemove(course.id)}
-            style={styles.deleteCircle}
-            activeOpacity={0.7}
+            hitSlop={6}
+            android_ripple={{ color: CGPA_THEME.ripple, borderless: false }}
+            style={({ pressed }) => [
+              styles.deleteCircle,
+              pressed && styles.pressed,
+            ]}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel={`Remove course ${index + 1}`}
           >
-            <Feather name="trash-2" size={15} color="#ef4444" />
-          </TouchableOpacity>
+            <Feather name="trash-2" size={16} color={CGPA_THEME.redDeep} />
+          </Pressable>
         )}
       </View>
 
-      {/* Bottom Row: Left Credits Stepper + Right Expected Grade Dropdown */}
       <View style={styles.controlsRow}>
-        {/* Credits Stepper Column */}
         <View style={styles.controlCol}>
-          <Text style={styles.controlLabel}>Credits</Text>
+          <Text maxFontSizeMultiplier={1.25} style={styles.controlLabel}>
+            Credits
+          </Text>
           <View style={styles.stepperContainer}>
-            <TouchableOpacity
+            <Pressable
               onPress={handleDecrement}
-              style={styles.stepperBtn}
-              activeOpacity={0.7}
+              disabled={!canDecrement}
+              hitSlop={6}
+              android_ripple={{ color: CGPA_THEME.ripple, borderless: false }}
+              style={({ pressed }) => [
+                styles.stepperBtn,
+                !canDecrement && styles.stepperBtnDisabled,
+                pressed && canDecrement && styles.pressed,
+              ]}
               accessible={true}
               accessibilityRole="button"
-              accessibilityLabel="Decrease course credit"
+              accessibilityState={{ disabled: !canDecrement }}
+              accessibilityLabel={`Decrease credit for course ${index + 1}`}
             >
-              <Feather name="minus" size={15} color="#0f172a" />
-            </TouchableOpacity>
+              <Feather
+                name="minus"
+                size={15}
+                color={
+                  canDecrement ? CGPA_THEME.neutralText : CGPA_THEME.mutedText
+                }
+              />
+            </Pressable>
 
-            <Text style={styles.stepperValue}>{displayCredit()}</Text>
+            <Text maxFontSizeMultiplier={1.25} style={styles.stepperValue}>
+              {formatCreditValue(course.credit)}
+            </Text>
 
-            <TouchableOpacity
+            <Pressable
               onPress={handleIncrement}
-              style={styles.stepperBtn}
-              activeOpacity={0.7}
+              disabled={!canIncrement}
+              hitSlop={6}
+              android_ripple={{ color: CGPA_THEME.ripple, borderless: false }}
+              style={({ pressed }) => [
+                styles.stepperBtn,
+                !canIncrement && styles.stepperBtnDisabled,
+                pressed && canIncrement && styles.pressed,
+              ]}
               accessible={true}
               accessibilityRole="button"
-              accessibilityLabel="Increase course credit"
+              accessibilityState={{ disabled: !canIncrement }}
+              accessibilityLabel={`Increase credit for course ${index + 1}`}
             >
-              <Feather name="plus" size={15} color="#0f172a" />
-            </TouchableOpacity>
+              <Feather
+                name="plus"
+                size={15}
+                color={
+                  canIncrement ? CGPA_THEME.neutralText : CGPA_THEME.mutedText
+                }
+              />
+            </Pressable>
           </View>
         </View>
 
-        {/* Expected Grade Dropdown Column */}
         <View style={styles.controlCol}>
-          <Text style={styles.controlLabel}>Expected Grade</Text>
-          <TouchableOpacity
-            style={styles.dropdownBox}
+          <Text maxFontSizeMultiplier={1.25} style={styles.controlLabel}>
+            Expected Grade
+          </Text>
+          <Pressable
+            style={({ pressed }) => [
+              styles.dropdownBox,
+              selectedTone && {
+                backgroundColor: selectedTone.surface,
+                borderColor: selectedTone.border,
+              },
+              pressed && styles.pressed,
+            ]}
             onPress={() => onOpenGradePicker(course.id)}
-            activeOpacity={0.75}
+            android_ripple={{ color: CGPA_THEME.ripple, borderless: false }}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel={`Select expected grade for course ${index + 1}. Current: ${
@@ -151,15 +194,23 @@ export const CourseEntryCard = React.memo(function CourseEntryCard({
             }`}
           >
             <Text
+              maxFontSizeMultiplier={1.25}
+              numberOfLines={1}
               style={[
                 styles.dropdownText,
-                !course.grade && styles.dropdownPlaceholder,
+                selectedTone
+                  ? { color: selectedTone.text }
+                  : styles.dropdownPlaceholder,
               ]}
             >
               {course.grade || "Select"}
             </Text>
-            <Feather name="chevron-down" size={16} color="#94a3b8" />
-          </TouchableOpacity>
+            <Feather
+              name="chevron-down"
+              size={16}
+              color={selectedTone ? selectedTone.text : CGPA_THEME.subtleText}
+            />
+          </Pressable>
         </View>
       </View>
     </View>
@@ -168,13 +219,13 @@ export const CourseEntryCard = React.memo(function CourseEntryCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: BENTO_COLORS.white,
-    borderRadius: 20,
+    backgroundColor: CGPA_THEME.white,
+    borderRadius: CGPA_THEME.innerCardRadius,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.borderColor,
-    ...BENTO_COLORS.shadow,
+    borderColor: CGPA_THEME.borderColor,
+    ...CGPA_THEME.shadow,
   },
   topRow: {
     flexDirection: "row",
@@ -185,45 +236,55 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#eff6ff",
+    backgroundColor: CGPA_THEME.primaryBlueTint,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
   },
   indexNumber: {
     fontFamily,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800",
-    color: BENTO_COLORS.primaryBlue,
+    color: CGPA_THEME.primaryBlueDark,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   titleCol: {
     flex: 1,
+    minWidth: 0,
     justifyContent: "center",
+    gap: 2,
   },
   codeText: {
     fontFamily,
     fontSize: 15,
     fontWeight: "800",
-    color: BENTO_COLORS.neutralText,
-    padding: 0,
+    color: CGPA_THEME.neutralText,
+    minHeight: 34,
+    paddingVertical: 6,
+    paddingHorizontal: 0,
     margin: 0,
+    includeFontPadding: false,
   },
   nameText: {
     fontFamily,
     fontSize: 13,
-    color: BENTO_COLORS.subtleText,
-    padding: 0,
+    color: CGPA_THEME.subtleText,
+    minHeight: 34,
+    paddingVertical: 6,
+    paddingHorizontal: 0,
     margin: 0,
-    marginTop: 2,
+    includeFontPadding: false,
   },
   deleteCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#fef2f2",
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: CGPA_THEME.redTint,
     alignItems: "center",
     justifyContent: "center",
     marginLeft: 10,
+    overflow: "hidden",
   },
   controlsRow: {
     flexDirection: "row",
@@ -238,52 +299,63 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11.5,
     fontWeight: "600",
-    color: BENTO_COLORS.subtleText,
+    color: CGPA_THEME.subtleText,
     marginBottom: 6,
   },
   stepperContainer: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#f8fafc",
+    backgroundColor: CGPA_THEME.softSurface,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: CGPA_THEME.borderColor,
     borderRadius: 12,
-    height: 42,
-    paddingHorizontal: 6,
+    minHeight: 48,
+    paddingHorizontal: 4,
   },
   stepperBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 40,
+    height: 40,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
+  },
+  stepperBtnDisabled: {
+    opacity: 0.45,
   },
   stepperValue: {
     fontFamily,
     fontSize: 15,
     fontWeight: "700",
-    color: BENTO_COLORS.neutralText,
+    color: CGPA_THEME.neutralText,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   dropdownBox: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#f8fafc",
+    backgroundColor: CGPA_THEME.softSurface,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: CGPA_THEME.borderColor,
     borderRadius: 12,
-    height: 42,
+    minHeight: 48,
     paddingHorizontal: 14,
+    overflow: "hidden",
   },
   dropdownText: {
     fontFamily,
     fontSize: 15,
     fontWeight: "700",
-    color: BENTO_COLORS.neutralText,
+    flexShrink: 1,
+    includeFontPadding: false,
   },
   dropdownPlaceholder: {
-    color: BENTO_COLORS.mutedText,
+    color: CGPA_THEME.subtleText,
     fontWeight: "500",
+  },
+  pressed: {
+    opacity: 0.8,
   },
 });

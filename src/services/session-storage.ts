@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { clearAllWebCgpaDrafts } from "@/screens/cgpa-calculator/draft-storage";
 
 export const SESSION_DATA_KEY = "better-auth_session_data";
 export const SESSION_TOKEN_KEY = "better-auth.session_token";
@@ -135,6 +136,7 @@ export async function clearStoredAuthSession(): Promise<void> {
         localStorage.removeItem(SESSION_TOKEN_KEY);
         localStorage.removeItem(COOKIE_MAP_KEY);
         localStorage.removeItem(ONBOARDING_COMPLETED_KEY);
+        clearAllWebCgpaDrafts();
       }
     } catch {
       // ignore storage cleanup errors

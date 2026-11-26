@@ -7,6 +7,7 @@ import {
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
   getMyHubsAPI,
+  getMyHubsCgpa,
   getMyHubsExams,
   getMyHubsSchedule,
   getHubDetailsAPI,
@@ -87,6 +88,17 @@ export const useMyHubsExams = (enabled = true) => {
     queryKey: ["myHubs", "exams"],
     queryFn: ({ signal }) => getMyHubsExams(signal),
     enabled: isAuthenticated && enabled,
+  });
+};
+
+export const useMyHubsCgpa = (enabled = false) => {
+  const { isAuthenticated } = useCurrentUser();
+  return useQuery({
+    queryKey: ["myHubs", "cgpa"],
+    queryFn: ({ signal }) => getMyHubsCgpa(signal),
+    enabled: isAuthenticated && enabled,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
   });
 };
 

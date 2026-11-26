@@ -1,5 +1,6 @@
 import api from "./api";
 import type {
+  CgpaHubMembership,
   ClassNoticeSummary,
   ClassNoticeType,
   CreateClassNoticeInput,
@@ -11,6 +12,7 @@ import type {
 } from "@/features/hubs/types";
 
 export type {
+  CgpaHubMembership,
   ClassNoticeSummary,
   ClassNoticeType,
   CreateClassNoticeInput,
@@ -122,6 +124,17 @@ export const getMyHubsExams = async (
 ): Promise<ExamHubMembership[]> => {
   const res = await api.get("/hubs/my", {
     params: { view: "exams" },
+    timeout: HUB_SCHEDULE_TIMEOUT_MS,
+    signal,
+  });
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+};
+
+export const getMyHubsCgpa = async (
+  signal?: AbortSignal,
+): Promise<CgpaHubMembership[]> => {
+  const res = await api.get("/hubs/my", {
+    params: { view: "cgpa" },
     timeout: HUB_SCHEDULE_TIMEOUT_MS,
     signal,
   });
