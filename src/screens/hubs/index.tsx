@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import Toast from "react-native-toast-message";
 
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useNetworkStatus } from "@/hooks/use-network-status";
@@ -58,6 +59,17 @@ export function Hubs() {
   const [joinCode, setJoinCode] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
+  const createSuccessToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(() => {
+    return () => {
+      if (createSuccessToastTimerRef.current) {
+        clearTimeout(createSuccessToastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync state with router params if changed externally
   useEffect(() => {
@@ -236,9 +248,14 @@ export function Hubs() {
   const handleCreateCourse = (payload: Parameters<typeof createHubMutation.mutate>[0]) => {
     if (createHubMutation.isPending) return;
     if (isOffline) {
-      setCreateError(
-        "You appear to be offline. Reconnect to create a course hub.",
-      );
+      const offlineMsg =
+        "You appear to be offline. Reconnect to create a course hub.";
+      setCreateError(offlineMsg);
+      Toast.show({
+        type: "error",
+        text1: "You're Offline",
+        text2: offlineMsg,
+      });
       return;
     }
 
@@ -247,15 +264,29 @@ export function Hubs() {
       onSuccess: () => {
         setCreateError(null);
         setIsCreateModalVisible(false);
+        if (createSuccessToastTimerRef.current) {
+          clearTimeout(createSuccessToastTimerRef.current);
+        }
+        createSuccessToastTimerRef.current = setTimeout(() => {
+          Toast.show({
+            type: "success",
+            text1: "Course Hub Created!",
+            text2: `${payload.courseName} is ready for your class.`,
+          });
+        }, 220);
       },
       onError: (err) => {
-        setCreateError(
-          extractApiErrorMessage(
-            err,
-            "Could not create course hub. Please try again.",
-            isOffline,
-          ),
+        const msg = extractApiErrorMessage(
+          err,
+          "Could not create course hub. Please try again.",
+          isOffline,
         );
+        setCreateError(msg);
+        Toast.show({
+          type: "error",
+          text1: "Could Not Create Hub",
+          text2: msg,
+        });
       },
     });
   };

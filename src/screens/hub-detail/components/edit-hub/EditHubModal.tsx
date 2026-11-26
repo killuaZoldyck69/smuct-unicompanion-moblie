@@ -6,13 +6,23 @@ import {
   ScrollView,
   Pressable,
   Platform,
+  StatusBar,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { BENTO_THEME, DayPickerModal } from "@/screens/hubs/components/create-hub";
+import Toast from "react-native-toast-message";
+import {
+  BENTO_THEME,
+  DayPickerModal,
+} from "@/screens/hubs/components/create-hub";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { toastConfig } from "@/components/ui/toast-config";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 
 import { useEditHub } from "./use-edit-hub";
@@ -38,6 +48,9 @@ export function EditHubModal({
   const insets = useSafeAreaInsets();
   const topPadding = Platform.OS === "android" ? Math.max(insets.top, 24) : 0;
 
+  useModalStatusBar(isVisible, "dark-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
+
   const {
     form,
     updateField,
@@ -59,6 +72,7 @@ export function EditHubModal({
     handlePickerDismiss,
     pickerDateValue,
     handleSubmit,
+    handleResetChanges,
     isFormValid,
   } = useEditHub({ isVisible, isPending, hubDetails, onSubmit });
 
@@ -69,159 +83,188 @@ export function EditHubModal({
     setFinal((prev) => ({ ...prev, ...patch }));
 
   return (
-    <Modal
-      visible={isVisible}
-      animationType="slide"
-      presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
-      onRequestClose={onClose}
-      statusBarTranslucent={true}
-    >
-      <ExpoStatusBar style="dark" />
-
-      <View style={[s.container, { paddingTop: topPadding }]}>
-        <ModalKeyboardAvoidingView
-          style={{ flex: 1 }}
-          statusBarTranslucent={true}
-        >
-          <View style={s.header}>
-            <View style={s.headerLeft}>
-              <Text accessibilityRole="header" style={s.headerTitle}>
-                Edit Course Hub
-              </Text>
-            </View>
-            <Pressable
-              onPress={onClose}
-              style={({ pressed }) => [s.closeBtn, pressed && s.pressedOpacity]}
-              android_ripple={{ color: colors.navyAlpha08, borderless: false }}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel="Close edit hub modal"
-            >
-              <Feather
-                name="x"
-                size={18}
-                color={BENTO_THEME.navy}
-                importantForAccessibility="no"
-              />
-            </Pressable>
-          </View>
-
-          <ScrollView
-            contentContainerStyle={[
-              s.scrollContent,
-              s.scrollContentInner,
-              { paddingBottom: Math.max(insets.bottom + 24, 32) },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
+    <>
+      {isVisible && (
+        <>
+          <ExpoStatusBar style="dark" />
+          <StatusBar
+            barStyle="dark-content"
+            backgroundColor="transparent"
+            translucent={true}
+          />
+        </>
+      )}
+      <Modal
+        visible={nativeVisible}
+        animationType="slide"
+        presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
+        onRequestClose={onClose}
+        statusBarTranslucent={true}
+        navigationBarTranslucent={true}
+      >
+        <View style={[s.container, { paddingTop: topPadding }]}>
+          <ModalKeyboardAvoidingView
+            style={{ flex: 1 }}
+            statusBarTranslucent={true}
           >
-            <Text style={s.subtitle}>
-              Update course metadata, schedule, cohort parameters &amp; exams
-            </Text>
-
-            <CourseDetailsSection form={form} onFieldChange={updateField} />
-
-            <CohortTermSection form={form} onFieldChange={updateField} />
-
-            <ScheduleSection
-              schedules={schedules}
-              onAddSchedule={addSchedule}
-              onRemoveSchedule={removeSchedule}
-              onUpdateField={updateScheduleField}
-              onOpenDayPicker={setActiveDayPickerId}
-              onOpenTimePicker={setActivePicker}
-            />
-
-            <OnlineClassroomSection
-              meetUrl={form.meetUrl}
-              onMeetUrlChange={(v) => updateField("meetUrl", v)}
-            />
-
-            <ExamsSection
-              midterm={midterm}
-              final={final}
-              onMidtermChange={handleMidtermChange}
-              onFinalChange={handleFinalChange}
-              onOpenPicker={setActivePicker}
-            />
-
-            {submitError ? (
-              <View
-                accessibilityRole="alert"
-                accessibilityLiveRegion="polite"
-                style={s.submitErrorBanner}
+            <View style={s.header}>
+              <View style={s.headerLeft}>
+                <Text accessibilityRole="header" style={s.headerTitle}>
+                  Edit Course Hub
+                </Text>
+              </View>
+              <Pressable
+                onPress={onClose}
+                style={({ pressed }) => [
+                  s.closeBtn,
+                  pressed && s.pressedOpacity,
+                ]}
+                android_ripple={{
+                  color: colors.navyAlpha08,
+                  borderless: false,
+                }}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Close edit hub modal"
               >
                 <Feather
-                  name="alert-circle"
-                  size={16}
-                  color={colors.semantic.red.darkText}
+                  name="x"
+                  size={18}
+                  color={BENTO_THEME.navy}
                   importantForAccessibility="no"
                 />
-                <Text style={s.submitErrorText}>{submitError}</Text>
-              </View>
-            ) : null}
+              </Pressable>
+            </View>
 
-            <FooterActions
-              isFormValid={isFormValid}
-              isPending={isPending}
-              onSave={handleSubmit}
-              onCancel={onClose}
-            />
-          </ScrollView>
-        </ModalKeyboardAvoidingView>
-      </View>
-
-      {Platform.OS === "android" && activePicker && (
-        <DateTimePicker
-          value={pickerDateValue}
-          mode={activePicker.target === "schedule" ? "time" : activePicker.mode}
-          is24Hour={false}
-          display="default"
-          onValueChange={handlePickerChange}
-          onDismiss={handlePickerDismiss}
-          onNeutralButtonPress={handlePickerDismiss}
-        />
-      )}
-
-      {Platform.OS === "ios" && activePicker && (
-        <View
-          style={[
-            s.iosPickerWrap,
-            { paddingBottom: Math.max(insets.bottom, 12) },
-          ]}
-        >
-          <View style={s.iosPickerBar}>
-            <Pressable
-              onPress={handlePickerDismiss}
-              style={({ pressed }) => [
-                s.iosPickerDoneBtn,
-                pressed && s.pressedOpacity,
+            <ScrollView
+              contentContainerStyle={[
+                s.scrollContent,
+                s.scrollContentInner,
+                { paddingBottom: Math.max(insets.bottom + 24, 32) },
               ]}
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel="Done selecting date or time"
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
             >
-              <Text style={s.iosPickerDoneText}>Done</Text>
-            </Pressable>
-          </View>
+              <Text style={s.subtitle}>
+                Update course metadata, schedule, cohort parameters &amp; exams
+              </Text>
+
+              <CourseDetailsSection form={form} onFieldChange={updateField} />
+
+              <CohortTermSection form={form} onFieldChange={updateField} />
+
+              <ScheduleSection
+                schedules={schedules}
+                onAddSchedule={addSchedule}
+                onRemoveSchedule={removeSchedule}
+                onUpdateField={updateScheduleField}
+                onOpenDayPicker={setActiveDayPickerId}
+                onOpenTimePicker={setActivePicker}
+              />
+
+              <OnlineClassroomSection
+                meetUrl={form.meetUrl}
+                onMeetUrlChange={(v) => updateField("meetUrl", v)}
+              />
+
+              <ExamsSection
+                midterm={midterm}
+                final={final}
+                onMidtermChange={handleMidtermChange}
+                onFinalChange={handleFinalChange}
+                onOpenPicker={setActivePicker}
+              />
+
+              {submitError ? (
+                <View
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="polite"
+                  style={s.submitErrorBanner}
+                >
+                  <Feather
+                    name="alert-circle"
+                    size={16}
+                    color={colors.semantic.red.darkText}
+                    importantForAccessibility="no"
+                  />
+                  <Text style={s.submitErrorText}>{submitError}</Text>
+                </View>
+              ) : null}
+
+              <FooterActions
+                isFormValid={isFormValid}
+                isPending={isPending}
+                onSave={handleSubmit}
+                onReset={handleResetChanges}
+                onCancel={onClose}
+              />
+            </ScrollView>
+          </ModalKeyboardAvoidingView>
+        </View>
+
+        {Platform.OS === "android" && activePicker && (
           <DateTimePicker
             value={pickerDateValue}
-            mode={activePicker.target === "schedule" ? "time" : activePicker.mode}
+            mode={
+              activePicker.target === "schedule" ? "time" : activePicker.mode
+            }
             is24Hour={false}
-            display="spinner"
+            display="default"
             onValueChange={handlePickerChange}
+            onDismiss={handlePickerDismiss}
+            onNeutralButtonPress={handlePickerDismiss}
           />
-        </View>
-      )}
+        )}
 
-      <DayPickerModal
-        visible={!!activeDayPickerId}
-        selectedDay={selectedDayForPicker}
-        bottomInset={insets.bottom}
-        onSelectDay={handleSelectDay}
-        onClose={() => setActiveDayPickerId(null)}
-      />
-    </Modal>
+        {Platform.OS === "ios" && activePicker && (
+          <View
+            style={[
+              s.iosPickerWrap,
+              { paddingBottom: Math.max(insets.bottom, 12) },
+            ]}
+          >
+            <View style={s.iosPickerBar}>
+              <Pressable
+                onPress={handlePickerDismiss}
+                style={({ pressed }) => [
+                  s.iosPickerDoneBtn,
+                  pressed && s.pressedOpacity,
+                ]}
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Done selecting date or time"
+              >
+                <Text style={s.iosPickerDoneText}>Done</Text>
+              </Pressable>
+            </View>
+            <DateTimePicker
+              value={pickerDateValue}
+              mode={
+                activePicker.target === "schedule" ? "time" : activePicker.mode
+              }
+              is24Hour={false}
+              display="spinner"
+              onValueChange={handlePickerChange}
+            />
+          </View>
+        )}
+
+        <DayPickerModal
+          visible={!!activeDayPickerId}
+          selectedDay={selectedDayForPicker}
+          bottomInset={insets.bottom}
+          onSelectDay={handleSelectDay}
+          onClose={() => setActiveDayPickerId(null)}
+        />
+
+        {isVisible && (
+          <Toast
+            config={toastConfig}
+            topOffset={Math.max(insets.top + 8, 44)}
+          />
+        )}
+      </Modal>
+    </>
   );
 }

@@ -1,10 +1,26 @@
 import React, { useCallback, useMemo } from "react";
-import { Modal, ScrollView, Text, View } from "react-native";
+import {
+  Modal,
+  Platform,
+  ScrollView,
+  StatusBar,
+  Text,
+  View,
+} from "react-native";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Feather } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { toastConfig } from "@/components/ui/toast-config";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import {
   CreateHubModalProps,
@@ -30,6 +46,8 @@ export default function CreateHubModal({
   currentUser,
 }: CreateHubModalProps) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(isVisible, "dark-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
   const {
     form,
@@ -52,6 +70,7 @@ export default function CreateHubModal({
   } = useCreateHub({
     isVisible,
     isPending,
+    submitError,
     currentUser,
     onSubmit,
   });
@@ -98,153 +117,172 @@ export default function CreateHubModal({
   );
 
   return (
-    <Modal
-      visible={isVisible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-      statusBarTranslucent
-      navigationBarTranslucent
-    >
-      <SafeAreaView
-        style={styles.modalContainer}
-        edges={["top", "bottom"]}
-        accessibilityViewIsModal={true}
+    <>
+      {isVisible && (
+        <>
+          <ExpoStatusBar style="dark" />
+          <StatusBar
+            barStyle="dark-content"
+            backgroundColor="transparent"
+            translucent={true}
+          />
+        </>
+      )}
+      <Modal
+        visible={nativeVisible}
+        animationType="slide"
+        presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
+        onRequestClose={onClose}
+        statusBarTranslucent
+        navigationBarTranslucent
       >
-        <ExpoStatusBar style="dark" />
+        <SafeAreaView
+          style={styles.modalContainer}
+          edges={["top", "bottom"]}
+          accessibilityViewIsModal={true}
+        >
+          <ModalKeyboardAvoidingView style={{ flex: 1 }} statusBarTranslucent>
+            {/* 1. Header */}
+            <CreateHubHeader onClose={onClose} />
 
-        <ModalKeyboardAvoidingView style={{ flex: 1 }} statusBarTranslucent>
-          {/* 1. Header */}
-          <CreateHubHeader onClose={onClose} />
+            <ScrollView
+              contentContainerStyle={[
+                styles.modalScrollContent,
+                { paddingBottom: Math.max(insets.bottom + 24, 32) },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Subtitle */}
+              <Text style={styles.pageSubtitle}>
+                Configure course metadata, schedule, and cohort parameters
+              </Text>
 
-          <ScrollView
-            contentContainerStyle={[
-              styles.modalScrollContent,
-              { paddingBottom: Math.max(insets.bottom + 24, 32) },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Subtitle */}
-            <Text style={styles.pageSubtitle}>
-              Configure course metadata, schedule, and cohort parameters
-            </Text>
-
-            {displayError ? (
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 8,
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
-                  borderRadius: 12,
-                  marginBottom: 14,
-                  backgroundColor: colors.semantic.red.tint,
-                  borderWidth: 1,
-                  borderColor: colors.semantic.red.border,
-                }}
-              >
-                <Feather
-                  name="alert-circle"
-                  size={16}
-                  color={colors.semantic.red.accent}
-                />
-                <Text
+              {displayError ? (
+                <View
                   style={{
-                    flex: 1,
-                    fontSize: 12.5,
-                    fontWeight: "600",
-                    color: colors.semantic.red.darkText,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    borderRadius: 12,
+                    marginBottom: 14,
+                    backgroundColor: colors.semantic.red.tint,
+                    borderWidth: 1,
+                    borderColor: colors.semantic.red.border,
                   }}
                 >
-                  {displayError}
-                </Text>
-              </View>
-            ) : null}
+                  <Feather
+                    name="alert-circle"
+                    size={16}
+                    color={colors.semantic.red.accent}
+                  />
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontSize: 12.5,
+                      fontWeight: "600",
+                      color: colors.semantic.red.darkText,
+                    }}
+                  >
+                    {displayError}
+                  </Text>
+                </View>
+              ) : null}
 
-            {/* 2. Bento 1: Course Details (Soft Blue) */}
-            <CourseDetailsSection
-              courseName={form.courseName}
-              courseCode={form.courseCode}
-              credit={form.credit}
-              onChangeName={(val) => updateFormField("courseName", val)}
-              onChangeCode={(val) => updateFormField("courseCode", val)}
-              onChangeCredit={(val) => updateFormField("credit", val)}
-            />
+              {/* 2. Bento 1: Course Details (Soft Blue) */}
+              <CourseDetailsSection
+                courseName={form.courseName}
+                courseCode={form.courseCode}
+                credit={form.credit}
+                onChangeName={(val) => updateFormField("courseName", val)}
+                onChangeCode={(val) => updateFormField("courseCode", val)}
+                onChangeCredit={(val) => updateFormField("credit", val)}
+              />
 
-            {/* 3. Bento 2: Cohort Details (Soft Mint) */}
-            <CohortSection
-              isCR={isCR}
-              department={form.department}
-              batch={form.batch}
-              section={form.section}
-              semesterNumber={form.semesterNumber}
-              termOffer={form.termOffer}
-              userDepartment={currentUser?.studentProfile?.department}
-              userBatch={currentUser?.studentProfile?.batch}
-              userSection={currentUser?.studentProfile?.section}
-              userSemester={currentUser?.studentProfile?.currentSemester}
-              userTerm={currentUser?.studentProfile?.currentTerm}
-              onChangeDepartment={(val) => updateFormField("department", val)}
-              onChangeBatch={(val) => updateFormField("batch", val)}
-              onChangeSection={(val) => updateFormField("section", val)}
-              onChangeSemester={(val) => updateFormField("semesterNumber", val)}
-              onChangeTerm={(val) => updateFormField("termOffer", val)}
-            />
+              {/* 3. Bento 2: Cohort Details (Soft Mint) */}
+              <CohortSection
+                isCR={isCR}
+                department={form.department}
+                batch={form.batch}
+                section={form.section}
+                semesterNumber={form.semesterNumber}
+                termOffer={form.termOffer}
+                userDepartment={currentUser?.studentProfile?.department}
+                userBatch={currentUser?.studentProfile?.batch}
+                userSection={currentUser?.studentProfile?.section}
+                userSemester={currentUser?.studentProfile?.currentSemester}
+                userTerm={currentUser?.studentProfile?.currentTerm}
+                onChangeDepartment={(val) => updateFormField("department", val)}
+                onChangeBatch={(val) => updateFormField("batch", val)}
+                onChangeSection={(val) => updateFormField("section", val)}
+                onChangeSemester={(val) =>
+                  updateFormField("semesterNumber", val)
+                }
+                onChangeTerm={(val) => updateFormField("termOffer", val)}
+              />
 
-            {/* 4. Bento 3: Weekly Class Schedule (Soft Amber) */}
-            <ScheduleSection
-              schedules={schedules}
-              onOpenDayPicker={handleOpenDayPicker}
-              onOpenTimePicker={handleOpenTimePicker}
-              onUpdateRoom={handleUpdateRoom}
-              onRemoveSchedule={removeSchedule}
-              onAddSchedule={addSchedule}
-            />
+              {/* 4. Bento 3: Weekly Class Schedule (Soft Amber) */}
+              <ScheduleSection
+                schedules={schedules}
+                onOpenDayPicker={handleOpenDayPicker}
+                onOpenTimePicker={handleOpenTimePicker}
+                onUpdateRoom={handleUpdateRoom}
+                onRemoveSchedule={removeSchedule}
+                onAddSchedule={addSchedule}
+              />
 
-            {/* 5. Bento 4: Instructor Assignment (Soft Purple) */}
-            <InstructorSection
-              isVisible={isVisible}
-              isCR={isCR}
-              isTeacher={isTeacher}
-              selectedTeacherId={form.teacherId}
-              teachers={teachers}
-              isLoadingTeachers={isLoadingTeachers}
-              currentUser={currentUser}
-              onSelectTeacher={(id) => updateFormField("teacherId", id)}
-            />
+              {/* 5. Bento 4: Instructor Assignment (Soft Purple) */}
+              <InstructorSection
+                isVisible={isVisible}
+                isCR={isCR}
+                isTeacher={isTeacher}
+                selectedTeacherId={form.teacherId}
+                teachers={teachers}
+                isLoadingTeachers={isLoadingTeachers}
+                currentUser={currentUser}
+                onSelectTeacher={(id) => updateFormField("teacherId", id)}
+              />
 
-            {/* 6. Bottom Actions */}
-            <CreateHubFooter
-              isPending={isPending}
-              onCreate={handleCreate}
-              onReset={handleResetForm}
-            />
-          </ScrollView>
-        </ModalKeyboardAvoidingView>
-      </SafeAreaView>
+              {/* 6. Bottom Actions */}
+              <CreateHubFooter
+                isPending={isPending}
+                onCreate={handleCreate}
+                onReset={handleResetForm}
+              />
+            </ScrollView>
+          </ModalKeyboardAvoidingView>
+        </SafeAreaView>
 
-      {/* Time Picker Dialog */}
-      {activePicker && (
-        <DateTimePicker
-          value={pickerDateValue}
-          mode="time"
-          is24Hour={false}
-          display="default"
-          onValueChange={handleTimeChange}
-          onDismiss={() => setActivePicker(null)}
+        {/* Time Picker Dialog */}
+        {activePicker && (
+          <DateTimePicker
+            value={pickerDateValue}
+            mode="time"
+            is24Hour={false}
+            display="default"
+            onValueChange={handleTimeChange}
+            onDismiss={() => setActivePicker(null)}
+          />
+        )}
+
+        {/* Day Picker Bottom Sheet */}
+        <DayPickerModal
+          visible={!!activeDayPickerId}
+          selectedDay={selectedDayForPicker}
+          bottomInset={insets.bottom}
+          onSelectDay={handleSelectDay}
+          onClose={handleCloseDayPicker}
         />
-      )}
 
-      {/* Day Picker Bottom Sheet */}
-      <DayPickerModal
-        visible={!!activeDayPickerId}
-        selectedDay={selectedDayForPicker}
-        bottomInset={insets.bottom}
-        onSelectDay={handleSelectDay}
-        onClose={handleCloseDayPicker}
-      />
-    </Modal>
+        {isVisible && (
+          <Toast
+            config={toastConfig}
+            topOffset={Math.max(insets.top + 8, 44)}
+          />
+        )}
+      </Modal>
+    </>
   );
 }

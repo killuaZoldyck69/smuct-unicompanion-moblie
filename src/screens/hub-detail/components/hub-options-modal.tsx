@@ -10,6 +10,7 @@ import {
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import HubConfirmView, { HubConfirmAction } from "./hub-confirm-view";
 import { fontFamily } from "@/theme/typography";
@@ -79,6 +80,8 @@ export default function HubOptionsModal({
   const insets = useSafeAreaInsets();
   const [confirmAction, setConfirmAction] = useState<HubConfirmAction | null>(null);
 
+  useModalStatusBar(isVisible, "light-content", "dark-content");
+
   // Reset internal confirm state whenever modal opens or closes
   useEffect(() => {
     if (!isVisible) {
@@ -134,7 +137,7 @@ export default function HubOptionsModal({
       statusBarTranslucent
       navigationBarTranslucent
     >
-      <ExpoStatusBar style="light" />
+      {isVisible && <ExpoStatusBar style="light" />}
       <View
         style={[
           styles.overlay,

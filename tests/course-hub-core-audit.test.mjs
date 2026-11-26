@@ -14,6 +14,7 @@ import {
   classifyHubDetailError,
   formatAssessmentCountdown,
   normalizeJoinCodeInput,
+  resolveHubDetailBackHref,
   resolveLeaveMembershipId,
   validateJoinCode,
 } from "../src/features/hubs/hub-core-logic.ts";
@@ -199,4 +200,24 @@ test("Sub-cycle 1 source & deletion guards hold across routes, services, hooks, 
   );
   assert.match(classLinkSrc, /onToggleLive/);
   assert.match(classLinkSrc, /normalizeSafeMeetUrl/);
+});
+
+test("resolveHubDetailBackHref returns users to Course Hubs instead of Home on <Slot /> root", () => {
+  assert.equal(resolveHubDetailBackHref({}), "/(tabs)/hubs");
+  assert.equal(
+    resolveHubDetailBackHref({ isAdmin: false }),
+    "/(tabs)/hubs",
+  );
+  assert.equal(
+    resolveHubDetailBackHref({ isAdmin: true }),
+    "/(tabs)/admin_course_hubs",
+  );
+  assert.equal(
+    resolveHubDetailBackHref({ fromNotification: "true" }),
+    "/(tabs)/notifications",
+  );
+  assert.equal(
+    resolveHubDetailBackHref({ assessmentId: "assess-1", isAdmin: true }),
+    "/(tabs)/notifications",
+  );
 });

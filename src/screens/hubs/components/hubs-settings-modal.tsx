@@ -11,6 +11,7 @@ import {
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 
@@ -30,6 +31,7 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
   onCreateHub,
 }: HubsSettingsModalProps) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(isVisible, "light-content", "dark-content");
 
   return (
     <Modal
@@ -40,7 +42,7 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
       statusBarTranslucent
       navigationBarTranslucent
     >
-      <ExpoStatusBar style="light" />
+      {isVisible && <ExpoStatusBar style="light" />}
       <View
         style={[
           styles.overlay,

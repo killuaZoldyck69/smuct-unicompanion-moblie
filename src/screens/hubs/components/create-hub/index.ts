@@ -12,3 +12,4 @@ export * from "./components/ScheduleSection";
 export * from "./components/InstructorSection";
 export * from "./components/CreateHubFooter";
 export * from "./components/DayPickerModal";
+export * from "./components/DepartmentPickerModal";

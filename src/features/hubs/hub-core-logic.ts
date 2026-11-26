@@ -250,3 +250,16 @@ export function classifyHubDetailError(
       serverMessage || "Something went wrong while loading this Course Hub.",
   };
 }
+
+export function resolveHubDetailBackHref(params: {
+  fromNotification?: string | null;
+  assessmentId?: string | null;
+  isAdmin?: boolean;
+}): "/(tabs)/notifications" | "/(tabs)/admin_course_hubs" | "/(tabs)/hubs" {
+  // Root _layout uses <Slot />, so router.back() from /hub/[id] remounts
+  // (tabs) on its default Home screen instead of returning to Course Hubs.
+  if (params.fromNotification === "true" || Boolean(params.assessmentId)) {
+    return "/(tabs)/notifications";
+  }
+  return params.isAdmin ? "/(tabs)/admin_course_hubs" : "/(tabs)/hubs";
+}

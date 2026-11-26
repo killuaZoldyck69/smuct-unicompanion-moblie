@@ -17,11 +17,12 @@ import {
   INITIAL_FORM_STATE,
   createDefaultScheduleBlock,
 } from "./constants";
-import { validateHubForm } from "./utils";
+import { resolveCanonicalDepartmentName, validateHubForm } from "./utils";
 
 interface UseCreateHubProps {
   isVisible: boolean;
   isPending: boolean;
+  submitError?: string | null;
   currentUser?: CreateHubCurrentUser | null;
   onSubmit: (payload: CreateHubPayload) => void;
 }
@@ -29,6 +30,7 @@ interface UseCreateHubProps {
 export function useCreateHub({
   isVisible,
   isPending,
+  submitError,
   currentUser,
   onSubmit,
 }: UseCreateHubProps) {
@@ -59,7 +61,7 @@ export function useCreateHub({
       const sp = currentUser?.studentProfile;
       setForm((prev) => ({
         ...prev,
-        department: sp?.department || "",
+        department: resolveCanonicalDepartmentName(sp?.department),
         batch: sp?.batch || "",
         section: sp?.section || "",
         semesterNumber: sp?.currentSemester?.toString() || "",
@@ -71,16 +73,23 @@ export function useCreateHub({
   useEffect(() => {
     if (isVisible && !wasVisibleRef.current) {
       setLocalError(null);
+      setForm(INITIAL_FORM_STATE);
+      setSchedules([createDefaultScheduleBlock("Sunday")]);
+      inFlightRef.current = false;
       populateInitialData();
+    } else if (!isVisible && wasVisibleRef.current) {
+      inFlightRef.current = false;
+      setActivePicker(null);
+      setActiveDayPickerId(null);
     }
     wasVisibleRef.current = isVisible;
   }, [isVisible, populateInitialData]);
 
   useEffect(() => {
-    if (!isPending) {
+    if (!isPending || submitError) {
       inFlightRef.current = false;
     }
-  }, [isPending]);
+  }, [isPending, submitError]);
 
   const updateFormField = useCallback(
     <K extends keyof CreateHubFormState>(key: K, value: CreateHubFormState[K]) => {
@@ -95,21 +104,35 @@ export function useCreateHub({
     setForm(INITIAL_FORM_STATE);
     setSchedules([createDefaultScheduleBlock("Sunday")]);
     populateInitialData();
-    Toast.show({ type: "info", text1: "Form Cleared" });
-  }, [populateInitialData]);
+    Toast.show({
+      type: "info",
+      text1: "Form Cleared",
+      text2: isCR
+        ? "Course fields cleared. Your CR cohort details were kept."
+        : "All course hub fields have been reset.",
+    });
+  }, [isCR, populateInitialData]);
 
   const addSchedule = useCallback(() => {
     setLocalError(null);
     setSchedules((prev) => [...prev, createDefaultScheduleBlock("Monday")]);
   }, []);
 
-  const removeSchedule = useCallback((id: string) => {
-    setLocalError(null);
-    setSchedules((prev) => {
-      if (prev.length <= 1) return prev;
-      return prev.filter((s) => s.id !== id);
-    });
-  }, []);
+  const removeSchedule = useCallback(
+    (id: string) => {
+      setLocalError(null);
+      if (schedules.length <= 1) {
+        Toast.show({
+          type: "info",
+          text1: "Schedule Required",
+          text2: "At least one weekly class slot is required.",
+        });
+        return;
+      }
+      setSchedules((prev) => prev.filter((s) => s.id !== id));
+    },
+    [schedules.length],
+  );
 
   const updateScheduleField = useCallback(
     <K extends keyof ScheduleBlock>(
@@ -140,21 +163,38 @@ export function useCreateHub({
     if (isPending || inFlightRef.current) return;
 
     if (isOffline) {
-      setLocalError(
-        "You appear to be offline. Reconnect to the internet to create a course hub.",
-      );
+      const offlineMsg =
+        "You appear to be offline. Reconnect to the internet to create a course hub.";
+      setLocalError(offlineMsg);
+      Toast.show({
+        type: "error",
+        text1: "You're Offline",
+        text2: offlineMsg,
+      });
       return;
     }
 
     const validation = validateHubForm(form, isCR);
     if (!validation.isValid) {
       setLocalError(validation.errorMessage);
+      Toast.show({
+        type: "error",
+        text1: "Check Course Details",
+        text2: validation.errorMessage,
+      });
       return;
     }
 
     const rangeCheck = validateScheduleTimeRanges(schedules);
     if (!rangeCheck.ok) {
-      setLocalError(rangeCheck.message || "Please check your weekly class times.");
+      const rangeMsg =
+        rangeCheck.message || "Please check your weekly class times.";
+      setLocalError(rangeMsg);
+      Toast.show({
+        type: "error",
+        text1: "Invalid Class Schedule",
+        text2: rangeMsg,
+      });
       return;
     }
 

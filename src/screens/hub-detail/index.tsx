@@ -46,6 +46,7 @@ import {
   canUserEditHub,
   canUserLeaveHub,
   classifyHubDetailError,
+  resolveHubDetailBackHref,
   resolveLeaveMembershipId,
 } from "@/features/hubs/hub-core-logic";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -113,7 +114,16 @@ export function HubDetail({ hubId }: HubDetailProps) {
   const [isEditHubModalVisible, setIsEditHubModalVisible] = useState(false);
   const [editHubError, setEditHubError] = useState<string | null>(null);
   const updateHubInFlightRef = useRef(false);
+  const editToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isHubOptionsVisible, setIsHubOptionsVisible] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (editToastTimerRef.current) {
+        clearTimeout(editToastTimerRef.current);
+      }
+    };
+  }, []);
   const [isEditClassLinkModalVisible, setIsEditClassLinkModalVisible] = useState(false);
 
   const { user: currentUser, role: userGlobalRole } = useCurrentUser();
@@ -223,16 +233,19 @@ export function HubDetail({ hubId }: HubDetailProps) {
     !isAdmin && canUserLeaveHub(userGlobalRole, myRole, teacherCount);
 
   const handleBack = useCallback(() => {
-    if (searchParams.fromNotification === "true" || searchParams.assessmentId) {
-      router.replace("/(tabs)/notifications");
-    } else if (router.canGoBack()) {
-      router.back();
-    } else if (isAdmin) {
-      router.replace("/(tabs)/admin_course_hubs");
-    } else {
-      router.replace("/(tabs)/hubs");
-    }
-  }, [router, searchParams.fromNotification, searchParams.assessmentId, isAdmin]);
+    router.replace(
+      resolveHubDetailBackHref({
+        fromNotification: searchParams.fromNotification,
+        assessmentId: searchParams.assessmentId,
+        isAdmin,
+      }),
+    );
+  }, [
+    router,
+    searchParams.fromNotification,
+    searchParams.assessmentId,
+    isAdmin,
+  ]);
 
   useEffect(() => {
     const onHardwareBack = () => {
@@ -247,9 +260,14 @@ export function HubDetail({ hubId }: HubDetailProps) {
   const handleUpdateHub = async (payload: EditHubPayload) => {
     if (updateHubInFlightRef.current) return;
     if (isOffline) {
-      setEditHubError(
-        "You appear to be offline. Check your connection and try again.",
-      );
+      const offlineMsg =
+        "You appear to be offline. Check your connection and try again.";
+      setEditHubError(offlineMsg);
+      Toast.show({
+        type: "error",
+        text1: "You're Offline",
+        text2: offlineMsg,
+      });
       return;
     }
     updateHubInFlightRef.current = true;
@@ -257,15 +275,28 @@ export function HubDetail({ hubId }: HubDetailProps) {
     try {
       await updateHubMutation.mutateAsync(payload);
       setIsEditHubModalVisible(false);
-      Toast.show({ type: "success", text1: "Course Hub Updated" });
+      if (editToastTimerRef.current) {
+        clearTimeout(editToastTimerRef.current);
+      }
+      editToastTimerRef.current = setTimeout(() => {
+        Toast.show({
+          type: "success",
+          text1: "Course Hub Updated!",
+          text2: "Your course hub details have been saved.",
+        });
+      }, 220);
     } catch (err: unknown) {
-      setEditHubError(
-        extractApiErrorMessage(
-          err,
-          "Could not update course hub. Please try again.",
-          isOffline,
-        ),
+      const msg = extractApiErrorMessage(
+        err,
+        "Could not update course hub. Please try again.",
+        isOffline,
       );
+      setEditHubError(msg);
+      Toast.show({
+        type: "error",
+        text1: "Update Failed",
+        text2: msg,
+      });
     } finally {
       updateHubInFlightRef.current = false;
     }

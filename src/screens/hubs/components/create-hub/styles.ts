@@ -486,17 +486,25 @@ export const styles = StyleSheet.create({
   // 9. Select Department Modal
   deptModalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(19, 27, 46, 0.45)",
+    backgroundColor: colors.inkAlpha40,
     justifyContent: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
+  },
+  deptModalKeyboardWrap: {
+    flex: 1,
+    justifyContent: "center",
   },
   deptModalCard: {
-    maxHeight: "78%",
-    backgroundColor: "#ffffff",
+    maxHeight: "82%",
+    width: "100%",
+    maxWidth: 520,
+    alignSelf: "center",
+    backgroundColor: colors.white,
     borderRadius: 22,
     padding: 18,
     borderWidth: 1,
     borderColor: BENTO_THEME.border,
+    overflow: "hidden",
     ...BENTO_THEME.shadow,
   },
   deptModalHeader: {

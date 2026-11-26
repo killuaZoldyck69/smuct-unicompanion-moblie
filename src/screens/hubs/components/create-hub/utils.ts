@@ -1,3 +1,4 @@
+export { resolveCanonicalDepartmentName } from "@/data/programs";
 import { CreateHubFormState } from "./types";
 
 export const formatCourseName = (text: string): string =>

@@ -1,7 +1,12 @@
-import React from "react";
-import { View, Text, TextInput } from "react-native";
+import React, { useState } from "react";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO_THEME } from "@/screens/hubs/components/create-hub";
+import {
+  BENTO_THEME,
+  DepartmentPickerModal,
+  resolveCanonicalDepartmentName,
+} from "@/screens/hubs/components/create-hub";
+import { colors } from "@/theme/colors";
 import { editHubStyles as s } from "../styles";
 import type { EditHubFormState } from "../types";
 
@@ -11,11 +16,18 @@ interface Props {
 }
 
 export function CohortTermSection({ form, onFieldChange }: Props) {
+  const [isDepartmentPickerOpen, setIsDepartmentPickerOpen] = useState(false);
+  const resolvedDepartment = resolveCanonicalDepartmentName(form.department);
+
   return (
     <View style={[s.bentoCard, s.mintBentoCard]}>
-      {/* Card Header */}
       <View style={s.cardHeaderRow}>
-        <View style={[s.cardHeaderIcon, { backgroundColor: BENTO_THEME.mintHeaderBg }]}>
+        <View
+          style={[
+            s.cardHeaderIcon,
+            { backgroundColor: BENTO_THEME.mintHeaderBg },
+          ]}
+        >
           <Feather name="users" size={16} color={BENTO_THEME.mintIcon} />
         </View>
         <View style={s.cardHeaderTextGroup}>
@@ -24,36 +36,73 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
             Department, batch, section &amp; term
           </Text>
         </View>
-        <View style={[s.statusBadge, { backgroundColor: BENTO_THEME.mintHeaderBg }]}>
+        <View
+          style={[s.statusBadge, { backgroundColor: BENTO_THEME.mintHeaderBg }]}
+        >
           <Text style={[s.statusBadgeText, { color: BENTO_THEME.mintIcon }]}>
             REQUIRED
           </Text>
         </View>
       </View>
 
-      {/* Department & Batch */}
+      <View style={s.inputGroup}>
+        <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>
+          DEPARTMENT
+        </Text>
+        <Pressable
+          style={({ pressed }) => [
+            s.inputRow,
+            s.mintInputRow,
+            pressed && s.pressedOpacity,
+          ]}
+          android_ripple={{ color: colors.navyAlpha08, borderless: false }}
+          onPress={() => setIsDepartmentPickerOpen(true)}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={
+            resolvedDepartment
+              ? `Selected department: ${resolvedDepartment}`
+              : "Select Department"
+          }
+        >
+          <Feather
+            name="briefcase"
+            size={15}
+            color={BENTO_THEME.mintIcon}
+            style={s.leadingIcon}
+            importantForAccessibility="no"
+          />
+          <Text
+            style={[
+              s.pickerText,
+              !resolvedDepartment && s.pickerPlaceholderText,
+            ]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {resolvedDepartment || "Select Department"}
+          </Text>
+          <Feather
+            name="chevron-down"
+            size={16}
+            color={BENTO_THEME.mintIcon}
+            importantForAccessibility="no"
+          />
+        </Pressable>
+      </View>
+
       <View style={s.grid}>
         <View style={s.gridItem}>
-          <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>DEPARTMENT</Text>
+          <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>
+            BATCH
+          </Text>
           <View style={[s.inputRow, s.mintInputRow]}>
-            <Feather name="briefcase" size={15} color={BENTO_THEME.mintIcon} style={s.leadingIcon} />
-            <TextInput
-              style={s.textInput}
-              value={form.department}
-              onChangeText={(v) => onFieldChange("department", v)}
-              placeholder="e.g. CSE"
-              placeholderTextColor={BENTO_THEME.slateLight}
-              autoCapitalize="characters"
-              accessible
-              accessibilityLabel="Department"
+            <Feather
+              name="hash"
+              size={15}
+              color={BENTO_THEME.mintIcon}
+              style={s.leadingIcon}
             />
-          </View>
-        </View>
-
-        <View style={s.gridItem}>
-          <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>BATCH</Text>
-          <View style={[s.inputRow, s.mintInputRow]}>
-            <Feather name="hash" size={15} color={BENTO_THEME.mintIcon} style={s.leadingIcon} />
             <TextInput
               style={s.textInput}
               value={form.batch}
@@ -66,18 +115,23 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
             />
           </View>
         </View>
-      </View>
 
-      {/* Section & Semester */}
-      <View style={s.grid}>
         <View style={s.gridItem}>
-          <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>SECTION</Text>
+          <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>
+            SECTION
+          </Text>
           <View style={[s.inputRow, s.mintInputRow]}>
-            <Feather name="layers" size={15} color={BENTO_THEME.mintIcon} style={s.leadingIcon} />
+            <Feather
+              name="layers"
+              size={15}
+              color={BENTO_THEME.mintIcon}
+              style={s.leadingIcon}
+            />
             <TextInput
               style={s.textInput}
               value={form.section}
               onChangeText={(v) => onFieldChange("section", v)}
+              onBlur={() => onFieldChange("section", form.section.trim())}
               placeholder="e.g. A or 6B"
               placeholderTextColor={BENTO_THEME.slateLight}
               autoCapitalize="characters"
@@ -86,11 +140,20 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
             />
           </View>
         </View>
+      </View>
 
+      <View style={s.grid}>
         <View style={s.gridItem}>
-          <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>SEMESTER</Text>
+          <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>
+            SEMESTER
+          </Text>
           <View style={[s.inputRow, s.mintInputRow]}>
-            <Feather name="calendar" size={15} color={BENTO_THEME.mintIcon} style={s.leadingIcon} />
+            <Feather
+              name="calendar"
+              size={15}
+              color={BENTO_THEME.mintIcon}
+              style={s.leadingIcon}
+            />
             <TextInput
               style={s.textInput}
               value={form.semesterNumber}
@@ -103,26 +166,39 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
             />
           </View>
         </View>
-      </View>
 
-      {/* Academic Term */}
-      <View style={[s.inputGroup, { marginBottom: 0 }]}>
-        <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>
-          ACADEMIC TERM / OFFER
-        </Text>
-        <View style={[s.inputRow, s.mintInputRow]}>
-          <Feather name="clock" size={15} color={BENTO_THEME.mintIcon} style={s.leadingIcon} />
-          <TextInput
-            style={s.textInput}
-            value={form.termOffer}
-            onChangeText={(v) => onFieldChange("termOffer", v)}
-            placeholder="e.g. Spring 2026"
-            placeholderTextColor={BENTO_THEME.slateLight}
-            accessible
-            accessibilityLabel="Academic term offer"
-          />
+        <View style={s.gridItem}>
+          <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>
+            ACADEMIC TERM / OFFER
+          </Text>
+          <View style={[s.inputRow, s.mintInputRow]}>
+            <Feather
+              name="clock"
+              size={15}
+              color={BENTO_THEME.mintIcon}
+              style={s.leadingIcon}
+            />
+            <TextInput
+              style={s.textInput}
+              value={form.termOffer}
+              onChangeText={(v) => onFieldChange("termOffer", v)}
+              onBlur={() => onFieldChange("termOffer", form.termOffer.trim())}
+              placeholder="e.g. Spring 2026"
+              placeholderTextColor={BENTO_THEME.slateLight}
+              autoCapitalize="words"
+              accessible
+              accessibilityLabel="Academic term offer"
+            />
+          </View>
         </View>
       </View>
+
+      <DepartmentPickerModal
+        visible={isDepartmentPickerOpen}
+        selectedDepartment={form.department}
+        onSelectDepartment={(dept) => onFieldChange("department", dept)}
+        onClose={() => setIsDepartmentPickerOpen(false)}
+      />
     </View>
   );
 }

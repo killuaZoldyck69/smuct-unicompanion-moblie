@@ -1,5 +1,8 @@
 import { StyleSheet } from "react-native";
-import { BENTO_THEME, BENTO_FONT_FAMILY } from "@/screens/hubs/components/create-hub";
+import {
+  BENTO_THEME,
+  BENTO_FONT_FAMILY,
+} from "@/screens/hubs/components/create-hub";
 import { colors } from "@/theme/colors";
 
 export const editHubStyles = StyleSheet.create({
@@ -257,6 +260,9 @@ export const editHubStyles = StyleSheet.create({
     color: BENTO_THEME.navy,
     includeFontPadding: false,
   },
+  pickerPlaceholderText: {
+    color: BENTO_THEME.slateLight,
+  },
   addScheduleBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -405,11 +411,14 @@ export const editHubStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 8,
     minHeight: 50,
-    backgroundColor: colors.navyDeep,
-    borderRadius: 14,
     paddingVertical: 14,
-    overflow: "hidden",
+    paddingHorizontal: 16,
+    backgroundColor: colors.navyDeep,
+    borderWidth: 1,
+    borderColor: colors.navyDeep,
+    borderRadius: 14,
   },
   saveBtnDisabled: {
     backgroundColor: colors.slate200,
@@ -419,7 +428,7 @@ export const editHubStyles = StyleSheet.create({
   saveBtnText: {
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 14,
-    lineHeight: 18,
+    lineHeight: 20,
     fontWeight: "700",
     color: colors.white,
     includeFontPadding: false,
@@ -427,7 +436,34 @@ export const editHubStyles = StyleSheet.create({
   saveBtnTextDisabled: {
     color: colors.slate600,
   },
+  footerSecondaryRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  resetBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 48,
+    backgroundColor: colors.slate50,
+    borderWidth: 1,
+    borderColor: BENTO_THEME.border,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    overflow: "hidden",
+  },
+  resetBtnText: {
+    fontFamily: BENTO_FONT_FAMILY,
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontWeight: "600",
+    color: BENTO_THEME.slate,
+    includeFontPadding: false,
+  },
   cancelBtn: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

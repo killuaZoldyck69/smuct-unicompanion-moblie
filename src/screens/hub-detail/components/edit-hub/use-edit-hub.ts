@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { Alert, Platform } from "react-native";
+import { Platform } from "react-native";
+import Toast from "react-native-toast-message";
 import type { DateTimePickerChangeEvent } from "@react-native-community/datetimepicker";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import {
@@ -27,6 +28,7 @@ import {
   formatSection,
   formatTermOffer,
   formatSemester,
+  resolveCanonicalDepartmentName,
 } from "@/screens/hubs/components/create-hub";
 import type {
   EditableHubDetails,
@@ -63,6 +65,66 @@ const EMPTY_FORM: EditHubFormState = {
 
 const EMPTY_EXAM_STATE: ExamState = { date: null, time: null, room: "" };
 
+function buildEditHubSnapshot(hubDetails: EditableHubDetails) {
+  const form: EditHubFormState = {
+    courseName: hubDetails.courseName ?? "",
+    courseCode: hubDetails.courseCode ?? "",
+    credit: hubDetails.credit != null ? String(hubDetails.credit) : "",
+    department: resolveCanonicalDepartmentName(hubDetails.department),
+    batch: hubDetails.batch ?? "",
+    section: hubDetails.section ?? "",
+    semesterNumber:
+      hubDetails.semesterNumber != null
+        ? String(hubDetails.semesterNumber)
+        : "",
+    termOffer: hubDetails.termOffer ?? "",
+    meetUrl: hubDetails.meetUrl ?? "",
+  };
+  return {
+    form,
+    schedules: parseScheduleBlocks(hubDetails),
+    midterm: parseExamState(hubDetails, "Midterm"),
+    final: parseExamState(hubDetails, "Final"),
+  };
+}
+
+function serializeEditState(
+  form: EditHubFormState,
+  schedules: ScheduleBlock[],
+  midterm: ExamState,
+  final: ExamState,
+): string {
+  return JSON.stringify({
+    form: {
+      courseName: form.courseName.trim(),
+      courseCode: form.courseCode.trim(),
+      credit: form.credit.trim(),
+      department: resolveCanonicalDepartmentName(form.department),
+      batch: form.batch.trim(),
+      section: form.section.trim(),
+      semesterNumber: form.semesterNumber.trim(),
+      termOffer: form.termOffer.trim(),
+      meetUrl: form.meetUrl.trim(),
+    },
+    schedules: schedules.map((s) => ({
+      day: s.day,
+      startTime: formatDateTo12hTime(s.startTime),
+      endTime: formatDateTo12hTime(s.endTime),
+      room: s.room.trim(),
+    })),
+    midterm: {
+      date: midterm.date ?? "",
+      time: midterm.time ?? "",
+      room: midterm.room.trim(),
+    },
+    final: {
+      date: final.date ?? "",
+      time: final.time ?? "",
+      room: final.room.trim(),
+    },
+  });
+}
+
 export function useEditHub({
   isVisible,
   isPending = false,
@@ -75,6 +137,7 @@ export function useEditHub({
   const [schedules, setSchedules] = useState<ScheduleBlock[]>([]);
   const [midterm, setMidterm] = useState<ExamState>(EMPTY_EXAM_STATE);
   const [final, setFinal] = useState<ExamState>(EMPTY_EXAM_STATE);
+  const [initialSignature, setInitialSignature] = useState<string | null>(null);
   const [activePicker, setActivePicker] = useState<DateTimePickerTarget | null>(null);
   const [activeDayPickerId, setActiveDayPickerId] = useState<string | null>(null);
 
@@ -88,24 +151,19 @@ export function useEditHub({
     if (!hubDetails || wasVisibleRef.current) return;
     wasVisibleRef.current = true;
 
-    setForm({
-      courseName: hubDetails.courseName ?? "",
-      courseCode: hubDetails.courseCode ?? "",
-      credit: hubDetails.credit != null ? String(hubDetails.credit) : "",
-      department: hubDetails.department ?? "",
-      batch: hubDetails.batch ?? "",
-      section: hubDetails.section ?? "",
-      semesterNumber:
-        hubDetails.semesterNumber != null
-          ? String(hubDetails.semesterNumber)
-          : "",
-      termOffer: hubDetails.termOffer ?? "",
-      meetUrl: hubDetails.meetUrl ?? "",
-    });
-
-    setSchedules(parseScheduleBlocks(hubDetails));
-    setMidterm(parseExamState(hubDetails, "Midterm"));
-    setFinal(parseExamState(hubDetails, "Final"));
+    const snapshot = buildEditHubSnapshot(hubDetails);
+    setInitialSignature(
+      serializeEditState(
+        snapshot.form,
+        snapshot.schedules,
+        snapshot.midterm,
+        snapshot.final,
+      ),
+    );
+    setForm(snapshot.form);
+    setSchedules(snapshot.schedules);
+    setMidterm(snapshot.midterm);
+    setFinal(snapshot.final);
   }, [isVisible, hubDetails]);
 
   const updateField = useCallback(
@@ -114,7 +172,6 @@ export function useEditHub({
         courseName: formatCourseName,
         courseCode: formatCourseCode,
         credit: formatCredit,
-        department: (v) => v.toUpperCase(),
         batch: formatBatch,
         section: formatSection,
         semesterNumber: formatSemester,
@@ -209,14 +266,100 @@ export function useEditHub({
       : parseTime12hToLocalDate(exam.time);
   }, [activePicker, schedules, midterm, final]);
 
+  const currentSignature = useMemo(
+    () => serializeEditState(form, schedules, midterm, final),
+    [form, schedules, midterm, final],
+  );
+
+  const hasUnsavedChanges = useMemo(
+    () => initialSignature !== null && currentSignature !== initialSignature,
+    [initialSignature, currentSignature],
+  );
+
+  const handleResetChanges = useCallback(() => {
+    if (!hubDetails) return;
+    if (!hasUnsavedChanges) {
+      Toast.show({
+        type: "info",
+        text1: "Already Up to Date",
+        text2: "All fields match the saved course hub details.",
+      });
+      return;
+    }
+
+    const snapshot = buildEditHubSnapshot(hubDetails);
+    setInitialSignature(
+      serializeEditState(
+        snapshot.form,
+        snapshot.schedules,
+        snapshot.midterm,
+        snapshot.final,
+      ),
+    );
+    setForm(snapshot.form);
+    setSchedules(snapshot.schedules);
+    setMidterm(snapshot.midterm);
+    setFinal(snapshot.final);
+    setActivePicker(null);
+    setActiveDayPickerId(null);
+
+    Toast.show({
+      type: "info",
+      text1: "Changes Cleared",
+      text2: "Restored original course hub details.",
+    });
+  }, [hubDetails, hasUnsavedChanges]);
+
   const handleSubmit = useCallback(() => {
     if (isPending) return;
 
     if (isOffline) {
-      Alert.alert(
-        "You're Offline",
-        "Please reconnect to the internet before saving course hub changes.",
-      );
+      Toast.show({
+        type: "error",
+        text1: "You're Offline",
+        text2:
+          "Please reconnect to the internet before saving course hub changes.",
+      });
+      return;
+    }
+
+    const trimmedCourseName = form.courseName.trim();
+    const canonicalDepartment = resolveCanonicalDepartmentName(form.department);
+    const trimmedBatch = form.batch.trim();
+
+    if (!trimmedCourseName) {
+      Toast.show({
+        type: "error",
+        text1: "Missing Course Name",
+        text2: "Please enter the course name before saving.",
+      });
+      return;
+    }
+
+    if (!canonicalDepartment) {
+      Toast.show({
+        type: "error",
+        text1: "Missing Department",
+        text2: "Please select a department from the list.",
+      });
+      return;
+    }
+
+    if (!trimmedBatch) {
+      Toast.show({
+        type: "error",
+        text1: "Missing Batch",
+        text2: "Please enter the batch number before saving.",
+      });
+      return;
+    }
+
+    if (!hasUnsavedChanges) {
+      Toast.show({
+        type: "info",
+        text1: "No Changes Made",
+        text2: "Update any field before saving changes.",
+      });
       return;
     }
 
@@ -228,10 +371,11 @@ export function useEditHub({
         parsedCredit <= 0 ||
         parsedCredit > MAX_HUB_CREDIT)
     ) {
-      Alert.alert(
-        "Invalid Credit",
-        `Credit must be a positive number up to ${MAX_HUB_CREDIT} (e.g. 3 or 1.5).`,
-      );
+      Toast.show({
+        type: "error",
+        text1: "Invalid Credit",
+        text2: `Credit must be a positive number up to ${MAX_HUB_CREDIT} (e.g. 3 or 1.5).`,
+      });
       return;
     }
 
@@ -243,10 +387,11 @@ export function useEditHub({
         parsedSemester <= 0 ||
         parsedSemester > MAX_HUB_SEMESTER)
     ) {
-      Alert.alert(
-        "Invalid Semester",
-        `Semester number must be a whole number between 1 and ${MAX_HUB_SEMESTER}.`,
-      );
+      Toast.show({
+        type: "error",
+        text1: "Invalid Semester",
+        text2: `Semester number must be a whole number between 1 and ${MAX_HUB_SEMESTER}.`,
+      });
       return;
     }
 
@@ -255,32 +400,42 @@ export function useEditHub({
     if (trimmedMeetUrl) {
       safeMeetUrl = normalizeSafeMeetUrl(trimmedMeetUrl);
       if (!safeMeetUrl) {
-        Alert.alert(
-          "Invalid Class Link",
-          "Please enter a valid http:// or https:// online classroom link.",
-        );
+        Toast.show({
+          type: "error",
+          text1: "Invalid Class Link",
+          text2:
+            "Please enter a valid http:// or https:// online classroom link.",
+        });
         return;
       }
     }
 
     const rangeCheck = validateScheduleTimeRanges(schedules);
     if (!rangeCheck.ok) {
-      Alert.alert("Invalid Class Time", rangeCheck.message);
+      Toast.show({
+        type: "error",
+        text1: "Invalid Class Time",
+        text2: rangeCheck.message || "Please check your weekly class times.",
+      });
       return;
     }
 
     const examCheck = validateExamDrafts(midterm, final);
     if (!examCheck.ok) {
-      Alert.alert("Invalid Exam Schedule", examCheck.message);
+      Toast.show({
+        type: "error",
+        text1: "Invalid Exam Schedule",
+        text2: examCheck.message || "Please check your exam date and time.",
+      });
       return;
     }
 
     const payload: EditHubPayload = {
-      courseName: form.courseName.trim(),
+      courseName: trimmedCourseName,
       courseCode: form.courseCode.trim() || undefined,
       credit: parsedCredit,
-      department: form.department.trim(),
-      batch: form.batch.trim(),
+      department: canonicalDepartment,
+      batch: trimmedBatch,
       section: form.section.trim() || undefined,
       semesterNumber: parsedSemester,
       termOffer: form.termOffer.trim() || undefined,
@@ -290,7 +445,16 @@ export function useEditHub({
     };
 
     onSubmit(payload);
-  }, [isPending, isOffline, form, schedules, midterm, final, onSubmit]);
+  }, [
+    isPending,
+    isOffline,
+    form,
+    schedules,
+    midterm,
+    final,
+    hasUnsavedChanges,
+    onSubmit,
+  ]);
 
   const isFormValid = useMemo(
     () => isEditFormValid(form.courseName, form.department, form.batch),
@@ -318,6 +482,8 @@ export function useEditHub({
     handlePickerDismiss,
     pickerDateValue,
     handleSubmit,
+    handleResetChanges,
+    hasUnsavedChanges,
     isFormValid,
   };
 }

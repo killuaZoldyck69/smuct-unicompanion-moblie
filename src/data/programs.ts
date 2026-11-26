@@ -567,3 +567,15 @@ export const SMUCT_PROGRAM_DEPARTMENTS: ProgramDepartmentOption[] = Object.entri
     faculty: getCleanFacultyName(prog?.faculty, name),
   };
 });
+
+export const resolveCanonicalDepartmentName = (raw?: string | null): string => {
+  const trimmed = raw?.trim() || "";
+  if (!trimmed) return "";
+  const normalized = trimmed.toLowerCase();
+  const match = SMUCT_PROGRAM_DEPARTMENTS.find(
+    (option) =>
+      option.name.toLowerCase() === normalized ||
+      option.code.toLowerCase() === normalized,
+  );
+  return match ? match.name : trimmed;
+};

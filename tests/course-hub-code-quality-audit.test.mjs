@@ -4,6 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { formatFileSize } from "../src/utils/file-format.ts";
+import {
+  SMUCT_PROGRAM_DEPARTMENTS,
+  resolveCanonicalDepartmentName,
+} from "../src/data/programs.ts";
 
 function readMobileFile(relPath) {
   return fs.readFileSync(path.resolve(process.cwd(), relPath), "utf8");
@@ -158,4 +162,133 @@ test("Option B decomposed Course Hub monoliths stay under 500 lines with zero an
     "src/screens/hub-detail/components/assessment-details/BulkGradingModal.tsx",
   );
   assert.equal(bulkModalSrc.includes("export type { BulkGradeEntry }"), true);
+});
+
+test("resolveCanonicalDepartmentName normalizes codes, names, casing, and unknown fallbacks", () => {
+  const cse = SMUCT_PROGRAM_DEPARTMENTS.find(
+    (d) => d.code.toUpperCase() === "CSE",
+  );
+  assert.ok(cse, "Expected CSE department in SMUCT_PROGRAM_DEPARTMENTS");
+
+  assert.equal(resolveCanonicalDepartmentName("cse"), cse.name);
+  assert.equal(resolveCanonicalDepartmentName("  CSE "), cse.name);
+  assert.equal(
+    resolveCanonicalDepartmentName(cse.name.toLowerCase()),
+    cse.name,
+  );
+  assert.equal(resolveCanonicalDepartmentName("  "), "");
+  assert.equal(resolveCanonicalDepartmentName(null), "");
+  assert.equal(resolveCanonicalDepartmentName(" Custom Dept "), "Custom Dept");
+});
+
+test("Course Hub DepartmentPicker, layered Toasts, and Modal StatusBar fixes stay intact", () => {
+  const pickerSrc = readMobileFile(
+    "src/screens/hubs/components/create-hub/components/DepartmentPickerModal.tsx",
+  );
+  for (const token of [
+    "statusBarTranslucent",
+    "navigationBarTranslucent",
+    "useModalStatusBar",
+    "ModalKeyboardAvoidingView",
+    "SMUCT_PROGRAM_DEPARTMENTS",
+  ]) {
+    assert.equal(
+      pickerSrc.includes(token),
+      true,
+      `Expected ${token} in DepartmentPickerModal.tsx`,
+    );
+  }
+
+  for (const sectionPath of [
+    "src/screens/hubs/components/create-hub/components/CohortSection.tsx",
+    "src/screens/hub-detail/components/edit-hub/components/CohortTermSection.tsx",
+  ]) {
+    const src = readMobileFile(sectionPath);
+    assert.equal(
+      src.includes("DepartmentPickerModal"),
+      true,
+      `Expected DepartmentPickerModal in ${sectionPath}`,
+    );
+    assert.equal(
+      src.includes("resolveCanonicalDepartmentName"),
+      true,
+      `Expected resolveCanonicalDepartmentName in ${sectionPath}`,
+    );
+  }
+
+  for (const modalPath of [
+    "src/screens/hubs/components/create-hub-modal.tsx",
+    "src/screens/hub-detail/components/edit-hub/EditHubModal.tsx",
+  ]) {
+    const src = readMobileFile(modalPath);
+    for (const token of [
+      "useModalStatusBar",
+      "navigationBarTranslucent",
+      "<Toast",
+      "toastConfig",
+      "isVisible &&",
+    ]) {
+      assert.equal(
+        src.includes(token),
+        true,
+        `Expected ${token} in ${modalPath}`,
+      );
+    }
+  }
+
+  for (const modalPath of [
+    "src/screens/hub-detail/components/hub-options-modal.tsx",
+    "src/screens/hubs/components/hubs-settings-modal.tsx",
+    "src/screens/hub-detail/components/edit-class-link-modal.tsx",
+    "src/screens/hubs/components/create-hub/components/DayPickerModal.tsx",
+  ]) {
+    const src = readMobileFile(modalPath);
+    assert.equal(
+      src.includes("useModalStatusBar"),
+      true,
+      `Expected useModalStatusBar in ${modalPath}`,
+    );
+    assert.equal(
+      /isVisible\s*&&\s*<ExpoStatusBar|visible\s*&&\s*<ExpoStatusBar/.test(src),
+      true,
+      `Expected conditional ExpoStatusBar in ${modalPath}`,
+    );
+  }
+
+  const editHookSrc = readMobileFile(
+    "src/screens/hub-detail/components/edit-hub/use-edit-hub.ts",
+  );
+  assert.equal(editHookSrc.includes("Alert.alert"), false);
+  assert.equal(editHookSrc.includes("department: (v) => v.toUpperCase()"), false);
+  assert.equal(editHookSrc.includes("handleResetChanges"), true);
+  assert.equal(editHookSrc.includes("hasUnsavedChanges"), true);
+  assert.equal(editHookSrc.includes("Toast.show"), true);
+
+  const footerSrc = readMobileFile(
+    "src/screens/hub-detail/components/edit-hub/components/FooterActions.tsx",
+  );
+  assert.equal(footerSrc.includes("onReset"), true);
+  assert.equal(footerSrc.includes("Reset Changes"), true);
+  assert.equal(footerSrc.includes("saveBtnWrapper"), false);
+  assert.equal(footerSrc.includes("foreground: true"), false);
+
+  for (const modalPath of [
+    "src/screens/hubs/components/create-hub-modal.tsx",
+    "src/screens/hub-detail/components/edit-hub/EditHubModal.tsx",
+  ]) {
+    const src = readMobileFile(modalPath);
+    assert.equal(
+      src.includes("useStatusBarSyncedModalVisible(isVisible)"),
+      true,
+      `Expected status-bar-synced native visibility in ${modalPath}`,
+    );
+    assert.equal(src.includes("visible={nativeVisible}"), true);
+  }
+
+  const hubDetailSrc = readMobileFile("src/screens/hub-detail/index.tsx");
+  assert.equal(hubDetailSrc.includes("resolveHubDetailBackHref"), true);
+  assert.equal(hubDetailSrc.includes("router.back()"), false);
+
+  const statusBarHookSrc = readMobileFile("src/hooks/use-modal-status-bar.ts");
+  assert.equal(statusBarHookSrc.includes("setBackgroundColor"), false);
 });

@@ -15,6 +15,7 @@ import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import Toast from "react-native-toast-message";
 import { normalizeSafeMeetUrl } from "@/screens/schedule/schedule-logic";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
@@ -63,6 +64,7 @@ export default function EditClassLinkModal({
   isTogglePending = false,
 }: Props) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(isVisible, "light-content", "dark-content");
   const [url, setUrl] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const busy = isPending || isTogglePending;
@@ -156,7 +158,7 @@ export default function EditClassLinkModal({
       statusBarTranslucent
       navigationBarTranslucent
     >
-      <ExpoStatusBar style="light" />
+      {isVisible && <ExpoStatusBar style="light" />}
       <View
         style={[
           styles.overlay,
