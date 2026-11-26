@@ -196,15 +196,10 @@ export interface CreateResourceInput {
 export interface CreateAnnouncementInput {
   title?: string;
   content: string;
-  attachedLinkUrl?: string;
-  attachedLinkTitle?: string;
-  attachments?: AttachmentItem[];
-  links?: LinkItem[];
-}
-
-export interface CreateDiscussionInput {
-  title: string;
-  content: string;
+  attachedLinkUrl?: string | null;
+  attachedLinkTitle?: string | null;
+  attachments?: AttachmentItem[] | null;
+  links?: LinkItem[] | null;
 }
 
 export interface SubmitReviewInput {

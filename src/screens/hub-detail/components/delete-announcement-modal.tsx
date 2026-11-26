@@ -5,13 +5,13 @@ import {
   StyleSheet,
   TouchableOpacity,
   Modal,
-  Platform,
   ActivityIndicator,
-  StatusBar,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { fontFamily } from "@/theme/typography";
+import { stripHtmlToPlainPreview } from "./stream/stream-logic";
 
 const BENTO = {
   card: "#ffffff",
@@ -44,25 +44,20 @@ export default function DeleteAnnouncementModal({
   const insets = useSafeAreaInsets();
 
   const previewSnippet =
-    announcementContent && announcementContent.trim().length > 0
-      ? announcementContent.trim().length > 120
-        ? `${announcementContent.trim().substring(0, 120)}...`
-        : announcementContent.trim()
-      : null;
+    stripHtmlToPlainPreview(announcementContent, 120) || null;
 
   return (
     <Modal
       visible={isVisible}
       animationType="fade"
       transparent={true}
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (!isPending) onClose();
+      }}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <ExpoStatusBar style="light" />
       <View
         style={[
           styles.overlay,

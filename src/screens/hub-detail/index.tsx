@@ -599,6 +599,8 @@ export function HubDetail({ hubId }: HubDetailProps) {
             myRole={myRole}
             isTeacher={isTeacher}
             isCR={isCR}
+            isArchived={isArchived}
+            isAdmin={isAdmin}
           />
         )}
 

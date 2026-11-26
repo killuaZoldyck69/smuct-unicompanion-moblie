@@ -79,15 +79,10 @@ export interface CreateResourceInput {
 export interface CreateAnnouncementInput {
   title?: string;
   content: string;
-  attachedLinkUrl?: string;
-  attachedLinkTitle?: string;
-  attachments?: AttachmentItem[];
-  links?: LinkItem[];
-}
-
-export interface CreateDiscussionInput {
-  title: string;
-  content: string;
+  attachedLinkUrl?: string | null;
+  attachedLinkTitle?: string | null;
+  attachments?: AttachmentItem[] | null;
+  links?: LinkItem[] | null;
 }
 
 export interface SubmitReviewInput {
@@ -411,9 +406,15 @@ export const deleteResource = async (hubId: string, resourceId: string) => {
 };
 export const deleteResourceAPI = deleteResource;
 
-// Announcements & Discussions
-export const getAnnouncements = async (hubId: string) => {
-  const res = await api.get(`/hubs/${hubId}/announcements`);
+// Announcements
+export const getAnnouncements = async (
+  hubId: string,
+  signal?: AbortSignal,
+) => {
+  const res = await api.get(`/hubs/${hubId}/announcements`, {
+    timeout: HUB_API_TIMEOUT_MS,
+    signal,
+  });
   return res.data?.data || [];
 };
 export const getAnnouncementsAPI = getAnnouncements;
@@ -422,7 +423,9 @@ export const createAnnouncement = async (
   hubId: string,
   data: CreateAnnouncementInput,
 ) => {
-  const res = await api.post(`/hubs/${hubId}/announcements`, data);
+  const res = await api.post(`/hubs/${hubId}/announcements`, data, {
+    timeout: HUB_API_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
 export const createAnnouncementAPI = createAnnouncement;
@@ -435,6 +438,7 @@ export const updateAnnouncement = async (
   const res = await api.patch(
     `/hubs/${hubId}/announcements/${announcementId}`,
     data,
+    { timeout: HUB_API_TIMEOUT_MS },
   );
   return res.data?.data;
 };
@@ -446,6 +450,7 @@ export const deleteAnnouncement = async (
 ) => {
   const res = await api.delete(
     `/hubs/${hubId}/announcements/${announcementId}`,
+    { timeout: HUB_API_TIMEOUT_MS },
   );
   return res.data?.data;
 };
@@ -460,6 +465,7 @@ export const addAnnouncementComment = async (
   const res = await api.post(
     `/hubs/${hubId}/announcements/${announcementId}/comments`,
     { content, parentId: parentId || undefined },
+    { timeout: HUB_API_TIMEOUT_MS },
   );
   return res.data?.data;
 };
@@ -474,6 +480,7 @@ export const updateAnnouncementComment = async (
   const res = await api.patch(
     `/hubs/${hubId}/announcements/${announcementId}/comments/${commentId}`,
     { content },
+    { timeout: HUB_API_TIMEOUT_MS },
   );
   return res.data?.data;
 };
@@ -486,38 +493,11 @@ export const deleteAnnouncementComment = async (
 ) => {
   const res = await api.delete(
     `/hubs/${hubId}/announcements/${announcementId}/comments/${commentId}`,
+    { timeout: HUB_API_TIMEOUT_MS },
   );
   return res.data?.data;
 };
 export const deleteAnnouncementCommentAPI = deleteAnnouncementComment;
-
-export const getDiscussions = async (hubId: string) => {
-  const res = await api.get(`/hubs/${hubId}/discussions`);
-  return res.data?.data || [];
-};
-export const getDiscussionsAPI = getDiscussions;
-
-export const createDiscussion = async (
-  hubId: string,
-  data: CreateDiscussionInput,
-) => {
-  const res = await api.post(`/hubs/${hubId}/discussions`, data);
-  return res.data?.data;
-};
-export const createDiscussionAPI = createDiscussion;
-
-export const replyDiscussion = async (
-  hubId: string,
-  discussionId: string,
-  content: string,
-) => {
-  const res = await api.post(
-    `/hubs/${hubId}/discussions/${discussionId}/reply`,
-    { content },
-  );
-  return res.data?.data;
-};
-export const replyDiscussionAPI = replyDiscussion;
 
 // Reviews
 export const getReviews = async (hubId: string) => {

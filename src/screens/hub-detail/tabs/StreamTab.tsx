@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -6,17 +6,19 @@ import {
   FlatList,
   TouchableOpacity,
   RefreshControl,
-  Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { formatCourseFolderName } from "@/services/google-drive-service";
-import { useQueryClient } from "@tanstack/react-query";
 import Toast from "react-native-toast-message";
 
 import AnnouncementCard from "../components/announcement-card";
 import CreateAnnouncementModal from "../components/create-announcement-modal";
 import DeleteAnnouncementModal from "../components/delete-announcement-modal";
 import CourseHubSkeleton from "../components/course-hub-skeleton";
+import {
+  classifyStreamError,
+  resolveStreamPermissions,
+} from "../components/stream/stream-logic";
 import {
   useAnnouncements,
   useCreateAnnouncement,
@@ -26,6 +28,8 @@ import {
   useUpdateAnnouncementComment,
   useDeleteAnnouncementComment,
 } from "@/features/hubs/useHubs";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 interface StreamTabProps {
@@ -36,6 +40,8 @@ interface StreamTabProps {
   myRole?: string;
   isTeacher?: boolean;
   isCR?: boolean;
+  isArchived?: boolean;
+  isAdmin?: boolean;
   hubDetails?: any;
 }
 
@@ -47,23 +53,33 @@ export default function StreamTab({
   myRole,
   isTeacher,
   isCR,
+  isArchived = false,
+  isAdmin = false,
   hubDetails,
 }: StreamTabProps) {
   const courseTitle = formatCourseFolderName(hubDetails);
-  const queryClient = useQueryClient();
+  const { isOffline } = useNetworkStatus();
+  const effectiveArchived = Boolean(isArchived || hubDetails?.isArchived);
+  const permissions = resolveStreamPermissions({
+    myRole,
+    isTeacher,
+    isCR,
+    isAdmin,
+    isArchived: effectiveArchived,
+  });
 
-  const effectiveIsTeacher = Boolean(
-    isTeacher || (myRole || "").toUpperCase() === "TEACHER",
-  );
-  const effectiveIsCR = Boolean(isCR || (myRole || "").toUpperCase() === "CR");
   const canPost =
-    canPostAnnouncement !== undefined
-      ? canPostAnnouncement
-      : effectiveIsTeacher || effectiveIsCR;
+    !permissions.isReadOnly &&
+    (canPostAnnouncement !== undefined
+      ? canPostAnnouncement && canManage
+      : permissions.canPostAnnouncement);
 
   const {
     data: announcements,
     isLoading,
+    isError,
+    error,
+    refetch,
     isRefetching,
   } = useAnnouncements(hubId);
   const createMutation = useCreateAnnouncement(hubId);
@@ -76,155 +92,329 @@ export default function StreamTab({
   const [isComposerVisible, setIsComposerVisible] = useState(false);
   const [editingItem, setEditingItem] = useState<any | null>(null);
   const [deletingItem, setDeletingItem] = useState<any | null>(null);
+  const mutationInFlightRef = useRef(false);
 
-  const handleCreateAnnouncement = (payload: any) => {
+  const showReadOnlyError = useCallback(() => {
+    Toast.show({
+      type: "error",
+      text1: "Read-Only Course Hub",
+      text2: effectiveArchived
+        ? "Archived Course Hubs cannot be modified."
+        : "Administrators have read-only access.",
+    });
+  }, [effectiveArchived]);
+
+  const showOfflineError = useCallback(() => {
+    Toast.show({
+      type: "error",
+      text1: "You are offline",
+      text2: "Check your internet connection and try again.",
+    });
+  }, []);
+
+  const handleCreateAnnouncement = async (payload: any) => {
+    if (mutationInFlightRef.current) return;
+    if (permissions.isReadOnly) {
+      showReadOnlyError();
+      throw new Error("Course Hub is read-only");
+    }
     if (!canPost) {
       Toast.show({
         type: "error",
         text1: "Permission Denied",
         text2: "Only Teachers and student CRs can post announcements.",
       });
-      return;
+      throw new Error("Permission Denied");
     }
-    createMutation.mutate(payload, {
-      onSuccess: () => {
-        setIsComposerVisible(false);
-        Toast.show({ type: "success", text1: "Announcement Posted" });
-      },
-      onError: (err: any) => {
-        Toast.show({
-          type: "error",
-          text1: "Failed to post announcement",
-          text2: err.response?.data?.message || err.message,
-        });
-      },
-    });
+    if (isOffline) {
+      showOfflineError();
+      throw new Error("Offline");
+    }
+
+    mutationInFlightRef.current = true;
+    try {
+      await createMutation.mutateAsync(payload);
+      setIsComposerVisible(false);
+      Toast.show({ type: "success", text1: "Announcement Posted" });
+    } catch (err: unknown) {
+      Toast.show({
+        type: "error",
+        text1: "Failed to post announcement",
+        text2: extractApiErrorMessage(err, "Could not publish announcement."),
+      });
+      throw err;
+    } finally {
+      mutationInFlightRef.current = false;
+    }
   };
 
-  const handleUpdateAnnouncement = (payload: any) => {
-    if (!editingItem) return;
-    updateMutation.mutate(
-      {
+  const handleUpdateAnnouncement = async (payload: any) => {
+    if (!editingItem || mutationInFlightRef.current) return;
+    if (permissions.isReadOnly) {
+      showReadOnlyError();
+      throw new Error("Course Hub is read-only");
+    }
+    if (isOffline) {
+      showOfflineError();
+      throw new Error("Offline");
+    }
+
+    mutationInFlightRef.current = true;
+    try {
+      await updateMutation.mutateAsync({
         announcementId: editingItem.id,
         data: payload,
-      },
-      {
-        onSuccess: () => {
-          setEditingItem(null);
-          setIsComposerVisible(false);
-          Toast.show({ type: "success", text1: "Announcement Updated" });
-        },
-        onError: (err: any) => {
-          Toast.show({
-            type: "error",
-            text1: "Update Failed",
-            text2: err.response?.data?.message || err.message,
-          });
-        },
-      },
-    );
+      });
+      setEditingItem(null);
+      setIsComposerVisible(false);
+      Toast.show({ type: "success", text1: "Announcement Updated" });
+    } catch (err: unknown) {
+      Toast.show({
+        type: "error",
+        text1: "Update Failed",
+        text2: extractApiErrorMessage(err, "Could not update announcement."),
+      });
+      throw err;
+    } finally {
+      mutationInFlightRef.current = false;
+    }
   };
 
-  const handleConfirmDelete = () => {
-    if (!deletingItem) return;
-    deleteMutation.mutate(deletingItem.id, {
-      onSuccess: () => {
-        setDeletingItem(null);
-        Toast.show({ type: "success", text1: "Announcement Deleted" });
-      },
-      onError: (err: any) => {
+  const handleConfirmDelete = async () => {
+    if (!deletingItem || mutationInFlightRef.current) return;
+    if (permissions.isReadOnly) {
+      showReadOnlyError();
+      return;
+    }
+    if (isOffline) {
+      showOfflineError();
+      return;
+    }
+
+    mutationInFlightRef.current = true;
+    try {
+      await deleteMutation.mutateAsync(deletingItem.id);
+      setDeletingItem(null);
+      Toast.show({ type: "success", text1: "Announcement Deleted" });
+    } catch (err: unknown) {
+      Toast.show({
+        type: "error",
+        text1: "Delete Failed",
+        text2: extractApiErrorMessage(err, "Could not delete announcement."),
+      });
+    } finally {
+      mutationInFlightRef.current = false;
+    }
+  };
+
+  const handleAddComment = useCallback(
+    async (
+      announcementId: string,
+      content: string,
+      parentId?: string | null,
+    ): Promise<boolean> => {
+      if (mutationInFlightRef.current) return false;
+      if (permissions.isReadOnly) {
+        showReadOnlyError();
+        return false;
+      }
+      if (isOffline) {
+        showOfflineError();
+        return false;
+      }
+
+      mutationInFlightRef.current = true;
+      try {
+        await commentMutation.mutateAsync({
+          announcementId,
+          content,
+          parentId,
+        });
+        Toast.show({
+          type: "success",
+          text1: parentId ? "Reply posted" : "Comment added",
+        });
+        return true;
+      } catch (err: unknown) {
         Toast.show({
           type: "error",
-          text1: "Delete Failed",
-          text2: err.response?.data?.message || err.message,
+          text1: parentId ? "Failed to post reply" : "Failed to add comment",
+          text2: extractApiErrorMessage(err, "Could not post your comment."),
         });
-      },
-    });
-  };
+        return false;
+      } finally {
+        mutationInFlightRef.current = false;
+      }
+    },
+    [
+      commentMutation,
+      isOffline,
+      permissions.isReadOnly,
+      showReadOnlyError,
+      showOfflineError,
+    ],
+  );
 
-  const handleAddComment = (
-    announcementId: string,
-    content: string,
-    parentId?: string | null,
-  ) => {
-    commentMutation.mutate(
-      {
-        announcementId,
-        content,
-        parentId,
-      },
-      {
-        onSuccess: () => {
-          Toast.show({
-            type: "success",
-            text1: parentId ? "Reply posted" : "Comment added",
-          });
-        },
-        onError: (err: any) => {
-          Toast.show({
-            type: "error",
-            text1: parentId ? "Failed to post reply" : "Failed to add comment",
-            text2: err.response?.data?.message || err.message,
-          });
-        },
-      },
-    );
-  };
+  const handleEditComment = useCallback(
+    async (
+      announcementId: string,
+      commentId: string,
+      content: string,
+    ): Promise<boolean> => {
+      if (mutationInFlightRef.current) return false;
+      if (permissions.isReadOnly) {
+        showReadOnlyError();
+        return false;
+      }
+      if (isOffline) {
+        showOfflineError();
+        return false;
+      }
 
-  const handleEditComment = (
-    announcementId: string,
-    commentId: string,
-    content: string,
-  ) => {
-    updateCommentMutation.mutate(
-      {
-        announcementId,
-        commentId,
-        content,
-      },
-      {
-        onSuccess: () => {
-          Toast.show({ type: "success", text1: "Comment updated" });
-        },
-        onError: (err: any) => {
-          Toast.show({
-            type: "error",
-            text1: "Failed to update comment",
-            text2: err.response?.data?.message || err.message,
-          });
-        },
-      },
-    );
-  };
+      mutationInFlightRef.current = true;
+      try {
+        await updateCommentMutation.mutateAsync({
+          announcementId,
+          commentId,
+          content,
+        });
+        Toast.show({ type: "success", text1: "Comment updated" });
+        return true;
+      } catch (err: unknown) {
+        Toast.show({
+          type: "error",
+          text1: "Failed to update comment",
+          text2: extractApiErrorMessage(err, "Could not update comment."),
+        });
+        return false;
+      } finally {
+        mutationInFlightRef.current = false;
+      }
+    },
+    [
+      updateCommentMutation,
+      isOffline,
+      permissions.isReadOnly,
+      showReadOnlyError,
+      showOfflineError,
+    ],
+  );
 
-  const handleDeleteComment = (announcementId: string, commentId: string) => {
-    deleteCommentMutation.mutate(
-      {
-        announcementId,
-        commentId,
-      },
-      {
-        onSuccess: () => {
-          Toast.show({ type: "success", text1: "Comment deleted" });
-        },
-        onError: (err: any) => {
-          Toast.show({
-            type: "error",
-            text1: "Failed to delete comment",
-            text2: err.response?.data?.message || err.message,
-          });
-        },
-      },
-    );
-  };
+  const handleDeleteComment = useCallback(
+    async (announcementId: string, commentId: string): Promise<boolean> => {
+      if (mutationInFlightRef.current) return false;
+      if (permissions.isReadOnly) {
+        showReadOnlyError();
+        return false;
+      }
+      if (isOffline) {
+        showOfflineError();
+        return false;
+      }
+
+      mutationInFlightRef.current = true;
+      try {
+        await deleteCommentMutation.mutateAsync({
+          announcementId,
+          commentId,
+        });
+        Toast.show({ type: "success", text1: "Comment deleted" });
+        return true;
+      } catch (err: unknown) {
+        Toast.show({
+          type: "error",
+          text1: "Failed to delete comment",
+          text2: extractApiErrorMessage(err, "Could not delete comment."),
+        });
+        return false;
+      } finally {
+        mutationInFlightRef.current = false;
+      }
+    },
+    [
+      deleteCommentMutation,
+      isOffline,
+      permissions.isReadOnly,
+      showReadOnlyError,
+      showOfflineError,
+    ],
+  );
 
   const announcementList = Array.isArray(announcements) ? announcements : [];
+  const isCommentBusy =
+    commentMutation.isPending ||
+    updateCommentMutation.isPending ||
+    deleteCommentMutation.isPending;
+
+  const renderAnnouncementItem = useCallback(
+    ({ item }: { item: any }) => (
+      <AnnouncementCard
+        item={item}
+        currentUserId={currentUserId}
+        myRole={myRole}
+        isTeacher={permissions.effectiveIsTeacher}
+        isCR={permissions.effectiveIsCR}
+        isArchived={effectiveArchived}
+        isAdmin={isAdmin}
+        onAddComment={handleAddComment}
+        onEditComment={handleEditComment}
+        onDeleteComment={handleDeleteComment}
+        isAddingComment={isCommentBusy}
+        onEditPress={(ann) => {
+          setEditingItem(ann);
+          setIsComposerVisible(true);
+        }}
+        onDeletePress={(ann) => setDeletingItem(ann)}
+      />
+    ),
+    [
+      currentUserId,
+      myRole,
+      permissions.effectiveIsTeacher,
+      permissions.effectiveIsCR,
+      effectiveArchived,
+      isAdmin,
+      handleAddComment,
+      handleEditComment,
+      handleDeleteComment,
+      isCommentBusy,
+    ],
+  );
+
+  const streamErrorInfo = isError ? classifyStreamError(error, isOffline) : null;
 
   return (
     <View style={styles.container}>
       {/* Stream Feed */}
       {isLoading ? (
         <CourseHubSkeleton variant="stream" />
+      ) : streamErrorInfo && announcementList.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <View style={[styles.emptyIconBox, styles.errorIconBox]}>
+            <Feather
+              name={isOffline ? "wifi-off" : "alert-circle"}
+              size={30}
+              color="#dc2626"
+            />
+          </View>
+          <Text style={styles.emptyTitle}>{streamErrorInfo.title}</Text>
+          <Text style={styles.emptySubtitle}>{streamErrorInfo.message}</Text>
+          <TouchableOpacity
+            style={styles.emptyActionBtn}
+            onPress={() => refetch()}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading announcements"
+          >
+            <Feather
+              name="refresh-cw"
+              size={15}
+              color="#ffffff"
+              style={{ marginRight: 6 }}
+            />
+            <Text style={styles.emptyActionText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
       ) : announcementList.length === 0 ? (
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIconBox}>
@@ -258,6 +448,9 @@ export default function StreamTab({
         <FlatList
           data={announcementList}
           keyExtractor={(item) => item.id}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
           ListHeaderComponent={
             canPost ? (
               <View style={styles.headerActionRow}>
@@ -285,38 +478,14 @@ export default function StreamTab({
               </View>
             ) : null
           }
-          renderItem={({ item }) => (
-            <AnnouncementCard
-              item={item}
-              currentUserId={currentUserId}
-              canManage={canManage}
-              myRole={myRole}
-              isTeacher={effectiveIsTeacher}
-              isCR={effectiveIsCR}
-              onAddComment={handleAddComment}
-              onEditComment={handleEditComment}
-              onDeleteComment={handleDeleteComment}
-              isAddingComment={
-                commentMutation.isPending ||
-                updateCommentMutation.isPending ||
-                deleteCommentMutation.isPending
-              }
-              onEditPress={(ann) => {
-                setEditingItem(ann);
-                setIsComposerVisible(true);
-              }}
-              onDeletePress={(ann) => setDeletingItem(ann)}
-            />
-          )}
+          renderItem={renderAnnouncementItem}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
               refreshing={isRefetching}
               onRefresh={() => {
-                queryClient.invalidateQueries({
-                  queryKey: ["announcements", hubId],
-                });
+                refetch();
               }}
               tintColor="#0f172a"
             />
@@ -407,6 +576,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 16,
+  },
+  errorIconBox: {
+    backgroundColor: "#fee2e2",
   },
   emptyTitle: {
     fontFamily: titleFontFamily,

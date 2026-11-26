@@ -36,9 +36,6 @@ import {
   addAnnouncementCommentAPI,
   updateAnnouncementCommentAPI,
   deleteAnnouncementCommentAPI,
-  getDiscussionsAPI,
-  createDiscussionAPI,
-  replyDiscussionAPI,
   getReviewsAPI,
   submitReviewAPI,
   editReviewAPI,
@@ -59,7 +56,6 @@ import {
   SubmitAssessmentInput,
   CreateResourceInput,
   CreateAnnouncementInput,
-  CreateDiscussionInput,
   SubmitReviewInput,
   EditReviewInput,
 } from "./types";
@@ -380,10 +376,11 @@ export const useDeleteResource = (hubId: string) => {
 
 // --- Content Hooks ---
 export const useAnnouncements = (hubId: string) => {
+  const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["announcements", hubId],
-    queryFn: () => getAnnouncementsAPI(hubId),
-    enabled: !!hubId,
+    queryFn: ({ signal }) => getAnnouncementsAPI(hubId, signal),
+    enabled: isAuthenticated && !!hubId,
   });
 };
 
@@ -479,35 +476,6 @@ export const useDeleteAnnouncementComment = (hubId: string) => {
       deleteAnnouncementCommentAPI(hubId, announcementId, commentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["announcements", hubId] });
-    },
-  });
-};
-
-export const useDiscussions = (hubId: string) => {
-  return useQuery({
-    queryKey: ["discussions", hubId],
-    queryFn: () => getDiscussionsAPI(hubId),
-    enabled: !!hubId,
-  });
-};
-
-export const useCreateDiscussion = (hubId: string) => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (data: CreateDiscussionInput) => createDiscussionAPI(hubId, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["discussions", hubId] });
-    },
-  });
-};
-
-export const useReplyDiscussion = (hubId: string) => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ discussionId, content }: { discussionId: string; content: string }) =>
-      replyDiscussionAPI(hubId, discussionId, content),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["discussions", hubId] });
     },
   });
 };

@@ -1,22 +1,26 @@
-import React, { memo, useState, useRef } from "react";
+import React, { memo, useState, useRef, useEffect, useCallback } from "react";
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  Image,
-  Platform,
   ActivityIndicator,
-  Alert,
   Modal,
   Dimensions,
 } from "react-native";
+import { Image } from "expo-image";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import { formatDateTime12h, formatCardDateTime } from "@/utils/date-formatter";
 import { RichNoticeText } from "@/screens/notices/components/rich-notice-text";
 import { openDocumentOrLink } from "./materials/file-actions";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import {
+  MAX_COMMENT_LENGTH,
+  resolveCommentPermissions,
+  resolveStreamPermissions,
+} from "./stream/stream-logic";
+import { fontFamily } from "@/theme/typography";
 
 const BENTO_COLORS = {
   deepNavy: "#131b2e",
@@ -37,25 +41,26 @@ const BENTO_COLORS = {
 interface Props {
   item: any;
   currentUserId?: string;
-  canManage?: boolean;
   myRole?: string;
   isTeacher?: boolean;
   isCR?: boolean;
+  isArchived?: boolean;
+  isAdmin?: boolean;
   onCommentPress?: (item: any) => void;
   onAddComment?: (
     announcementId: string,
     content: string,
     parentId?: string | null,
-  ) => void;
+  ) => Promise<boolean> | void;
   onEditComment?: (
     announcementId: string,
     commentId: string,
     content: string,
-  ) => void;
+  ) => Promise<boolean> | void;
   onDeleteComment?: (
     announcementId: string,
     commentId: string,
-  ) => void;
+  ) => Promise<boolean> | void;
   isAddingComment?: boolean;
   onEditPress?: (item: any) => void;
   onDeletePress?: (item: any) => void;
@@ -64,10 +69,11 @@ interface Props {
 const AnnouncementCard = ({
   item,
   currentUserId,
-  canManage,
   myRole,
   isTeacher,
   isCR,
+  isArchived = false,
+  isAdmin = false,
   onCommentPress,
   onAddComment,
   onEditComment,
@@ -86,6 +92,7 @@ const AnnouncementCard = ({
     id: string;
     originalContent: string;
   } | null>(null);
+  const [pendingDeleteCommentId, setPendingDeleteCommentId] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [menuCoords, setMenuCoords] = useState<{ top: number; right: number }>({
     top: 0,
@@ -93,30 +100,47 @@ const AnnouncementCard = ({
   });
   const commentInputRef = useRef<TextInput>(null);
   const moreBtnRef = useRef<View>(null);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const normalizedRole = (myRole || "").toUpperCase();
-  const effectiveIsTeacher = Boolean(
-    isTeacher || normalizedRole === "TEACHER",
-  );
-  const effectiveIsCR = Boolean(
-    isCR || normalizedRole === "CR",
-  );
-  const canReply = effectiveIsTeacher || effectiveIsCR;
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current) {
+        clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
 
-  const handleOpenCommentInput = () => {
-    setIsCommentsExpanded(true);
-    setTimeout(() => {
+  const scheduleCommentFocus = useCallback(() => {
+    if (focusTimerRef.current) {
+      clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = setTimeout(() => {
       commentInputRef.current?.focus();
     }, 120);
+  }, []);
+
+  const permissions = resolveStreamPermissions({
+    myRole,
+    isTeacher,
+    isCR,
+    isAdmin,
+    isArchived,
+    currentUserId,
+    creatorId: item.creatorId || item.creator?.id || null,
+  });
+
+  const handleOpenCommentInput = () => {
+    if (!permissions.canAddComment) return;
+    setIsCommentsExpanded(true);
+    scheduleCommentFocus();
   };
 
   const handleStartReply = (commentId: string, authorName: string) => {
+    if (!permissions.canReplyToComment) return;
     setEditingComment(null);
     setReplyTarget({ commentId, authorName });
     setIsCommentsExpanded(true);
-    setTimeout(() => {
-      commentInputRef.current?.focus();
-    }, 120);
+    scheduleCommentFocus();
   };
 
   const handleCancelReply = () => {
@@ -124,13 +148,12 @@ const AnnouncementCard = ({
   };
 
   const handleStartEditComment = (commentId: string, text: string) => {
+    if (permissions.isReadOnly) return;
     setReplyTarget(null);
     setEditingComment({ id: commentId, originalContent: text });
     setCommentText(text);
     setIsCommentsExpanded(true);
-    setTimeout(() => {
-      commentInputRef.current?.focus();
-    }, 120);
+    scheduleCommentFocus();
   };
 
   const handleCancelEdit = () => {
@@ -139,32 +162,21 @@ const AnnouncementCard = ({
   };
 
   const handleConfirmDeleteComment = (commentId: string) => {
-    Alert.alert(
-      "Delete Comment",
-      "Are you sure you want to delete this comment? This action cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            onDeleteComment?.(item.id, commentId);
-          },
-        },
-      ],
-    );
+    if (permissions.isReadOnly) return;
+    setPendingDeleteCommentId(commentId);
   };
 
-  const isAuthor = Boolean(
-    currentUserId &&
-      (item.creatorId === currentUserId || item.creator?.id === currentUserId),
-  );
+  const handleExecuteDeleteComment = async () => {
+    if (!pendingDeleteCommentId) return;
+    const targetId = pendingDeleteCommentId;
+    const ok = await onDeleteComment?.(item.id, targetId);
+    if (ok !== false) {
+      setPendingDeleteCommentId(null);
+    }
+  };
 
-  // Teacher can edit and delete own notices and CR's notices.
-  // CR can only edit and delete their own notices (not teacher notices).
-  // Other students cannot edit or delete any notices.
-  const canEditAnnouncement = effectiveIsTeacher || (effectiveIsCR && isAuthor);
-  const canDeleteAnnouncement = effectiveIsTeacher || (effectiveIsCR && isAuthor);
+  const canEditAnnouncement = permissions.canEditAnnouncement;
+  const canDeleteAnnouncement = permissions.canDeleteAnnouncement;
 
   const isAnnouncementEdited = Boolean(
     item.updatedAt &&
@@ -216,13 +228,15 @@ const AnnouncementCard = ({
     0,
   );
 
-  const handleSendComment = () => {
-    if (!commentText.trim()) return;
+  const handleSendComment = async () => {
+    if (permissions.isReadOnly || isAddingComment) return;
     const text = commentText.trim();
+    if (!text) return;
 
     if (editingComment) {
       if (onEditComment) {
-        onEditComment(item.id, editingComment.id, text);
+        const ok = await onEditComment(item.id, editingComment.id, text);
+        if (ok === false) return;
       }
       setEditingComment(null);
       setCommentText("");
@@ -230,10 +244,11 @@ const AnnouncementCard = ({
     }
 
     const parentId = replyTarget?.commentId || null;
-    setCommentText("");
-    setReplyTarget(null);
     if (onAddComment) {
-      onAddComment(item.id, text, parentId);
+      const ok = await onAddComment(item.id, text, parentId);
+      if (ok === false) return;
+      setCommentText("");
+      setReplyTarget(null);
     } else if (onCommentPress) {
       onCommentPress(item);
     }
@@ -248,6 +263,8 @@ const AnnouncementCard = ({
             <Image
               source={{ uri: item.creator.image }}
               style={styles.avatarImage}
+              contentFit="cover"
+              transition={150}
             />
           ) : (
             <View style={styles.avatarFallbackSmall}>
@@ -414,30 +431,33 @@ const AnnouncementCard = ({
               color="#64748b"
             />
           </TouchableOpacity>
-          <TouchableOpacity
-            onPress={handleOpenCommentInput}
-            style={styles.commentActionIconBtn}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel="Add a comment"
-          >
-            <Feather name="edit-3" size={15} color="#64748b" />
-          </TouchableOpacity>
+          {permissions.canAddComment && (
+            <TouchableOpacity
+              onPress={handleOpenCommentInput}
+              style={styles.commentActionIconBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Add a comment"
+            >
+              <Feather name="edit-3" size={15} color="#64748b" />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
       {/* 6. Collapsible Inline Comments Section */}
       {isCommentsExpanded && (
         <View style={styles.collapsibleCommentsSection}>
-          {/* Integrated Composer Card */}
-          <View
-            style={[
-              styles.composerContainer,
-              replyTarget && styles.composerContainerReplying,
-              editingComment && styles.composerContainerEditing,
-            ]}
-          >
+          {/* Integrated Composer Card (hidden when archived or Admin read-only) */}
+          {permissions.canAddComment ? (
+            <View
+              style={[
+                styles.composerContainer,
+                replyTarget && styles.composerContainerReplying,
+                editingComment && styles.composerContainerEditing,
+              ]}
+            >
             {/* Replying Context Banner */}
             {replyTarget && (
               <View style={styles.replyingBanner}>
@@ -511,7 +531,7 @@ const AnnouncementCard = ({
                 value={commentText}
                 onChangeText={setCommentText}
                 multiline
-                maxLength={500}
+                maxLength={MAX_COMMENT_LENGTH}
                 accessible={true}
                 accessibilityLabel={
                   editingComment
@@ -548,6 +568,21 @@ const AnnouncementCard = ({
               </TouchableOpacity>
             </View>
           </View>
+          ) : (
+            <View style={styles.readOnlyCommentsBanner}>
+              <Feather
+                name={isArchived ? "archive" : "eye"}
+                size={12}
+                color="#64748b"
+                style={{ marginRight: 6 }}
+              />
+              <Text style={styles.readOnlyCommentsText}>
+                {isArchived
+                  ? "Comments are closed on archived hubs."
+                  : "Viewing comments in read-only audit mode."}
+              </Text>
+            </View>
+          )}
 
           {/* Comments List Below Composer */}
           {comments.length === 0 ? (
@@ -570,12 +605,13 @@ const AnnouncementCard = ({
                 const isTeacher = authorRole === "TEACHER";
                 const isCr = authorRole === "CR";
                 const replies = Array.isArray(c.replies) ? c.replies : [];
-                const isCommentAuthor = Boolean(
-                  currentUserId &&
-                    (c.authorId === currentUserId ||
-                      c.author?.id === currentUserId),
-                );
-                const canDeleteComment = isCommentAuthor || effectiveIsTeacher;
+                const commentPerms = resolveCommentPermissions({
+                  isReadOnly: permissions.isReadOnly,
+                  effectiveIsTeacher: permissions.effectiveIsTeacher,
+                  canReplyToComment: permissions.canReplyToComment,
+                  currentUserId,
+                  commentAuthorId: c.authorId || c.author?.id || null,
+                });
                 const isCommentEdited = Boolean(
                   c.updatedAt &&
                     new Date(c.updatedAt).getTime() -
@@ -591,6 +627,8 @@ const AnnouncementCard = ({
                         <Image
                           source={{ uri: c.author.image }}
                           style={styles.commentAvatar}
+                          contentFit="cover"
+                          transition={150}
                         />
                       ) : (
                         <View style={styles.commentAvatarFallback}>
@@ -630,7 +668,7 @@ const AnnouncementCard = ({
                         {/* Bottom Row: Actions on left, Timestamp on bottom most right */}
                         <View style={styles.commentBottomRow}>
                           <View style={styles.commentBottomActions}>
-                            {canReply && (
+                            {commentPerms.canReply && (
                               <TouchableOpacity
                                 style={styles.replyActionBtn}
                                 onPress={() =>
@@ -654,7 +692,7 @@ const AnnouncementCard = ({
                                 <Text style={styles.replyActionText}>Reply</Text>
                               </TouchableOpacity>
                             )}
-                            {isCommentAuthor && (
+                            {commentPerms.canEdit && (
                               <TouchableOpacity
                                 style={styles.commentActionIconBtn}
                                 onPress={() => handleStartEditComment(c.id, c.content)}
@@ -667,7 +705,7 @@ const AnnouncementCard = ({
                                 <Feather name="edit-2" size={12} color="#64748b" />
                               </TouchableOpacity>
                             )}
-                            {canDeleteComment && (
+                            {commentPerms.canDelete && (
                               <TouchableOpacity
                                 style={styles.commentActionIconBtn}
                                 onPress={() => handleConfirmDeleteComment(c.id)}
@@ -699,12 +737,14 @@ const AnnouncementCard = ({
                             reply.author?.hubs?.[0]?.role || reply.author?.role;
                           const isReplyTeacher = replyRole === "TEACHER";
                           const isReplyCr = replyRole === "CR";
-                          const isReplyAuthor = Boolean(
-                            currentUserId &&
-                              (reply.authorId === currentUserId ||
-                                reply.author?.id === currentUserId),
-                          );
-                          const canDeleteReply = isReplyAuthor || effectiveIsTeacher;
+                          const replyPerms = resolveCommentPermissions({
+                            isReadOnly: permissions.isReadOnly,
+                            effectiveIsTeacher: permissions.effectiveIsTeacher,
+                            canReplyToComment: false,
+                            currentUserId,
+                            commentAuthorId:
+                              reply.authorId || reply.author?.id || null,
+                          });
                           const isReplyEdited = Boolean(
                             reply.updatedAt &&
                               new Date(reply.updatedAt).getTime() -
@@ -738,6 +778,8 @@ const AnnouncementCard = ({
                                       <Image
                                         source={{ uri: reply.author.image }}
                                         style={styles.replyAvatar}
+                                        contentFit="cover"
+                                        transition={150}
                                       />
                                     ) : (
                                       <View
@@ -797,7 +839,7 @@ const AnnouncementCard = ({
                                 {/* Bottom Row: Actions on Left, Time on Bottom Most Right */}
                                 <View style={styles.replyBottomRow}>
                                   <View style={styles.replyBottomActions}>
-                                    {isReplyAuthor && (
+                                    {replyPerms.canEdit && (
                                       <TouchableOpacity
                                         style={styles.commentActionIconBtn}
                                         onPress={() =>
@@ -819,7 +861,7 @@ const AnnouncementCard = ({
                                         />
                                       </TouchableOpacity>
                                     )}
-                                    {canDeleteReply && (
+                                    {replyPerms.canDelete && (
                                       <TouchableOpacity
                                         style={styles.commentActionIconBtn}
                                         onPress={() =>
@@ -867,6 +909,7 @@ const AnnouncementCard = ({
         animationType="fade"
         onRequestClose={() => setIsMenuOpen(false)}
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
       >
         <TouchableOpacity
           style={styles.menuBackdrop}
@@ -934,6 +977,71 @@ const AnnouncementCard = ({
             )}
           </View>
         </TouchableOpacity>
+      </Modal>
+
+      {/* In-app Comment Delete Confirmation Modal */}
+      <Modal
+        visible={Boolean(pendingDeleteCommentId)}
+        transparent={true}
+        animationType="fade"
+        statusBarTranslucent={true}
+        navigationBarTranslucent={true}
+        onRequestClose={() => {
+          if (!isAddingComment) setPendingDeleteCommentId(null);
+        }}
+      >
+        <ExpoStatusBar style="light" />
+        <View
+          style={styles.confirmOverlay}
+          accessibilityViewIsModal={true}
+        >
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => {
+              if (!isAddingComment) setPendingDeleteCommentId(null);
+            }}
+            accessible={false}
+          />
+          <View style={styles.confirmCard}>
+            <View style={styles.confirmIconWrap}>
+              <Feather name="trash-2" size={20} color="#dc2626" />
+            </View>
+            <Text style={styles.confirmTitle}>Delete Comment?</Text>
+            <Text style={styles.confirmSubtitle}>
+              Are you sure you want to delete this comment? This action cannot be undone.
+            </Text>
+            <View style={styles.confirmActionsRow}>
+              <TouchableOpacity
+                style={styles.confirmCancelBtn}
+                disabled={isAddingComment}
+                onPress={() => setPendingDeleteCommentId(null)}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel comment deletion"
+              >
+                <Text style={styles.confirmCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.confirmDeleteBtn,
+                  isAddingComment && { opacity: 0.7 },
+                ]}
+                disabled={isAddingComment}
+                onPress={handleExecuteDeleteComment}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Confirm delete comment"
+              >
+                {isAddingComment ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.confirmDeleteText}>Delete</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -1526,5 +1634,103 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     color: "#94a3b8",
     fontStyle: "italic",
+  },
+  readOnlyCommentsBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#f8fafc",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginBottom: 10,
+  },
+  readOnlyCommentsText: {
+    fontFamily,
+    fontSize: 11.5,
+    color: "#64748b",
+    fontWeight: "500",
+  },
+  confirmOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  confirmCard: {
+    width: "100%",
+    maxWidth: 330,
+    backgroundColor: "#ffffff",
+    borderRadius: 22,
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    paddingBottom: 18,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.08)",
+  },
+  confirmIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#fef2f2",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: "#fee2e2",
+  },
+  confirmTitle: {
+    fontFamily,
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#0f172a",
+    marginBottom: 6,
+    textAlign: "center",
+  },
+  confirmSubtitle: {
+    fontFamily,
+    fontSize: 12.5,
+    color: "#64748b",
+    textAlign: "center",
+    lineHeight: 18,
+    marginBottom: 18,
+  },
+  confirmActionsRow: {
+    flexDirection: "row",
+    gap: 10,
+    width: "100%",
+  },
+  confirmCancelBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.08)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmCancelText: {
+    fontFamily,
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#64748b",
+  },
+  confirmDeleteBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: "#dc2626",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmDeleteText: {
+    fontFamily,
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#ffffff",
   },
 });

@@ -45,17 +45,42 @@ const UTI_MAP: Record<string, string> = {
 };
 
 /**
- * Ensures the URL is properly formatted with https://
+ * Ensures URL is a safe http(s) resource link; rejects javascript:/data:/file: schemes.
  */
 export function sanitizeUrl(url?: string): string {
-  if (!url) return "";
-  let trimmed = url.trim();
-  if (trimmed.startsWith("http://")) {
-    trimmed = "https://" + trimmed.slice(7);
-  } else if (!/^https?:\/\//i.test(trimmed)) {
-    trimmed = `https://${trimmed}`;
+  if (!url || typeof url !== "string") return "";
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 2048 || /\s/.test(trimmed)) return "";
+
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+  let candidate = trimmed;
+
+  if (hasScheme) {
+    if (!/^https?:\/\//i.test(trimmed)) {
+      return "";
+    }
+    if (candidate.startsWith("http://")) {
+      candidate = "https://" + candidate.slice(7);
+    }
+  } else {
+    if (!trimmed.includes(".") || trimmed.startsWith("/")) {
+      return "";
+    }
+    candidate = `https://${trimmed}`;
   }
-  return trimmed;
+
+  try {
+    const parsed = new URL(candidate);
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !parsed.hostname
+    ) {
+      return "";
+    }
+    return parsed.toString();
+  } catch {
+    return "";
+  }
 }
 
 /**

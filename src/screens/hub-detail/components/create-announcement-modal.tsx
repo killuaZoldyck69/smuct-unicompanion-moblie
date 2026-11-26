@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -9,20 +9,27 @@ import {
   Platform,
   ActivityIndicator,
   ScrollView,
-  StatusBar,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import Toast from "react-native-toast-message";
 
 import { useGoogleDrive } from "@/hooks/use-google-drive";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import {
   ModalKeyboardAvoidingView,
   useSoftKeyboardOpen,
 } from "@/components/ui/modal-keyboard-avoider";
 import { fontFamily } from "@/theme/typography";
+import {
+  MAX_ANNOUNCEMENT_ATTACHMENTS,
+  MAX_ANNOUNCEMENT_PLAIN_LENGTH,
+  normalizeSafeStreamUrl,
+} from "./stream/stream-logic";
 
 interface StagedAnnouncementAttachment {
   id: string;
@@ -127,11 +134,11 @@ interface Props {
   onClose: () => void;
   onSubmit: (payload: {
     content: string;
-    attachedLinkUrl?: string;
-    attachedLinkTitle?: string;
-    attachments?: Attachment[];
-    links?: { title: string; url: string }[];
-  }) => void;
+    attachedLinkUrl?: string | null;
+    attachedLinkTitle?: string | null;
+    attachments?: Attachment[] | null;
+    links?: { title: string; url: string }[] | null;
+  }) => Promise<void> | void;
   isPending: boolean;
   initialData?: any;
   courseTitle?: string;
@@ -148,6 +155,8 @@ export default function CreateAnnouncementModal({
   const insets = useSafeAreaInsets();
   const isKeyboardOpen = useSoftKeyboardOpen(isVisible);
   const { ensureConnected, uploadFiles, deleteFiles } = useGoogleDrive();
+  const { isOffline } = useNetworkStatus();
+  const submitInFlightRef = useRef(false);
   const [content, setContent] = useState("");
   const [plainTextContent, setPlainTextContent] = useState("");
   const [contentLength, setContentLength] = useState(0);
@@ -156,6 +165,7 @@ export default function CreateAnnouncementModal({
   const [linkTitle, setLinkTitle] = useState("");
   const [tempLinkUrl, setTempLinkUrl] = useState("");
   const [tempLinkTitle, setTempLinkTitle] = useState("");
+  const [linkUrlError, setLinkUrlError] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<StagedAnnouncementAttachment[]>([]);
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
 
@@ -224,18 +234,25 @@ export default function CreateAnnouncementModal({
   const handleOpenLinkDrawer = () => {
     setTempLinkUrl(linkUrl);
     setTempLinkTitle(linkTitle);
+    setLinkUrlError(null);
     setIsLinkDrawerOpen(true);
   };
 
   const handleSaveLink = () => {
-    if (!tempLinkUrl.trim()) return;
-    setLinkUrl(tempLinkUrl.trim());
+    const normalized = normalizeSafeStreamUrl(tempLinkUrl);
+    if (!normalized) {
+      setLinkUrlError("Please enter a valid http:// or https:// web URL.");
+      return;
+    }
+    setLinkUrlError(null);
+    setLinkUrl(normalized);
     setLinkTitle(tempLinkTitle.trim());
     setIsLinkDrawerOpen(false);
   };
 
   const handleCancelLink = () => {
     setIsLinkDrawerOpen(false);
+    setLinkUrlError(null);
     setTempLinkUrl(linkUrl);
     setTempLinkTitle(linkTitle);
   };
@@ -245,6 +262,7 @@ export default function CreateAnnouncementModal({
     setLinkTitle("");
     setTempLinkUrl("");
     setTempLinkTitle("");
+    setLinkUrlError(null);
     setIsLinkDrawerOpen(false);
   };
 
@@ -258,11 +276,11 @@ export default function CreateAnnouncementModal({
 
       if (res.canceled || !res.assets || res.assets.length === 0) return;
 
-      if (attachments.length + res.assets.length > 5) {
+      if (attachments.length + res.assets.length > MAX_ANNOUNCEMENT_ATTACHMENTS) {
         Toast.show({
           type: "error",
-          text1: "Maximum 5 files",
-          text2: "You can attach at most 5 files to an announcement.",
+          text1: `Maximum ${MAX_ANNOUNCEMENT_ATTACHMENTS} files`,
+          text2: `You can attach at most ${MAX_ANNOUNCEMENT_ATTACHMENTS} files to an announcement.`,
         });
         return;
       }
@@ -311,15 +329,39 @@ export default function CreateAnnouncementModal({
 
   const handleSubmit = async () => {
     if (
+      submitInFlightRef.current ||
       !plainTextContent.trim() ||
-      contentLength > 2000 ||
+      contentLength > MAX_ANNOUNCEMENT_PLAIN_LENGTH ||
       isPending ||
       isUploadingFiles
     ) {
       return;
     }
 
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "You are offline",
+        text2: "Check your internet connection before publishing.",
+      });
+      return;
+    }
+
+    const normalizedLink = linkUrl.trim()
+      ? normalizeSafeStreamUrl(linkUrl)
+      : null;
+    if (linkUrl.trim() && !normalizedLink) {
+      Toast.show({
+        type: "error",
+        text1: "Invalid Link URL",
+        text2: "Please fix or remove the reference link before publishing.",
+      });
+      return;
+    }
+
+    submitInFlightRef.current = true;
     setIsUploadingFiles(true);
+    let driveUploadedSuccessfully = false;
     try {
       let finalAttachments: Attachment[] = [];
 
@@ -376,26 +418,44 @@ export default function CreateAnnouncementModal({
         ];
       }
 
+      driveUploadedSuccessfully = true;
       await onSubmit({
         content: sanitizeAnnouncementHtml(content).trim(),
-        attachedLinkUrl: linkUrl.trim() || undefined,
-        attachedLinkTitle: linkTitle.trim() || undefined,
-        attachments: finalAttachments.length > 0 ? finalAttachments : undefined,
+        attachedLinkUrl: isEditing
+          ? normalizedLink
+          : normalizedLink || undefined,
+        attachedLinkTitle: isEditing
+          ? linkTitle.trim() || null
+          : linkTitle.trim() || undefined,
+        attachments: isEditing
+          ? finalAttachments.length > 0
+            ? finalAttachments
+            : null
+          : finalAttachments.length > 0
+            ? finalAttachments
+            : undefined,
       });
-    } catch (err: any) {
-      Toast.show({
-        type: "error",
-        text1: "Publish Failed",
-        text2: err?.message || "Failed to upload attachments or post announcement.",
-      });
+    } catch (err: unknown) {
+      // StreamTab shows API mutation toasts when mutateAsync rejects; only toast Drive failures here.
+      if (!driveUploadedSuccessfully) {
+        Toast.show({
+          type: "error",
+          text1: "Upload Failed",
+          text2: extractApiErrorMessage(
+            err,
+            "Failed to upload attachments. Please try again.",
+          ),
+        });
+      }
     } finally {
+      submitInFlightRef.current = false;
       setIsUploadingFiles(false);
     }
   };
 
   const canSubmit =
     plainTextContent.trim().length > 0 &&
-    contentLength <= 2000 &&
+    contentLength <= MAX_ANNOUNCEMENT_PLAIN_LENGTH &&
     !isUploadingFiles;
   const isEditing = !!initialData;
 
@@ -411,9 +471,10 @@ export default function CreateAnnouncementModal({
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       onRequestClose={handleClose}
     >
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent={true} />
+      <ExpoStatusBar style="dark" />
 
       <View
         style={[
@@ -635,12 +696,28 @@ export default function CreateAnnouncementModal({
                       placeholder="https://drive.google.com/... or web URL"
                       placeholderTextColor="#94a3b8"
                       value={tempLinkUrl}
-                      onChangeText={setTempLinkUrl}
+                      onChangeText={(text) => {
+                        setTempLinkUrl(text);
+                        if (linkUrlError) setLinkUrlError(null);
+                      }}
                       autoCapitalize="none"
                       keyboardType="url"
                       returnKeyType="next"
                     />
                   </View>
+                  {linkUrlError ? (
+                    <Text
+                      style={{
+                        fontFamily,
+                        fontSize: 11,
+                        color: "#dc2626",
+                        marginTop: 5,
+                        marginLeft: 2,
+                      }}
+                    >
+                      {linkUrlError}
+                    </Text>
+                  ) : null}
 
                   <View style={[styles.linkInputField, { marginTop: 8 }]}>
                     <Feather name="type" size={13} color="#64748b" style={{ marginRight: 8 }} />
