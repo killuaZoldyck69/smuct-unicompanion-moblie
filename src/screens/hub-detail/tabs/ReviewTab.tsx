@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { colors } from "@/theme/colors";
 
 import {
   ReviewTabProps,
@@ -111,13 +112,15 @@ export default function ReviewTab({
 
   return (
     <View style={styles.container}>
-      {isError && allReviews.length === 0 && !myReview && errorInfo ? (
+      {isLoading ? (
+        <CourseHubSkeleton variant="review" />
+      ) : isError && allReviews.length === 0 && !myReview && errorInfo ? (
         <View style={styles.errorContainer}>
           <View style={styles.errorIconBox}>
             <Feather
               name={isOffline ? "wifi-off" : "alert-circle"}
               size={28}
-              color="#dc2626"
+              color={colors.semantic.red.accent}
             />
           </View>
           <Text style={styles.errorTitle}>{errorInfo.title}</Text>
@@ -129,7 +132,7 @@ export default function ReviewTab({
             accessibilityRole="button"
             accessibilityLabel="Retry loading evaluations"
           >
-            <Feather name="refresh-cw" size={14} color="#ffffff" style={{ marginRight: 6 }} />
+            <Feather name="refresh-cw" size={14} color={colors.white} style={{ marginRight: 6 }} />
             <Text style={styles.retryBtnText}>Retry</Text>
           </TouchableOpacity>
         </View>
@@ -149,12 +152,13 @@ export default function ReviewTab({
             <RefreshControl
               refreshing={isRefetching}
               onRefresh={handleRefresh}
-              tintColor="#0f172a"
+              colors={[colors.navyDeep]}
+              progressBackgroundColor={colors.white}
+              tintColor={colors.navyDeep}
             />
           }
           ListHeaderComponent={
             <>
-              {/* 1. TOP METRICS & EVALUATION STATUS BENTO */}
               <ReviewMetricsCard
                 isTeacher={showAllReviewsFeed}
                 canConfigure={canConfigure}
@@ -165,7 +169,6 @@ export default function ReviewTab({
                 onOpenSettings={handleOpenSettingsModal}
               />
 
-              {/* 2. STUDENT ACTIONS & PINNED "YOUR REVIEW" CARD */}
               {showStudentControls && (
                 <View style={styles.studentSection}>
                   {hasSubmitted || myReview ? (
@@ -188,7 +191,6 @@ export default function ReviewTab({
                 </View>
               )}
 
-              {/* 3. PEER REVIEWS SECTION HEADER */}
               <View style={styles.feedHeaderRow}>
                 <Text style={styles.feedHeading}>
                   {showAllReviewsFeed
@@ -203,26 +205,21 @@ export default function ReviewTab({
             <ReviewCard item={item} reviewQuestions={reviewQuestions} />
           )}
           ListEmptyComponent={
-            isLoading ? (
-              <CourseHubSkeleton variant="review" />
-            ) : (
-              <View style={styles.emptyContainer}>
-                <View style={styles.emptyIconBox}>
-                  <Feather name="message-square" size={28} color="#94a3b8" />
-                </View>
-                <Text style={styles.emptyTitle}>No Reviews Yet</Text>
-                <Text style={styles.emptySubtitle}>
-                  {showAllReviewsFeed
-                    ? "When students complete course evaluation, aggregated anonymous feedback will appear here in random order."
-                    : "No other student reviews have been shared yet. Your feedback helps build the community!"}
-                </Text>
+            <View style={styles.emptyContainer}>
+              <View style={styles.emptyIconBox}>
+                <Feather name="message-square" size={28} color={colors.slate400} />
               </View>
-            )
+              <Text style={styles.emptyTitle}>No Reviews Yet</Text>
+              <Text style={styles.emptySubtitle}>
+                {showAllReviewsFeed
+                  ? "When students complete course evaluation, aggregated anonymous feedback will appear here in random order."
+                  : "No other student reviews have been shared yet. Your feedback helps build the community!"}
+              </Text>
+            </View>
           }
         />
       )}
 
-      {/* 4. STUDENT SUBMIT / EDIT MODAL */}
       {showStudentControls && (
         <ReviewFormModal
           isVisible={isSubmitModalVisible}
@@ -240,7 +237,6 @@ export default function ReviewTab({
         />
       )}
 
-      {/* 5. TEACHER CONFIGURE MODAL (ACTIVE TEACHER ONLY) */}
       {canConfigure && (
         <ConfigureReviewModal
           isVisible={isSettingsModalVisible}
@@ -257,7 +253,6 @@ export default function ReviewTab({
         />
       )}
 
-      {/* 6. DELETE REVIEW CONFIRMATION MODAL */}
       {permissions.canDeleteMyReview && (
         <DeleteReviewModal
           isVisible={isDeleteModalVisible}
@@ -278,6 +273,9 @@ const styles = StyleSheet.create({
     backgroundColor: BENTO.canvas,
   },
   listContent: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 40,

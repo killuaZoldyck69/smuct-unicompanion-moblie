@@ -277,7 +277,7 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
             You can upload files of any type with no file count or size limit.
           </Text>
           <Text style={styles.helperText}>
-            Files are stored directly in your connected Google Drive.
+            Uploaded files are shared via an unlisted Google Drive link so your instructor can view them.
           </Text>
         </View>
       </View>

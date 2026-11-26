@@ -96,7 +96,9 @@ export const AdminCourseHubsFilterModal: React.FC<
           {/* Title & Close Row */}
           <View style={styles.headerRow}>
             <View style={styles.headerTitleGroup}>
-              <Text style={styles.headerTitle}>Filter Course Hubs</Text>
+              <Text style={styles.headerTitle} accessibilityRole="header">
+                Filter Course Hubs
+              </Text>
               <Text style={styles.headerSubtitle}>
                 Refine by status and academic department
               </Text>
@@ -105,6 +107,7 @@ export const AdminCourseHubsFilterModal: React.FC<
             {isFiltered && (
               <TouchableOpacity
                 style={styles.resetButton}
+                hitSlop={6}
                 onPress={onReset}
                 activeOpacity={0.7}
               >
@@ -114,8 +117,10 @@ export const AdminCourseHubsFilterModal: React.FC<
 
             <TouchableOpacity
               style={styles.closeBtn}
+              hitSlop={8}
               onPress={onClose}
               activeOpacity={0.7}
+              accessibilityRole="button"
               accessibilityLabel="Close filter"
             >
               <Feather name="x" size={18} color={colors.navyInk} />
@@ -266,13 +271,21 @@ export const AdminCourseHubsFilterModal: React.FC<
 
           {/* Apply Button */}
           <View style={styles.footerActionRow}>
-            <TouchableOpacity
-              style={styles.applyButton}
+            <Pressable
+              style={({ pressed }) => [
+                styles.applyButton,
+                pressed && Platform.OS === "ios" && { opacity: 0.85 },
+              ]}
+              android_ripple={{ color: colors.whiteAlpha20, borderless: false }}
               onPress={onClose}
-              activeOpacity={0.85}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Apply Filters"
             >
-              <Text style={styles.applyButtonText}>Apply Filters</Text>
-            </TouchableOpacity>
+              <Text style={styles.applyButtonText} maxFontSizeMultiplier={1.2}>
+                Apply Filters
+              </Text>
+            </Pressable>
           </View>
         </View>
       </View>
@@ -287,9 +300,14 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheetContent: {
+    width: "100%",
+    maxWidth: 680,
+    alignSelf: "center",
     backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderColor: colors.navyAlpha08,
     maxHeight: "80%",
     paddingTop: 12,
     paddingHorizontal: 20,
@@ -297,7 +315,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
     shadowRadius: 16,
-    elevation: 20,
+    elevation: 6,
   },
   handleBar: {
     width: 40,
@@ -403,6 +421,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: colors.slate700,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   chipTextActive: {
     color: colors.white,
@@ -424,11 +444,8 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: colors.navyDeep,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 4,
+    elevation: 2,
+    overflow: "hidden",
   },
   applyButtonText: {
     fontFamily,

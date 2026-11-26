@@ -8,12 +8,7 @@ export const toDateTimeLocalString = (date: Date): string => {
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 };
 
-export const formatFileSize = (bytes?: number): string => {
-  if (!bytes) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
+export { formatFileSize } from "@/utils/file-format";
 
 export const getFileIcon = (
   type?: string,

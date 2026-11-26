@@ -4,7 +4,9 @@ import {
   Text,
   StyleSheet,
   FlatList,
+  ScrollView,
   TouchableOpacity,
+  Pressable,
   ActivityIndicator,
   TextInput,
   Modal,
@@ -79,7 +81,6 @@ export function Hubs() {
     [router],
   );
 
-  // --- Fetch Auth & Profile Data ---
   const { user, role, isPending: isSessionPending } = useCurrentUser();
   const { isOffline } = useNetworkStatus();
   const isAdmin = role === "ADMIN";
@@ -263,12 +264,10 @@ export function Hubs() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ExpoStatusBar style="dark" />
 
-      {/* 1. SCREEN HEADER */}
       <CourseHubsHeader
         onOpenSettings={() => setIsSettingsModalVisible(true)}
       />
 
-      {/* 2. ACTIVE / ARCHIVED SEGMENTED TABS */}
       <CourseTabs
         activeTab={activeTab}
         activeCount={activeCount}
@@ -304,7 +303,6 @@ export function Hubs() {
         </View>
       )}
 
-      {/* 3. CONTENT AREA */}
       {isLoadingScreen ? (
         <CourseHubsSkeleton />
       ) : isHubsError && (!myHubs || myHubs.length === 0) ? (
@@ -446,13 +444,14 @@ export function Hubs() {
             <RefreshControl
               refreshing={isRefetching}
               onRefresh={() => void refetch()}
+              colors={[BENTO_COLORS.deepNavy]}
+              progressBackgroundColor={colors.white}
               tintColor={BENTO_COLORS.deepNavy}
             />
           }
         />
       )}
 
-      {/* 4. JOIN COURSE MODAL */}
       <Modal
         visible={isJoinModalVisible}
         animationType="slide"
@@ -476,73 +475,90 @@ export function Hubs() {
               { paddingBottom: Math.max(insets.bottom, 24) },
             ]}
           >
-            <View style={styles.sheetHeader}>
-              <View>
-                <Text style={styles.sheetTitle}>Join a Course</Text>
-                <Text style={styles.sheetSubtitle}>
-                  Enter the 6-character code given by your teacher or CR
-                </Text>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.sheetHeader}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={styles.sheetTitle} accessibilityRole="header">
+                    Join a Course
+                  </Text>
+                  <Text style={styles.sheetSubtitle}>
+                    Enter the 6-character code given by your teacher or CR
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={closeJoinModal}
+                  style={styles.closeBtn}
+                  hitSlop={6}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close join course modal"
+                >
+                  <Feather name="x" size={20} color={BENTO_COLORS.deepNavy} />
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                onPress={closeJoinModal}
-                style={styles.closeBtn}
+
+              {joinError ? (
+                <View style={styles.inlineModalErrorBanner}>
+                  <Feather
+                    name="alert-circle"
+                    size={15}
+                    color={colors.semantic.red.accent}
+                  />
+                  <Text style={styles.inlineModalErrorText}>{joinError}</Text>
+                </View>
+              ) : null}
+
+              <Text style={styles.inputLabel}>Course Join Code</Text>
+              <TextInput
+                style={styles.inputCode}
+                value={joinCode}
+                onChangeText={(text) => {
+                  setJoinError(null);
+                  setJoinCode(normalizeJoinCodeInput(text));
+                }}
+                placeholder="e.g. X7B9Q2"
+                placeholderTextColor={colors.slate400}
+                maxLength={6}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                returnKeyType="done"
+                onSubmitEditing={handleJoinCourse}
+                accessible={true}
+                accessibilityLabel="6-Character Join Code"
+              />
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.submitBlockBtn,
+                  joinHubMutation.isPending && { opacity: 0.7 },
+                  pressed && Platform.OS === "ios" && { opacity: 0.85 },
+                ]}
+                android_ripple={{ color: colors.whiteAlpha20, borderless: false }}
+                onPress={handleJoinCourse}
+                disabled={joinHubMutation.isPending}
                 accessible={true}
                 accessibilityRole="button"
-                accessibilityLabel="Close join course modal"
+                accessibilityLabel="Join Course"
+                accessibilityState={{
+                  disabled: joinHubMutation.isPending,
+                  busy: joinHubMutation.isPending,
+                }}
               >
-                <Feather name="x" size={20} color={BENTO_COLORS.deepNavy} />
-              </TouchableOpacity>
-            </View>
-
-            {joinError ? (
-              <View style={styles.inlineModalErrorBanner}>
-                <Feather
-                  name="alert-circle"
-                  size={15}
-                  color={colors.semantic.red.accent}
-                />
-                <Text style={styles.inlineModalErrorText}>{joinError}</Text>
-              </View>
-            ) : null}
-
-            <Text style={styles.inputLabel}>Course Join Code</Text>
-            <TextInput
-              style={styles.inputCode}
-              value={joinCode}
-              onChangeText={(text) => {
-                setJoinError(null);
-                setJoinCode(normalizeJoinCodeInput(text));
-              }}
-              placeholder="e.g. X7B9Q2"
-              placeholderTextColor={colors.slate400}
-              maxLength={6}
-              autoCapitalize="characters"
-              accessible={true}
-              accessibilityLabel="6-Character Join Code"
-            />
-
-            <TouchableOpacity
-              style={[
-                styles.submitBlockBtn,
-                joinHubMutation.isPending && { opacity: 0.7 },
-              ]}
-              onPress={handleJoinCourse}
-              disabled={joinHubMutation.isPending}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Join Course"
-            >
-              {joinHubMutation.isPending ? (
-                <ActivityIndicator color={colors.white} />
-              ) : (
-                <Text style={styles.submitBlockText}>Join Course</Text>
-              )}
-            </TouchableOpacity>
+                {joinHubMutation.isPending ? (
+                  <ActivityIndicator color={colors.white} />
+                ) : (
+                  <Text style={styles.submitBlockText}>Join Course</Text>
+                )}
+              </Pressable>
+            </ScrollView>
           </View>
         </ModalKeyboardAvoidingView>
       </Modal>
 
-      {/* 5. CREATE HUB MODAL */}
       <CreateHubModal
         isVisible={isCreateModalVisible}
         onClose={closeCreateModal}
@@ -552,7 +568,6 @@ export function Hubs() {
         currentUser={currentUser}
       />
 
-      {/* 6. HUBS SETTINGS MODAL */}
       <HubsSettingsModal
         isVisible={isSettingsModalVisible}
         onClose={() => setIsSettingsModalVisible(false)}
@@ -629,6 +644,9 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
   listContent: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     paddingHorizontal: 20,
     paddingTop: 4,
   },
@@ -739,15 +757,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.inkAlpha40,
   },
   bottomSheet: {
+    width: "100%",
+    maxWidth: 680,
+    alignSelf: "center",
     backgroundColor: colors.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    borderColor: colors.navyAlpha08,
     padding: 24,
     shadowColor: colors.black,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.08,
-    shadowRadius: 20,
-    elevation: 10,
+    shadowRadius: 16,
+    elevation: 6,
   },
   sheetHeader: {
     flexDirection: "row",

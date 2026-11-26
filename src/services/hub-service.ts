@@ -1,103 +1,52 @@
 import api from "./api";
+import type { Teacher } from "@/screens/hubs/components/teacher-profile-modal";
 import type {
+  AttachmentItem,
   CgpaHubMembership,
   ClassNoticeSummary,
   ClassNoticeType,
+  CourseHubDetails,
+  CourseHubUserSummary,
+  CreateAnnouncementInput,
+  CreateAssessmentInput,
   CreateClassNoticeInput,
   CreateHubInput,
+  CreateResourceInput,
+  EditReviewInput,
   ExamHubMembership,
   HubListMembership,
+  LinkItem,
+  SubmitAssessmentInput,
+  SubmitReviewInput,
   TermExamItem,
+  UpdateAssessmentInput,
   UpdateHubInput,
   WeeklyClassScheduleItem,
 } from "@/features/hubs/types";
 
 export type {
+  AttachmentItem,
   CgpaHubMembership,
   ClassNoticeSummary,
   ClassNoticeType,
+  CourseHubDetails,
+  CourseHubUserSummary,
+  CreateAnnouncementInput,
+  CreateAssessmentInput,
   CreateClassNoticeInput,
   CreateHubInput,
+  CreateResourceInput,
+  EditReviewInput,
   ExamHubMembership,
   HubListMembership,
+  LinkItem,
+  SubmitAssessmentInput,
+  SubmitReviewInput,
   TermExamItem,
+  UpdateAssessmentInput,
   UpdateHubInput,
   WeeklyClassScheduleItem,
 };
-
-export interface AttachmentItem {
-  name: string;
-  url: string;
-  size?: number;
-  type?: string;
-  publicId?: string;
-}
-
-export interface LinkItem {
-  title: string;
-  url: string;
-}
-
-export interface CreateAssessmentInput {
-  title: string;
-  description?: string;
-  type: "ASSIGNMENT" | "QUIZ" | "PRESENTATION" | string;
-  submissionType?: "ONLINE" | "HAND" | string;
-  deadline: string | Date;
-  startDate?: string | Date;
-  totalMarks: number;
-  allowLateSubmission?: boolean;
-  status?: string;
-  attachments?: AttachmentItem[];
-  links?: LinkItem[];
-}
-
-export type UpdateAssessmentInput = Partial<CreateAssessmentInput>;
-
-export interface SubmitAssessmentInput {
-  submittedUrl?: string;
-  content?: string;
-  attachments?: AttachmentItem[];
-  links?: LinkItem[];
-  status?: string;
-  isLate?: boolean;
-}
-
-export interface CreateResourceInput {
-  title: string;
-  description?: string;
-  fileUrl?: string;
-  driveUrl?: string;
-  fileType?: string;
-  fileSize?: number;
-  category?: string;
-  isStudentNote?: boolean;
-  attachments?: AttachmentItem[];
-  links?: LinkItem[];
-}
-
-export interface CreateAnnouncementInput {
-  title?: string;
-  content: string;
-  attachedLinkUrl?: string | null;
-  attachedLinkTitle?: string | null;
-  attachments?: AttachmentItem[] | null;
-  links?: LinkItem[] | null;
-}
-
-export interface SubmitReviewInput {
-  rating: number;
-  comment?: string | null;
-  isAnonymous?: boolean;
-  answers?: Record<string, string> | null;
-}
-
-export interface EditReviewInput {
-  rating?: number;
-  comment?: string | null;
-  answers?: Record<string, string> | null;
-}
-
 
 const HUB_SCHEDULE_TIMEOUT_MS = 45_000;
 const HUB_API_TIMEOUT_MS = HUB_SCHEDULE_TIMEOUT_MS;
@@ -109,7 +58,6 @@ export const getMyHubs = async (signal?: AbortSignal) => {
   });
   return res.data?.data || [];
 };
-export const getMyHubsAPI = getMyHubs;
 
 export const getMyHubsList = async (
   signal?: AbortSignal,
@@ -119,7 +67,7 @@ export const getMyHubsList = async (
     timeout: HUB_API_TIMEOUT_MS,
     signal,
   });
-  return Array.isArray(res.data?.data) ? res.data.data : [];
+  return res.data?.data || [];
 };
 
 export const getMyHubsSchedule = async (signal?: AbortSignal) => {
@@ -139,7 +87,7 @@ export const getMyHubsExams = async (
     timeout: HUB_SCHEDULE_TIMEOUT_MS,
     signal,
   });
-  return Array.isArray(res.data?.data) ? res.data.data : [];
+  return res.data?.data || [];
 };
 
 export const getMyHubsCgpa = async (
@@ -150,17 +98,19 @@ export const getMyHubsCgpa = async (
     timeout: HUB_SCHEDULE_TIMEOUT_MS,
     signal,
   });
-  return Array.isArray(res.data?.data) ? res.data.data : [];
+  return res.data?.data || [];
 };
 
-export const getHubDetails = async (hubId: string, signal?: AbortSignal) => {
+export const getHubDetails = async (
+  hubId: string,
+  signal?: AbortSignal,
+): Promise<CourseHubDetails> => {
   const res = await api.get(`/hubs/${hubId}`, {
     timeout: HUB_API_TIMEOUT_MS,
     signal,
   });
   return res.data?.data;
 };
-export const getHubDetailsAPI = getHubDetails;
 
 export interface TeacherQueryParams {
   search?: string;
@@ -177,8 +127,10 @@ export interface TeacherPaginationMeta {
   hasMore: boolean;
 }
 
+export type TeacherListItem = Teacher;
+
 export interface TeachersPaginatedResponse {
-  data: any[];
+  data: Teacher[];
   meta: TeacherPaginationMeta;
 }
 
@@ -198,7 +150,7 @@ export const getAvailableTeachersPaginated = async (
     signal,
   });
   const rawData = res.data?.data;
-  const items = Array.isArray(rawData) ? rawData : [];
+  const items: Teacher[] = Array.isArray(rawData) ? rawData : [];
   const meta: TeacherPaginationMeta = res.data?.meta || {
     page: params?.page || 1,
     limit: params?.limit || items.length,
@@ -212,13 +164,11 @@ export const getAvailableTeachersPaginated = async (
     meta,
   };
 };
-export const getAvailableTeachersPaginatedAPI = getAvailableTeachersPaginated;
 
 export const createHub = async (data: CreateHubInput) => {
   const res = await api.post("/hubs", data, { timeout: HUB_API_TIMEOUT_MS });
   return res.data?.data;
 };
-export const createHubAPI = createHub;
 
 export const joinHub = async (joinCode: string) => {
   const res = await api.post(
@@ -228,7 +178,6 @@ export const joinHub = async (joinCode: string) => {
   );
   return res.data?.data;
 };
-export const joinHubAPI = joinHub;
 
 export const updateHub = async (hubId: string, data: UpdateHubInput) => {
   const res = await api.patch(`/hubs/${hubId}`, data, {
@@ -236,7 +185,6 @@ export const updateHub = async (hubId: string, data: UpdateHubInput) => {
   });
   return res.data?.data;
 };
-export const updateHubAPI = updateHub;
 
 export const toggleLiveClass = async (
   hubId: string,
@@ -250,7 +198,6 @@ export const toggleLiveClass = async (
   );
   return res.data?.data;
 };
-export const toggleLiveClassAPI = toggleLiveClass;
 
 export const archiveHub = async (hubId: string, isArchived: boolean = true) => {
   const res = await api.patch(
@@ -260,7 +207,6 @@ export const archiveHub = async (hubId: string, isArchived: boolean = true) => {
   );
   return res.data?.data;
 };
-export const archiveHubAPI = archiveHub;
 
 export const deleteHub = async (hubId: string) => {
   const res = await api.delete(`/hubs/${hubId}`, {
@@ -268,7 +214,6 @@ export const deleteHub = async (hubId: string) => {
   });
   return res.data?.data;
 };
-export const deleteHubAPI = deleteHub;
 
 export const updateMemberRole = async (
   hubId: string,
@@ -282,7 +227,6 @@ export const updateMemberRole = async (
   );
   return res.data?.data;
 };
-export const updateMemberRoleAPI = updateMemberRole;
 
 export const removeMember = async (hubId: string, memberId: string) => {
   const res = await api.delete(`/hubs/${hubId}/members/${memberId}`, {
@@ -290,9 +234,7 @@ export const removeMember = async (hubId: string, memberId: string) => {
   });
   return res.data?.data;
 };
-export const removeMemberAPI = removeMember;
 
-// Assessments
 export const getAssessments = async (hubId: string, signal?: AbortSignal) => {
   const res = await api.get(`/hubs/${hubId}/assessments`, {
     signal,
@@ -300,7 +242,6 @@ export const getAssessments = async (hubId: string, signal?: AbortSignal) => {
   });
   return res.data?.data || [];
 };
-export const getAssessmentsAPI = getAssessments;
 
 export const createAssessment = async (
   hubId: string,
@@ -311,7 +252,6 @@ export const createAssessment = async (
   });
   return res.data?.data;
 };
-export const createAssessmentAPI = createAssessment;
 
 export const updateAssessment = async (
   hubId: string,
@@ -325,7 +265,6 @@ export const updateAssessment = async (
   );
   return res.data?.data;
 };
-export const updateAssessmentAPI = updateAssessment;
 
 export const deleteAssessment = async (
   hubId: string,
@@ -336,7 +275,6 @@ export const deleteAssessment = async (
   });
   return res.data?.data;
 };
-export const deleteAssessmentAPI = deleteAssessment;
 
 export const getAssessmentSubmissions = async (
   hubId: string,
@@ -349,7 +287,6 @@ export const getAssessmentSubmissions = async (
   );
   return res.data?.data || [];
 };
-export const getAssessmentSubmissionsAPI = getAssessmentSubmissions;
 
 export const submitAssessment = async (
   hubId: string,
@@ -364,7 +301,6 @@ export const submitAssessment = async (
   );
   return res.data?.data;
 };
-export const submitAssessmentAPI = submitAssessment;
 
 export const unsubmitAssessment = async (
   hubId: string,
@@ -377,7 +313,6 @@ export const unsubmitAssessment = async (
   );
   return res.data?.data;
 };
-export const unsubmitAssessmentAPI = unsubmitAssessment;
 
 export const gradeSubmission = async (
   hubId: string,
@@ -398,7 +333,6 @@ export const gradeSubmission = async (
   );
   return res.data?.data;
 };
-export const gradeSubmissionAPI = gradeSubmission;
 
 export const bulkGrade = async (
   hubId: string,
@@ -412,17 +346,19 @@ export const bulkGrade = async (
   );
   return res.data?.data;
 };
-export const bulkGradeAPI = bulkGrade;
 
-// Resources
 export const getResources = async (
   hubId: string,
   filters?: { isStudentNote?: boolean; category?: string },
   signal?: AbortSignal,
 ) => {
-  const params: Record<string, any> = {};
-  if (filters?.isStudentNote !== undefined) params.isStudentNote = filters.isStudentNote;
-  if (filters?.category && filters.category !== "ALL") params.category = filters.category;
+  const params: Record<string, string | boolean> = {};
+  if (filters?.isStudentNote !== undefined) {
+    params.isStudentNote = filters.isStudentNote;
+  }
+  if (filters?.category && filters.category !== "ALL") {
+    params.category = filters.category;
+  }
 
   const res = await api.get(`/hubs/${hubId}/resources`, {
     params,
@@ -431,7 +367,6 @@ export const getResources = async (
   });
   return res.data?.data || [];
 };
-export const getResourcesAPI = getResources;
 
 export const createResource = async (
   hubId: string,
@@ -442,7 +377,6 @@ export const createResource = async (
   });
   return res.data?.data;
 };
-export const createResourceAPI = createResource;
 
 export const deleteResource = async (hubId: string, resourceId: string) => {
   const res = await api.delete(`/hubs/${hubId}/resources/${resourceId}`, {
@@ -450,9 +384,7 @@ export const deleteResource = async (hubId: string, resourceId: string) => {
   });
   return res.data?.data;
 };
-export const deleteResourceAPI = deleteResource;
 
-// Announcements
 export const getAnnouncements = async (
   hubId: string,
   signal?: AbortSignal,
@@ -463,7 +395,6 @@ export const getAnnouncements = async (
   });
   return res.data?.data || [];
 };
-export const getAnnouncementsAPI = getAnnouncements;
 
 export const createAnnouncement = async (
   hubId: string,
@@ -474,7 +405,6 @@ export const createAnnouncement = async (
   });
   return res.data?.data;
 };
-export const createAnnouncementAPI = createAnnouncement;
 
 export const updateAnnouncement = async (
   hubId: string,
@@ -488,7 +418,6 @@ export const updateAnnouncement = async (
   );
   return res.data?.data;
 };
-export const updateAnnouncementAPI = updateAnnouncement;
 
 export const deleteAnnouncement = async (
   hubId: string,
@@ -500,7 +429,6 @@ export const deleteAnnouncement = async (
   );
   return res.data?.data;
 };
-export const deleteAnnouncementAPI = deleteAnnouncement;
 
 export const addAnnouncementComment = async (
   hubId: string,
@@ -515,7 +443,6 @@ export const addAnnouncementComment = async (
   );
   return res.data?.data;
 };
-export const addAnnouncementCommentAPI = addAnnouncementComment;
 
 export const updateAnnouncementComment = async (
   hubId: string,
@@ -530,7 +457,6 @@ export const updateAnnouncementComment = async (
   );
   return res.data?.data;
 };
-export const updateAnnouncementCommentAPI = updateAnnouncementComment;
 
 export const deleteAnnouncementComment = async (
   hubId: string,
@@ -543,9 +469,7 @@ export const deleteAnnouncementComment = async (
   );
   return res.data?.data;
 };
-export const deleteAnnouncementCommentAPI = deleteAnnouncementComment;
 
-// Reviews
 export const getReviews = async (hubId: string, signal?: AbortSignal) => {
   const res = await api.get(`/hubs/${hubId}/reviews`, {
     signal,
@@ -553,7 +477,6 @@ export const getReviews = async (hubId: string, signal?: AbortSignal) => {
   });
   return res.data?.data || { reviews: [], totalReviews: 0, averageRating: 0 };
 };
-export const getReviewsAPI = getReviews;
 
 export const updateReviewSettings = async (
   hubId: string,
@@ -564,7 +487,6 @@ export const updateReviewSettings = async (
   });
   return res.data?.data;
 };
-export const updateReviewSettingsAPI = updateReviewSettings;
 
 export const submitReview = async (
   hubId: string,
@@ -575,7 +497,6 @@ export const submitReview = async (
   });
   return res.data?.data;
 };
-export const submitReviewAPI = submitReview;
 
 export const editReview = async (
   hubId: string,
@@ -586,7 +507,6 @@ export const editReview = async (
   });
   return res.data?.data;
 };
-export const editReviewAPI = editReview;
 
 export const deleteReview = async (hubId: string) => {
   const res = await api.delete(`/hubs/${hubId}/reviews`, {
@@ -594,8 +514,6 @@ export const deleteReview = async (hubId: string) => {
   });
   return res.data?.data;
 };
-export const deleteReviewAPI = deleteReview;
-
 
 export const createClassNotice = async (
   hubId: string,
@@ -616,4 +534,3 @@ export const deleteClassNotice = async (
   });
   return res.data;
 };
-

@@ -1,6 +1,7 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { MaterialSectionTab } from "./types";
 import { fontFamily } from "@/theme/typography";
 
@@ -15,15 +16,16 @@ export const MaterialsFilterTabs: React.FC<MaterialsFilterTabsProps> = React.mem
   ({ activeTab, onTabChange }) => {
     return (
       <View style={styles.container}>
-        <View style={styles.tabsTrack}>
+        <View style={styles.tabsTrack} accessibilityRole="tablist">
           {/* Tab 1: Course Material */}
-          <TouchableOpacity
-            style={[
+          <Pressable
+            style={({ pressed }) => [
               styles.tabBtn,
               activeTab === "OFFICIAL" && styles.tabBtnActive,
+              pressed && Platform.OS === "ios" && { opacity: 0.8 },
             ]}
+            android_ripple={{ color: colors.navyAlpha08, borderless: false }}
             onPress={() => onTabChange("OFFICIAL")}
-            activeOpacity={0.8}
             accessible={true}
             accessibilityRole="tab"
             accessibilityLabel="Course Material tab"
@@ -32,7 +34,7 @@ export const MaterialsFilterTabs: React.FC<MaterialsFilterTabsProps> = React.mem
             <Feather
               name="book-open"
               size={14}
-              color={activeTab === "OFFICIAL" ? "#0f172a" : "#64748b"}
+              color={activeTab === "OFFICIAL" ? colors.navyInk : colors.slate500}
               style={{ marginRight: 6 }}
             />
             <Text
@@ -41,19 +43,21 @@ export const MaterialsFilterTabs: React.FC<MaterialsFilterTabsProps> = React.mem
                 activeTab === "OFFICIAL" && styles.tabTextActive,
               ]}
               numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
             >
               Course Material
             </Text>
-          </TouchableOpacity>
+          </Pressable>
 
           {/* Tab 2: Student Resources */}
-          <TouchableOpacity
-            style={[
+          <Pressable
+            style={({ pressed }) => [
               styles.tabBtn,
               activeTab === "STUDENT_NOTES" && styles.tabBtnActive,
+              pressed && Platform.OS === "ios" && { opacity: 0.8 },
             ]}
+            android_ripple={{ color: colors.navyAlpha08, borderless: false }}
             onPress={() => onTabChange("STUDENT_NOTES")}
-            activeOpacity={0.8}
             accessible={true}
             accessibilityRole="tab"
             accessibilityLabel="Student Resources tab"
@@ -62,7 +66,7 @@ export const MaterialsFilterTabs: React.FC<MaterialsFilterTabsProps> = React.mem
             <Feather
               name="users"
               size={14}
-              color={activeTab === "STUDENT_NOTES" ? "#0f172a" : "#64748b"}
+              color={activeTab === "STUDENT_NOTES" ? colors.navyInk : colors.slate500}
               style={{ marginRight: 6 }}
             />
             <Text
@@ -71,10 +75,11 @@ export const MaterialsFilterTabs: React.FC<MaterialsFilterTabsProps> = React.mem
                 activeTab === "STUDENT_NOTES" && styles.tabTextActive,
               ]}
               numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
             >
               Student Resources
             </Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
       </View>
     );
@@ -88,24 +93,26 @@ const styles = StyleSheet.create({
   },
   tabsTrack: {
     flexDirection: "row",
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     borderRadius: 14,
     padding: 4,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.05)",
+    borderColor: colors.navyAlpha05,
   },
   tabBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 9,
+    minHeight: 44,
+    paddingVertical: 10,
     paddingHorizontal: 8,
     borderRadius: 11,
+    overflow: "hidden",
   },
   tabBtnActive: {
-    backgroundColor: "#ffffff",
-    shadowColor: "#0f172a",
+    backgroundColor: colors.white,
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 6,
@@ -115,10 +122,11 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#64748b",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   tabTextActive: {
-    color: "#0f172a",
+    color: colors.navyInk,
     fontWeight: "800",
   },
 });

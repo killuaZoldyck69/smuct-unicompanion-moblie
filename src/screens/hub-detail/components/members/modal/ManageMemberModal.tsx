@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.12,
     shadowRadius: 20,
-    elevation: 16,
+    elevation: 6,
   },
   handleWrap: {
     alignItems: "center",

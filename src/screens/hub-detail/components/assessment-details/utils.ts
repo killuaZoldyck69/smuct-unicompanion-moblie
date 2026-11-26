@@ -62,12 +62,7 @@ export const formatDueDate = (dateString?: any): string => {
   }
 };
 
-export const formatFileSize = (bytes?: number): string => {
-  if (!bytes || isNaN(bytes)) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
+export { formatFileSize } from "@/utils/file-format";
 
 const ICONS = {
   assignment: require("../../../../assets/icons/assignment.png"),

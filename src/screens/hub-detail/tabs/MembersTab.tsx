@@ -239,6 +239,8 @@ export default function MembersTab({
               <RefreshControl
                 refreshing={isRefreshing}
                 onRefresh={onRefresh}
+                colors={[BENTO.navy]}
+                progressBackgroundColor={colors.white}
                 tintColor={BENTO.navy}
               />
             ) : undefined
@@ -293,6 +295,9 @@ const styles = StyleSheet.create({
     color: colors.semantic.amber.darkText,
   },
   listContent: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     paddingHorizontal: 16,
     paddingTop: 6,
   },

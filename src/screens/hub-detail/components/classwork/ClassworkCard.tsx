@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { AssessmentData } from "./types";
 import {
   getAssessmentTypeConfig,
@@ -334,7 +335,7 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
 
             {/* Max Marks & Graded Tag Row */}
             <View style={styles.marksRow}>
-              <Text style={styles.maxMarksText}>
+              <Text style={styles.maxMarksText} maxFontSizeMultiplier={1.2}>
                 Max Marks: {item.totalMarks}
               </Text>
               {/* Student View: Graded Tag */}
@@ -343,10 +344,13 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
                   <Feather
                     name="award"
                     size={10}
-                    color="#7c3aed"
+                    color={colors.semantic.violet.darkText}
                     style={{ marginRight: 3.5 }}
                   />
-                  <Text style={styles.statusBadgeGradedText}>
+                  <Text
+                    style={styles.statusBadgeGradedText}
+                    maxFontSizeMultiplier={1.2}
+                  >
                     Graded • {mySub?.marks}/{item.totalMarks}
                   </Text>
                 </View>
@@ -359,10 +363,13 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
                     <Feather
                       name="users"
                       size={10}
-                      color="#0284c7"
+                      color={colors.semantic.sky.deep}
                       style={{ marginRight: 3.5 }}
                     />
-                    <Text style={styles.teacherSubmittedBadgeText}>
+                    <Text
+                      style={styles.teacherSubmittedBadgeText}
+                      maxFontSizeMultiplier={1.2}
+                    >
                       {submittedCount} submitted
                     </Text>
                   </View>
@@ -371,10 +378,13 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
                     <Feather
                       name="award"
                       size={10}
-                      color="#16a34a"
+                      color={colors.semantic.emerald.darkText}
                       style={{ marginRight: 3.5 }}
                     />
-                    <Text style={styles.teacherGradedBadgeText}>
+                    <Text
+                      style={styles.teacherGradedBadgeText}
+                      maxFontSizeMultiplier={1.2}
+                    >
                       {gradedCount} graded
                     </Text>
                   </View>
@@ -458,13 +468,13 @@ ClassworkCard.displayName = "ClassworkCard";
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 12,
+    backgroundColor: colors.white,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
-    shadowColor: "#0f172a",
+    borderColor: colors.navyAlpha06,
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 10,
@@ -546,17 +556,17 @@ const styles = StyleSheet.create({
   dropdownMenu: {
     position: "absolute",
     minWidth: 195,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 16,
     paddingVertical: 6,
     paddingHorizontal: 6,
     borderWidth: 1,
-    borderColor: "rgba(19, 27, 46, 0.08)",
-    shadowColor: "#0f172a",
+    borderColor: colors.navyAlpha08,
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.08,
     shadowRadius: 20,
-    elevation: 6,
+    elevation: 4,
   },
   dropdownItem: {
     flexDirection: "row",
@@ -675,7 +685,9 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12.5,
     fontWeight: "600",
-    color: "#64748b",
+    color: colors.slate600,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statusBadge: {
     flexDirection: "row",
@@ -686,23 +698,24 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   statusBadgeSubmitted: {
-    backgroundColor: "#f0fdf4",
-    borderColor: "#bbf7d0",
+    backgroundColor: colors.semantic.emerald.softTint,
+    borderColor: colors.semantic.emerald.mintBorder,
   },
   statusBadgeLate: {
-    backgroundColor: "#fffbeb",
-    borderColor: "#fde68a",
+    backgroundColor: colors.semantic.amber.tint,
+    borderColor: colors.semantic.amber.border,
   },
   statusBadgeText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "700",
+    includeFontPadding: false,
   },
   statusBadgeSubmittedText: {
-    color: "#16a34a",
+    color: colors.semantic.emerald.darkText,
   },
   statusBadgeLateText: {
-    color: "#d97706",
+    color: colors.semantic.amber.darkText,
   },
   statusBadgeGraded: {
     flexDirection: "row",
@@ -711,14 +724,16 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 9999,
     borderWidth: 1,
-    backgroundColor: "#faf5ff",
-    borderColor: "#e9d5ff",
+    backgroundColor: colors.semantic.violet.softTint,
+    borderColor: colors.semantic.violet.halo,
   },
   statusBadgeGradedText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "700",
-    color: "#7e22ce",
+    color: colors.semantic.violet.darkText,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statusBadgeTeacher: {
     flexDirection: "row",
@@ -727,14 +742,15 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 9999,
     borderWidth: 1,
-    backgroundColor: "#f8fafc",
-    borderColor: "#e2e8f0",
+    backgroundColor: colors.slate50,
+    borderColor: colors.slate200,
   },
   statusBadgeTeacherText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   teacherSubmittedBadge: {
     flexDirection: "row",
@@ -743,14 +759,16 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
-    backgroundColor: "#f0f9ff",
-    borderColor: "#bae6fd",
+    backgroundColor: colors.semantic.sky.tint,
+    borderColor: colors.semantic.sky.border,
   },
   teacherSubmittedBadgeText: {
     fontFamily,
     fontSize: 10,
     fontWeight: "700",
-    color: "#0284c7",
+    color: colors.semantic.sky.deep,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   teacherGradedBadge: {
     flexDirection: "row",
@@ -759,14 +777,16 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
-    backgroundColor: "#f0fdf4",
-    borderColor: "#bbf7d0",
+    backgroundColor: colors.semantic.emerald.softTint,
+    borderColor: colors.semantic.emerald.mintBorder,
   },
   teacherGradedBadgeText: {
     fontFamily,
     fontSize: 10,
     fontWeight: "700",
-    color: "#16a34a",
+    color: colors.semantic.emerald.darkText,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   policyBadge: {
     flexDirection: "row",

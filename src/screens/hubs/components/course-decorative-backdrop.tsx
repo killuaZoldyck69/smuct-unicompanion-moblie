@@ -9,7 +9,7 @@ interface CourseDecorativeBackdropProps {
 
 export const CourseDecorativeBackdrop = React.memo(
   function CourseDecorativeBackdrop({ theme }: CourseDecorativeBackdropProps) {
-    const { motif, accent, iconName, iconFamily } = theme;
+    const { motif, accent } = theme;
 
     return (
       <View style={styles.container} pointerEvents="none">
@@ -106,16 +106,16 @@ export const CourseDecorativeBackdrop = React.memo(
 
         {/* Faint Signature Watermark Icon */}
         <View style={styles.watermarkContainer}>
-          {iconFamily === "MaterialCommunityIcons" ? (
+          {theme.iconFamily === "MaterialCommunityIcons" ? (
             <MaterialCommunityIcons
-              name={iconName as any}
+              name={theme.iconName}
               size={86}
               color={accent}
               style={styles.watermarkIcon}
             />
           ) : (
             <Feather
-              name={iconName as any}
+              name={theme.iconName}
               size={84}
               color={accent}
               style={styles.watermarkIcon}

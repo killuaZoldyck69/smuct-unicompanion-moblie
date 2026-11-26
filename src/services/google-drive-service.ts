@@ -28,8 +28,11 @@ const LEGACY_SECURE_STORE_KEY = "smuct_unicompanion_google_drive_tokens_v1";
 const FOLDER_NAME = "SMUCT UniCompanion - Course Hub";
 export const GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS = 30_000;
 const GOOGLE_DRIVE_HTTP_TIMEOUT_MS = 25_000;
+export const DRIVE_UPLOAD_TIMEOUT_MS = 120_000;
 
 const memoryTokens = new Map<string, GoogleDriveTokens>();
+const inFlightTokenChecks = new Map<string, Promise<string>>();
+let legacyTokensCleared = false;
 
 async function fetchWithTimeout(
   input: string,
@@ -43,6 +46,24 @@ async function fetchWithTimeout(
   } finally {
     clearTimeout(timer);
   }
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMessage: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+    }),
+  ]).finally(() => {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  });
 }
 
 function getTokenStorageKey(appUserId: string): string {
@@ -71,6 +92,12 @@ async function clearLegacyTokens(): Promise<void> {
   }
 }
 
+async function clearLegacyTokensOnce(): Promise<void> {
+  if (legacyTokensCleared) return;
+  await clearLegacyTokens();
+  legacyTokensCleared = true;
+}
+
 /**
  * Returns the configured Google OAuth Client ID.
  * Priority: Environment variable EXPO_PUBLIC_GOOGLE_CLIENT_ID -> Empty
@@ -87,7 +114,7 @@ export async function getStoredDriveTokens(
 ): Promise<GoogleDriveTokens | null> {
   const userId = requireAppUserId(appUserId);
   const storageKey = getTokenStorageKey(userId);
-  await clearLegacyTokens();
+  await clearLegacyTokensOnce();
   try {
     if (Platform.OS === "web") {
       const raw =
@@ -315,49 +342,61 @@ export async function connectGoogleDrive(
  */
 export async function ensureValidAccessToken(appUserId: string): Promise<string> {
   const userId = requireAppUserId(appUserId);
-  const tokens = await getStoredDriveTokens(userId);
-  if (!tokens?.accessToken) {
-    throw new Error("Google Drive is not connected. Please connect your Drive.");
+  const existingPromise = inFlightTokenChecks.get(userId);
+  if (existingPromise) {
+    return existingPromise;
   }
 
-  // If token is valid for more than 5 minutes, return immediately
-  if (tokens.expiresAt > Date.now() + GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS) {
-    return tokens.accessToken;
-  }
+  const validationPromise = (async () => {
+    const tokens = await getStoredDriveTokens(userId);
+    if (!tokens?.accessToken) {
+      throw new Error("Google Drive is not connected. Please connect your Drive.");
+    }
+
+    // If token is valid for more than the expiry buffer, return immediately
+    if (tokens.expiresAt > Date.now() + GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS) {
+      return tokens.accessToken;
+    }
 
     // If expired and refresh token is available, attempt silent refresh
-  if (tokens.refreshToken) {
-    try {
-      const clientId = getGoogleClientId();
-      const res = await fetchWithTimeout("https://oauth2.googleapis.com/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: clientId,
-          grant_type: "refresh_token",
-          refresh_token: tokens.refreshToken,
-        }).toString(),
-      });
+    if (tokens.refreshToken) {
+      try {
+        const clientId = getGoogleClientId();
+        const res = await fetchWithTimeout("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            client_id: clientId,
+            grant_type: "refresh_token",
+            refresh_token: tokens.refreshToken,
+          }).toString(),
+        });
 
-      if (res.ok) {
-        const data = await res.json();
-        const newTokens: GoogleDriveTokens = {
-          ...tokens,
-          accessToken: data.access_token,
-          expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
-        };
-        await saveDriveTokens(userId, newTokens);
-        return newTokens.accessToken;
+        if (res.ok) {
+          const data = await res.json();
+          const newTokens: GoogleDriveTokens = {
+            ...tokens,
+            accessToken: data.access_token,
+            expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
+          };
+          await saveDriveTokens(userId, newTokens);
+          return newTokens.accessToken;
+        }
+      } catch (err) {
+        console.warn("[GoogleDrive] Silent refresh failed:", err);
       }
-    } catch (err) {
-      console.warn("[GoogleDrive] Silent refresh failed:", err);
     }
-  }
 
-  await clearDriveTokens(userId);
-  throw new Error(
-    "Your Google Drive connection expired. Please reconnect and try again.",
-  );
+    await clearDriveTokens(userId);
+    throw new Error(
+      "Your Google Drive connection expired. Please reconnect and try again.",
+    );
+  })().finally(() => {
+    inFlightTokenChecks.delete(userId);
+  });
+
+  inFlightTokenChecks.set(userId, validationPromise);
+  return validationPromise;
 }
 
 /**
@@ -681,22 +720,27 @@ export async function uploadFileToGoogleDrive({
   let uploadedFileId = "";
 
   if (Platform.OS === "web") {
-    const fileBlob = await (await fetch(uri)).blob();
-    const uploadRes = await fetch(uploadUrl, {
-      method: "PUT",
-      headers: {
-        "Content-Type": cleanMimeType,
-        ...(resolvedSize ? { "Content-Range": `bytes 0-${resolvedSize - 1}/${resolvedSize}` } : {}),
+    const fileRes = await fetchWithTimeout(uri, {}, DRIVE_UPLOAD_TIMEOUT_MS);
+    const fileBlob = await fileRes.blob();
+    const uploadRes = await fetchWithTimeout(
+      uploadUrl,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": cleanMimeType,
+          ...(resolvedSize ? { "Content-Range": `bytes 0-${resolvedSize - 1}/${resolvedSize}` } : {}),
+        },
+        body: fileBlob,
       },
-      body: fileBlob,
-    });
+      DRIVE_UPLOAD_TIMEOUT_MS,
+    );
     if (!uploadRes.ok) {
       throw new Error("Failed to send file payload to Google Drive.");
     }
     const data = await uploadRes.json();
     uploadedFileId = data.id;
   } else {
-    // Native Mobile: Upload efficiently via FileSystem.uploadAsync
+    // Native Mobile: Upload efficiently via FileSystem.uploadAsync with hard timeout guard
     const uploadHeaders: Record<string, string> = {
       "Content-Type": cleanMimeType,
     };
@@ -704,11 +748,15 @@ export async function uploadFileToGoogleDrive({
       uploadHeaders["Content-Range"] = `bytes 0-${resolvedSize - 1}/${resolvedSize}`;
     }
 
-    const uploadRes = await FileSystem.uploadAsync(uploadUrl, uri, {
-      httpMethod: "PUT",
-      uploadType: FileSystemUploadType.BINARY_CONTENT,
-      headers: uploadHeaders,
-    });
+    const uploadRes = await withTimeout(
+      FileSystem.uploadAsync(uploadUrl, uri, {
+        httpMethod: "PUT",
+        uploadType: FileSystemUploadType.BINARY_CONTENT,
+        headers: uploadHeaders,
+      }),
+      DRIVE_UPLOAD_TIMEOUT_MS,
+      "Google Drive upload timed out. Please check your connection and try again.",
+    );
 
     if (uploadRes.status < 200 || uploadRes.status >= 300) {
       throw new Error(`Failed to upload file content to Google Drive (${uploadRes.status}).`);

@@ -6,65 +6,66 @@ import {
 } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
-  getMyHubsAPI,
-  getMyHubsList,
+  addAnnouncementComment,
+  archiveHub,
+  bulkGrade,
+  createAnnouncement,
+  createAssessment,
+  createClassNotice,
+  createHub,
+  createResource,
+  deleteAnnouncement,
+  deleteAnnouncementComment,
+  deleteAssessment,
+  deleteClassNotice,
+  deleteHub,
+  deleteResource,
+  deleteReview,
+  editReview,
+  getAnnouncements,
+  getAssessments,
+  getAssessmentSubmissions,
+  getAvailableTeachersPaginated,
+  getHubDetails,
+  getMyHubs,
   getMyHubsCgpa,
   getMyHubsExams,
+  getMyHubsList,
   getMyHubsSchedule,
-  getHubDetailsAPI,
-  getAvailableTeachersPaginatedAPI,
-  createHubAPI,
-  joinHubAPI,
-  updateHubAPI,
-  archiveHubAPI,
-  deleteHubAPI,
-  updateMemberRoleAPI,
-  removeMemberAPI,
-  getAssessmentsAPI,
-  createAssessmentAPI,
-  updateAssessmentAPI,
-  deleteAssessmentAPI,
-  getAssessmentSubmissionsAPI,
-  submitAssessmentAPI,
-  unsubmitAssessmentAPI,
-  gradeSubmissionAPI,
-  bulkGradeAPI,
-  getResourcesAPI,
-  createResourceAPI,
-  getAnnouncementsAPI,
-  createAnnouncementAPI,
-  addAnnouncementCommentAPI,
-  updateAnnouncementCommentAPI,
-  deleteAnnouncementCommentAPI,
-  getReviewsAPI,
-  submitReviewAPI,
-  editReviewAPI,
-  deleteReviewAPI,
-  updateReviewSettingsAPI,
-  updateAnnouncementAPI,
-  deleteAnnouncementAPI,
-  deleteResourceAPI,
-  toggleLiveClassAPI,
-  createClassNotice,
-  deleteClassNotice,
-  type CreateClassNoticeInput,
+  getResources,
+  getReviews,
+  gradeSubmission,
+  joinHub,
+  removeMember,
+  submitAssessment,
+  submitReview,
+  toggleLiveClass,
+  unsubmitAssessment,
+  updateAnnouncement,
+  updateAnnouncementComment,
+  updateAssessment,
+  updateHub,
+  updateMemberRole,
+  updateReviewSettings,
 } from "@/services/hub-service";
-import {
-  CreateHubInput,
-  UpdateHubInput,
-  CreateAssessmentInput,
-  SubmitAssessmentInput,
-  CreateResourceInput,
+import type {
   CreateAnnouncementInput,
-  SubmitReviewInput,
+  CreateAssessmentInput,
+  CreateClassNoticeInput,
+  CreateHubInput,
+  CreateResourceInput,
   EditReviewInput,
+  SubmitAssessmentInput,
+  SubmitReviewInput,
+  UpdateAssessmentInput,
+  UpdateHubInput,
 } from "./types";
 
 export const useMyHubs = (enabled = true) => {
   const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["myHubs"],
-    queryFn: ({ signal }) => getMyHubsAPI(signal),
+    queryFn: ({ signal }) => getMyHubs(signal),
     enabled: isAuthenticated && enabled,
   });
 };
@@ -111,7 +112,7 @@ export const useHubDetails = (hubId: string, enabled = true) => {
   const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["hubDetails", hubId],
-    queryFn: ({ signal }) => getHubDetailsAPI(hubId, signal),
+    queryFn: ({ signal }) => getHubDetails(hubId, signal),
     enabled: isAuthenticated && enabled && !!hubId,
     staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
@@ -130,8 +131,8 @@ export const useAvailableTeachersInfinite = (filters?: {
 
   return useInfiniteQuery({
     queryKey: ["availableTeachers", "infinite", search, department],
-    queryFn: async ({ pageParam = 1, signal }) => {
-      return await getAvailableTeachersPaginatedAPI(
+    queryFn: async ({ pageParam = 1, signal }) =>
+      getAvailableTeachersPaginated(
         {
           page: pageParam as number,
           limit: 15,
@@ -139,8 +140,7 @@ export const useAvailableTeachersInfinite = (filters?: {
           department: department || undefined,
         },
         signal,
-      );
-    },
+      ),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => {
       if (lastPage.meta?.hasMore) {
@@ -156,7 +156,7 @@ export const useAvailableTeachersInfinite = (filters?: {
 export const useCreateHub = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: CreateHubInput) => createHubAPI(data),
+    mutationFn: (data: CreateHubInput) => createHub(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       queryClient.invalidateQueries({ queryKey: ["adminCourseHubs"] });
@@ -167,7 +167,7 @@ export const useCreateHub = () => {
 export const useJoinHub = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (joinCode: string) => joinHubAPI(joinCode),
+    mutationFn: (joinCode: string) => joinHub(joinCode),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       queryClient.invalidateQueries({ queryKey: ["adminCourseHubs"] });
@@ -178,7 +178,7 @@ export const useJoinHub = () => {
 export const useUpdateHub = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: UpdateHubInput) => updateHubAPI(hubId, data),
+    mutationFn: (data: UpdateHubInput) => updateHub(hubId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["hubDetails", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
@@ -190,7 +190,7 @@ export const useUpdateHub = (hubId: string) => {
 export const useArchiveHub = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (isArchived: boolean) => archiveHubAPI(hubId, isArchived),
+    mutationFn: (isArchived: boolean) => archiveHub(hubId, isArchived),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["hubDetails", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
@@ -202,7 +202,7 @@ export const useArchiveHub = (hubId: string) => {
 export const useDeleteHub = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (hubId: string) => deleteHubAPI(hubId),
+    mutationFn: (hubId: string) => deleteHub(hubId),
     onSuccess: (_, hubId) => {
       queryClient.removeQueries({ queryKey: ["hubDetails", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
@@ -215,7 +215,7 @@ export const useUpdateMemberRole = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ memberId, role }: { memberId: string; role: string }) =>
-      updateMemberRoleAPI(hubId, memberId, role),
+      updateMemberRole(hubId, memberId, role),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["hubDetails", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
@@ -227,7 +227,7 @@ export const useUpdateMemberRole = (hubId: string) => {
 export const useRemoveMember = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (memberId: string) => removeMemberAPI(hubId, memberId),
+    mutationFn: (memberId: string) => removeMember(hubId, memberId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["hubDetails", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
@@ -236,12 +236,11 @@ export const useRemoveMember = (hubId: string) => {
   });
 };
 
-// --- Assessments Hooks ---
 export const useAssessments = (hubId: string) => {
   const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["assessments", hubId],
-    queryFn: ({ signal }) => getAssessmentsAPI(hubId, signal),
+    queryFn: ({ signal }) => getAssessments(hubId, signal),
     enabled: isAuthenticated && !!hubId,
   });
 };
@@ -249,7 +248,7 @@ export const useAssessments = (hubId: string) => {
 export const useCreateAssessment = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: CreateAssessmentInput) => createAssessmentAPI(hubId, data),
+    mutationFn: (data: CreateAssessmentInput) => createAssessment(hubId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
@@ -260,8 +259,13 @@ export const useCreateAssessment = (hubId: string) => {
 export const useUpdateAssessment = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ assessmentId, payload }: { assessmentId: string; payload: any }) =>
-      updateAssessmentAPI(hubId, assessmentId, payload),
+    mutationFn: ({
+      assessmentId,
+      payload,
+    }: {
+      assessmentId: string;
+      payload: UpdateAssessmentInput;
+    }) => updateAssessment(hubId, assessmentId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
@@ -272,7 +276,7 @@ export const useUpdateAssessment = (hubId: string) => {
 export const useDeleteAssessment = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (assessmentId: string) => deleteAssessmentAPI(hubId, assessmentId),
+    mutationFn: (assessmentId: string) => deleteAssessment(hubId, assessmentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
@@ -288,7 +292,7 @@ export const useAssessmentSubmissions = (
   return useQuery({
     queryKey: ["submissions", hubId, assessmentId],
     queryFn: ({ signal }) =>
-      getAssessmentSubmissionsAPI(hubId, assessmentId, signal),
+      getAssessmentSubmissions(hubId, assessmentId, signal),
     enabled: isAuthenticated && !!hubId && !!assessmentId,
   });
 };
@@ -297,7 +301,7 @@ export const useSubmitAssessment = (hubId: string, assessmentId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: string | SubmitAssessmentInput) =>
-      submitAssessmentAPI(hubId, assessmentId, payload),
+      submitAssessment(hubId, assessmentId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
       queryClient.invalidateQueries({
@@ -310,7 +314,7 @@ export const useSubmitAssessment = (hubId: string, assessmentId: string) => {
 export const useUnsubmitAssessment = (hubId: string, assessmentId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => unsubmitAssessmentAPI(hubId, assessmentId),
+    mutationFn: () => unsubmitAssessment(hubId, assessmentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
       queryClient.invalidateQueries({
@@ -335,7 +339,7 @@ export const useGradeSubmission = (hubId: string, assessmentId: string) => {
       feedback?: string;
       studentId?: string;
     }) =>
-      gradeSubmissionAPI(hubId, submissionId, marks, feedback, {
+      gradeSubmission(hubId, submissionId, marks, feedback, {
         studentId,
         assessmentId,
       }),
@@ -352,7 +356,7 @@ export const useBulkGrade = (hubId: string, assessmentId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (grades: { studentId: string; marks: number; feedback?: string }[]) =>
-      bulkGradeAPI(hubId, assessmentId, grades),
+      bulkGrade(hubId, assessmentId, grades),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["submissions", hubId, assessmentId],
@@ -362,7 +366,6 @@ export const useBulkGrade = (hubId: string, assessmentId: string) => {
   });
 };
 
-// --- Resources Hooks ---
 export const useResources = (
   hubId: string,
   filters?: { isStudentNote?: boolean; category?: string },
@@ -370,7 +373,7 @@ export const useResources = (
   const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["resources", hubId, filters?.isStudentNote, filters?.category],
-    queryFn: ({ signal }) => getResourcesAPI(hubId, filters, signal),
+    queryFn: ({ signal }) => getResources(hubId, filters, signal),
     enabled: isAuthenticated && !!hubId,
   });
 };
@@ -378,7 +381,7 @@ export const useResources = (
 export const useCreateResource = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: CreateResourceInput) => createResourceAPI(hubId, data),
+    mutationFn: (data: CreateResourceInput) => createResource(hubId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["resources", hubId] });
     },
@@ -388,19 +391,18 @@ export const useCreateResource = (hubId: string) => {
 export const useDeleteResource = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (resourceId: string) => deleteResourceAPI(hubId, resourceId),
+    mutationFn: (resourceId: string) => deleteResource(hubId, resourceId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["resources", hubId] });
     },
   });
 };
 
-// --- Content Hooks ---
 export const useAnnouncements = (hubId: string) => {
   const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["announcements", hubId],
-    queryFn: ({ signal }) => getAnnouncementsAPI(hubId, signal),
+    queryFn: ({ signal }) => getAnnouncements(hubId, signal),
     enabled: isAuthenticated && !!hubId,
   });
 };
@@ -408,7 +410,7 @@ export const useAnnouncements = (hubId: string) => {
 export const useCreateAnnouncement = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: CreateAnnouncementInput) => createAnnouncementAPI(hubId, data),
+    mutationFn: (data: CreateAnnouncementInput) => createAnnouncement(hubId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["announcements", hubId] });
     },
@@ -424,7 +426,7 @@ export const useUpdateAnnouncement = (hubId: string) => {
     }: {
       announcementId: string;
       data: Partial<CreateAnnouncementInput>;
-    }) => updateAnnouncementAPI(hubId, announcementId, data),
+    }) => updateAnnouncement(hubId, announcementId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["announcements", hubId] });
     },
@@ -435,7 +437,7 @@ export const useDeleteAnnouncement = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (announcementId: string) =>
-      deleteAnnouncementAPI(hubId, announcementId),
+      deleteAnnouncement(hubId, announcementId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["announcements", hubId] });
     },
@@ -453,7 +455,7 @@ export const useAddAnnouncementComment = (hubId: string) => {
       announcementId: string;
       content: string;
       parentId?: string | null;
-    }) => addAnnouncementCommentAPI(hubId, announcementId, content, parentId),
+    }) => addAnnouncementComment(hubId, announcementId, content, parentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["announcements", hubId] });
     },
@@ -471,13 +473,7 @@ export const useUpdateAnnouncementComment = (hubId: string) => {
       announcementId: string;
       commentId: string;
       content: string;
-    }) =>
-      updateAnnouncementCommentAPI(
-        hubId,
-        announcementId,
-        commentId,
-        content,
-      ),
+    }) => updateAnnouncementComment(hubId, announcementId, commentId, content),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["announcements", hubId] });
     },
@@ -493,20 +489,18 @@ export const useDeleteAnnouncementComment = (hubId: string) => {
     }: {
       announcementId: string;
       commentId: string;
-    }) =>
-      deleteAnnouncementCommentAPI(hubId, announcementId, commentId),
+    }) => deleteAnnouncementComment(hubId, announcementId, commentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["announcements", hubId] });
     },
   });
 };
 
-// --- Reviews Hooks ---
 export const useReviews = (hubId: string) => {
   const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["reviews", hubId],
-    queryFn: ({ signal }) => getReviewsAPI(hubId, signal),
+    queryFn: ({ signal }) => getReviews(hubId, signal),
     enabled: isAuthenticated && !!hubId,
   });
 };
@@ -514,7 +508,7 @@ export const useReviews = (hubId: string) => {
 export const useSubmitReview = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: SubmitReviewInput) => submitReviewAPI(hubId, data),
+    mutationFn: (data: SubmitReviewInput) => submitReview(hubId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["reviews", hubId] });
     },
@@ -524,7 +518,7 @@ export const useSubmitReview = (hubId: string) => {
 export const useEditReview = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: EditReviewInput) => editReviewAPI(hubId, data),
+    mutationFn: (data: EditReviewInput) => editReview(hubId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["reviews", hubId] });
     },
@@ -534,19 +528,18 @@ export const useEditReview = (hubId: string) => {
 export const useDeleteReview = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => deleteReviewAPI(hubId),
+    mutationFn: () => deleteReview(hubId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["reviews", hubId] });
     },
   });
 };
 
-
 export const useUpdateReviewSettings = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: { isReviewOpen: boolean; reviewQuestions: string[] }) =>
-      updateReviewSettingsAPI(hubId, data),
+      updateReviewSettings(hubId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["reviews", hubId] });
       queryClient.invalidateQueries({ queryKey: ["hubDetails", hubId] });
@@ -558,7 +551,7 @@ export const useToggleLiveClass = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ isLive, meetUrl }: { isLive: boolean; meetUrl?: string }) =>
-      toggleLiveClassAPI(hubId, isLive, meetUrl),
+      toggleLiveClass(hubId, isLive, meetUrl),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["hubDetails", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });

@@ -9,8 +9,10 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatCourseFolderName } from "@/services/google-drive-service";
 import Toast from "react-native-toast-message";
+import { colors } from "@/theme/colors";
 
 import {
   useAssessments,
@@ -55,6 +57,7 @@ export default function ClassworkTab({
   initialAssessmentId,
   fromNotification,
 }: ClassworkTabProps) {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { isOffline } = useNetworkStatus();
   const { user: authUser } = useCurrentUser();
@@ -404,13 +407,18 @@ export default function ClassworkTab({
               </View>
             ) : null
           }
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom + 32, 56) },
+          ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
               refreshing={isRefetching}
               onRefresh={handleRefresh}
-              tintColor="#0f172a"
+              colors={[colors.navyDeep]}
+              progressBackgroundColor={colors.white}
+              tintColor={colors.navyDeep}
             />
           }
         />
@@ -527,8 +535,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.1,
   },
   listContent: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     paddingHorizontal: 16,
-    paddingBottom: 100,
   },
   errorContainer: {
     flex: 1,

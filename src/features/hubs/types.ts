@@ -2,8 +2,9 @@ import type {
   ClassNoticeSummary,
   ClassNoticeType,
 } from "@/screens/schedule/schedule-logic";
+import type { CourseHubMember } from "@/types/member.types";
 
-export type { ClassNoticeSummary, ClassNoticeType };
+export type { ClassNoticeSummary, ClassNoticeType, CourseHubMember };
 
 export interface AttachmentItem {
   name: string;
@@ -172,6 +173,8 @@ export interface CreateAssessmentInput {
   links?: LinkItem[];
 }
 
+export type UpdateAssessmentInput = Partial<CreateAssessmentInput>;
+
 export interface SubmitAssessmentInput {
   submittedUrl?: string;
   content?: string;
@@ -183,6 +186,7 @@ export interface SubmitAssessmentInput {
 
 export interface CreateResourceInput {
   title: string;
+  fileUrl?: string;
   driveUrl?: string;
   description?: string;
   category?: string;
@@ -191,6 +195,93 @@ export interface CreateResourceInput {
   isStudentNote?: boolean;
   attachments?: AttachmentItem[];
   links?: LinkItem[];
+}
+
+export interface CourseHubUserSummary {
+  id: string;
+  name?: string | null;
+  image?: string | null;
+  role?: string | null;
+  studentProfile?: {
+    section?: string | null;
+    batch?: string | null;
+    studentId?: string | null;
+  } | null;
+  hubs?: { role?: string | null }[];
+}
+
+export interface CourseHubMemberSummary {
+  id: string;
+  userId?: string;
+  hubId?: string;
+  role: string;
+  isActive?: boolean;
+  joinedAt?: string;
+  user?: CourseHubUserSummary | null;
+}
+
+export interface CourseHubDetails {
+  id: string;
+  teacherId?: string | null;
+  courseCode?: string | null;
+  code?: string | null;
+  courseName?: string | null;
+  name?: string | null;
+  title?: string | null;
+  description?: string | null;
+  credit?: number | null;
+  department?: string | null;
+  batch?: string | null;
+  section?: string | null;
+  semester?: number | null;
+  semesterNumber?: number | null;
+  termOffer?: string | null;
+  colorIndex?: number | null;
+  joinCode?: string | null;
+  meetUrl?: string | null;
+  isClassLive?: boolean;
+  isArchived?: boolean;
+  isReviewOpen?: boolean;
+  reviewQuestions?: string[] | null;
+  weeklyClassSchedule?: WeeklyClassScheduleItem[] | null;
+  termExams?: TermExamItem[] | null;
+  teacher?: CourseHubUserSummary | null;
+  members?: CourseHubMember[];
+  assessments?: HubListAssessmentSummary[];
+  courseWorks?: HubListAssessmentSummary[];
+  assignments?: HubListAssessmentSummary[];
+  _count?: {
+    members?: number;
+  };
+}
+
+export interface HubAnnouncementComment {
+  id: string;
+  content: string;
+  createdAt: string;
+  updatedAt?: string;
+  authorId?: string;
+  userId?: string;
+  parentId?: string | null;
+  author?: CourseHubUserSummary | null;
+  user?: CourseHubUserSummary | null;
+  replies?: HubAnnouncementComment[];
+}
+
+export interface HubAnnouncementItem {
+  id: string;
+  hubId?: string;
+  title?: string | null;
+  content: string;
+  createdAt: string;
+  updatedAt?: string;
+  creatorId?: string | null;
+  creator?: CourseHubUserSummary | null;
+  attachedLinkUrl?: string | null;
+  attachedLinkTitle?: string | null;
+  attachments?: AttachmentItem[] | null;
+  links?: LinkItem[] | null;
+  comments?: HubAnnouncementComment[];
 }
 
 export interface CreateAnnouncementInput {

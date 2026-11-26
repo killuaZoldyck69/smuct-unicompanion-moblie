@@ -8,9 +8,11 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatCourseFolderName } from "@/services/google-drive-service";
 import Toast from "react-native-toast-message";
 import CourseHubSkeleton from "../components/course-hub-skeleton";
+import { colors } from "@/theme/colors";
 
 import { useResources, useCreateResource, useDeleteResource } from "@/features/hubs/useHubs";
 import { useNetworkStatus } from "@/hooks/use-network-status";
@@ -55,6 +57,7 @@ export default function MaterialsTab({
   isAdmin = false,
   hubDetails,
 }: MaterialsTabProps) {
+  const insets = useSafeAreaInsets();
   const { isOffline } = useNetworkStatus();
   const courseTitle = useMemo(() => formatCourseFolderName(hubDetails), [hubDetails]);
 
@@ -288,7 +291,10 @@ export default function MaterialsTab({
           maxToRenderPerBatch={8}
           windowSize={5}
           renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom + 32, 56) },
+          ]}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
             <MaterialsHeaderAction
@@ -314,7 +320,9 @@ export default function MaterialsTab({
             <RefreshControl
               refreshing={isRefetching}
               onRefresh={handleRefresh}
-              tintColor="#0f172a"
+              colors={[colors.navyDeep]}
+              progressBackgroundColor={colors.white}
+              tintColor={colors.navyDeep}
             />
           }
         />
@@ -347,11 +355,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingTop: 10,
-    backgroundColor: "#f7f9fb",
+    backgroundColor: colors.homeBackground,
   },
   listContent: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     paddingHorizontal: 16,
-    paddingBottom: 90,
   },
   errorContainer: {
     flex: 1,

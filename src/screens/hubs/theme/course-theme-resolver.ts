@@ -1,4 +1,5 @@
-import { CourseVisualTheme } from "./course-theme-types";
+import type { CourseHubDetails } from "@/features/hubs/types";
+import type { CourseVisualTheme, CourseVisualThemeIcon } from "./course-theme-types";
 
 // Canonical 5 Soft Bento UI Campus Color Themes: Light Green, Blue, Purple, Yellow, Orange
 export const CANONICAL_THEMES: CourseVisualTheme[] = [
@@ -131,11 +132,17 @@ function hashStringToIndex(str: string, max: number): number {
  * Uses the 5 campus colors (Light Green, Blue, Purple, Yellow, Orange) distributed
  * evenly across cards, while dynamically detecting subject-specific icons.
  */
+export type CourseThemeInput = Partial<
+  Pick<
+    CourseHubDetails,
+    "id" | "colorIndex" | "courseCode" | "code" | "courseName" | "name" | "title"
+  >
+>;
+
 export function resolveCourseTheme(
-  hub: any,
+  hub?: CourseThemeInput | null,
   indexFallback = 0,
 ): CourseVisualTheme {
-  // 1. Determine the base campus color palette (0: Light Green, 1: Blue, 2: Purple, 3: Yellow, 4: Orange)
   let paletteIndex: number;
   if (
     hub?.colorIndex !== undefined &&
@@ -160,11 +167,11 @@ export function resolveCourseTheme(
   const code = (hub.courseCode || hub.code || "").toUpperCase().trim();
   const name = (hub.courseName || hub.name || hub.title || "").toLowerCase().trim();
 
-  // 2. Resolve dynamic subject icon & category while preserving the card's assigned campus color!
   let category = base.category;
-  let iconFamily: "Feather" | "MaterialCommunityIcons" =
-    base.iconFamily || "Feather";
-  let iconName: string = base.iconName;
+  let icon: CourseVisualThemeIcon =
+    base.iconFamily === "MaterialCommunityIcons"
+      ? { iconFamily: "MaterialCommunityIcons", iconName: base.iconName }
+      : { iconFamily: "Feather", iconName: base.iconName };
   let motif = base.motif;
 
   if (
@@ -175,8 +182,7 @@ export function resolveCourseTheme(
     name.includes("nosql")
   ) {
     category = "Computer Science";
-    iconFamily = "MaterialCommunityIcons";
-    iconName = "database";
+    icon = { iconFamily: "MaterialCommunityIcons", iconName: "database" };
     motif = "grid-terminal";
   } else if (
     name.includes("mobile") ||
@@ -187,8 +193,7 @@ export function resolveCourseTheme(
     code.includes("4114")
   ) {
     category = "Mobile Engineering";
-    iconFamily = "Feather";
-    iconName = "smartphone";
+    icon = { iconFamily: "Feather", iconName: "smartphone" };
     motif = "circuits-waves";
   } else if (
     name.includes("javafx") ||
@@ -198,8 +203,7 @@ export function resolveCourseTheme(
     name.includes("design")
   ) {
     category = "Software & UI";
-    iconFamily = "Feather";
-    iconName = "layout";
+    icon = { iconFamily: "Feather", iconName: "layout" };
     motif = "creative-organic";
   } else if (
     name.includes("python") ||
@@ -207,8 +211,7 @@ export function resolveCourseTheme(
     name.includes("script")
   ) {
     category = "Programming";
-    iconFamily = "Feather";
-    iconName = "terminal";
+    icon = { iconFamily: "Feather", iconName: "terminal" };
     motif = "grid-terminal";
   } else if (
     name.includes("thesis") ||
@@ -218,8 +221,7 @@ export function resolveCourseTheme(
     name.includes("dissertation")
   ) {
     category = "Academic Research";
-    iconFamily = "MaterialCommunityIcons";
-    iconName = "school";
+    icon = { iconFamily: "MaterialCommunityIcons", iconName: "school" };
     motif = "academic-book";
   } else if (
     name.includes("network") ||
@@ -230,8 +232,7 @@ export function resolveCourseTheme(
     name.includes("operating system")
   ) {
     category = "Systems & Networks";
-    iconFamily = "Feather";
-    iconName = "cpu";
+    icon = { iconFamily: "Feather", iconName: "cpu" };
     motif = "circuits-waves";
   } else if (
     name.includes("math") ||
@@ -241,8 +242,7 @@ export function resolveCourseTheme(
     name.includes("stat")
   ) {
     category = "Mathematics";
-    iconFamily = "Feather";
-    iconName = "hash";
+    icon = { iconFamily: "Feather", iconName: "hash" };
     motif = "circles-formula";
   } else if (
     name.includes("java") ||
@@ -253,8 +253,7 @@ export function resolveCourseTheme(
     code.startsWith("CSE")
   ) {
     category = "Computer Science";
-    iconFamily = "Feather";
-    iconName = "code";
+    icon = { iconFamily: "Feather", iconName: "code" };
     motif = "grid-terminal";
   } else if (
     name.includes("business") ||
@@ -265,8 +264,7 @@ export function resolveCourseTheme(
     code.startsWith("BBA")
   ) {
     category = "Business & Commerce";
-    iconFamily = "Feather";
-    iconName = "trending-up";
+    icon = { iconFamily: "Feather", iconName: "trending-up" };
     motif = "growth-charts";
   } else if (
     name.includes("english") ||
@@ -276,16 +274,25 @@ export function resolveCourseTheme(
     code.startsWith("ENG")
   ) {
     category = "Humanities & Language";
-    iconFamily = "Feather";
-    iconName = "book-open";
+    icon = { iconFamily: "Feather", iconName: "book-open" };
     motif = "academic-book";
+  }
+
+  if (icon.iconFamily === "MaterialCommunityIcons") {
+    return {
+      ...base,
+      category,
+      motif,
+      iconFamily: "MaterialCommunityIcons",
+      iconName: icon.iconName,
+    };
   }
 
   return {
     ...base,
     category,
-    iconFamily,
-    iconName,
     motif,
+    iconFamily: "Feather",
+    iconName: icon.iconName,
   };
 }

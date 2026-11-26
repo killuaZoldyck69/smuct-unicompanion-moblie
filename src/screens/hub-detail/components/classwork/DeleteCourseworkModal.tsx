@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.2,
     shadowRadius: 28,
-    elevation: 10,
+    elevation: 6,
     borderWidth: 1,
     borderColor: "rgba(15, 23, 42, 0.06)",
   },

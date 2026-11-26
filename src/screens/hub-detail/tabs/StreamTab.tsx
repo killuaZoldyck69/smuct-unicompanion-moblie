@@ -8,8 +8,10 @@ import {
   RefreshControl,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatCourseFolderName } from "@/services/google-drive-service";
 import Toast from "react-native-toast-message";
+import { colors } from "@/theme/colors";
 
 import AnnouncementCard from "../components/announcement-card";
 import CreateAnnouncementModal from "../components/create-announcement-modal";
@@ -31,6 +33,11 @@ import {
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
+import type {
+  CourseHubDetails,
+  CreateAnnouncementInput,
+  HubAnnouncementItem,
+} from "@/features/hubs/types";
 
 interface StreamTabProps {
   hubId: string;
@@ -42,7 +49,7 @@ interface StreamTabProps {
   isCR?: boolean;
   isArchived?: boolean;
   isAdmin?: boolean;
-  hubDetails?: any;
+  hubDetails?: CourseHubDetails | null;
 }
 
 export default function StreamTab({
@@ -57,6 +64,7 @@ export default function StreamTab({
   isAdmin = false,
   hubDetails,
 }: StreamTabProps) {
+  const insets = useSafeAreaInsets();
   const courseTitle = formatCourseFolderName(hubDetails);
   const { isOffline } = useNetworkStatus();
   const effectiveArchived = Boolean(isArchived || hubDetails?.isArchived);
@@ -90,8 +98,8 @@ export default function StreamTab({
   const deleteCommentMutation = useDeleteAnnouncementComment(hubId);
 
   const [isComposerVisible, setIsComposerVisible] = useState(false);
-  const [editingItem, setEditingItem] = useState<any | null>(null);
-  const [deletingItem, setDeletingItem] = useState<any | null>(null);
+  const [editingItem, setEditingItem] = useState<HubAnnouncementItem | null>(null);
+  const [deletingItem, setDeletingItem] = useState<HubAnnouncementItem | null>(null);
   const mutationInFlightRef = useRef(false);
 
   const showReadOnlyError = useCallback(() => {
@@ -112,7 +120,7 @@ export default function StreamTab({
     });
   }, []);
 
-  const handleCreateAnnouncement = async (payload: any) => {
+  const handleCreateAnnouncement = async (payload: CreateAnnouncementInput) => {
     if (mutationInFlightRef.current) return;
     if (permissions.isReadOnly) {
       showReadOnlyError();
@@ -148,7 +156,9 @@ export default function StreamTab({
     }
   };
 
-  const handleUpdateAnnouncement = async (payload: any) => {
+  const handleUpdateAnnouncement = async (
+    payload: Partial<CreateAnnouncementInput>,
+  ) => {
     if (!editingItem || mutationInFlightRef.current) return;
     if (permissions.isReadOnly) {
       showReadOnlyError();
@@ -347,7 +357,7 @@ export default function StreamTab({
     deleteCommentMutation.isPending;
 
   const renderAnnouncementItem = useCallback(
-    ({ item }: { item: any }) => (
+    ({ item }: { item: HubAnnouncementItem }) => (
       <AnnouncementCard
         item={item}
         currentUserId={currentUserId}
@@ -479,7 +489,10 @@ export default function StreamTab({
             ) : null
           }
           renderItem={renderAnnouncementItem}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom + 32, 56) },
+          ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -487,7 +500,9 @@ export default function StreamTab({
               onRefresh={() => {
                 refetch();
               }}
-              tintColor="#0f172a"
+              colors={[colors.navyDeep]}
+              progressBackgroundColor={colors.white}
+              tintColor={colors.navyDeep}
             />
           }
         />
@@ -552,8 +567,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.1,
   },
   listContent: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     paddingHorizontal: 16,
-    paddingBottom: 100,
   },
   centerContainer: {
     flex: 1,

@@ -20,23 +20,7 @@ import {
   downloadAndSaveDocument,
 } from "./file-actions";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
-
-const formatPublishedAt = (value: string): string => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const datePart = date.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-  });
-  const timePart = date
-    .toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    })
-    .toUpperCase();
-  return `${datePart}, ${timePart}`;
-};
+import { formatCardDateTime } from "@/utils/date-formatter";
 
 interface MaterialCardProps {
   item: MaterialItem;
@@ -151,7 +135,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
             onPress={handleCardPress}
             accessible={true}
             accessibilityRole="button"
-            accessibilityLabel={`${item.title}, ${subtitle}, published ${formatPublishedAt(item.createdAt)}`}
+            accessibilityLabel={`${item.title}, ${subtitle}, published ${formatCardDateTime(item.createdAt)}`}
           >
           {/* File Icon Badge */}
           <View
@@ -265,7 +249,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
               )}
             </View>
             <Text style={styles.dateText} numberOfLines={1}>
-              {formatPublishedAt(item.createdAt)}
+              {formatCardDateTime(item.createdAt)}
             </Text>
           </View>
         </View>

@@ -1,6 +1,7 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, Platform } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 
 interface SubmissionsAnalyticsCardProps {
@@ -20,24 +21,43 @@ export const SubmissionsAnalyticsCard: React.FC<SubmissionsAnalyticsCardProps> =
       <View style={styles.container}>
         {/* Header Row */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>{isOffline ? "In-Person Evaluation Overview" : "Submissions Overview"}</Text>
+          <Text
+            style={styles.sectionTitle}
+            numberOfLines={2}
+            ellipsizeMode="tail"
+            accessibilityRole="header"
+          >
+            {isOffline ? "In-Person Evaluation Overview" : "Submissions Overview"}
+          </Text>
           <View style={styles.headerRightActions}>
             {!readOnly && onBulkGrade && (
-              <TouchableOpacity
-                style={styles.headerBulkBtn}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.headerBulkBtn,
+                  pressed && Platform.OS === "ios" && { opacity: 0.75 },
+                ]}
+                hitSlop={6}
+                android_ripple={{ color: colors.semantic.blue.alpha14, borderless: false }}
                 onPress={onBulkGrade}
-                activeOpacity={0.7}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Open bulk grade from overview"
               >
-                <Feather name="layers" size={12} color="#2563eb" style={{ marginRight: 4 }} />
-                <Text style={styles.headerBulkBtnText}>Bulk Grade</Text>
-              </TouchableOpacity>
+                <Feather
+                  name="layers"
+                  size={12}
+                  color={colors.semantic.blue.darker}
+                  style={{ marginRight: 4 }}
+                />
+                <Text style={styles.headerBulkBtnText} maxFontSizeMultiplier={1.2}>
+                  Bulk Grade
+                </Text>
+              </Pressable>
             )}
             {onViewAll && (
               <TouchableOpacity
                 onPress={onViewAll}
+                hitSlop={6}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="View all submissions"
@@ -52,28 +72,50 @@ export const SubmissionsAnalyticsCard: React.FC<SubmissionsAnalyticsCardProps> =
         <View style={styles.statsRow}>
           {/* 1. Total */}
           <View style={styles.statBox}>
-            <Text style={styles.statNum}>{total}</Text>
-            <Text style={styles.statLabel}>{isOffline ? "Enrolled" : "Total"}</Text>
+            <Text style={styles.statNum} maxFontSizeMultiplier={1.2}>
+              {total}
+            </Text>
+            <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
+              {isOffline ? "Enrolled" : "Total"}
+            </Text>
           </View>
 
           {/* 2. Submitted (Only for online) */}
           {!isOffline && (
             <View style={styles.statBox}>
-              <Text style={styles.statNum}>{submitted}</Text>
-              <Text style={styles.statLabel}>Submitted</Text>
+              <Text style={styles.statNum} maxFontSizeMultiplier={1.2}>
+                {submitted}
+              </Text>
+              <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
+                Submitted
+              </Text>
             </View>
           )}
 
-          {/* 3. Pending (Pink/Red tint) */}
+          {/* 3. Pending (Rose tint with dark rose WCAG contrast) */}
           <View style={[styles.statBox, styles.statBoxPending]}>
-            <Text style={[styles.statNum, { color: "#ef4444" }]}>{pending}</Text>
-            <Text style={styles.statLabel}>Pending</Text>
+            <Text
+              style={[styles.statNum, { color: colors.semantic.rose.darkText }]}
+              maxFontSizeMultiplier={1.2}
+            >
+              {pending}
+            </Text>
+            <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
+              Pending
+            </Text>
           </View>
 
-          {/* 4. Graded (Green tint) */}
+          {/* 4. Graded (Green tint with dark emerald WCAG contrast) */}
           <View style={[styles.statBox, styles.statBoxGraded]}>
-            <Text style={[styles.statNum, { color: "#16a34a" }]}>{graded}</Text>
-            <Text style={styles.statLabel}>Graded</Text>
+            <Text
+              style={[styles.statNum, { color: colors.semantic.emerald.darkText }]}
+              maxFontSizeMultiplier={1.2}
+            >
+              {graded}
+            </Text>
+            <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
+              Graded
+            </Text>
           </View>
         </View>
       </View>
@@ -90,19 +132,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 10,
     marginBottom: 10,
   },
   sectionTitle: {
+    flex: 1,
+    flexShrink: 1,
     fontFamily,
     fontSize: 15,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   sectionActionText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#2563eb",
+    color: colors.semantic.blue.darker,
   },
   headerRightActions: {
     flexDirection: "row",
@@ -112,18 +157,21 @@ const styles = StyleSheet.create({
   headerBulkBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#eff6ff",
-    borderColor: "#bfdbfe",
+    minHeight: 36,
+    backgroundColor: colors.semantic.blue.tint,
+    borderColor: colors.semantic.blue.border,
     borderWidth: 1,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 7,
+    paddingVertical: 5,
+    borderRadius: 10,
+    overflow: "hidden",
   },
   headerBulkBtnText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#2563eb",
+    color: colors.semantic.blue.darker,
+    includeFontPadding: false,
   },
   statsRow: {
     flexDirection: "row",
@@ -132,32 +180,35 @@ const styles = StyleSheet.create({
   },
   statBox: {
     flex: 1,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 8,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.04)",
+    borderColor: colors.navyAlpha05,
   },
   statBoxPending: {
-    backgroundColor: "#fff1f2",
-    borderColor: "#ffe4e6",
+    backgroundColor: colors.semantic.rose.tint,
+    borderColor: colors.semantic.rose.softBorder,
   },
   statBoxGraded: {
-    backgroundColor: "#f0fdf4",
-    borderColor: "#dcfce7",
+    backgroundColor: colors.semantic.emerald.softTint,
+    borderColor: colors.semantic.emerald.soft,
   },
   statNum: {
     fontFamily,
     fontSize: 17,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     marginBottom: 4,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statLabel: {
     fontFamily,
     fontSize: 11,
+    includeFontPadding: false,
     color: "#64748b",
     fontWeight: "600",
   },

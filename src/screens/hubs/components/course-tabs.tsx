@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, Pressable, Platform } from "react-native";
 import { colors } from "@/theme/colors";
 import { BENTO_COLORS, fontFamily } from "../constants";
 
@@ -25,31 +25,40 @@ export const CourseTabs = React.memo(function CourseTabs({
 
   return (
     <View style={styles.wrapper}>
-      <View style={styles.container}>
+      <View style={styles.container} accessibilityRole="tablist">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key;
           return (
-            <TouchableOpacity
+            <Pressable
               key={tab.key}
-              style={[styles.tabButton, isActive && styles.tabButtonActive]}
+              style={({ pressed }) => [
+                styles.tabButton,
+                isActive && styles.tabButtonActive,
+                pressed && Platform.OS === "ios" && { opacity: 0.8 },
+              ]}
+              android_ripple={{ color: colors.navyAlpha08, borderless: false }}
               onPress={() => onSelectTab(tab.key)}
-              activeOpacity={0.8}
               accessible={true}
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
               accessibilityLabel={`${tab.label} tab, ${tab.count} classes`}
             >
-              <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+              <Text
+                style={[styles.tabText, isActive && styles.tabTextActive]}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+              >
                 {tab.label}
               </Text>
               <View style={[styles.badge, isActive && styles.badgeActive]}>
                 <Text
                   style={[styles.badgeText, isActive && styles.badgeTextActive]}
+                  maxFontSizeMultiplier={1.2}
                 >
                   {tab.count}
                 </Text>
               </View>
-            </TouchableOpacity>
+            </Pressable>
           );
         })}
       </View>
@@ -61,6 +70,9 @@ const styles = StyleSheet.create({
   wrapper: {
     paddingHorizontal: 20,
     marginBottom: 14,
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
   },
   container: {
     flexDirection: "row",
@@ -73,11 +85,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 40,
+    minHeight: 44,
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 12,
     gap: 8,
+    overflow: "hidden",
   },
   tabButtonActive: {
     backgroundColor: colors.white,
@@ -91,7 +104,8 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "600",
-    color: colors.slate500,
+    color: colors.slate600,
+    includeFontPadding: false,
   },
   tabTextActive: {
     fontWeight: "800",
@@ -114,6 +128,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: colors.slate600,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   badgeTextActive: {
     color: colors.white,

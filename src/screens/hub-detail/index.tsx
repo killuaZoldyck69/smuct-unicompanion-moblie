@@ -4,8 +4,10 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Pressable,
   ScrollView,
   BackHandler,
+  Platform,
 } from "react-native";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
@@ -52,9 +54,6 @@ import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 
-// ==================================================
-// 1. SOFT CAMPUS BENTO DESIGN SYSTEM CONSTANTS
-// ==================================================
 const BENTO_COLORS = {
   background: colors.homeBackground,
   deepNavy: colors.navyDeep,
@@ -122,7 +121,6 @@ export function HubDetail({ hubId }: HubDetailProps) {
   const isAdmin =
     userGlobalRole === "ADMIN" || (currentUser as { role?: string } | null)?.role === "ADMIN";
 
-  // --- Data Fetching ---
   const {
     data: hubDetails,
     isLoading: isLoadingHub,
@@ -154,7 +152,6 @@ export function HubDetail({ hubId }: HubDetailProps) {
     return getHubTheme(hubId, colorIdx);
   }, [searchParams.colorIndex, myHubs, hubId]);
 
-  // --- Mutations ---
   const updateHubMutation = useUpdateHub(hubId);
   const archiveHubMutation = useArchiveHub(hubId);
   const deleteHubMutation = useDeleteHub();
@@ -188,7 +185,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
   const myUserId = currentUser?.id || myHubMembership?.userId;
 
   const memberFromDetails = hubDetails?.members?.find(
-    (m: any) => m.userId === myUserId || m.user?.id === myUserId,
+    (m) => m.userId === myUserId || m.user?.id === myUserId,
   );
 
   const myRole = isAdmin
@@ -511,7 +508,6 @@ export function HubDetail({ hubId }: HubDetailProps) {
   return (
     <View style={styles.container}>
       <ExpoStatusBar style="dark" />
-      {/* 1. COMPACT BENTO COURSE HEADER */}
       <View style={styles.headerWrapper}>
         <HubHeader
           hubDetails={hubDetails}
@@ -552,8 +548,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
         </View>
       )}
 
-      {/* 2. THE 5 SOFT BENTO PRIMARY TABS */}
-      <View style={styles.tabsWrapper}>
+      <View style={styles.tabsWrapper} accessibilityRole="tablist">
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -562,11 +557,19 @@ export function HubDetail({ hubId }: HubDetailProps) {
           {TABS.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
-              <TouchableOpacity
+              <Pressable
                 key={tab.id}
-                style={[styles.tabButton, isActive && styles.tabButtonActive]}
+                style={({ pressed }) => [
+                  styles.tabButton,
+                  isActive && styles.tabButtonActive,
+                  pressed && Platform.OS === "ios" && { opacity: 0.8 },
+                ]}
+                hitSlop={4}
+                android_ripple={{
+                  color: isActive ? colors.whiteAlpha20 : colors.navyAlpha08,
+                  borderless: false,
+                }}
                 onPress={() => handleTabPress(tab.id)}
-                activeOpacity={0.8}
                 accessible={true}
                 accessibilityRole="tab"
                 accessibilityLabel={`${tab.label} tab`}
@@ -575,19 +578,21 @@ export function HubDetail({ hubId }: HubDetailProps) {
                 <Feather
                   name={tab.icon}
                   size={14}
-                  color={isActive ? "#ffffff" : BENTO_COLORS.subtleText}
+                  color={isActive ? colors.white : BENTO_COLORS.subtleText}
                   style={{ marginRight: 6 }}
                 />
-                <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+                <Text
+                  style={[styles.tabText, isActive && styles.tabTextActive]}
+                  maxFontSizeMultiplier={1.2}
+                >
                   {tab.label}
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             );
           })}
         </ScrollView>
       </View>
 
-      {/* 3. PRIMARY CONTENT TAB VIEW */}
       <View style={styles.tabContentContainer}>
         {activeTab === "stream" && (
           <StreamTab
@@ -670,7 +675,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
         isVisible={isEditClassLinkModalVisible}
         onClose={() => setIsEditClassLinkModalVisible(false)}
         currentMeetUrl={hubDetails?.meetUrl}
-        courseName={hubDetails?.courseName}
+        courseName={hubDetails?.courseName ?? undefined}
         isClassLive={Boolean(hubDetails?.isClassLive)}
         isArchived={isArchived}
         onSave={handleUpdateClassLink}
@@ -845,17 +850,17 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.semantic.amber.darkText,
   },
-  // --- HEADER WRAPPER (ELEVATES SHADOW OVER TABS) ---
   headerWrapper: {
     zIndex: 20,
-    elevation: 6,
   },
 
-  // --- 5 TABS NAVIGATION ---
   tabsWrapper: {
     backgroundColor: BENTO_COLORS.background,
     paddingVertical: 4,
     zIndex: 1,
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
   },
   tabsContainer: {
     flexDirection: "row",
@@ -867,38 +872,32 @@ const styles = StyleSheet.create({
   tabButton: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 40,
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: BENTO_COLORS.pillRadius,
     backgroundColor: BENTO_COLORS.white,
     borderWidth: 1,
     borderColor: colors.navyAlpha08,
-    shadowColor: colors.navyInk,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.07,
-    shadowRadius: 6,
-    elevation: 3,
+    elevation: 1,
+    overflow: "hidden",
   },
   tabButtonActive: {
     backgroundColor: BENTO_COLORS.deepNavy,
     borderColor: BENTO_COLORS.deepNavy,
-    shadowColor: colors.navyDeep,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
+    elevation: 2,
   },
   tabText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
     color: BENTO_COLORS.subtleText,
+    includeFontPadding: false,
   },
   tabTextActive: {
     color: colors.white,
   },
 
-  // --- CONTENT CONTAINER ---
   tabContentContainer: {
     flex: 1,
     zIndex: 1,

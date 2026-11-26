@@ -113,14 +113,12 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* 1. TOP UNIFIED SUMMARY CARD */}
           <StudentHeroSummary
             assessment={assessment}
             typeConfig={typeConfig}
             mySub={mySub}
           />
 
-          {/* 3. PREVIOUS SUBMISSION STATUS & POLICY NOTICES */}
           <SubmissionStatusBanner
             assessment={assessment}
             mySub={mySub}
@@ -128,7 +126,6 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
             isLateActive={isLateActive}
           />
 
-          {/* 4. SUBMISSION METHOD SELECTOR OR CLOSED PLACEHOLDER */}
           {isClosed && !mySub ? (
             <SubmissionClosedCard deadline={assessment.deadline} />
           ) : (
@@ -150,7 +147,6 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
                   />
                 )}
 
-                {/* 5. ONLINE UPLOAD/LINKS/TEXT VS OFFLINE IN-CLASS CARD */}
                 {submissionMethod === "ONLINE" ? (
                   <SubmissionOnlineContent
                     files={files}
@@ -183,7 +179,6 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
           <View style={{ height: 40 }} />
         </ScrollView>
 
-        {/* 6. FIXED BOTTOM SUBMIT BAR (Only for active online submissions) */}
         {!isOfflineAssessment && !readOnly && !isGraded && (
           <SubmissionBottomBar
             isClosed={isClosed}

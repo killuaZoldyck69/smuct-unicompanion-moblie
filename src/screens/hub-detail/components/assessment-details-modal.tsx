@@ -53,7 +53,7 @@ interface AssessmentDetailsContentProps {
   isArchived?: boolean;
   myRole?: string;
   currentUserId?: string;
-  hubMembers?: any[];
+  hubMembers?: { userId?: string; id?: string; role?: string }[];
   onEdit?: (item: AssessmentData) => void;
   onDelete?: (assessmentId: string) => void;
   courseTitle?: string;
@@ -291,7 +291,7 @@ function AssessmentDetailsContent({
         return;
       }
       actionInFlightRef.current = true;
-      submitMutation.mutate(payload as unknown as Parameters<typeof submitMutation.mutate>[0], {
+      submitMutation.mutate(payload, {
         onSuccess: () => {
           Toast.show({ type: "success", text1: "Work Submitted Successfully!" });
         },
@@ -340,6 +340,7 @@ function AssessmentDetailsContent({
       <View style={styles.appBar}>
         <TouchableOpacity
           style={styles.backBtn}
+          hitSlop={6}
           onPress={onClose}
           activeOpacity={0.7}
           accessible={true}
@@ -349,7 +350,7 @@ function AssessmentDetailsContent({
           <Feather name="arrow-left" size={22} color="#0f172a" />
         </TouchableOpacity>
 
-        <Text style={styles.appBarTitle} numberOfLines={1}>
+        <Text style={styles.appBarTitle} numberOfLines={1} accessibilityRole="header">
           {appBarTitle}
         </Text>
 
@@ -382,6 +383,7 @@ function AssessmentDetailsContent({
             {canManage && onEdit && (
               <TouchableOpacity
                 style={styles.iconBtn}
+                hitSlop={8}
                 onPress={() => onEdit(assessment)}
                 accessible={true}
                 accessibilityRole="button"
@@ -394,6 +396,7 @@ function AssessmentDetailsContent({
             {canManage && onDelete && (
               <TouchableOpacity
                 style={[styles.iconBtn, styles.deleteBtn]}
+                hitSlop={8}
                 onPress={() => onDelete(assessment.id)}
                 accessible={true}
                 accessibilityRole="button"

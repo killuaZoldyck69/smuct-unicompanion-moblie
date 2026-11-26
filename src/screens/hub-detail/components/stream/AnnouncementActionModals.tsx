@@ -1,0 +1,187 @@
+import React from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
+import { Feather } from "@expo/vector-icons";
+import { announcementCardStyles as styles } from "./announcement-card.styles";
+
+interface AnnouncementActionModalsProps {
+  isMenuOpen: boolean;
+  menuCoords: { top: number; right: number };
+  onCloseMenu: () => void;
+  canEditAnnouncement: boolean;
+  canDeleteAnnouncement: boolean;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  isDeleteCommentOpen: boolean;
+  isDeletingComment?: boolean;
+  onCancelDeleteComment: () => void;
+  onConfirmDeleteComment: () => void;
+}
+
+export function AnnouncementActionModals({
+  isMenuOpen,
+  menuCoords,
+  onCloseMenu,
+  canEditAnnouncement,
+  canDeleteAnnouncement,
+  onEdit,
+  onDelete,
+  isDeleteCommentOpen,
+  isDeletingComment,
+  onCancelDeleteComment,
+  onConfirmDeleteComment,
+}: AnnouncementActionModalsProps) {
+  return (
+    <>
+      <Modal
+        visible={isMenuOpen}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={onCloseMenu}
+        statusBarTranslucent={true}
+        navigationBarTranslucent={true}
+      >
+        <TouchableOpacity
+          style={styles.menuBackdrop}
+          activeOpacity={1}
+          onPress={onCloseMenu}
+          accessible={false}
+        >
+          <View
+            style={[
+              styles.dropdownMenu,
+              {
+                top: menuCoords.top,
+                right: menuCoords.right,
+              },
+            ]}
+            onStartShouldSetResponder={() => true}
+          >
+            {canEditAnnouncement && onEdit && (
+              <TouchableOpacity
+                style={styles.dropdownItem}
+                activeOpacity={0.7}
+                onPress={() => {
+                  onCloseMenu();
+                  onEdit();
+                }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Edit announcement"
+              >
+                <View
+                  style={[styles.dropdownIconBox, styles.dropdownIconBoxEdit]}
+                >
+                  <Feather name="edit-2" size={14} color="#2563eb" />
+                </View>
+                <Text style={styles.dropdownItemText}>Edit Announcement</Text>
+              </TouchableOpacity>
+            )}
+
+            {canEditAnnouncement &&
+              canDeleteAnnouncement &&
+              onEdit &&
+              onDelete && <View style={styles.dropdownDivider} />}
+
+            {canDeleteAnnouncement && onDelete && (
+              <TouchableOpacity
+                style={[styles.dropdownItem, styles.dropdownItemDelete]}
+                activeOpacity={0.7}
+                onPress={() => {
+                  onCloseMenu();
+                  onDelete();
+                }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Delete announcement"
+              >
+                <View
+                  style={[styles.dropdownIconBox, styles.dropdownIconBoxDelete]}
+                >
+                  <Feather name="trash-2" size={14} color="#e11d48" />
+                </View>
+                <Text
+                  style={[
+                    styles.dropdownItemText,
+                    styles.dropdownItemTextDelete,
+                  ]}
+                >
+                  Delete Announcement
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      <Modal
+        visible={isDeleteCommentOpen}
+        transparent={true}
+        animationType="fade"
+        statusBarTranslucent={true}
+        navigationBarTranslucent={true}
+        onRequestClose={() => {
+          if (!isDeletingComment) onCancelDeleteComment();
+        }}
+      >
+        <ExpoStatusBar style="light" />
+        <View style={styles.confirmOverlay} accessibilityViewIsModal={true}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => {
+              if (!isDeletingComment) onCancelDeleteComment();
+            }}
+            accessible={false}
+          />
+          <View style={styles.confirmCard}>
+            <View style={styles.confirmIconWrap}>
+              <Feather name="trash-2" size={20} color="#dc2626" />
+            </View>
+            <Text style={styles.confirmTitle}>Delete Comment?</Text>
+            <Text style={styles.confirmSubtitle}>
+              Are you sure you want to delete this comment? This action cannot
+              be undone.
+            </Text>
+            <View style={styles.confirmActionsRow}>
+              <TouchableOpacity
+                style={styles.confirmCancelBtn}
+                disabled={isDeletingComment}
+                onPress={onCancelDeleteComment}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel comment deletion"
+              >
+                <Text style={styles.confirmCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.confirmDeleteBtn,
+                  isDeletingComment && { opacity: 0.7 },
+                ]}
+                disabled={isDeletingComment}
+                onPress={onConfirmDeleteComment}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Confirm delete comment"
+              >
+                {isDeletingComment ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.confirmDeleteText}>Delete</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}

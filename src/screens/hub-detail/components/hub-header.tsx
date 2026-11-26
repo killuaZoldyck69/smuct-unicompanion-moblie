@@ -3,9 +3,11 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   Share,
   Linking,
+  useWindowDimensions,
+  Platform,
 } from "react-native";
 import { Image } from "expo-image";
 import { Feather, Ionicons } from "@expo/vector-icons";
@@ -14,6 +16,7 @@ import * as Clipboard from "expo-clipboard";
 import Toast from "react-native-toast-message";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HubCardTheme } from "@/features/hubs/hub-themes";
+import type { CourseHubDetails } from "@/features/hubs/types";
 import { normalizeSafeMeetUrl } from "@/screens/schedule/schedule-logic";
 import { resolveCourseTheme } from "@/screens/hubs/theme/course-theme-resolver";
 import { getDepartmentShortName } from "@/data/programs";
@@ -23,7 +26,7 @@ import { HubHeaderBackdrop } from "./hub-header-backdrop";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 interface HubHeaderProps {
-  hubDetails: any;
+  hubDetails?: CourseHubDetails | null;
   canManage?: boolean;
   canEditClassLink?: boolean;
   isAdmin?: boolean;
@@ -88,10 +91,8 @@ export default function HubHeader({
     }
   };
 
-  const teacherMember = hubDetails?.members?.find(
-    (m: any) => m.role === "TEACHER",
-  );
-  const crMember = hubDetails?.members?.find((m: any) => m.role === "CR");
+  const teacherMember = hubDetails?.members?.find((m) => m.role === "TEACHER");
+  const crMember = hubDetails?.members?.find((m) => m.role === "CR");
   const teacherName =
     teacherMember?.user?.name || hubDetails?.teacher?.name || "Instructor";
   const teacherImage = teacherMember?.user?.image;
@@ -103,7 +104,7 @@ export default function HubHeader({
   const rawSection =
     hubDetails?.section ||
     crMember?.user?.studentProfile?.section ||
-    hubDetails?.members?.find((m: any) => m.user?.studentProfile?.section)?.user
+    hubDetails?.members?.find((m) => m.user?.studentProfile?.section)?.user
       ?.studentProfile?.section ||
     "";
   const cleanSection = rawSection
@@ -151,6 +152,9 @@ export default function HubHeader({
   };
 
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isCompactPhone = width < 380;
+  const isJoinDisabled = !hubDetails?.meetUrl && !canEditClassLink;
   const resolvedVisualTheme = resolveCourseTheme(hubDetails);
   const accentColor =
     resolvedVisualTheme.accent || colors.semantic.emerald.accent;
@@ -176,31 +180,44 @@ export default function HubHeader({
 
       {/* 1. Top Navigation Row: Back, Centered Course Title, Settings Button */}
       <View style={styles.topRow}>
-        <TouchableOpacity
-          style={styles.iconCircleBtn}
+        <Pressable
+          style={({ pressed }) => [
+            styles.iconCircleBtn,
+            pressed && Platform.OS === "ios" && { opacity: 0.75 },
+          ]}
+          hitSlop={6}
+          android_ripple={{ color: colors.navyAlpha08, borderless: false }}
           onPress={handleBack}
-          activeOpacity={0.8}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
           <Feather name="arrow-left" size={18} color={colors.navyInk} />
-        </TouchableOpacity>
+        </Pressable>
 
-        <Text style={styles.courseTitle}>
+        <Text
+          style={styles.courseTitle}
+          numberOfLines={2}
+          ellipsizeMode="tail"
+          accessibilityRole="header"
+        >
           {hubDetails?.courseName || "Course Name"}
         </Text>
 
-        <TouchableOpacity
-          style={styles.iconCircleBtn}
+        <Pressable
+          style={({ pressed }) => [
+            styles.iconCircleBtn,
+            pressed && Platform.OS === "ios" && { opacity: 0.75 },
+          ]}
+          hitSlop={6}
+          android_ripple={{ color: colors.navyAlpha08, borderless: false }}
           onPress={onOptionsPress}
-          activeOpacity={0.8}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Course options and settings"
         >
           <Feather name="settings" size={18} color={colors.navyInk} />
-        </TouchableOpacity>
+        </Pressable>
       </View>
 
       {/* 2. Tag Row 1: [Course Code] [Semester] [Section] */}
@@ -213,7 +230,9 @@ export default function HubHeader({
               color={colors.navyInk}
               style={styles.pillIcon}
             />
-            <Text style={styles.pillText}>{hubDetails.courseCode}</Text>
+            <Text style={styles.pillText} maxFontSizeMultiplier={1.2}>
+              {hubDetails.courseCode}
+            </Text>
           </View>
         ) : null}
 
@@ -225,13 +244,17 @@ export default function HubHeader({
             style={styles.pillIcon}
           />
           <View style={styles.pillInlineWrapper}>
-            <Text style={styles.pillText}>{semesterOrdinal.numberPart}</Text>
+            <Text style={styles.pillText} maxFontSizeMultiplier={1.2}>
+              {semesterOrdinal.numberPart}
+            </Text>
             {semesterOrdinal.suffix ? (
-              <Text style={styles.pillSuperscript}>
+              <Text style={styles.pillSuperscript} maxFontSizeMultiplier={1.15}>
                 {semesterOrdinal.suffix}
               </Text>
             ) : null}
-            <Text style={styles.pillText}> Semester</Text>
+            <Text style={styles.pillText} maxFontSizeMultiplier={1.2}>
+              {" Semester"}
+            </Text>
           </View>
         </View>
 
@@ -240,10 +263,12 @@ export default function HubHeader({
             <Feather
               name="users"
               size={11}
-              color="#0f172a"
+              color={colors.navyInk}
               style={styles.pillIcon}
             />
-            <Text style={styles.pillText}>Sec {cleanSection}</Text>
+            <Text style={styles.pillText} maxFontSizeMultiplier={1.2}>
+              Sec {cleanSection}
+            </Text>
           </View>
         ) : null}
       </View>
@@ -255,13 +280,14 @@ export default function HubHeader({
             <Ionicons
               name="business-outline"
               size={12}
-              color="#334155"
+              color={colors.slate700}
               style={styles.inlineMetaIcon}
             />
             <Text
               style={styles.inlineMetaText}
               numberOfLines={1}
               ellipsizeMode="tail"
+              maxFontSizeMultiplier={1.2}
             >
               {departmentShortName}
             </Text>
@@ -277,15 +303,15 @@ export default function HubHeader({
             <Feather
               name="users"
               size={11.5}
-              color="#334155"
+              color={colors.slate700}
               style={styles.inlineMetaIcon}
             />
             <View style={styles.batchInlineWrapper}>
-              <Text style={styles.inlineMetaText}>
+              <Text style={styles.inlineMetaText} maxFontSizeMultiplier={1.2}>
                 Batch {batchOrdinal.numberPart}
               </Text>
               {batchOrdinal.suffix ? (
-                <Text style={styles.batchSuperscript}>
+                <Text style={styles.batchSuperscript} maxFontSizeMultiplier={1.15}>
                   {batchOrdinal.suffix}
                 </Text>
               ) : null}
@@ -307,7 +333,7 @@ export default function HubHeader({
               color={colors.slate700}
               style={styles.inlineMetaIcon}
             />
-            <Text style={styles.inlineMetaText}>
+            <Text style={styles.inlineMetaText} maxFontSizeMultiplier={1.2}>
               {hubDetails.credit}{" "}
               {Number(hubDetails.credit) === 1 ? "Credit" : "Credits"}
             </Text>
@@ -315,7 +341,6 @@ export default function HubHeader({
         ) : null}
       </View>
 
-      {/* 4. Instructor Information */}
       <View style={styles.instructorsRow}>
         <View style={styles.instructorCol}>
           {teacherImage && !teacherImageError ? (
@@ -334,7 +359,9 @@ export default function HubHeader({
             </View>
           )}
           <View style={styles.instructorTextWrapper}>
-            <Text style={styles.instructorRole}>INSTRUCTOR</Text>
+            <Text style={styles.instructorRole} maxFontSizeMultiplier={1.2}>
+              INSTRUCTOR
+            </Text>
             <Text style={styles.instructorName} numberOfLines={1}>
               {teacherName}
             </Text>
@@ -342,38 +369,52 @@ export default function HubHeader({
         </View>
       </View>
 
-      {/* 5. Bento Bottom Row: Spacious Invite Code Card + Online Class Card */}
-      <View style={styles.bentoRow}>
+      <View style={[styles.bentoRow, isCompactPhone && styles.bentoRowStacked]}>
         {/* Left Bento Card: Invite Code + Copy + Share */}
         <View style={styles.bentoCard}>
-          <Text style={styles.codeLabel}>INVITE CODE</Text>
+          <Text style={styles.codeLabel} maxFontSizeMultiplier={1.2}>
+            INVITE CODE
+          </Text>
           <View style={styles.cardBodyRow}>
-            <Text style={styles.codeValue} numberOfLines={1}>
+            <Text
+              style={styles.codeValue}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={1.25}
+            >
               {hubDetails?.joinCode || "------"}
             </Text>
 
             <View style={styles.actionBtnGroup}>
-              <TouchableOpacity
-                style={styles.actionCircleBtn}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.actionCircleBtn,
+                  pressed && Platform.OS === "ios" && { opacity: 0.7 },
+                ]}
+                hitSlop={8}
+                android_ripple={{ color: colors.navyAlpha08, borderless: false }}
                 onPress={handleCopyCode}
-                activeOpacity={0.7}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Copy invite code"
               >
-                <Feather name="copy" size={13} color="#0f172a" />
-              </TouchableOpacity>
+                <Feather name="copy" size={14} color={colors.navyInk} />
+              </Pressable>
 
-              <TouchableOpacity
-                style={styles.actionCircleBtn}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.actionCircleBtn,
+                  pressed && Platform.OS === "ios" && { opacity: 0.7 },
+                ]}
+                hitSlop={8}
+                android_ripple={{ color: colors.navyAlpha08, borderless: false }}
                 onPress={handleShareCode}
-                activeOpacity={0.7}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Share invite code"
               >
-                <Feather name="share-2" size={13} color="#0f172a" />
-              </TouchableOpacity>
+                <Feather name="share-2" size={14} color={colors.navyInk} />
+              </Pressable>
             </View>
           </View>
         </View>
@@ -385,58 +426,98 @@ export default function HubHeader({
               <Feather
                 name="video"
                 size={13}
-                color={hubDetails?.isClassLive ? "#16a34a" : "#0f172a"}
+                color={
+                  hubDetails?.isClassLive
+                    ? colors.semantic.emerald.darker
+                    : colors.navyInk
+                }
               />
-              <Text style={styles.meetTitle} numberOfLines={1}>
+              <Text
+                style={styles.meetTitle}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                maxFontSizeMultiplier={1.2}
+              >
                 {hubDetails?.isClassLive ? "Class is Live" : "Online Class"}
               </Text>
             </View>
 
             <View style={styles.actionBtnGroup}>
               {canEditClassLink && (
-                <TouchableOpacity
-                  style={styles.meetShareBtn}
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.meetShareBtn,
+                    pressed && Platform.OS === "ios" && { opacity: 0.7 },
+                  ]}
+                  hitSlop={8}
+                  android_ripple={{ color: colors.navyAlpha08, borderless: false }}
                   onPress={onEditClassLink || onLiveClassPress}
-                  activeOpacity={0.7}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel="Edit class link"
                 >
-                  <Feather name="edit-2" size={11} color="#0f172a" />
-                </TouchableOpacity>
+                  <Feather name="edit-2" size={12} color={colors.navyInk} />
+                </Pressable>
               )}
 
               {hubDetails?.meetUrl ? (
-                <TouchableOpacity
-                  style={styles.meetShareBtn}
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.meetShareBtn,
+                    pressed && Platform.OS === "ios" && { opacity: 0.7 },
+                  ]}
+                  hitSlop={8}
+                  android_ripple={{ color: colors.navyAlpha08, borderless: false }}
                   onPress={handleShareMeet}
-                  activeOpacity={0.7}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel="Share online class link"
                 >
-                  <Feather name="share-2" size={11} color="#0f172a" />
-                </TouchableOpacity>
+                  <Feather name="share-2" size={12} color={colors.navyInk} />
+                </Pressable>
               ) : null}
             </View>
           </View>
 
-          <TouchableOpacity
-            style={[
+          <Pressable
+            style={({ pressed }) => [
               styles.joinMeetingBtn,
-              hubDetails?.isClassLive && { backgroundColor: "#16a34a" },
-              !hubDetails?.meetUrl &&
-                !canEditClassLink && { backgroundColor: "#94a3b8" },
+              hubDetails?.isClassLive && styles.joinMeetingBtnLive,
+              isJoinDisabled && styles.joinMeetingBtnDisabled,
+              pressed && !isJoinDisabled && Platform.OS === "ios" && { opacity: 0.85 },
             ]}
+            hitSlop={6}
+            android_ripple={
+              isJoinDisabled
+                ? undefined
+                : { color: colors.whiteAlpha20, borderless: false }
+            }
             onPress={
               hubDetails?.meetUrl
                 ? handleJoinMeet
                 : onEditClassLink || onLiveClassPress
             }
-            activeOpacity={0.85}
-            disabled={!hubDetails?.meetUrl && !canEditClassLink}
+            disabled={isJoinDisabled}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={
+              hubDetails?.isClassLive
+                ? "Join live class"
+                : hubDetails?.meetUrl
+                  ? "Join online class"
+                  : canEditClassLink
+                    ? "Set online class link"
+                    : "No online class link"
+            }
+            accessibilityState={{ disabled: isJoinDisabled }}
           >
-            <Text style={styles.joinMeetingBtnText}>
+            <Text
+              style={[
+                styles.joinMeetingBtnText,
+                isJoinDisabled && styles.joinMeetingBtnTextDisabled,
+              ]}
+              maxFontSizeMultiplier={1.2}
+            >
               {hubDetails?.isClassLive
                 ? "Join Live"
                 : hubDetails?.meetUrl
@@ -445,7 +526,7 @@ export default function HubHeader({
                     ? "Set Link"
                     : "No Link"}
             </Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
       </View>
     </View>
@@ -454,18 +535,20 @@ export default function HubHeader({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: "#d1fae5", // Soft pastel mint fallback
+    backgroundColor: colors.semantic.emerald.border,
     paddingTop: 8,
     paddingBottom: 16,
     paddingHorizontal: 16,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.navyAlpha08,
     zIndex: 20,
-    elevation: 6,
-    shadowColor: "#0f172a",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
+    elevation: 2,
+    shadowColor: colors.navyInk,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
     position: "relative",
     overflow: "hidden",
   },
@@ -478,8 +561,10 @@ const styles = StyleSheet.create({
   iconCircleBtn: {
     width: 36,
     height: 36,
+    borderRadius: 18,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
   },
   courseTitle: {
     flex: 1,
@@ -488,7 +573,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     marginHorizontal: 8,
     letterSpacing: -0.3,
   },
@@ -503,15 +588,12 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 9999,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 3,
-    elevation: 1,
+    borderWidth: 1,
+    borderColor: colors.navyAlpha06,
   },
   pillIcon: {
     marginRight: 3.5,
@@ -520,7 +602,8 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#0f172a",
+    color: colors.navyInk,
+    includeFontPadding: false,
   },
   pillInlineWrapper: {
     flexDirection: "row",
@@ -530,15 +613,16 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 8,
     fontWeight: "700",
-    color: "#0f172a",
+    color: colors.navyInk,
     lineHeight: 10,
     marginTop: -2,
     marginLeft: 0.5,
     marginRight: 1,
+    includeFontPadding: false,
   },
   inlineMetaRow: {
     flexDirection: "row",
-    flexWrap: "nowrap",
+    flexWrap: "wrap",
     justifyContent: "center",
     alignItems: "center",
     width: "100%",
@@ -563,8 +647,9 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "500",
-    color: "#334155",
+    color: colors.slate700,
     letterSpacing: -0.1,
+    includeFontPadding: false,
   },
   batchInlineWrapper: {
     flexDirection: "row",
@@ -574,16 +659,17 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 8.5,
     fontWeight: "700",
-    color: "#334155",
+    color: colors.slate700,
     lineHeight: 11,
     marginTop: -1,
     marginLeft: 0.5,
+    includeFontPadding: false,
   },
   inlineMetaDot: {
     fontSize: 11,
-    color: "#64748b",
+    color: colors.slate500,
     fontWeight: "400",
-    opacity: 0.65,
+    opacity: 0.75,
     marginHorizontal: 1,
   },
   instructorsRow: {
@@ -600,37 +686,27 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 2,
-    borderColor: "#ffffff",
+    borderColor: colors.white,
     marginRight: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
   },
   avatarFallback: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 2,
-    borderColor: "#ffffff",
+    borderColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
   },
   avatarLetter: {
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   instructorTextWrapper: {
     justifyContent: "center",
@@ -639,54 +715,65 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 9.5,
     fontWeight: "700",
-    color: "#64748b",
+    color: colors.slate600,
     letterSpacing: 0.6,
     textTransform: "uppercase",
     marginBottom: 2,
+    includeFontPadding: false,
   },
   instructorName: {
     fontFamily,
     fontSize: 14.5,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   bentoRow: {
     flexDirection: "row",
     gap: 12,
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
+  },
+  bentoRowStacked: {
+    flexDirection: "column",
+    gap: 8,
   },
   bentoCard: {
     flex: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 10,
     minHeight: 68,
     justifyContent: "space-between",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.navyAlpha06,
     elevation: 1,
   },
   codeLabel: {
     fontFamily,
     fontSize: 10,
     fontWeight: "700",
-    color: "#64748b",
+    color: colors.slate600,
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   cardBodyRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 3,
+    gap: 8,
+    marginTop: 4,
   },
   codeValue: {
+    flexShrink: 1,
     fontFamily,
     fontSize: 15,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: 0.6,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   actionBtnGroup: {
     flexDirection: "row",
@@ -694,17 +781,19 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   actionCircleBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#f1f5f9",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.slate100,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
   },
   meetHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 6,
     marginBottom: 6,
   },
   meetTitleGroup: {
@@ -714,31 +803,47 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   meetTitle: {
+    flexShrink: 1,
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#0f172a",
+    color: colors.navyInk,
+    includeFontPadding: false,
   },
   meetShareBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: "#f1f5f9",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.slate100,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
   },
   joinMeetingBtn: {
-    backgroundColor: "#131b2e",
+    backgroundColor: colors.navyDeep,
     borderRadius: 9999,
-    height: 28,
+    minHeight: 36,
     paddingHorizontal: 12,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
+  },
+  joinMeetingBtnLive: {
+    backgroundColor: colors.semantic.emerald.darker,
+  },
+  joinMeetingBtnDisabled: {
+    backgroundColor: colors.slate200,
+    borderWidth: 1,
+    borderColor: colors.slate300,
   },
   joinMeetingBtnText: {
     fontFamily,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
+    includeFontPadding: false,
+  },
+  joinMeetingBtnTextDisabled: {
+    color: colors.slate600,
   },
 });

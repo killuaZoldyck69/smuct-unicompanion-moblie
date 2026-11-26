@@ -34,6 +34,7 @@ export interface AssessmentSubmission {
   submittedUrl?: string;
   content?: string;
   attachments?: AssessmentAttachment[];
+  links?: AssessmentLink[];
   marks?: number | null;
   feedback?: string | null;
   status?: string;

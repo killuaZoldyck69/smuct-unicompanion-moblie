@@ -265,6 +265,8 @@ export function AdminCourseHubsScreen() {
             <RefreshControl
               refreshing={isRefetching}
               onRefresh={refetch}
+              colors={[colors.navyDeep]}
+              progressBackgroundColor={colors.white}
               tintColor={colors.navyDeep}
             />
           }
@@ -350,6 +352,9 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
   listContent: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     paddingTop: 12,
     paddingHorizontal: 20,
   },

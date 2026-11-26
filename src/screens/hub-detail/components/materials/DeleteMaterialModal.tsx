@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.18,
     shadowRadius: 28,
-    elevation: 10,
+    elevation: 6,
     overflow: "hidden",
   },
   container: {

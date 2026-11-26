@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Pressable,
   Modal,
   Platform,
 } from "react-native";
@@ -65,12 +66,15 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
               <View style={styles.pillTag}>
                 <Text style={styles.pillTagText}>COURSE HUBS</Text>
               </View>
-              <Text style={styles.headerTitle}>Hub Options</Text>
+              <Text style={styles.headerTitle} accessibilityRole="header">
+                Hub Options
+              </Text>
             </View>
 
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeBtn}
+              hitSlop={8}
               activeOpacity={0.7}
               accessible={true}
               accessibilityRole="button"
@@ -83,13 +87,16 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
           {/* Action Tiles */}
           <View style={styles.bentoStack}>
             {/* 1. Join Hub */}
-            <TouchableOpacity
-              style={styles.bentoTile}
+            <Pressable
+              style={({ pressed }) => [
+                styles.bentoTile,
+                pressed && Platform.OS === "ios" && { opacity: 0.75 },
+              ]}
+              android_ripple={{ color: colors.navyAlpha08, borderless: false }}
               onPress={() => {
                 onClose();
                 onJoinHub();
               }}
-              activeOpacity={0.7}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Join a Course Hub"
@@ -117,17 +124,20 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
                 size={16}
                 color={colors.slate500}
               />
-            </TouchableOpacity>
+            </Pressable>
 
             {/* 2. Create Hub (if allowed) */}
             {canCreateHub && (
-              <TouchableOpacity
-                style={styles.bentoTile}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.bentoTile,
+                  pressed && Platform.OS === "ios" && { opacity: 0.75 },
+                ]}
+                android_ripple={{ color: colors.navyAlpha08, borderless: false }}
                 onPress={() => {
                   onClose();
                   onCreateHub();
                 }}
-                activeOpacity={0.7}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Create New Hub"
@@ -155,7 +165,7 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
                   size={16}
                   color={colors.slate500}
                 />
-              </TouchableOpacity>
+              </Pressable>
             )}
           </View>
         </View>
@@ -181,8 +191,8 @@ const styles = StyleSheet.create({
     shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.12,
-    shadowRadius: 24,
-    elevation: 8,
+    shadowRadius: 20,
+    elevation: 6,
     borderWidth: 1,
     borderColor: colors.navyAlpha08,
   },
@@ -244,6 +254,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 14,
+    overflow: "hidden",
   },
   iconBox: {
     width: 38,

@@ -1,10 +1,16 @@
 import React, { useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, Pressable, Platform } from "react-native";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 
 import { useMinuteClock } from "@/hooks/use-minute-clock";
 import { formatAssessmentCountdown } from "@/features/hubs/hub-core-logic";
+import type {
+  CourseHubDetails,
+  HubListAssessmentSummary,
+  HubListMembership,
+} from "@/features/hubs/types";
+import type { AdminCourseHubItem } from "@/services/admin-course-hubs";
 import { colors } from "@/theme/colors";
 import { fontFamily, splitOrdinal } from "../constants";
 import { resolveCourseTheme } from "../theme/course-theme-resolver";
@@ -13,8 +19,36 @@ import { InstructorBlock } from "./instructor-block";
 import { CourseStatusPill } from "./course-status-pill";
 
 export interface CourseCardProps {
-  item: any;
+  item: HubListMembership | AdminCourseHubItem | { hub?: CourseHubDetails | null };
   index: number;
+}
+
+interface CourseCardHubMember {
+  role?: string;
+  user?: {
+    id?: string;
+    name?: string | null;
+    image?: string | null;
+  } | null;
+}
+
+interface CourseCardHubShape {
+  id?: string;
+  courseCode?: string | null;
+  code?: string | null;
+  courseName?: string | null;
+  name?: string | null;
+  title?: string | null;
+  semester?: number | null;
+  semesterNumber?: number | null;
+  section?: string | null;
+  colorIndex?: number | null;
+  isClassLive?: boolean;
+  teacher?: { name?: string | null; image?: string | null } | null;
+  members?: CourseCardHubMember[];
+  assessments?: HubListAssessmentSummary[];
+  courseWorks?: HubListAssessmentSummary[];
+  assignments?: HubListAssessmentSummary[];
 }
 
 export const CourseCard = React.memo(function CourseCard({
@@ -23,32 +57,31 @@ export const CourseCard = React.memo(function CourseCard({
 }: CourseCardProps) {
   const router = useRouter();
   const now = useMinuteClock();
-  const hub = useMemo(() => item?.hub || {}, [item]);
+  const hub: CourseCardHubShape = useMemo(() => {
+    if ("hub" in item) {
+      return item.hub ?? {};
+    }
+    return "id" in item ? item : {};
+  }, [item]);
 
-  // Resolve visual theme dynamically from course metadata
   const theme = useMemo(() => resolveCourseTheme(hub, index), [hub, index]);
 
-  // 1. Teacher Information
-  const teacherMember = hub.members?.find(
-    (m: { role?: string }) => m.role === "TEACHER",
-  );
+  const teacherMember = hub.members?.find((m) => m.role === "TEACHER");
   const teacherUser = teacherMember?.user || hub.teacher;
   const teacherName =
-    teacherUser?.name ||
-    (hub.members?.length ? hub.members[0]?.user?.name : "Faculty");
+    teacherUser?.name || hub.members?.[0]?.user?.name || "Faculty";
   const teacherImage = teacherUser?.image || null;
 
-  // 2. Upcoming Course Work / Assessment with countdown
   const upcomingAssessment = useMemo(() => {
-    const list = hub.assessments || hub.courseWorks || hub.assignments || [];
+    const list: HubListAssessmentSummary[] =
+      hub.assessments || hub.courseWorks || hub.assignments || [];
     if (!Array.isArray(list) || list.length === 0) return null;
 
     const nowMs = now.getTime();
-    // Prioritize upcoming future deadlines
     const futureAssessments = list
-      .filter((a: any) => a.deadline && new Date(a.deadline).getTime() > nowMs)
+      .filter((a) => a.deadline && new Date(a.deadline).getTime() > nowMs)
       .sort(
-        (a: any, b: any) =>
+        (a, b) =>
           new Date(a.deadline).getTime() - new Date(b.deadline).getTime(),
       );
 
@@ -56,11 +89,10 @@ export const CourseCard = React.memo(function CourseCard({
       return futureAssessments[0];
     }
 
-    // Fallback: items with valid deadlines sorted by recency
     const validAssessments = list
-      .filter((a: any) => a.deadline)
+      .filter((a) => a.deadline)
       .sort(
-        (a: any, b: any) =>
+        (a, b) =>
           new Date(b.deadline).getTime() - new Date(a.deadline).getTime(),
       );
 
@@ -75,39 +107,38 @@ export const CourseCard = React.memo(function CourseCard({
   const semesterVal = hub.semesterNumber || hub.semester;
   const semesterOrdinal = splitOrdinal(semesterVal);
 
-  // Bento Pill Colors aligned with the theme
+  // Bento Pill Colors aligned with the theme (WCAG 2.1 AA contrast >= 4.5:1)
   const isBlueCard = theme.colorIndex === 1;
   const semesterBadgeBg = isBlueCard
     ? colors.semantic.emerald.soft
     : colors.semantic.sky.soft;
   const semesterBadgeColor = isBlueCard
-    ? colors.semantic.emerald.accent
-    : colors.semantic.sky.accent;
+    ? colors.semantic.emerald.darkText
+    : colors.semantic.sky.deep;
 
   return (
-    <TouchableOpacity
-      style={[
+    <Pressable
+      style={({ pressed }) => [
         styles.card,
         {
           backgroundColor: theme.bg,
           borderColor: theme.cardBorderColor,
         },
+        pressed && Platform.OS === "ios" && { opacity: 0.92 },
       ]}
-      activeOpacity={0.88}
+      android_ripple={{ color: colors.navyAlpha08, borderless: false }}
       onPress={() =>
         router.push({
           pathname: "/hub/[id]",
-          params: { id: hub.id, colorIndex: String(theme.colorIndex) },
+          params: { id: hub.id || "", colorIndex: String(theme.colorIndex) },
         })
       }
       accessible={true}
       accessibilityRole="button"
       accessibilityLabel={`Open Course Hub: ${hub.courseName || "Course"}, Code: ${hub.courseCode || ""}, taught by ${teacherName}`}
     >
-      {/* Procedural Visual Theme Decoration */}
       <CourseDecorativeBackdrop theme={theme} />
 
-      {/* 1. LIVE BADGE (WHEN ACTIVE) */}
       {hub.isClassLive && (
         <View style={styles.liveRow}>
           <View style={styles.liveBadge}>
@@ -117,7 +148,6 @@ export const CourseCard = React.memo(function CourseCard({
         </View>
       )}
 
-      {/* 2. COURSE TITLE WITH VIBRANT SQUIRCLE ICON */}
       <View style={styles.titleRow}>
         <View
           style={[
@@ -127,15 +157,15 @@ export const CourseCard = React.memo(function CourseCard({
         >
           {theme.iconFamily === "MaterialCommunityIcons" ? (
             <MaterialCommunityIcons
-              name={theme.iconName as any}
+              name={theme.iconName}
               size={24}
-              color="#ffffff"
+              color={colors.white}
             />
           ) : (
             <Feather
-              name={theme.iconName as any}
+              name={theme.iconName}
               size={22}
-              color="#ffffff"
+              color={colors.white}
             />
           )}
         </View>
@@ -145,7 +175,6 @@ export const CourseCard = React.memo(function CourseCard({
         </Text>
       </View>
 
-      {/* 3. METADATA ROW: COLORFUL BENTO PILLS (CODE, SEMESTER, SECTION) */}
       <View style={styles.metaRow}>
         {hub.courseCode ? (
           <View style={[styles.metaBadge, styles.codeBadge]}>
@@ -159,6 +188,7 @@ export const CourseCard = React.memo(function CourseCard({
                 styles.badgeText,
                 { color: theme.accent },
               ]}
+              maxFontSizeMultiplier={1.2}
             >
               {hub.courseCode}
             </Text>
@@ -183,6 +213,7 @@ export const CourseCard = React.memo(function CourseCard({
                   styles.badgeText,
                   { color: semesterBadgeColor },
                 ]}
+                maxFontSizeMultiplier={1.2}
               >
                 {semesterOrdinal.number}
               </Text>
@@ -192,6 +223,7 @@ export const CourseCard = React.memo(function CourseCard({
                     styles.semSuperscript,
                     { color: semesterBadgeColor },
                   ]}
+                  maxFontSizeMultiplier={1.15}
                 >
                   {semesterOrdinal.suffix}
                 </Text>
@@ -201,6 +233,7 @@ export const CourseCard = React.memo(function CourseCard({
                   styles.badgeText,
                   { color: semesterBadgeColor },
                 ]}
+                maxFontSizeMultiplier={1.2}
               >
                 {" Sem"}
               </Text>
@@ -212,21 +245,29 @@ export const CourseCard = React.memo(function CourseCard({
           <View
             style={[
               styles.metaBadge,
-              { backgroundColor: "#f3e8ff" },
+              { backgroundColor: colors.semantic.violet.soft },
             ]}
           >
-            <Feather name="users" size={12} color="#7c3aed" />
-            <Text style={[styles.badgeText, { color: "#6b21a8" }]}>
+            <Feather
+              name="users"
+              size={12}
+              color={colors.semantic.violet.accent}
+            />
+            <Text
+              style={[
+                styles.badgeText,
+                { color: colors.semantic.violet.deepest },
+              ]}
+              maxFontSizeMultiplier={1.2}
+            >
               Sec {hub.section}
             </Text>
           </View>
         ) : null}
       </View>
 
-      {/* 4. INSTRUCTOR INFORMATION BLOCK */}
       <InstructorBlock name={teacherName} image={teacherImage} />
 
-      {/* 5. COURSE STATUS / ASSESSMENT FOOTER */}
       <View style={styles.footerRow}>
         <CourseStatusPill
           upcomingAssessment={upcomingAssessment}
@@ -234,7 +275,7 @@ export const CourseCard = React.memo(function CourseCard({
           theme={theme}
         />
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 });
 
@@ -245,7 +286,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     borderWidth: 1,
     position: "relative",
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
     shadowRadius: 12,
@@ -262,7 +303,7 @@ const styles = StyleSheet.create({
   liveBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fee2e2",
+    backgroundColor: colors.semantic.red.softBorder,
     paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 6,
@@ -272,14 +313,15 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#ef4444",
+    backgroundColor: colors.semantic.red.solid,
   },
   liveText: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#b91c1c",
+    color: colors.semantic.red.deep,
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
 
   // Course Title Row (Squircle + Title)
@@ -295,7 +337,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -306,7 +348,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 19,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     lineHeight: 25,
     letterSpacing: -0.3,
   },
@@ -328,19 +370,16 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   codeBadge: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.08)",
-    shadowColor: "#0f172a",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 2,
+    borderColor: colors.inkAlpha08,
     elevation: 1,
   },
   badgeText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
+    includeFontPadding: false,
   },
   semInlineWrapper: {
     flexDirection: "row",
@@ -354,6 +393,7 @@ const styles = StyleSheet.create({
     marginTop: -2,
     marginLeft: 0.5,
     marginRight: 1,
+    includeFontPadding: false,
   },
 
   // Footer Row

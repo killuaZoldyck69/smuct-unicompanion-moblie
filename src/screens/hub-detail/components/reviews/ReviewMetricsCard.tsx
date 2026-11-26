@@ -1,6 +1,7 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, Pressable, Platform } from "react-native";
 import { Feather, Ionicons } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { BENTO, fontFamily, RatingDistribution } from "./types";
 
 const RatingStars = ({ rating }: { rating: number }) => (
@@ -46,15 +47,21 @@ export const ReviewMetricsCard: React.FC<ReviewMetricsCardProps> = React.memo(
         {/* Top Header Row */}
         <View style={styles.topRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Course Evaluation</Text>
+            <Text style={styles.title} accessibilityRole="header">
+              Course Evaluation
+            </Text>
             <View style={styles.statusPillRow}>
               <View
                 style={[
                   styles.statusDot,
-                  { backgroundColor: isReviewOpen ? "#10b981" : "#94a3b8" },
+                  {
+                    backgroundColor: isReviewOpen
+                      ? colors.semantic.emerald.solid
+                      : colors.slate400,
+                  },
                 ]}
               />
-              <Text style={styles.statusPillText}>
+              <Text style={styles.statusPillText} maxFontSizeMultiplier={1.2}>
                 {isReviewOpen ? "Evaluations Open" : "Evaluations Closed"}
               </Text>
             </View>
@@ -62,23 +69,39 @@ export const ReviewMetricsCard: React.FC<ReviewMetricsCardProps> = React.memo(
 
           {/* Only active TEACHER can configure review settings & questions */}
           {canConfigure && (
-            <TouchableOpacity
-              style={styles.settingsBtn}
+            <Pressable
+              style={({ pressed }) => [
+                styles.settingsBtn,
+                pressed && Platform.OS === "ios" && { opacity: 0.8 },
+              ]}
+              hitSlop={6}
+              android_ripple={{ color: colors.navyAlpha08, borderless: false }}
               onPress={onOpenSettings}
-              activeOpacity={0.8}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Configure course evaluation settings"
             >
-              <Feather name="sliders" size={13} color="#0f172a" style={{ marginRight: 6 }} />
-              <Text style={styles.settingsBtnText}>Configure</Text>
-            </TouchableOpacity>
+              <Feather
+                name="sliders"
+                size={13}
+                color={colors.navyInk}
+                style={{ marginRight: 6 }}
+              />
+              <Text style={styles.settingsBtnText} maxFontSizeMultiplier={1.2}>
+                Configure
+              </Text>
+            </Pressable>
           )}
         </View>
 
         {/* Rating Metrics & Star Breakdown */}
         <View style={styles.metricsContainer}>
           <View style={styles.scoreBox}>
-            <Text style={styles.scoreText}>{averageRating > 0 ? averageRating : "—"}</Text>
+            <Text style={styles.scoreText} maxFontSizeMultiplier={1.2}>
+              {averageRating > 0 ? averageRating : "—"}
+            </Text>
             <RatingStars rating={Number(averageRating) || 0} />
-            <Text style={styles.totalReviewsText}>
+            <Text style={styles.totalReviewsText} maxFontSizeMultiplier={1.2}>
               {totalReviews} {totalReviews === 1 ? "Review" : "Reviews"}
             </Text>
           </View>
@@ -90,11 +113,15 @@ export const ReviewMetricsCard: React.FC<ReviewMetricsCardProps> = React.memo(
               const pct = totalReviews > 0 ? Math.round((count / totalReviews) * 100) : 0;
               return (
                 <View key={s} style={styles.distRow}>
-                  <Text style={styles.distLabel}>{s}★</Text>
+                  <Text style={styles.distLabel} maxFontSizeMultiplier={1.2}>
+                    {s}★
+                  </Text>
                   <View style={styles.distBarBg}>
                     <View style={[styles.distBarFill, { width: `${pct}%` }]} />
                   </View>
-                  <Text style={styles.distCount}>{count}</Text>
+                  <Text style={styles.distCount} maxFontSizeMultiplier={1.2}>
+                    {count}
+                  </Text>
                 </View>
               );
             })}
@@ -105,7 +132,7 @@ export const ReviewMetricsCard: React.FC<ReviewMetricsCardProps> = React.memo(
         {isTeacher && (
           <View style={styles.privacyGuaranteeCard}>
             <View style={styles.privacyShieldIcon}>
-              <Feather name="shield" size={15} color="#2563eb" />
+              <Feather name="shield" size={15} color={colors.semantic.blue.accent} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.privacyGuaranteeTitle}>
@@ -125,25 +152,26 @@ export const ReviewMetricsCard: React.FC<ReviewMetricsCardProps> = React.memo(
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 12,
+    backgroundColor: colors.white,
+    borderRadius: 18,
     padding: 18,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     ...BENTO.shadow,
   },
   topRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 10,
     marginBottom: 16,
   },
   title: {
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: -0.3,
   },
   statusPillRow: {
@@ -160,22 +188,26 @@ const styles = StyleSheet.create({
   statusPillText: {
     fontFamily,
     fontSize: 12,
-    color: "#64748b",
+    color: colors.slate600,
     fontWeight: "600",
+    includeFontPadding: false,
   },
   settingsBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f1f5f9",
+    minHeight: 36,
+    backgroundColor: colors.slate100,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 12,
+    overflow: "hidden",
   },
   settingsBtnText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#0f172a",
+    color: colors.navyInk,
+    includeFontPadding: false,
   },
   metricsContainer: {
     flexDirection: "row",
@@ -186,20 +218,22 @@ const styles = StyleSheet.create({
   scoreBox: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#fafaf9",
-    borderRadius: 10,
+    backgroundColor: colors.slate50,
+    borderRadius: 12,
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: "#e7e5e4",
+    borderColor: colors.slate200,
     minWidth: 105,
   },
   scoreText: {
     fontFamily,
     fontSize: 32,
     fontWeight: "900",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   starsRow: {
     flexDirection: "row",
@@ -221,9 +255,11 @@ const styles = StyleSheet.create({
   totalReviewsText: {
     fontFamily,
     fontSize: 11,
-    color: "#78716c",
+    color: colors.slate600,
     fontWeight: "600",
     marginTop: 4,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   distributionBox: {
     flex: 1,
@@ -237,45 +273,49 @@ const styles = StyleSheet.create({
   distLabel: {
     fontFamily,
     fontSize: 11,
-    color: "#64748b",
+    color: colors.slate600,
     fontWeight: "600",
     width: 22,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   distBarBg: {
     flex: 1,
     height: 6,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     borderRadius: 3,
     overflow: "hidden",
   },
   distBarFill: {
     height: "100%",
-    backgroundColor: "#f59e0b",
+    backgroundColor: colors.semantic.amber.solid,
     borderRadius: 3,
   },
   distCount: {
     fontFamily,
     fontSize: 11,
-    color: "#94a3b8",
+    color: colors.slate500,
     fontWeight: "600",
     width: 18,
     textAlign: "right",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   privacyGuaranteeCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#eff6ff",
-    borderRadius: 10,
+    backgroundColor: colors.semantic.blue.tint,
+    borderRadius: 12,
     padding: 12,
     marginTop: 14,
     borderWidth: 1,
-    borderColor: "#dbeafe",
+    borderColor: colors.semantic.blue.soft,
   },
   privacyShieldIcon: {
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: "#dbeafe",
+    backgroundColor: colors.semantic.blue.soft,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
@@ -284,12 +324,12 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "800",
-    color: "#1e40af",
+    color: colors.semantic.blue.deep,
   },
   privacyGuaranteeDesc: {
     fontFamily,
     fontSize: 11,
-    color: "#3b82f6",
+    color: colors.semantic.blue.darker,
     fontWeight: "500",
     lineHeight: 15,
     marginTop: 2,
