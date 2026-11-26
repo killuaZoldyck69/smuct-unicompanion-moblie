@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { BENTO, fontFamily } from "./constants";
 
 interface MemberStatusCardProps {
@@ -25,7 +26,10 @@ export const MemberStatusCard = React.memo(function MemberStatusCard({
         <View>
           <Text style={styles.label}>COURSE MEMBERS</Text>
           <Text style={styles.countNumber}>
-            {total} <Text style={styles.countUnit}>{total === 1 ? "Member" : "Members"}</Text>
+            {total}{" "}
+            <Text style={styles.countUnit}>
+              {total === 1 ? "Member" : "Members"}
+            </Text>
           </Text>
         </View>
       </View>
@@ -51,15 +55,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.07)",
+    borderColor: colors.inkAlpha08,
     paddingVertical: 12,
     paddingHorizontal: 14,
     marginBottom: 10,
     marginTop: 4,
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.03,
     shadowRadius: 4,
@@ -124,12 +128,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.08)",
+    borderColor: BENTO.border,
   },
   badgeTextStudent: {
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
   },
 });

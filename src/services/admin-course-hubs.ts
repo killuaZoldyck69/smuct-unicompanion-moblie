@@ -1,5 +1,7 @@
 import { api } from "@/services/api";
 
+const HUB_ADMIN_TIMEOUT_MS = 45_000;
+
 export interface AdminCourseHubsParams {
   search?: string;
   department?: string;
@@ -8,8 +10,44 @@ export interface AdminCourseHubsParams {
   limit?: number;
 }
 
+export interface AdminCourseHubTeacher {
+  id: string;
+  name?: string | null;
+  image?: string | null;
+  teacherProfile?: {
+    department?: string | null;
+    designation?: string | null;
+  } | null;
+}
+
+export interface AdminCourseHubMemberSummary {
+  role: string;
+  user?: AdminCourseHubTeacher | null;
+}
+
+export interface AdminCourseHubItem {
+  id: string;
+  courseCode?: string | null;
+  courseName?: string | null;
+  department?: string | null;
+  batch?: string | null;
+  section?: string | null;
+  semesterNumber?: number | null;
+  termOffer?: string | null;
+  credit?: number | null;
+  isArchived?: boolean;
+  isClassLive?: boolean;
+  createdAt?: string;
+  members?: AdminCourseHubMemberSummary[];
+  _count?: {
+    members?: number;
+    assessments?: number;
+    announcements?: number;
+  };
+}
+
 export interface AdminCourseHubsResponse {
-  hubs: any[];
+  hubs: AdminCourseHubItem[];
   pagination: {
     page: number;
     limit: number;
@@ -26,6 +64,7 @@ export interface AdminCourseHubsResponse {
 
 export const fetchAdminCourseHubs = async (
   params: AdminCourseHubsParams = {},
+  signal?: AbortSignal,
 ): Promise<AdminCourseHubsResponse> => {
   const queryParams = new URLSearchParams();
 
@@ -54,7 +93,10 @@ export const fetchAdminCourseHubs = async (
     ? `/admin/course-hubs?${queryString}`
     : "/admin/course-hubs";
 
-  const response = await api.get(url);
+  const response = await api.get(url, {
+    signal,
+    timeout: HUB_ADMIN_TIMEOUT_MS,
+  });
   return response.data?.data;
 };
 

@@ -6,6 +6,7 @@ import type {
   CreateClassNoticeInput,
   CreateHubInput,
   ExamHubMembership,
+  HubListMembership,
   TermExamItem,
   UpdateHubInput,
   WeeklyClassScheduleItem,
@@ -18,6 +19,7 @@ export type {
   CreateClassNoticeInput,
   CreateHubInput,
   ExamHubMembership,
+  HubListMembership,
   TermExamItem,
   UpdateHubInput,
   WeeklyClassScheduleItem,
@@ -103,12 +105,27 @@ export interface EditReviewInput {
 
 
 const HUB_SCHEDULE_TIMEOUT_MS = 45_000;
+const HUB_API_TIMEOUT_MS = HUB_SCHEDULE_TIMEOUT_MS;
 
-export const getMyHubs = async () => {
-  const res = await api.get("/hubs/my");
+export const getMyHubs = async (signal?: AbortSignal) => {
+  const res = await api.get("/hubs/my", {
+    timeout: HUB_API_TIMEOUT_MS,
+    signal,
+  });
   return res.data?.data || [];
 };
 export const getMyHubsAPI = getMyHubs;
+
+export const getMyHubsList = async (
+  signal?: AbortSignal,
+): Promise<HubListMembership[]> => {
+  const res = await api.get("/hubs/my", {
+    params: { view: "list" },
+    timeout: HUB_API_TIMEOUT_MS,
+    signal,
+  });
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+};
 
 export const getMyHubsSchedule = async (signal?: AbortSignal) => {
   const res = await api.get("/hubs/my", {
@@ -141,8 +158,11 @@ export const getMyHubsCgpa = async (
   return Array.isArray(res.data?.data) ? res.data.data : [];
 };
 
-export const getHubDetails = async (hubId: string) => {
-  const res = await api.get(`/hubs/${hubId}`);
+export const getHubDetails = async (hubId: string, signal?: AbortSignal) => {
+  const res = await api.get(`/hubs/${hubId}`, {
+    timeout: HUB_API_TIMEOUT_MS,
+    signal,
+  });
   return res.data?.data;
 };
 export const getHubDetailsAPI = getHubDetails;
@@ -169,14 +189,19 @@ export interface TeachersPaginatedResponse {
 
 export const getAvailableTeachersPaginated = async (
   params?: TeacherQueryParams,
+  signal?: AbortSignal,
 ): Promise<TeachersPaginatedResponse> => {
-  const queryParams: Record<string, any> = {};
+  const queryParams: Record<string, string | number> = {};
   if (params?.page) queryParams.page = params.page;
   if (params?.limit) queryParams.limit = params.limit;
   if (params?.department?.trim()) queryParams.department = params.department.trim();
   if (params?.search?.trim()) queryParams.search = params.search.trim();
 
-  const res = await api.get("/hubs/teachers", { params: queryParams });
+  const res = await api.get("/hubs/teachers", {
+    params: queryParams,
+    timeout: HUB_API_TIMEOUT_MS,
+    signal,
+  });
   const rawData = res.data?.data;
   const items = Array.isArray(rawData) ? rawData : [];
   const meta: TeacherPaginationMeta = res.data?.meta || {
@@ -194,20 +219,18 @@ export const getAvailableTeachersPaginated = async (
 };
 export const getAvailableTeachersPaginatedAPI = getAvailableTeachersPaginated;
 
-export const getAvailableTeachers = async (params?: TeacherQueryParams) => {
-  const res = await api.get("/hubs/teachers", { params });
-  return res.data?.data || [];
-};
-export const getAvailableTeachersAPI = getAvailableTeachers;
-
 export const createHub = async (data: CreateHubInput) => {
-  const res = await api.post("/hubs", data);
+  const res = await api.post("/hubs", data, { timeout: HUB_API_TIMEOUT_MS });
   return res.data?.data;
 };
 export const createHubAPI = createHub;
 
 export const joinHub = async (joinCode: string) => {
-  const res = await api.post("/hubs/join", { joinCode });
+  const res = await api.post(
+    "/hubs/join",
+    { joinCode },
+    { timeout: HUB_API_TIMEOUT_MS },
+  );
   return res.data?.data;
 };
 export const joinHubAPI = joinHub;
@@ -225,22 +248,29 @@ export const toggleLiveClass = async (
   isClassLive: boolean,
   meetUrl?: string | null,
 ) => {
-  const res = await api.patch(`/hubs/${hubId}/live-class`, {
-    isClassLive,
-    meetUrl,
-  });
+  const res = await api.patch(
+    `/hubs/${hubId}/live-class`,
+    { isClassLive, meetUrl },
+    { timeout: HUB_API_TIMEOUT_MS },
+  );
   return res.data?.data;
 };
 export const toggleLiveClassAPI = toggleLiveClass;
 
 export const archiveHub = async (hubId: string, isArchived: boolean = true) => {
-  const res = await api.patch(`/hubs/${hubId}/archive`, { isArchived });
+  const res = await api.patch(
+    `/hubs/${hubId}/archive`,
+    { isArchived },
+    { timeout: HUB_API_TIMEOUT_MS },
+  );
   return res.data?.data;
 };
 export const archiveHubAPI = archiveHub;
 
 export const deleteHub = async (hubId: string) => {
-  const res = await api.delete(`/hubs/${hubId}`);
+  const res = await api.delete(`/hubs/${hubId}`, {
+    timeout: HUB_API_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
 export const deleteHubAPI = deleteHub;
@@ -250,13 +280,19 @@ export const updateMemberRole = async (
   memberId: string,
   role: string,
 ) => {
-  const res = await api.patch(`/hubs/${hubId}/members/${memberId}/role`, { role });
+  const res = await api.patch(
+    `/hubs/${hubId}/members/${memberId}/role`,
+    { role },
+    { timeout: HUB_API_TIMEOUT_MS },
+  );
   return res.data?.data;
 };
 export const updateMemberRoleAPI = updateMemberRole;
 
 export const removeMember = async (hubId: string, memberId: string) => {
-  const res = await api.delete(`/hubs/${hubId}/members/${memberId}`);
+  const res = await api.delete(`/hubs/${hubId}/members/${memberId}`, {
+    timeout: HUB_API_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
 export const removeMemberAPI = removeMember;

@@ -1,6 +1,8 @@
 import React from "react";
-import { View, Text, StyleSheet, Image } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { fontFamily } from "../constants";
 import { CourseVisualTheme } from "../theme/course-theme-types";
 
@@ -28,6 +30,8 @@ export const CourseStatusPill = React.memo(function CourseStatusPill({
 }: CourseStatusPillProps) {
   if (upcomingAssessment) {
     const isDueSoon =
+      timeLeft?.includes("Due Soon") ||
+      timeLeft?.includes("Past Due") ||
       timeLeft?.includes("Due now") ||
       timeLeft?.includes("m left") ||
       timeLeft?.includes("1h") ||
@@ -44,12 +48,12 @@ export const CourseStatusPill = React.memo(function CourseStatusPill({
         : COURSEWORK_ICONS.assignment;
 
     const squircleBg = isDueSoon
-      ? "#fee2e2"
+      ? colors.semantic.red.softBorder
       : isQuiz
-        ? "#eff6ff"
+        ? colors.semantic.blue.tint
         : isPresentation
-          ? "#ecfdf5"
-          : "#e0f2fe";
+          ? colors.semantic.emerald.tint
+          : colors.semantic.sky.soft;
 
     return (
       <View
@@ -71,7 +75,8 @@ export const CourseStatusPill = React.memo(function CourseStatusPill({
           <Image
             source={courseworkAsset}
             style={styles.courseworkIconImage}
-            resizeMode="contain"
+            contentFit="contain"
+            cachePolicy="memory-disk"
           />
         </View>
 
@@ -80,15 +85,19 @@ export const CourseStatusPill = React.memo(function CourseStatusPill({
           {upcomingAssessment.title}
         </Text>
 
-        {/* Right Section: Blue Countdown Pill */}
+        {/* Right Section: Countdown Pill */}
         {timeLeft ? (
           <View
             style={[
               styles.timeBadge,
-              { backgroundColor: isDueSoon ? "#dc2626" : "#1d72fe" },
+              {
+                backgroundColor: isDueSoon
+                  ? colors.semantic.red.accent
+                  : colors.semantic.blue.accent,
+              },
             ]}
           >
-            <Feather name="clock" size={12} color="#ffffff" />
+            <Feather name="clock" size={12} color={colors.white} />
             <Text style={styles.timeBadgeText}>{timeLeft}</Text>
           </View>
         ) : null}
@@ -101,7 +110,7 @@ export const CourseStatusPill = React.memo(function CourseStatusPill({
     <View
       style={[
         styles.caughtUpContainer,
-        { backgroundColor: theme.caughtUpBg || "#dbeafe" },
+        { backgroundColor: theme.caughtUpBg || colors.semantic.blue.soft },
       ]}
       accessible={true}
       accessibilityRole="text"
@@ -110,12 +119,12 @@ export const CourseStatusPill = React.memo(function CourseStatusPill({
       <Feather
         name="check-circle"
         size={14}
-        color={theme.caughtUpText || "#0284c7"}
+        color={theme.caughtUpText || colors.semantic.sky.accent}
       />
       <Text
         style={[
           styles.caughtUpText,
-          { color: theme.caughtUpText || "#0284c7" },
+          { color: theme.caughtUpText || colors.semantic.sky.accent },
         ]}
       >
         All caught up

@@ -1,6 +1,8 @@
-import React from "react";
-import { View, Text, StyleSheet, Image } from "react-native";
+import React, { useEffect, useState } from "react";
+import { View, Text, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import { CourseHubMember } from "@/types/member.types";
+import { colors } from "@/theme/colors";
 import { BENTO, fontFamily, ROLE_CONFIG } from "../constants";
 
 interface ProfileHeroCardProps {
@@ -12,16 +14,30 @@ export const ProfileHeroCard = React.memo(function ProfileHeroCard({
   member,
   isSelf,
 }: ProfileHeroCardProps) {
+  const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [member.user?.image]);
+
   const roleMeta = ROLE_CONFIG[member.role] || ROLE_CONFIG.STUDENT;
 
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
         <View style={styles.avatarWrapper}>
-          {member.user?.image ? (
-            <Image source={{ uri: member.user.image }} style={styles.avatarImage} />
+          {member.user?.image && !imageError ? (
+            <Image
+              source={{ uri: member.user.image }}
+              style={styles.avatarImage}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              onError={() => setImageError(true)}
+            />
           ) : (
-            <View style={[styles.avatarFallback, { backgroundColor: roleMeta.bg }]}>
+            <View
+              style={[styles.avatarFallback, { backgroundColor: roleMeta.bg }]}
+            >
               <Text style={[styles.avatarText, { color: roleMeta.color }]}>
                 {member.user?.name?.charAt(0)?.toUpperCase() || "U"}
               </Text>
@@ -60,7 +76,7 @@ const styles = StyleSheet.create({
     backgroundColor: BENTO.canvas,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     padding: 14,
     marginBottom: 16,
   },
@@ -73,7 +89,7 @@ const styles = StyleSheet.create({
     height: 50,
     borderRadius: 25,
     borderWidth: 2,
-    borderColor: "#e0f2fe",
+    borderColor: colors.semantic.sky.soft,
     padding: 1.5,
     marginRight: 12,
   },
@@ -96,6 +112,7 @@ const styles = StyleSheet.create({
   },
   textCol: {
     flex: 1,
+    minWidth: 0,
     marginRight: 8,
   },
   name: {

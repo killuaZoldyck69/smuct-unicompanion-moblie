@@ -1,5 +1,7 @@
-import React from "react";
-import { View, Text, StyleSheet, Image } from "react-native";
+import React, { useEffect, useState } from "react";
+import { View, Text, StyleSheet } from "react-native";
+import { Image } from "expo-image";
+import { colors } from "@/theme/colors";
 import { fontFamily } from "../constants";
 
 interface InstructorBlockProps {
@@ -11,10 +13,16 @@ export const InstructorBlock = React.memo(function InstructorBlock({
   name,
   image,
 }: InstructorBlockProps) {
+  const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [image]);
+
   // Compute clean initials for fallback
   const initials = React.useMemo(() => {
     if (!name || name.trim().length === 0) return "F";
-    const parts = name.trim().split(" ");
+    const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) {
       return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase();
     }
@@ -24,11 +32,13 @@ export const InstructorBlock = React.memo(function InstructorBlock({
   return (
     <View style={styles.container}>
       {/* Instructor Avatar */}
-      {image ? (
+      {image && !imageError ? (
         <Image
           source={{ uri: image }}
           style={styles.avatar}
-          resizeMode="cover"
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          onError={() => setImageError(true)}
         />
       ) : (
         <View style={styles.avatarFallback}>
@@ -54,14 +64,14 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 20,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.04)",
-    shadowColor: "#0f172a",
+    borderColor: colors.navyAlpha05,
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.02,
     shadowRadius: 3,
@@ -71,13 +81,13 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
   },
   avatarFallback: {
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -85,12 +95,12 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "800",
-    color: "#1e293b",
+    color: colors.slate800,
   },
   verticalDivider: {
     width: 1,
     height: 24,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
     marginHorizontal: 12,
   },
   textColumn: {
@@ -100,7 +110,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10,
     fontWeight: "700",
-    color: "#64748b",
+    color: colors.slate500,
     letterSpacing: 0.6,
     textTransform: "uppercase",
     marginBottom: 2,
@@ -109,7 +119,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14.5,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     lineHeight: 19,
   },
 });

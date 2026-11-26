@@ -7,11 +7,11 @@ import {
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
   getMyHubsAPI,
+  getMyHubsList,
   getMyHubsCgpa,
   getMyHubsExams,
   getMyHubsSchedule,
   getHubDetailsAPI,
-  getAvailableTeachersAPI,
   getAvailableTeachersPaginatedAPI,
   createHubAPI,
   joinHubAPI,
@@ -64,12 +64,21 @@ import {
   EditReviewInput,
 } from "./types";
 
-export const useMyHubs = () => {
+export const useMyHubs = (enabled = true) => {
   const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["myHubs"],
-    queryFn: getMyHubsAPI,
-    enabled: isAuthenticated,
+    queryFn: ({ signal }) => getMyHubsAPI(signal),
+    enabled: isAuthenticated && enabled,
+  });
+};
+
+export const useMyHubsList = (enabled = true) => {
+  const { isAuthenticated } = useCurrentUser();
+  return useQuery({
+    queryKey: ["myHubs", "list"],
+    queryFn: ({ signal }) => getMyHubsList(signal),
+    enabled: isAuthenticated && enabled,
   });
 };
 
@@ -102,39 +111,39 @@ export const useMyHubsCgpa = (enabled = false) => {
   });
 };
 
-export const useHubDetails = (hubId: string) => {
+export const useHubDetails = (hubId: string, enabled = true) => {
+  const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["hubDetails", hubId],
-    queryFn: () => getHubDetailsAPI(hubId),
-    enabled: !!hubId,
+    queryFn: ({ signal }) => getHubDetailsAPI(hubId, signal),
+    enabled: isAuthenticated && enabled && !!hubId,
     staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
-  });
-};
-
-export const useAvailableTeachers = () => {
-  return useQuery({
-    queryKey: ["availableTeachers"],
-    queryFn: () => getAvailableTeachersAPI(),
   });
 };
 
 export const useAvailableTeachersInfinite = (filters?: {
   search?: string;
   department?: string;
+  enabled?: boolean;
 }) => {
+  const { isAuthenticated } = useCurrentUser();
   const search = filters?.search?.trim() || "";
   const department = filters?.department?.trim() || "";
+  const isEnabled = isAuthenticated && (filters?.enabled ?? true);
 
   return useInfiniteQuery({
     queryKey: ["availableTeachers", "infinite", search, department],
-    queryFn: async ({ pageParam = 1 }) => {
-      return await getAvailableTeachersPaginatedAPI({
-        page: pageParam as number,
-        limit: 15,
-        search: search || undefined,
-        department: department || undefined,
-      });
+    queryFn: async ({ pageParam = 1, signal }) => {
+      return await getAvailableTeachersPaginatedAPI(
+        {
+          page: pageParam as number,
+          limit: 15,
+          search: search || undefined,
+          department: department || undefined,
+        },
+        signal,
+      );
     },
     initialPageParam: 1,
     getNextPageParam: (lastPage) => {
@@ -143,6 +152,7 @@ export const useAvailableTeachersInfinite = (filters?: {
       }
       return undefined;
     },
+    enabled: isEnabled,
     staleTime: 1000 * 60 * 3,
   });
 };
@@ -197,7 +207,8 @@ export const useDeleteHub = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (hubId: string) => deleteHubAPI(hubId),
-    onSuccess: () => {
+    onSuccess: (_, hubId) => {
+      queryClient.removeQueries({ queryKey: ["hubDetails", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       queryClient.invalidateQueries({ queryKey: ["adminCourseHubs"] });
     },

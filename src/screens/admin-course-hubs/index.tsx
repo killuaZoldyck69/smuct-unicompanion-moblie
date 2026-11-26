@@ -6,36 +6,34 @@ import {
   FlatList,
   ActivityIndicator,
   RefreshControl,
-  StatusBar,
   Platform,
   TouchableOpacity,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Feather, Ionicons } from "@expo/vector-icons";
 
-import { fetchAdminCourseHubs } from "@/services/admin-course-hubs";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import {
+  fetchAdminCourseHubs,
+  type AdminCourseHubItem,
+} from "@/services/admin-course-hubs";
 import { CourseCard } from "@/screens/hubs/components/course-card";
 import { CourseHubsSkeleton } from "@/screens/hubs/components/course-hubs-skeleton";
 import { AdminCourseHubsHeader } from "./components/AdminCourseHubsHeader";
 import { AdminCourseHubsFilterModal } from "./components/AdminCourseHubsFilterModal";
 
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { colors } from "@/theme/colors";
+import { fontFamily } from "@/theme/typography";
 
 export function AdminCourseHubsScreen() {
   const insets = useSafeAreaInsets();
-
-  // Ensure edge-to-edge translucent status bar on screen focus
-  useFocusEffect(
-    useCallback(() => {
-      StatusBar.setBarStyle("dark-content", true);
-      if (Platform.OS === "android") {
-        StatusBar.setBackgroundColor("transparent", true);
-        StatusBar.setTranslucent(true);
-      }
-    }, []),
-  );
+  const { isAuthenticated, role } = useCurrentUser();
+  const { isOffline } = useNetworkStatus();
+  const isAdmin = role === "ADMIN";
 
   // Search & Filter State
   const [searchInput, setSearchInput] = useState("");
@@ -56,6 +54,8 @@ export function AdminCourseHubsScreen() {
   const {
     data,
     isLoading,
+    isError,
+    error,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
@@ -63,27 +63,40 @@ export function AdminCourseHubsScreen() {
     isRefetching,
   } = useInfiniteQuery({
     queryKey: ["adminCourseHubs", debouncedSearch, department, status],
-    queryFn: ({ pageParam = 1 }) =>
-      fetchAdminCourseHubs({
-        search: debouncedSearch,
-        department,
-        status,
-        page: pageParam as number,
-        limit: 15,
-      }),
+    queryFn: ({ pageParam = 1, signal }) =>
+      fetchAdminCourseHubs(
+        {
+          search: debouncedSearch,
+          department,
+          status,
+          page: pageParam as number,
+          limit: 15,
+        },
+        signal,
+      ),
     getNextPageParam: (lastPage) =>
       lastPage?.pagination?.hasMore
         ? lastPage.pagination.page + 1
         : undefined,
     initialPageParam: 1,
+    enabled: isAuthenticated && isAdmin,
     staleTime: 30000,
   });
 
   // Flatten paginated pages into single array
-  const courseHubs = useMemo(() => {
+  const courseHubs = useMemo<AdminCourseHubItem[]>(() => {
     if (!data?.pages) return [];
     return data.pages.flatMap((page) => page?.hubs || []);
   }, [data]);
+
+  const errorBannerMessage = useMemo(() => {
+    if (!isError) return null;
+    return extractApiErrorMessage(
+      error,
+      "Unable to load university course hubs right now.",
+      isOffline,
+    );
+  }, [isError, error, isOffline]);
 
   // Aggregate metadata from the first page response
   const firstPageMeta = data?.pages?.[0]?.meta;
@@ -111,7 +124,7 @@ export function AdminCourseHubsScreen() {
     if (!isFetchingNextPage) return null;
     return (
       <View style={styles.footerLoader}>
-        <ActivityIndicator size="small" color="#131b2e" />
+        <ActivityIndicator size="small" color={colors.navyDeep} />
         <Text style={styles.footerLoaderText}>Loading more course hubs...</Text>
       </View>
     );
@@ -119,11 +132,7 @@ export function AdminCourseHubsScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent
-      />
+      <ExpoStatusBar style="dark" />
 
       {/* 1. Header with Search Input & Filter Trigger */}
       <AdminCourseHubsHeader
@@ -139,13 +148,68 @@ export function AdminCourseHubsScreen() {
         totalArchived={totalArchived}
       />
 
+      {isOffline && (
+        <View style={styles.offlineBanner}>
+          <Feather
+            name="wifi-off"
+            size={14}
+            color={colors.semantic.amber.darkText}
+          />
+          <Text style={styles.offlineBannerText}>
+            You are offline. Showing cached course hubs if available.
+          </Text>
+        </View>
+      )}
+
+      {isError && courseHubs.length > 0 && errorBannerMessage && (
+        <View style={styles.refreshErrorBanner}>
+          <Text style={styles.refreshErrorText} numberOfLines={2}>
+            {errorBannerMessage}
+          </Text>
+          <TouchableOpacity
+            onPress={() => void refetch()}
+            activeOpacity={0.7}
+            style={styles.inlineRetryBtn}
+          >
+            <Text style={styles.inlineRetryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* 2. Main Course Hubs Stream */}
       {isLoading ? (
         <CourseHubsSkeleton />
+      ) : isError && courseHubs.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <View style={styles.errorIconBox}>
+            <Feather
+              name={isOffline ? "wifi-off" : "alert-circle"}
+              size={36}
+              color={colors.semantic.red.accent}
+            />
+          </View>
+          <Text style={styles.emptyTitle}>
+            {isOffline ? "You are offline" : "Could Not Load Course Hubs"}
+          </Text>
+          <Text style={styles.emptySubtitle}>{errorBannerMessage}</Text>
+          <TouchableOpacity
+            style={styles.resetAllBtn}
+            onPress={() => void refetch()}
+            activeOpacity={0.8}
+          >
+            <Feather
+              name="refresh-cw"
+              size={14}
+              color={colors.white}
+              style={{ marginRight: 6 }}
+            />
+            <Text style={styles.resetAllBtnText}>Try Again</Text>
+          </TouchableOpacity>
+        </View>
       ) : courseHubs.length === 0 ? (
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIconBox}>
-            <Ionicons name="search-outline" size={44} color="#94a3b8" />
+            <Ionicons name="search-outline" size={44} color={colors.slate400} />
           </View>
           <Text style={styles.emptyTitle}>
             {debouncedSearch || department !== "ALL" || status !== "ALL"
@@ -171,7 +235,7 @@ export function AdminCourseHubsScreen() {
               <Feather
                 name="rotate-ccw"
                 size={14}
-                color="#ffffff"
+                color={colors.white}
                 style={{ marginRight: 6 }}
               />
               <Text style={styles.resetAllBtnText}>Reset All Filters</Text>
@@ -181,7 +245,7 @@ export function AdminCourseHubsScreen() {
       ) : (
         <FlatList
           data={courseHubs}
-          keyExtractor={(item) => item.id || item.hub?.id}
+          keyExtractor={(item) => item.id}
           renderItem={({ item, index }) => (
             <CourseCard item={item} index={index} />
           )}
@@ -201,7 +265,7 @@ export function AdminCourseHubsScreen() {
             <RefreshControl
               refreshing={isRefetching}
               onRefresh={refetch}
-              tintColor="#131b2e"
+              tintColor={colors.navyDeep}
             />
           }
         />
@@ -230,7 +294,60 @@ export function AdminCourseHubsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f7f9fb",
+    backgroundColor: colors.homeBackground,
+  },
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 20,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.semantic.amber.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.amber.border,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.semantic.amber.darkText,
+  },
+  refreshErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginHorizontal: 20,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+  },
+  refreshErrorText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.semantic.red.darkText,
+  },
+  inlineRetryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.semantic.red.accent,
+  },
+  inlineRetryText: {
+    fontFamily,
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.white,
   },
   listContent: {
     paddingTop: 12,
@@ -245,7 +362,7 @@ const styles = StyleSheet.create({
   footerLoaderText: {
     fontFamily,
     fontSize: 12,
-    color: "#64748b",
+    color: colors.slate500,
   },
   emptyContainer: {
     flex: 1,
@@ -259,7 +376,16 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  errorIconBox: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: colors.semantic.red.tint,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -268,14 +394,14 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     textAlign: "center",
     marginBottom: 8,
   },
   emptySubtitle: {
     fontFamily,
     fontSize: 13,
-    color: "#64748b",
+    color: colors.slate500,
     textAlign: "center",
     lineHeight: 20,
     marginBottom: 20,
@@ -283,11 +409,11 @@ const styles = StyleSheet.create({
   resetAllBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#131b2e",
+    backgroundColor: colors.navyDeep,
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 9999,
-    shadowColor: "#131b2e",
+    shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.15,
     shadowRadius: 8,
@@ -297,7 +423,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
 });
 

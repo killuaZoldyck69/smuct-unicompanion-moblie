@@ -5,44 +5,47 @@ import {
   StyleSheet,
   TouchableOpacity,
   Modal,
-  Platform,
   ScrollView,
-  StatusBar,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import HubConfirmView, { HubConfirmAction } from "./hub-confirm-view";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { fontFamily } from "@/theme/typography";
 
 const BENTO = {
-  canvas: "#f8fafc",
-  card: "#ffffff",
-  navy: "#131b2e",
-  slate: "#475569",
-  slateMuted: "#64748b",
-  border: "rgba(19, 27, 46, 0.08)",
-  borderSubtle: "rgba(19, 27, 46, 0.05)",
-  neutralSoft: "#f1f5f9",
+  canvas: colors.slate50,
+  card: colors.white,
+  navy: colors.navyDeep,
+  slate: colors.slate600,
+  slateMuted: colors.slate500,
+  border: colors.navyAlpha08,
+  borderSubtle: colors.navyAlpha05,
+  neutralSoft: colors.slate100,
   pillRadius: 9999,
   cardRadius: 16,
 
   // Campus Bento Accent Tints
-  blueSoft: "#eff6ff",
-  blueIcon: "#2563eb",
-  purpleSoft: "#f5f3ff",
-  purpleIcon: "#7c3aed",
-  amberSoft: "#fffbeb",
-  amberIcon: "#d97706",
-  roseSoft: "#fff5f5",
-  roseIconBg: "#fee2e2",
-  roseBorder: "rgba(225, 29, 72, 0.16)",
-  roseText: "#e11d48",
+  blueSoft: colors.semantic.blue.tint,
+  blueIcon: colors.semantic.blue.accent,
+  purpleSoft: colors.semantic.violet.tint,
+  purpleIcon: colors.semantic.violet.accent,
+  amberSoft: colors.semantic.amber.tint,
+  amberIcon: colors.semantic.amber.accent,
+  roseSoft: colors.semantic.rose.tint,
+  roseIconBg: colors.semantic.red.softBorder,
+  roseBorder: colors.semantic.rose.alpha14,
+  roseText: colors.semantic.rose.solid,
 };
 
 interface Props {
   isVisible: boolean;
   onClose: () => void;
   canManage: boolean;
+  canArchive?: boolean;
+  canDelete?: boolean;
+  canLeave?: boolean;
   isTeacher?: boolean;
   isAdmin?: boolean;
   isArchived?: boolean;
@@ -59,6 +62,9 @@ export default function HubOptionsModal({
   isVisible,
   onClose,
   canManage,
+  canArchive: canArchiveProp,
+  canDelete: canDeleteProp,
+  canLeave = true,
   isTeacher,
   isAdmin = false,
   isArchived = false,
@@ -80,9 +86,11 @@ export default function HubOptionsModal({
     }
   }, [isVisible]);
 
-  // Allow archive and delete for managers and admins
-  const canArchive = isAdmin || canManage;
-  const canDelete = isAdmin || (isTeacher !== undefined ? isTeacher : canManage);
+  // Allow archive and delete strictly per resolved capability props
+  const canArchive = canArchiveProp ?? (isAdmin || canManage);
+  const canDelete =
+    canDeleteProp ??
+    (isAdmin || (isTeacher !== undefined ? isTeacher : canManage));
 
   const handleArchive = () => {
     setConfirmAction(isArchived ? "unarchive" : "archive");
@@ -114,21 +122,19 @@ export default function HubOptionsModal({
     <Modal
       visible={isVisible}
       animationType="fade"
-      transparent={true}
+      transparent
       onRequestClose={() => {
+        if (isPending) return;
         if (confirmAction) {
           setConfirmAction(null);
         } else {
           onClose();
         }
       }}
-      statusBarTranslucent={true}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <ExpoStatusBar style="light" />
       <View
         style={[
           styles.overlay,
@@ -180,10 +186,10 @@ export default function HubOptionsModal({
                   confirmAction && {
                     backgroundColor:
                       confirmAction === "delete"
-                        ? "#fee2e2"
+                        ? colors.semantic.red.softBorder
                         : confirmAction === "unarchive"
-                        ? "#dcfce7"
-                        : "#fef3c7",
+                        ? colors.semantic.emerald.soft
+                        : colors.semantic.amber.soft,
                   },
                 ]}
               >
@@ -193,10 +199,10 @@ export default function HubOptionsModal({
                     confirmAction && {
                       color:
                         confirmAction === "delete"
-                          ? "#991b1b"
+                          ? colors.semantic.red.darkText
                           : confirmAction === "unarchive"
-                          ? "#166534"
-                          : "#92400e",
+                          ? colors.semantic.emerald.darkText
+                          : colors.semantic.amber.darkText,
                     },
                   ]}
                 >
@@ -269,39 +275,49 @@ export default function HubOptionsModal({
                     <Text style={styles.tileTitle}>See All Members</Text>
                   </TouchableOpacity>
 
-                  {/* Admin Audit Mode Banner */}
+                  {/* Admin Moderation Banner */}
                   {isAdmin && (
                     <View
                       style={[
                         styles.bentoTile,
-                        { backgroundColor: "#f0fdf4", borderColor: "#bbf7d0" },
+                        {
+                          backgroundColor: colors.semantic.emerald.softTint,
+                          borderColor: colors.semantic.emerald.mintBorder,
+                        },
                       ]}
                     >
                       <View
                         style={[
                           styles.iconBox,
-                          { backgroundColor: "#dcfce7" },
+                          { backgroundColor: colors.semantic.emerald.soft },
                         ]}
                       >
-                        <Feather name="shield" size={17} color="#16a34a" />
+                        <Feather
+                          name="shield"
+                          size={17}
+                          color={colors.semantic.emerald.accent}
+                        />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text
                           style={[
                             styles.tileTitle,
-                            { color: "#166534", fontWeight: "700" },
+                            {
+                              color: colors.semantic.emerald.darkText,
+                              fontWeight: "700",
+                            },
                           ]}
                         >
-                          Admin Audit Access
+                          Admin Moderation Access
                         </Text>
                         <Text
                           style={{
                             fontSize: 11,
-                            color: "#15803d",
+                            color: colors.semantic.emerald.darker,
                             marginTop: 2,
                           }}
                         >
-                          Global read-only observation mode.
+                          Archive, restore, or delete any university course hub.
                         </Text>
                       </View>
                     </View>
@@ -366,15 +382,15 @@ export default function HubOptionsModal({
               </View>
 
               {/* Section 2: Danger Zone Bento Tiles */}
-              {(!isAdmin || canDelete) && (
+              {(canLeave || canDelete) && (
                 <View style={styles.sectionBlock}>
                   <Text style={[styles.sectionLabel, styles.dangerSectionLabel]}>
                     DANGER ZONE
                   </Text>
 
                   <View style={styles.bentoStack}>
-                    {/* Leave Hub (Only for enrolled students/teachers, not global admin) */}
-                    {!isAdmin && (
+                    {/* Leave Hub */}
+                    {canLeave && !isAdmin && (
                       <TouchableOpacity
                         style={[styles.bentoTile, styles.dangerBentoTile]}
                         onPress={handleLeave}
@@ -401,7 +417,7 @@ export default function HubOptionsModal({
                       </TouchableOpacity>
                     )}
 
-                    {/* Delete Hub (Lead Teacher, Manager & Admin) */}
+                    {/* Delete Hub (Assigned Teacher & Admin only) */}
                     {canDelete && (
                       <TouchableOpacity
                         style={[styles.bentoTile, styles.dangerBentoTile]}

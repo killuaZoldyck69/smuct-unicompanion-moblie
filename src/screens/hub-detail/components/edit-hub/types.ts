@@ -43,7 +43,7 @@ export interface EditHubPayload {
   batch: string;
   section?: string;
   semesterNumber?: number;
-  termOffer: string;
+  termOffer?: string;
   meetUrl: string | null;
   weeklyClassSchedule: WeeklySchedulePayload[];
   termExams: TermExamPayload[];

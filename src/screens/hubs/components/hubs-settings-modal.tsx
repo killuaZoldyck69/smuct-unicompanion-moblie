@@ -6,29 +6,12 @@ import {
   TouchableOpacity,
   Modal,
   Platform,
-  StatusBar,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
-
-const BENTO = {
-  card: "#ffffff",
-  navy: "#131b2e",
-  slate: "#475569",
-  slateMuted: "#64748b",
-  border: "rgba(19, 27, 46, 0.08)",
-  borderSubtle: "rgba(19, 27, 46, 0.05)",
-  neutralSoft: "#f1f5f9",
-  pillRadius: 9999,
-  cardRadius: 20,
-
-  // Soft Accents
-  blueSoft: "#eff6ff",
-  blueIcon: "#2563eb",
-  mintSoft: "#f0fdf4",
-  mintIcon: "#16a34a",
-};
+import { colors } from "@/theme/colors";
+import { fontFamily } from "@/theme/typography";
 
 interface HubsSettingsModalProps {
   isVisible: boolean;
@@ -51,15 +34,12 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
     <Modal
       visible={isVisible}
       animationType="fade"
-      transparent={true}
+      transparent
       onRequestClose={onClose}
-      statusBarTranslucent={true}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <ExpoStatusBar style="light" />
       <View
         style={[
           styles.overlay,
@@ -96,7 +76,7 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
               accessibilityRole="button"
               accessibilityLabel="Close Options"
             >
-              <Feather name="x" size={16} color={BENTO.slateMuted} />
+              <Feather name="x" size={16} color={colors.slate500} />
             </TouchableOpacity>
           </View>
 
@@ -117,10 +97,14 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
               <View
                 style={[
                   styles.iconBox,
-                  { backgroundColor: BENTO.blueSoft },
+                  { backgroundColor: colors.semantic.blue.tint },
                 ]}
               >
-                <Feather name="plus" size={18} color={BENTO.blueIcon} />
+                <Feather
+                  name="plus"
+                  size={18}
+                  color={colors.semantic.blue.accent}
+                />
               </View>
               <View style={styles.tileTextCol}>
                 <Text style={styles.tileTitle}>Join a Course Hub</Text>
@@ -131,7 +115,7 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
               <Feather
                 name="chevron-right"
                 size={16}
-                color={BENTO.slateMuted}
+                color={colors.slate500}
               />
             </TouchableOpacity>
 
@@ -151,13 +135,13 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
                 <View
                   style={[
                     styles.iconBox,
-                    { backgroundColor: BENTO.mintSoft },
+                    { backgroundColor: colors.semantic.emerald.softTint },
                   ]}
                 >
                   <Feather
                     name="edit-3"
                     size={17}
-                    color={BENTO.mintIcon}
+                    color={colors.semantic.emerald.accent}
                   />
                 </View>
                 <View style={styles.tileTextCol}>
@@ -169,7 +153,7 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
                 <Feather
                   name="chevron-right"
                   size={16}
-                  color={BENTO.slateMuted}
+                  color={colors.slate500}
                 />
               </TouchableOpacity>
             )}
@@ -183,7 +167,7 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(19, 27, 46, 0.45)",
+    backgroundColor: colors.inkAlpha40,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 20,
@@ -191,16 +175,16 @@ const styles = StyleSheet.create({
   modalContent: {
     width: "100%",
     maxWidth: 400,
-    backgroundColor: BENTO.card,
-    borderRadius: BENTO.cardRadius,
+    backgroundColor: colors.white,
+    borderRadius: 20,
     padding: 18,
-    shadowColor: "#131b2e",
+    shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.12,
     shadowRadius: 24,
     elevation: 8,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: colors.navyAlpha08,
   },
   modalHeader: {
     flexDirection: "row",
@@ -209,24 +193,24 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: BENTO.borderSubtle,
+    borderBottomColor: colors.navyAlpha05,
   },
   headerLeftGroup: {
     flex: 1,
   },
   pillTag: {
     alignSelf: "flex-start",
-    backgroundColor: BENTO.neutralSoft,
+    backgroundColor: colors.slate100,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
-    borderRadius: BENTO.pillRadius,
+    borderRadius: 9999,
     marginBottom: 3,
   },
   pillTagText: {
     fontFamily,
     fontSize: 9,
     fontWeight: "700",
-    color: BENTO.slateMuted,
+    color: colors.slate500,
     letterSpacing: 0.7,
   },
   headerTitle: {
@@ -237,14 +221,14 @@ const styles = StyleSheet.create({
     }),
     fontSize: 18,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: colors.navyDeep,
     letterSpacing: -0.3,
   },
   closeBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: BENTO.neutralSoft,
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -254,9 +238,9 @@ const styles = StyleSheet.create({
   bentoTile: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: colors.navyAlpha08,
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -276,13 +260,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: BENTO.navy,
+    color: colors.navyDeep,
     letterSpacing: -0.1,
   },
   tileSubtitle: {
     fontFamily,
     fontSize: 11.5,
-    color: BENTO.slateMuted,
+    color: colors.slate500,
     marginTop: 1,
     lineHeight: 15,
   },

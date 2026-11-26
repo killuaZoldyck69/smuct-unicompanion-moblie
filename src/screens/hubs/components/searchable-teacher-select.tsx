@@ -7,16 +7,18 @@ import {
   Modal,
   FlatList,
   TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  Image,
   ActivityIndicator,
 } from "react-native";
+import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { useAvailableTeachersInfinite } from "@/features/hubs/useHubs";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { colors } from "@/theme/colors";
 import TeacherProfileModal, { Teacher } from "./teacher-profile-modal";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { fontFamily } from "@/theme/typography";
 
 export type { Teacher };
 
@@ -25,19 +27,20 @@ interface Props {
   onSelect: (id: string) => void;
   teachers?: Teacher[];
   isLoading?: boolean;
+  isParentVisible?: boolean;
 }
 
 const BENTO_COLORS = {
-  canvas: "#f7f9fb",
-  deepNavy: "#131b2e",
-  white: "#ffffff",
-  neutralText: "#191c1d",
-  subtleText: "#64748b",
-  borderLight: "rgba(19, 27, 46, 0.08)",
-  blueSoft: "#d0e4ff",
-  blueDark: "#1e3a8a",
-  mintSoft: "#c3f0d2",
-  mintDark: "#065f46",
+  canvas: colors.homeBackground,
+  deepNavy: colors.navyDeep,
+  white: colors.white,
+  neutralText: colors.onSurface,
+  subtleText: colors.slate500,
+  borderLight: colors.navyAlpha08,
+  blueSoft: colors.auth.blueBox,
+  blueDark: colors.semantic.blue.deep,
+  mintSoft: colors.auth.mintBox,
+  mintDark: colors.semantic.emerald.darkText,
 };
 
 export default function SearchableTeacherSelect({
@@ -45,13 +48,17 @@ export default function SearchableTeacherSelect({
   onSelect,
   teachers: initialTeachers = [],
   isLoading: isParentLoading = false,
+  isParentVisible = true,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { isOffline } = useNetworkStatus();
   const [isVisible, setIsVisible] = useState(false);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [viewingTeacher, setViewingTeacher] = useState<Teacher | null>(null);
-  const [selectedTeacherObj, setSelectedTeacherObj] = useState<Teacher | null>(null);
+  const [selectedTeacherObj, setSelectedTeacherObj] = useState<Teacher | null>(
+    null,
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -64,11 +71,15 @@ export default function SearchableTeacherSelect({
     data,
     isLoading: isQueryLoading,
     isFetching,
+    isError,
+    error,
+    refetch,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
   } = useAvailableTeachersInfinite({
     search: debouncedSearch,
+    enabled: isVisible || isParentVisible,
   });
 
   const allLoadedTeachers: Teacher[] = useMemo(() => {
@@ -159,6 +170,8 @@ export default function SearchableTeacherSelect({
               <Image
                 source={{ uri: selectedTeacherObj.image }}
                 style={styles.triggerAvatar}
+                contentFit="cover"
+                cachePolicy="memory-disk"
               />
             ) : (
               <View style={styles.triggerAvatarFallback}>
@@ -208,12 +221,13 @@ export default function SearchableTeacherSelect({
         visible={isVisible}
         animationType="slide"
         transparent
-        statusBarTranslucent={true}
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={handleClose}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <ModalKeyboardAvoidingView
           style={styles.modalOverlay}
+          statusBarTranslucent
         >
           <TouchableOpacity
             style={styles.backdropTouchable}
@@ -304,6 +318,47 @@ export default function SearchableTeacherSelect({
                     <ActivityIndicator size="large" color={BENTO_COLORS.blueDark} />
                     <Text style={styles.emptyDesc}>Searching instructors...</Text>
                   </View>
+                ) : isError ? (
+                  <View style={styles.emptyContainer}>
+                    <Feather
+                      name={isOffline ? "wifi-off" : "alert-circle"}
+                      size={36}
+                      color={colors.semantic.red.accent}
+                      style={styles.emptyIcon}
+                    />
+                    <Text style={styles.emptyTitle}>
+                      {isOffline ? "You are offline" : "Unable to Load Teachers"}
+                    </Text>
+                    <Text style={styles.emptyDesc}>
+                      {extractApiErrorMessage(
+                        error,
+                        "Could not load the faculty directory.",
+                        isOffline,
+                      )}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => void refetch()}
+                      style={{
+                        marginTop: 12,
+                        backgroundColor: BENTO_COLORS.deepNavy,
+                        paddingHorizontal: 16,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        style={{
+                          fontFamily,
+                          fontSize: 12.5,
+                          fontWeight: "700",
+                          color: colors.white,
+                        }}
+                      >
+                        Retry
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 ) : (
                   <View style={styles.emptyContainer}>
                     <Feather
@@ -352,6 +407,8 @@ export default function SearchableTeacherSelect({
                         <Image
                           source={{ uri: item.image }}
                           style={styles.teacherAvatarImage}
+                          contentFit="cover"
+                          cachePolicy="memory-disk"
                         />
                       ) : (
                         <View style={styles.teacherAvatarFallback}>
@@ -361,7 +418,7 @@ export default function SearchableTeacherSelect({
                         </View>
                       )}
                       <View style={styles.viewProfileBadge}>
-                        <Feather name="eye" size={9} color="#ffffff" />
+                        <Feather name="eye" size={9} color={colors.white} />
                       </View>
                     </TouchableOpacity>
 
@@ -408,7 +465,7 @@ export default function SearchableTeacherSelect({
                       <Feather
                         name={isSelected ? "check" : "plus"}
                         size={18}
-                        color={isSelected ? "#ffffff" : BENTO_COLORS.deepNavy}
+                        color={isSelected ? colors.white : BENTO_COLORS.deepNavy}
                       />
                     </TouchableOpacity>
                   </View>
@@ -416,7 +473,7 @@ export default function SearchableTeacherSelect({
               }}
             />
           </View>
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
       </Modal>
 
       <TeacherProfileModal

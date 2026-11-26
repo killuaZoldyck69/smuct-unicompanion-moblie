@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { CourseHubMember } from "@/types/member.types";
+import { colors } from "@/theme/colors";
 import { BENTO, fontFamily, formatSemester } from "../constants";
 import { formatConsultationSlots } from "@/utils/consultation-formatter";
 
@@ -157,7 +158,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "rgba(15, 23, 42, 0.05)",
+    borderTopColor: colors.navyAlpha05,
   },
   tile: {
     flexBasis: "48%",
@@ -167,7 +168,7 @@ const styles = StyleSheet.create({
     backgroundColor: BENTO.card,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.05)",
+    borderColor: colors.navyAlpha05,
     paddingVertical: 8,
     paddingHorizontal: 10,
   },
@@ -178,7 +179,7 @@ const styles = StyleSheet.create({
     backgroundColor: BENTO.card,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.05)",
+    borderColor: colors.navyAlpha05,
     paddingVertical: 8,
     paddingHorizontal: 10,
   },
@@ -186,7 +187,7 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 7,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 8,

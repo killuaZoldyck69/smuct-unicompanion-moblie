@@ -1,17 +1,18 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   Modal,
-  Image,
   ScrollView,
   Linking,
-  Platform,
 } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
+import { normalizeSafeHttpUrl } from "@/screens/profile/profile-form-logic";
+import { colors } from "@/theme/colors";
 import { formatConsultationSlots } from "@/utils/consultation-formatter";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
@@ -41,15 +42,15 @@ interface TeacherProfileModalProps {
 }
 
 const BENTO_COLORS = {
-  deepNavy: "#131b2e",
-  blueSoft: "#d0e4ff",
-  blueDark: "#1e3a8a",
-  mintSoft: "#c3f0d2",
-  mintDark: "#065f46",
-  lavenderSoft: "#f3e8ff",
-  lavenderDark: "#581c87",
-  subtleText: "#64748b",
-  borderLight: "rgba(19, 27, 46, 0.08)",
+  deepNavy: colors.navyDeep,
+  blueSoft: colors.auth.blueBox,
+  blueDark: colors.semantic.blue.deep,
+  mintSoft: colors.auth.mintBox,
+  mintDark: colors.semantic.emerald.darkText,
+  lavenderSoft: colors.semantic.violet.soft,
+  lavenderDark: colors.semantic.violet.darkText,
+  subtleText: colors.slate500,
+  borderLight: colors.navyAlpha08,
 };
 
 export default function TeacherProfileModal({
@@ -57,26 +58,41 @@ export default function TeacherProfileModal({
   onClose,
   onAssign,
 }: TeacherProfileModalProps) {
+  const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [teacher?.image]);
+
   if (!teacher) return null;
 
   const handleOpenLink = (url?: string | null) => {
-    if (!url) return;
-    const validUrl = url.startsWith("http") ? url : `https://${url}`;
-    Linking.openURL(validUrl).catch(() => {
+    const safeUrl = normalizeSafeHttpUrl(url);
+    if (!safeUrl) {
+      Toast.show({
+        type: "error",
+        text1: "Invalid Link",
+        text2: "This external link uses an unsupported or invalid format.",
+      });
+      return;
+    }
+    Linking.openURL(safeUrl).catch(() => {
       Toast.show({ type: "error", text1: "Unable to open link" });
     });
   };
 
   const handleCall = (phone?: string | null) => {
-    if (!phone) return;
-    Linking.openURL(`tel:${phone.replace(/\s+/g, "")}`).catch(() => {
+    const sanitized = phone?.replace(/[^\d+]/g, "");
+    if (!sanitized) return;
+    Linking.openURL(`tel:${sanitized}`).catch(() => {
       Toast.show({ type: "error", text1: "Unable to open dialer" });
     });
   };
 
   const handleEmail = (email?: string | null) => {
-    if (!email) return;
-    Linking.openURL(`mailto:${email}`).catch(() => {
+    const trimmed = email?.trim();
+    if (!trimmed) return;
+    Linking.openURL(`mailto:${trimmed}`).catch(() => {
       Toast.show({ type: "error", text1: "Unable to open mail client" });
     });
   };
@@ -86,7 +102,8 @@ export default function TeacherProfileModal({
       visible={!!teacher}
       animationType="fade"
       transparent
-      statusBarTranslucent={true}
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <View style={styles.profileModalOverlay}>
@@ -123,10 +140,13 @@ export default function TeacherProfileModal({
             contentContainerStyle={styles.scrollContent}
           >
             <View style={styles.profileHero}>
-              {teacher.image ? (
+              {teacher.image && !imageError ? (
                 <Image
                   source={{ uri: teacher.image }}
                   style={styles.profileHeroAvatar}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  onError={() => setImageError(true)}
                 />
               ) : (
                 <View style={styles.profileHeroAvatarFallback}>

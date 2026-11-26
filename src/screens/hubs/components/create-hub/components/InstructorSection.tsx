@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, Image } from "react-native";
+import { View, Text } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { BENTO_THEME } from "../constants";
 import SearchableTeacherSelect from "../../searchable-teacher-select";
 import { styles } from "../styles";
 
 interface InstructorSectionProps {
+  isVisible?: boolean;
   isCR: boolean;
   isTeacher: boolean;
   selectedTeacherId: string;
@@ -16,6 +19,7 @@ interface InstructorSectionProps {
 }
 
 export const InstructorSection = React.memo(function InstructorSection({
+  isVisible = true,
   isCR,
   isTeacher,
   selectedTeacherId,
@@ -80,6 +84,7 @@ export const InstructorSection = React.memo(function InstructorSection({
             SEARCH TEACHER
           </Text>
           <SearchableTeacherSelect
+            isParentVisible={isVisible}
             teachers={teachers}
             selectedId={selectedTeacherId}
             onSelect={onSelectTeacher}
@@ -125,6 +130,8 @@ export const InstructorSection = React.memo(function InstructorSection({
               <Image
                 source={{ uri: teacherImage }}
                 style={styles.teacherSelfAvatarImage}
+                contentFit="cover"
+                cachePolicy="memory-disk"
                 onError={() => setImageError(true)}
                 accessible={true}
                 accessibilityLabel={`${teacherName}'s profile picture`}
@@ -137,7 +144,11 @@ export const InstructorSection = React.memo(function InstructorSection({
             <Text style={styles.teacherSelfName}>{teacherName}</Text>
             <Text style={styles.teacherSelfSub}>{dept}</Text>
           </View>
-          <Feather name="check-circle" size={18} color="#15803d" />
+          <Feather
+            name="check-circle"
+            size={18}
+            color={colors.semantic.emerald.darker}
+          />
         </View>
       </View>
     );

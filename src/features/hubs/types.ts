@@ -32,6 +32,46 @@ export interface TermExamItem {
   room?: string;
 }
 
+export interface HubListTeacherSummary {
+  id: string;
+  role: string;
+  user?: {
+    id: string;
+    name?: string | null;
+    image?: string | null;
+  } | null;
+}
+
+export interface HubListAssessmentSummary {
+  id: string;
+  title: string;
+  type: string;
+  deadline: string;
+}
+
+export interface HubListMembership {
+  id: string;
+  userId: string;
+  hubId: string;
+  role: string;
+  isActive?: boolean;
+  hub: {
+    id: string;
+    courseCode?: string | null;
+    courseName?: string | null;
+    semesterNumber?: number | null;
+    section?: string | null;
+    isArchived?: boolean;
+    isClassLive?: boolean;
+    createdAt?: string;
+    _count?: {
+      members?: number;
+    };
+    members?: HubListTeacherSummary[];
+    assessments?: HubListAssessmentSummary[];
+  };
+}
+
 export interface ExamHubMembership {
   id: string;
   userId: string;

@@ -1,14 +1,11 @@
 import React, { useCallback, useMemo } from "react";
-import {
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StatusBar,
-  Text,
-} from "react-native";
+import { Modal, ScrollView, Text, View } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { Feather } from "@expo/vector-icons";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { colors } from "@/theme/colors";
 import {
   CreateHubModalProps,
   useCreateHub,
@@ -27,6 +24,7 @@ export default function CreateHubModal({
   onClose,
   onSubmit,
   isPending,
+  submitError,
   teachers = [],
   isLoadingTeachers = false,
   currentUser,
@@ -47,14 +45,18 @@ export default function CreateHubModal({
     handleTimeChange,
     handleResetForm,
     handleCreate,
+    localError,
     isTeacher,
     isCR,
     pickerDateValue,
   } = useCreateHub({
     isVisible,
+    isPending,
     currentUser,
     onSubmit,
   });
+
+  const displayError = localError || submitError || null;
 
   const selectedDayForPicker = useMemo(() => {
     return schedules.find((s) => s.id === activeDayPickerId)?.day;
@@ -67,7 +69,7 @@ export default function CreateHubModal({
       }
       setActiveDayPickerId(null);
     },
-    [activeDayPickerId, updateScheduleField, setActiveDayPickerId]
+    [activeDayPickerId, updateScheduleField, setActiveDayPickerId],
   );
 
   const handleCloseDayPicker = useCallback(() => {
@@ -78,21 +80,21 @@ export default function CreateHubModal({
     (id: string) => {
       setActiveDayPickerId(id);
     },
-    [setActiveDayPickerId]
+    [setActiveDayPickerId],
   );
 
   const handleOpenTimePicker = useCallback(
     (id: string, type: "start" | "end") => {
       setActivePicker({ id, type });
     },
-    [setActivePicker]
+    [setActivePicker],
   );
 
   const handleUpdateRoom = useCallback(
     (id: string, room: string) => {
       updateScheduleField(id, "room", room);
     },
-    [updateScheduleField]
+    [updateScheduleField],
   );
 
   return (
@@ -101,23 +103,17 @@ export default function CreateHubModal({
       animationType="slide"
       presentationStyle="pageSheet"
       onRequestClose={onClose}
-      statusBarTranslucent={true}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
       <SafeAreaView
         style={styles.modalContainer}
         edges={["top", "bottom"]}
         accessibilityViewIsModal={true}
       >
-        <StatusBar
-          barStyle="dark-content"
-          backgroundColor="transparent"
-          translucent={true}
-        />
+        <ExpoStatusBar style="dark" />
 
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={{ flex: 1 }}
-        >
+        <ModalKeyboardAvoidingView style={{ flex: 1 }} statusBarTranslucent>
           {/* 1. Header */}
           <CreateHubHeader onClose={onClose} />
 
@@ -133,6 +129,39 @@ export default function CreateHubModal({
             <Text style={styles.pageSubtitle}>
               Configure course metadata, schedule, and cohort parameters
             </Text>
+
+            {displayError ? (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  marginBottom: 14,
+                  backgroundColor: colors.semantic.red.tint,
+                  borderWidth: 1,
+                  borderColor: colors.semantic.red.border,
+                }}
+              >
+                <Feather
+                  name="alert-circle"
+                  size={16}
+                  color={colors.semantic.red.accent}
+                />
+                <Text
+                  style={{
+                    flex: 1,
+                    fontSize: 12.5,
+                    fontWeight: "600",
+                    color: colors.semantic.red.darkText,
+                  }}
+                >
+                  {displayError}
+                </Text>
+              </View>
+            ) : null}
 
             {/* 2. Bento 1: Course Details (Soft Blue) */}
             <CourseDetailsSection
@@ -176,6 +205,7 @@ export default function CreateHubModal({
 
             {/* 5. Bento 4: Instructor Assignment (Soft Purple) */}
             <InstructorSection
+              isVisible={isVisible}
               isCR={isCR}
               isTeacher={isTeacher}
               selectedTeacherId={form.teacherId}
@@ -192,7 +222,7 @@ export default function CreateHubModal({
               onReset={handleResetForm}
             />
           </ScrollView>
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
       </SafeAreaView>
 
       {/* Time Picker Dialog */}

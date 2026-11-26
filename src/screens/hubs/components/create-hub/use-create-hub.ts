@@ -1,6 +1,7 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import Toast from "react-native-toast-message";
 import type { DateTimePickerChangeEvent } from "@react-native-community/datetimepicker";
+import { useNetworkStatus } from "@/hooks/use-network-status";
 import {
   formatDateTo12hTime,
   validateScheduleTimeRanges,
@@ -20,17 +21,20 @@ import { validateHubForm } from "./utils";
 
 interface UseCreateHubProps {
   isVisible: boolean;
+  isPending: boolean;
   currentUser?: CreateHubCurrentUser | null;
   onSubmit: (payload: CreateHubPayload) => void;
 }
 
 export function useCreateHub({
   isVisible,
+  isPending,
   currentUser,
   onSubmit,
 }: UseCreateHubProps) {
   const isTeacher = currentUser?.role === "TEACHER";
   const isCR = currentUser?.studentProfile?.isCR === true;
+  const { isOffline } = useNetworkStatus();
 
   const [form, setForm] = useState<CreateHubFormState>(INITIAL_FORM_STATE);
   const [schedules, setSchedules] = useState<ScheduleBlock[]>([
@@ -41,6 +45,9 @@ export function useCreateHub({
   const [activeDayPickerId, setActiveDayPickerId] = useState<string | null>(
     null,
   );
+  const [localError, setLocalError] = useState<string | null>(null);
+  const wasVisibleRef = useRef(false);
+  const inFlightRef = useRef(false);
 
   const populateInitialData = useCallback(() => {
     if (isTeacher) {
@@ -62,19 +69,29 @@ export function useCreateHub({
   }, [isTeacher, isCR, currentUser]);
 
   useEffect(() => {
-    if (isVisible) {
+    if (isVisible && !wasVisibleRef.current) {
+      setLocalError(null);
       populateInitialData();
     }
+    wasVisibleRef.current = isVisible;
   }, [isVisible, populateInitialData]);
+
+  useEffect(() => {
+    if (!isPending) {
+      inFlightRef.current = false;
+    }
+  }, [isPending]);
 
   const updateFormField = useCallback(
     <K extends keyof CreateHubFormState>(key: K, value: CreateHubFormState[K]) => {
+      setLocalError(null);
       setForm((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
     },
     [],
   );
 
   const handleResetForm = useCallback(() => {
+    setLocalError(null);
     setForm(INITIAL_FORM_STATE);
     setSchedules([createDefaultScheduleBlock("Sunday")]);
     populateInitialData();
@@ -82,10 +99,12 @@ export function useCreateHub({
   }, [populateInitialData]);
 
   const addSchedule = useCallback(() => {
+    setLocalError(null);
     setSchedules((prev) => [...prev, createDefaultScheduleBlock("Monday")]);
   }, []);
 
   const removeSchedule = useCallback((id: string) => {
+    setLocalError(null);
     setSchedules((prev) => {
       if (prev.length <= 1) return prev;
       return prev.filter((s) => s.id !== id);
@@ -98,6 +117,7 @@ export function useCreateHub({
       field: K,
       value: ScheduleBlock[K],
     ) => {
+      setLocalError(null);
       setSchedules((prev) =>
         prev.map((s) => (s.id === id ? { ...s, [field]: value } : s)),
       );
@@ -117,25 +137,29 @@ export function useCreateHub({
   );
 
   const handleCreate = useCallback(() => {
+    if (isPending || inFlightRef.current) return;
+
+    if (isOffline) {
+      setLocalError(
+        "You appear to be offline. Reconnect to the internet to create a course hub.",
+      );
+      return;
+    }
+
     const validation = validateHubForm(form, isCR);
     if (!validation.isValid) {
-      Toast.show({
-        type: "error",
-        text1: validation.errorTitle,
-        text2: validation.errorMessage,
-      });
+      setLocalError(validation.errorMessage);
       return;
     }
 
     const rangeCheck = validateScheduleTimeRanges(schedules);
     if (!rangeCheck.ok) {
-      Toast.show({
-        type: "error",
-        text1: "Invalid Class Time",
-        text2: rangeCheck.message,
-      });
+      setLocalError(rangeCheck.message || "Please check your weekly class times.");
       return;
     }
+
+    setLocalError(null);
+    inFlightRef.current = true;
 
     const formattedSchedules = schedules.map((s) => ({
       day: s.day,
@@ -151,7 +175,7 @@ export function useCreateHub({
     };
 
     onSubmit(payload);
-  }, [form, isCR, schedules, onSubmit]);
+  }, [form, isCR, isOffline, isPending, schedules, onSubmit]);
 
   const selectedPickerSchedule = useMemo(() => {
     return activePicker
@@ -181,6 +205,7 @@ export function useCreateHub({
     handleTimeChange,
     handleResetForm,
     handleCreate,
+    localError,
     isTeacher,
     isCR,
     pickerDateValue,

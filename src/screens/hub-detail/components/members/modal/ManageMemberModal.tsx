@@ -6,13 +6,14 @@ import {
   TouchableOpacity,
   Modal,
   ScrollView,
-  StatusBar,
 } from "react-native";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CourseHubMember, HubRole } from "@/types/member.types";
+import { colors } from "@/theme/colors";
 import { BENTO, fontFamily } from "../constants";
+import { getMemberManagementPermissions } from "../member-logic";
 import { ProfileHeroCard } from "./ProfileHeroCard";
 import { ProfileDetailsGrid } from "./ProfileDetailsGrid";
 import { RoleSelectorSection } from "./RoleSelectorSection";
@@ -24,6 +25,9 @@ interface ManageMemberModalProps {
   selectedMember: CourseHubMember | null;
   myRole: string;
   myUserId: string;
+  isArchived?: boolean;
+  teacherCount?: number;
+  pendingRole?: HubRole | null;
   onUpdateRole: (role: HubRole) => void;
   onRemoveMember: () => void;
   isPending: boolean;
@@ -35,6 +39,9 @@ export function ManageMemberModal({
   selectedMember,
   myRole,
   myUserId,
+  isArchived = false,
+  teacherCount = 1,
+  pendingRole = null,
   onUpdateRole,
   onRemoveMember,
   isPending,
@@ -42,34 +49,31 @@ export function ManageMemberModal({
   const insets = useSafeAreaInsets();
   if (!selectedMember) return null;
 
-  const isSelf = selectedMember.user?.id === myUserId;
-  const isTargetTeacher = selectedMember.role === "TEACHER";
-  const isManager = ["TEACHER", "CR"].includes(myRole);
-
-  const isBlocked = !isSelf && isTargetTeacher && myRole !== "TEACHER";
-  const hasNoPermission = !isManager && !isSelf;
+  const permissions = getMemberManagementPermissions({
+    myRole,
+    myUserId,
+    targetMember: selectedMember,
+    isArchived,
+    teacherCount,
+  });
 
   const availableRoles: HubRole[] = ["STUDENT", "CR"];
 
-  const modalTitle = isSelf
+  const modalTitle = permissions.isSelf
     ? "My Profile & Membership"
-    : isTargetTeacher
-    ? "Faculty Details"
-    : "Member Details";
+    : permissions.isTargetTeacher
+      ? "Faculty Details"
+      : "Member Details";
 
   return (
     <Modal
       visible={isVisible}
       animationType="slide"
-      transparent={true}
-      statusBarTranslucent={true}
-      onRequestClose={onClose}
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={isPending ? undefined : onClose}
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
       <ExpoStatusBar style="light" />
 
       <View
@@ -82,6 +86,7 @@ export function ManageMemberModal({
           style={styles.backdropTap}
           activeOpacity={1}
           onPress={isPending ? undefined : onClose}
+          accessible={false}
         />
 
         <View style={styles.sheetWrap}>
@@ -103,6 +108,9 @@ export function ManageMemberModal({
                 style={styles.closeBtn}
                 activeOpacity={0.7}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Close member details"
               >
                 <Feather name="x" size={17} color={BENTO.slate} />
               </TouchableOpacity>
@@ -113,11 +121,14 @@ export function ManageMemberModal({
               showsVerticalScrollIndicator={false}
               bounces={false}
             >
-              <ProfileHeroCard member={selectedMember} isSelf={isSelf} />
+              <ProfileHeroCard
+                member={selectedMember}
+                isSelf={permissions.isSelf}
+              />
 
               <ProfileDetailsGrid member={selectedMember} />
 
-              {hasNoPermission ? null : isBlocked ? (
+              {permissions.noticeMessage ? (
                 <View style={styles.noticeBox}>
                   <Feather
                     name="shield"
@@ -126,28 +137,29 @@ export function ManageMemberModal({
                     style={styles.noticeIcon}
                   />
                   <Text style={styles.noticeText}>
-                    Only course instructors can manage instructor permissions.
+                    {permissions.noticeMessage}
                   </Text>
                 </View>
-              ) : (
-                <>
-                  {!isSelf && !isTargetTeacher && (
-                    <RoleSelectorSection
-                      currentRole={selectedMember.role}
-                      availableRoles={availableRoles}
-                      isPending={isPending}
-                      onSelectRole={onUpdateRole}
-                    />
-                  )}
+              ) : null}
 
-                  <MemberDestructiveAction
-                    isSelf={isSelf}
-                    memberName={selectedMember.user?.name}
-                    isPending={isPending}
-                    onConfirm={onRemoveMember}
-                  />
-                </>
-              )}
+              {permissions.canChangeRole ? (
+                <RoleSelectorSection
+                  currentRole={selectedMember.role}
+                  availableRoles={availableRoles}
+                  pendingRole={pendingRole}
+                  isPending={isPending}
+                  onSelectRole={onUpdateRole}
+                />
+              ) : null}
+
+              {permissions.canLeaveSelf || permissions.canRemoveOther ? (
+                <MemberDestructiveAction
+                  isSelf={permissions.isSelf}
+                  memberName={selectedMember.user?.name}
+                  isPending={isPending}
+                  onConfirm={onRemoveMember}
+                />
+              ) : null}
             </ScrollView>
           </View>
         </View>
@@ -159,7 +171,7 @@ export function ManageMemberModal({
 const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "flex-end",
   },
   backdropTap: {
@@ -185,7 +197,7 @@ const styles = StyleSheet.create({
     width: "100%",
     borderWidth: 1,
     borderBottomWidth: 0,
-    borderColor: "rgba(15, 23, 42, 0.08)",
+    borderColor: BENTO.border,
     shadowColor: BENTO.navy,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.12,
@@ -201,7 +213,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4.5,
     borderRadius: 3,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: colors.slate300,
   },
   headerRow: {
     flexDirection: "row",
@@ -209,7 +221,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: colors.slate100,
   },
   headerTitle: {
     fontFamily,
@@ -221,7 +233,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -237,6 +249,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: BENTO.border,
+    marginTop: 12,
     marginBottom: 16,
   },
   noticeIcon: {

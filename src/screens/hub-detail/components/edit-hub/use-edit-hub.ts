@@ -2,9 +2,14 @@ import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { Alert, Platform } from "react-native";
 import type { DateTimePickerChangeEvent } from "@react-native-community/datetimepicker";
 import { useNetworkStatus } from "@/hooks/use-network-status";
+import {
+  MAX_HUB_CREDIT,
+  MAX_HUB_SEMESTER,
+} from "@/features/hubs/hub-core-logic";
 import { formatLocalDateYmd } from "@/utils/calendar-date";
 import {
   formatDateTo12hTime,
+  normalizeSafeMeetUrl,
   validateScheduleTimeRanges,
 } from "@/screens/schedule/schedule-logic";
 import {
@@ -219,11 +224,13 @@ export function useEditHub({
     const parsedCredit = trimmedCredit ? Number(trimmedCredit) : undefined;
     if (
       parsedCredit !== undefined &&
-      (!Number.isFinite(parsedCredit) || parsedCredit <= 0)
+      (!Number.isFinite(parsedCredit) ||
+        parsedCredit <= 0 ||
+        parsedCredit > MAX_HUB_CREDIT)
     ) {
       Alert.alert(
         "Invalid Credit",
-        "Credit must be a positive number (e.g. 3 or 1.5).",
+        `Credit must be a positive number up to ${MAX_HUB_CREDIT} (e.g. 3 or 1.5).`,
       );
       return;
     }
@@ -232,13 +239,28 @@ export function useEditHub({
     const parsedSemester = trimmedSemester ? Number(trimmedSemester) : undefined;
     if (
       parsedSemester !== undefined &&
-      (!Number.isInteger(parsedSemester) || parsedSemester <= 0)
+      (!Number.isInteger(parsedSemester) ||
+        parsedSemester <= 0 ||
+        parsedSemester > MAX_HUB_SEMESTER)
     ) {
       Alert.alert(
         "Invalid Semester",
-        "Semester number must be a positive whole number.",
+        `Semester number must be a whole number between 1 and ${MAX_HUB_SEMESTER}.`,
       );
       return;
+    }
+
+    const trimmedMeetUrl = form.meetUrl.trim();
+    let safeMeetUrl: string | null = null;
+    if (trimmedMeetUrl) {
+      safeMeetUrl = normalizeSafeMeetUrl(trimmedMeetUrl);
+      if (!safeMeetUrl) {
+        Alert.alert(
+          "Invalid Class Link",
+          "Please enter a valid http:// or https:// online classroom link.",
+        );
+        return;
+      }
     }
 
     const rangeCheck = validateScheduleTimeRanges(schedules);
@@ -261,8 +283,8 @@ export function useEditHub({
       batch: form.batch.trim(),
       section: form.section.trim() || undefined,
       semesterNumber: parsedSemester,
-      termOffer: form.termOffer.trim(),
-      meetUrl: form.meetUrl.trim() || null,
+      termOffer: form.termOffer.trim() || undefined,
+      meetUrl: safeMeetUrl,
       weeklyClassSchedule: buildSchedulePayload(schedules),
       termExams: examCheck.entries,
     };

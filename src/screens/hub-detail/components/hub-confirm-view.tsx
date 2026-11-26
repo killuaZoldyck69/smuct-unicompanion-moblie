@@ -4,13 +4,12 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Platform,
   ActivityIndicator,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { getDepartmentShortName } from "@/data/programs";
 import { splitOrdinal } from "@/screens/hubs/constants";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { fontFamily } from "@/theme/typography";
 
 export type HubConfirmAction = "archive" | "unarchive" | "delete" | "leave";
 
@@ -77,16 +76,7 @@ const ACTION_CONFIG = {
   },
 };
 
-function getOrdinalSuffix(n: number | string | undefined | null): string {
-  if (!n) return "";
-  const num = typeof n === "number" ? n : parseInt(String(n), 10);
-  if (isNaN(num)) return "";
-  const s = ["th", "st", "nd", "rd"];
-  const v = num % 100;
-  return `${num}${s[(v - 20) % 10] || s[v] || s[0]}`;
-}
-
-export interface HubConfirmViewProps {
+interface HubConfirmViewProps {
   action: HubConfirmAction;
   hubDetails?: any;
   isPending?: boolean;

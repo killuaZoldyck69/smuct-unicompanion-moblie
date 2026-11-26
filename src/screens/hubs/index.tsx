@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -8,22 +8,28 @@ import {
   ActivityIndicator,
   TextInput,
   Modal,
-  KeyboardAvoidingView,
   Platform,
-  StatusBar,
   RefreshControl,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather, Ionicons } from "@expo/vector-icons";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import Toast from "react-native-toast-message";
 
-import { useMyHubs, useJoinHub, useCreateHub } from "@/features/hubs/useHubs";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import {
+  normalizeJoinCodeInput,
+  validateJoinCode,
+} from "@/features/hubs/hub-core-logic";
+import { useMyHubsList, useJoinHub, useCreateHub } from "@/features/hubs/useHubs";
 import { getStudentProfile } from "@/services/student-service";
 import { getTeacherProfile } from "@/services/teacher-service";
-import { authClient } from "@/services/auth-client";
 import { PROFILE_CACHE_CONFIG } from "@/screens/profile/constants";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { colors } from "@/theme/colors";
 
 import { BENTO_COLORS, fontFamily } from "./constants";
 import { CourseHubsHeader } from "./components/course-hubs-header";
@@ -36,7 +42,6 @@ import { HubsSettingsModal } from "./components/hubs-settings-modal";
 export function Hubs() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const queryClient = useQueryClient();
   const params = useLocalSearchParams<{
     status?: string;
   }>();
@@ -49,6 +54,8 @@ export function Hubs() {
   const [isJoinModalVisible, setIsJoinModalVisible] = useState(false);
   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
   const [joinCode, setJoinCode] = useState("");
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   // Sync state with router params if changed externally
   useEffect(() => {
@@ -62,52 +69,55 @@ export function Hubs() {
   }, [params.status]);
 
   // Sync state back to router params
-  const handleSelectTab = (tab: HubTab) => {
-    setActiveTab(tab);
-    router.setParams({
-      status: tab.toLowerCase(),
-    } as any);
-  };
+  const handleSelectTab = useCallback(
+    (tab: HubTab) => {
+      setActiveTab(tab);
+      router.setParams({
+        status: tab.toLowerCase(),
+      });
+    },
+    [router],
+  );
 
   // --- Fetch Auth & Profile Data ---
-  const { data: session, isPending: isSessionPending } =
-    authClient.useSession();
-  const user = session?.user as
-    | {
-        id: string;
-        name: string;
-        email: string;
-        role?: "STUDENT" | "TEACHER" | "ADMIN";
-        image?: string | null;
-      }
-    | undefined;
+  const { user, role, isPending: isSessionPending } = useCurrentUser();
+  const { isOffline } = useNetworkStatus();
+  const isAdmin = role === "ADMIN";
 
   const { data: studentProfile, isLoading: isLoadingStudent } = useQuery({
-    queryKey: ["studentProfile"],
+    queryKey: ["studentProfile", user?.id ?? "current"],
     queryFn: getStudentProfile,
-    enabled: user?.role === "STUDENT",
+    enabled: Boolean(user?.id) && role === "STUDENT",
     ...PROFILE_CACHE_CONFIG,
   });
 
   const { data: teacherProfile, isLoading: isLoadingTeacher } = useQuery({
-    queryKey: ["teacherProfile"],
+    queryKey: ["teacherProfile", user?.id ?? "current"],
     queryFn: getTeacherProfile,
-    enabled: user?.role === "TEACHER",
+    enabled: Boolean(user?.id) && role === "TEACHER",
     ...PROFILE_CACHE_CONFIG,
   });
 
-  const { data: myHubs, isLoading: isLoadingHubs, isRefetching } = useMyHubs();
+  const {
+    data: myHubs,
+    isLoading: isLoadingHubs,
+    isRefetching,
+    isError: isHubsError,
+    error: hubsError,
+    refetch,
+  } = useMyHubsList(!isAdmin);
 
   const fallbackTeacherImage = useMemo(() => {
     if (!Array.isArray(myHubs) || !user?.id) return null;
     for (const item of myHubs) {
-      const t = item.hub?.teacher;
-      if (t && (t.id === user.id || t.userId === user.id || t.name === user.name) && t.image) {
+      const teacherMember = item.hub?.members?.find((m) => m.role === "TEACHER");
+      const t = teacherMember?.user;
+      if (t && t.id === user.id && t.image) {
         return t.image;
       }
     }
     return null;
-  }, [myHubs, user?.id, user?.name]);
+  }, [myHubs, user?.id]);
 
   const currentUser = user
     ? {
@@ -115,7 +125,7 @@ export function Hubs() {
         image:
           teacherProfile?.image ||
           teacherProfile?.user?.image ||
-          (studentProfile as any)?.image ||
+          (studentProfile as { image?: string | null } | null)?.image ||
           user.image ||
           fallbackTeacherImage ||
           null,
@@ -124,15 +134,22 @@ export function Hubs() {
       }
     : null;
 
-  const isAdmin = user?.role === "ADMIN" || currentUser?.role === "ADMIN";
-
   const canCreateHub =
     !isAdmin &&
     (currentUser?.role === "TEACHER" ||
-      (currentUser?.studentProfile as any)?.isCR === true);
+      currentUser?.studentProfile?.isCR === true);
 
   const isLoadingScreen =
     isSessionPending || isLoadingHubs || isLoadingStudent || isLoadingTeacher;
+
+  const hubsErrorMessage = useMemo(() => {
+    if (!isHubsError) return null;
+    return extractApiErrorMessage(
+      hubsError,
+      "Unable to load your Course Hubs right now.",
+      isOffline,
+    );
+  }, [isHubsError, hubsError, isOffline]);
 
   // Dynamic counts for active and archived hubs
   const { activeCount, archivedCount } = useMemo(() => {
@@ -153,7 +170,7 @@ export function Hubs() {
   const displayedHubs = useMemo(() => {
     if (!Array.isArray(myHubs)) return [];
 
-    return myHubs.filter((item: any) =>
+    return myHubs.filter((item) =>
       activeTab === "ACTIVE" ? !item.hub?.isArchived : item.hub?.isArchived,
     );
   }, [myHubs, activeTab]);
@@ -161,45 +178,90 @@ export function Hubs() {
   const joinHubMutation = useJoinHub();
   const createHubMutation = useCreateHub();
 
+  const openJoinModal = useCallback(() => {
+    setJoinError(null);
+    setIsJoinModalVisible(true);
+  }, []);
+
+  const closeJoinModal = useCallback(() => {
+    setJoinError(null);
+    setIsJoinModalVisible(false);
+  }, []);
+
+  const openCreateModal = useCallback(() => {
+    setCreateError(null);
+    setIsCreateModalVisible(true);
+  }, []);
+
+  const closeCreateModal = useCallback(() => {
+    setCreateError(null);
+    setIsCreateModalVisible(false);
+  }, []);
+
   const handleJoinCourse = () => {
-    const code = joinCode.trim().toUpperCase();
-    if (!code || code.length !== 6) {
-      Toast.show({
-        type: "error",
-        text1: "Invalid Code",
-        text2: "Join code must be exactly 6 characters.",
-      });
+    if (joinHubMutation.isPending) return;
+    if (isOffline) {
+      setJoinError(
+        "You appear to be offline. Check your connection and try again.",
+      );
       return;
     }
-    joinHubMutation.mutate(code, {
+
+    const validation = validateJoinCode(joinCode);
+    if (!validation.valid) {
+      setJoinError(validation.error || "Invalid course join code.");
+      return;
+    }
+
+    setJoinError(null);
+    joinHubMutation.mutate(validation.code, {
       onSuccess: () => {
         setIsJoinModalVisible(false);
         setJoinCode("");
+        setJoinError(null);
+      },
+      onError: (err) => {
+        setJoinError(
+          extractApiErrorMessage(
+            err,
+            "Could not join course hub. Please verify the code.",
+            isOffline,
+          ),
+        );
       },
     });
   };
 
-  const handleCreateCourse = (payload: any) => {
+  const handleCreateCourse = (payload: Parameters<typeof createHubMutation.mutate>[0]) => {
+    if (createHubMutation.isPending) return;
+    if (isOffline) {
+      setCreateError(
+        "You appear to be offline. Reconnect to create a course hub.",
+      );
+      return;
+    }
+
+    setCreateError(null);
     createHubMutation.mutate(payload, {
       onSuccess: () => {
+        setCreateError(null);
         setIsCreateModalVisible(false);
+      },
+      onError: (err) => {
+        setCreateError(
+          extractApiErrorMessage(
+            err,
+            "Could not create course hub. Please try again.",
+            isOffline,
+          ),
+        );
       },
     });
   };
-
-  useEffect(() => {
-    if (user?.role === "ADMIN") {
-      router.replace("/(tabs)/admin_course_hubs");
-    }
-  }, [user?.role, router]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <ExpoStatusBar style="dark" />
 
       {/* 1. SCREEN HEADER */}
       <CourseHubsHeader
@@ -214,9 +276,64 @@ export function Hubs() {
         onSelectTab={handleSelectTab}
       />
 
+      {isOffline && (
+        <View style={styles.offlineBanner}>
+          <Feather
+            name="wifi-off"
+            size={14}
+            color={colors.semantic.amber.darkText}
+          />
+          <Text style={styles.offlineBannerText}>
+            You are offline. Showing cached courses if available.
+          </Text>
+        </View>
+      )}
+
+      {isHubsError && Array.isArray(myHubs) && myHubs.length > 0 && hubsErrorMessage && (
+        <View style={styles.refreshErrorBanner}>
+          <Text style={styles.refreshErrorText} numberOfLines={2}>
+            {hubsErrorMessage}
+          </Text>
+          <TouchableOpacity
+            onPress={() => void refetch()}
+            activeOpacity={0.7}
+            style={styles.inlineRetryBtn}
+          >
+            <Text style={styles.inlineRetryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* 3. CONTENT AREA */}
       {isLoadingScreen ? (
         <CourseHubsSkeleton />
+      ) : isHubsError && (!myHubs || myHubs.length === 0) ? (
+        <View style={styles.centerContainer}>
+          <View style={styles.errorIconCircle}>
+            <Feather
+              name={isOffline ? "wifi-off" : "alert-circle"}
+              size={36}
+              color={colors.semantic.red.accent}
+            />
+          </View>
+          <Text style={styles.emptyTitle}>
+            {isOffline ? "You are offline" : "Could Not Load Courses"}
+          </Text>
+          <Text style={styles.emptySubtitle}>{hubsErrorMessage}</Text>
+          <TouchableOpacity
+            style={styles.primaryActionButton}
+            onPress={() => void refetch()}
+            activeOpacity={0.8}
+          >
+            <Feather
+              name="refresh-cw"
+              size={15}
+              color={colors.white}
+              style={{ marginRight: 6 }}
+            />
+            <Text style={styles.primaryActionText}>Try Again</Text>
+          </TouchableOpacity>
+        </View>
       ) : !myHubs || myHubs.length === 0 ? (
         // Entirely empty (no courses enrolled)
         <View style={styles.centerContainer}>
@@ -227,20 +344,16 @@ export function Hubs() {
               color={BENTO_COLORS.primary}
             />
           </View>
-          <Text style={styles.emptyTitle}>
-            {isAdmin ? "No course hubs found" : "No active courses yet"}
-          </Text>
+          <Text style={styles.emptyTitle}>No active courses yet</Text>
           <Text style={styles.emptySubtitle}>
-            {isAdmin
-              ? "There are currently no course hubs created in the university system."
-              : "Your enrolled courses and academic hubs will appear here."}
+            Your enrolled courses and academic hubs will appear here.
           </Text>
 
           {!isAdmin && (
             <View style={styles.emptyActionsRow}>
               <TouchableOpacity
                 style={styles.primaryActionButton}
-                onPress={() => setIsJoinModalVisible(true)}
+                onPress={openJoinModal}
                 activeOpacity={0.8}
                 accessible={true}
                 accessibilityRole="button"
@@ -249,7 +362,7 @@ export function Hubs() {
                 <Feather
                   name="plus-circle"
                   size={16}
-                  color="#ffffff"
+                  color={colors.white}
                   style={{ marginRight: 6 }}
                 />
                 <Text style={styles.primaryActionText}>Join with Code</Text>
@@ -258,7 +371,7 @@ export function Hubs() {
               {canCreateHub && (
                 <TouchableOpacity
                   style={styles.secondaryActionButton}
-                  onPress={() => setIsCreateModalVisible(true)}
+                  onPress={openCreateModal}
                   activeOpacity={0.8}
                   accessible={true}
                   accessibilityRole="button"
@@ -292,11 +405,7 @@ export function Hubs() {
               : "No Archived Classes"}
           </Text>
           <Text style={styles.emptySubtitle}>
-            {isAdmin
-              ? activeTab === "ACTIVE"
-                ? "No active courses found across the university."
-                : "No past course hubs have been archived."
-              : activeTab === "ACTIVE"
+            {activeTab === "ACTIVE"
               ? "Your enrolled courses will appear here."
               : "You don't have any past classes archived."}
           </Text>
@@ -304,13 +413,13 @@ export function Hubs() {
           {activeTab === "ACTIVE" && !isAdmin && (
             <TouchableOpacity
               style={styles.primaryActionButton}
-              onPress={() => setIsJoinModalVisible(true)}
+              onPress={openJoinModal}
               activeOpacity={0.8}
             >
               <Feather
                 name="plus-circle"
                 size={16}
-                color="#ffffff"
+                color={colors.white}
                 style={{ marginRight: 6 }}
               />
               <Text style={styles.primaryActionText}>Join with Code</Text>
@@ -329,12 +438,14 @@ export function Hubs() {
             { paddingBottom: insets.bottom + 120 },
           ]}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === "android"}
           refreshControl={
             <RefreshControl
               refreshing={isRefetching}
-              onRefresh={() => {
-                queryClient.invalidateQueries({ queryKey: ["myHubs"] });
-              }}
+              onRefresh={() => void refetch()}
               tintColor={BENTO_COLORS.deepNavy}
             />
           }
@@ -346,17 +457,18 @@ export function Hubs() {
         visible={isJoinModalVisible}
         animationType="slide"
         transparent
-        statusBarTranslucent={true}
-        onRequestClose={() => setIsJoinModalVisible(false)}
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={closeJoinModal}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <ModalKeyboardAvoidingView
           style={styles.modalOverlay}
+          statusBarTranslucent
         >
           <TouchableOpacity
             style={styles.modalBackdrop}
             activeOpacity={1}
-            onPress={() => setIsJoinModalVisible(false)}
+            onPress={closeJoinModal}
           />
           <View
             style={[
@@ -372,7 +484,7 @@ export function Hubs() {
                 </Text>
               </View>
               <TouchableOpacity
-                onPress={() => setIsJoinModalVisible(false)}
+                onPress={closeJoinModal}
                 style={styles.closeBtn}
                 accessible={true}
                 accessibilityRole="button"
@@ -382,13 +494,27 @@ export function Hubs() {
               </TouchableOpacity>
             </View>
 
+            {joinError ? (
+              <View style={styles.inlineModalErrorBanner}>
+                <Feather
+                  name="alert-circle"
+                  size={15}
+                  color={colors.semantic.red.accent}
+                />
+                <Text style={styles.inlineModalErrorText}>{joinError}</Text>
+              </View>
+            ) : null}
+
             <Text style={styles.inputLabel}>Course Join Code</Text>
             <TextInput
               style={styles.inputCode}
               value={joinCode}
-              onChangeText={setJoinCode}
+              onChangeText={(text) => {
+                setJoinError(null);
+                setJoinCode(normalizeJoinCodeInput(text));
+              }}
               placeholder="e.g. X7B9Q2"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.slate400}
               maxLength={6}
               autoCapitalize="characters"
               accessible={true}
@@ -407,21 +533,22 @@ export function Hubs() {
               accessibilityLabel="Join Course"
             >
               {joinHubMutation.isPending ? (
-                <ActivityIndicator color="#FFF" />
+                <ActivityIndicator color={colors.white} />
               ) : (
                 <Text style={styles.submitBlockText}>Join Course</Text>
               )}
             </TouchableOpacity>
           </View>
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
       </Modal>
 
       {/* 5. CREATE HUB MODAL */}
       <CreateHubModal
         isVisible={isCreateModalVisible}
-        onClose={() => setIsCreateModalVisible(false)}
+        onClose={closeCreateModal}
         onSubmit={handleCreateCourse}
         isPending={createHubMutation.isPending}
+        submitError={createError}
         currentUser={currentUser}
       />
 
@@ -432,11 +559,11 @@ export function Hubs() {
         canCreateHub={canCreateHub}
         onJoinHub={() => {
           setIsSettingsModalVisible(false);
-          setIsJoinModalVisible(true);
+          openJoinModal();
         }}
         onCreateHub={() => {
           setIsSettingsModalVisible(false);
-          setIsCreateModalVisible(true);
+          openCreateModal();
         }}
       />
     </View>
@@ -447,6 +574,59 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: BENTO_COLORS.background,
+  },
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 20,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.semantic.amber.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.amber.border,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.semantic.amber.darkText,
+  },
+  refreshErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginHorizontal: 20,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+  },
+  refreshErrorText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.semantic.red.darkText,
+  },
+  inlineRetryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.semantic.red.accent,
+  },
+  inlineRetryText: {
+    fontFamily,
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.white,
   },
   listContent: {
     paddingHorizontal: 20,
@@ -465,17 +645,26 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 18,
     borderWidth: 1,
     borderColor: BENTO_COLORS.border,
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
     shadowRadius: 14,
     elevation: 2,
+  },
+  errorIconCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: colors.semantic.red.tint,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
   },
   emptyTitle: {
     fontFamily,
@@ -516,13 +705,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
   secondaryActionButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderRadius: BENTO_COLORS.pillRadius,
@@ -547,14 +736,14 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "rgba(19, 27, 46, 0.45)",
+    backgroundColor: colors.inkAlpha40,
   },
   bottomSheet: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     padding: 24,
-    shadowColor: "#000",
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.08,
     shadowRadius: 20,
@@ -564,7 +753,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 20,
+    marginBottom: 16,
   },
   sheetTitle: {
     fontFamily,
@@ -583,9 +772,28 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
+  },
+  inlineModalErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    marginBottom: 14,
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+  },
+  inlineModalErrorText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: colors.semantic.red.darkText,
   },
   inputLabel: {
     fontFamily,
@@ -597,9 +805,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   inputCode: {
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderWidth: 1.5,
-    borderColor: BENTO_COLORS.borderColor || "#e2e8f0",
+    borderColor: BENTO_COLORS.borderColor,
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 13,
@@ -627,6 +835,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 15,
     fontWeight: "800",
-    color: "#ffffff",
+    color: colors.white,
   },
 });

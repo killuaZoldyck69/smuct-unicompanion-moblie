@@ -1,14 +1,12 @@
-import React, { useState, useEffect, useMemo } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-} from "react-native";
+import React, { useMemo } from "react";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 
-import { fontFamily, getOrdinalSuffix, splitOrdinal } from "../constants";
+import { useMinuteClock } from "@/hooks/use-minute-clock";
+import { formatAssessmentCountdown } from "@/features/hubs/hub-core-logic";
+import { colors } from "@/theme/colors";
+import { fontFamily, splitOrdinal } from "../constants";
 import { resolveCourseTheme } from "../theme/course-theme-resolver";
 import { CourseDecorativeBackdrop } from "./course-decorative-backdrop";
 import { InstructorBlock } from "./instructor-block";
@@ -24,13 +22,16 @@ export const CourseCard = React.memo(function CourseCard({
   index,
 }: CourseCardProps) {
   const router = useRouter();
-  const hub = item?.hub || {};
+  const now = useMinuteClock();
+  const hub = useMemo(() => item?.hub || {}, [item]);
 
   // Resolve visual theme dynamically from course metadata
   const theme = useMemo(() => resolveCourseTheme(hub, index), [hub, index]);
 
   // 1. Teacher Information
-  const teacherMember = hub.members?.find((m: any) => m.role === "TEACHER");
+  const teacherMember = hub.members?.find(
+    (m: { role?: string }) => m.role === "TEACHER",
+  );
   const teacherUser = teacherMember?.user || hub.teacher;
   const teacherName =
     teacherUser?.name ||
@@ -42,10 +43,10 @@ export const CourseCard = React.memo(function CourseCard({
     const list = hub.assessments || hub.courseWorks || hub.assignments || [];
     if (!Array.isArray(list) || list.length === 0) return null;
 
-    const now = Date.now();
+    const nowMs = now.getTime();
     // Prioritize upcoming future deadlines
     const futureAssessments = list
-      .filter((a: any) => a.deadline && new Date(a.deadline).getTime() > now)
+      .filter((a: any) => a.deadline && new Date(a.deadline).getTime() > nowMs)
       .sort(
         (a: any, b: any) =>
           new Date(a.deadline).getTime() - new Date(b.deadline).getTime(),
@@ -64,48 +65,24 @@ export const CourseCard = React.memo(function CourseCard({
       );
 
     return validAssessments[0] || list[0] || null;
-  }, [hub.assessments, hub.courseWorks, hub.assignments]);
+  }, [hub.assessments, hub.courseWorks, hub.assignments, now]);
 
-  // Real-time Countdown calculation for Assessment
-  const [timeLeft, setTimeLeft] = useState("");
-
-  useEffect(() => {
-    if (!upcomingAssessment?.deadline) {
-      setTimeLeft("");
-      return;
-    }
-
-    const calculateTime = () => {
-      const diff = new Date(upcomingAssessment.deadline).getTime() - Date.now();
-      if (diff <= 0) {
-        setTimeLeft("Due now");
-        return;
-      }
-      const d = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
-      const m = Math.floor((diff / 1000 / 60) % 60);
-
-      if (d > 0) {
-        setTimeLeft(d === 1 ? "1d left" : `${d}d left`);
-      } else if (h > 0) {
-        setTimeLeft(`${h}h left`);
-      } else {
-        setTimeLeft(`${m}m left`);
-      }
-    };
-
-    calculateTime();
-    const timer = setInterval(calculateTime, 60000);
-    return () => clearInterval(timer);
-  }, [upcomingAssessment]);
+  const timeLeft = useMemo(() => {
+    if (!upcomingAssessment?.deadline) return "";
+    return formatAssessmentCountdown(upcomingAssessment.deadline, now)?.label || "";
+  }, [upcomingAssessment?.deadline, now]);
 
   const semesterVal = hub.semesterNumber || hub.semester;
   const semesterOrdinal = splitOrdinal(semesterVal);
 
-  // Bento Pill Colors aligned with the screenshot
+  // Bento Pill Colors aligned with the theme
   const isBlueCard = theme.colorIndex === 1;
-  const semesterBadgeBg = isBlueCard ? "#dcfce7" : "#e0f2fe";
-  const semesterBadgeColor = isBlueCard ? "#059669" : "#0284c7";
+  const semesterBadgeBg = isBlueCard
+    ? colors.semantic.emerald.soft
+    : colors.semantic.sky.soft;
+  const semesterBadgeColor = isBlueCard
+    ? colors.semantic.emerald.accent
+    : colors.semantic.sky.accent;
 
   return (
     <TouchableOpacity

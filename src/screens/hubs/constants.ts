@@ -1,45 +1,45 @@
-import { Platform } from "react-native";
-
+import { colors } from "@/theme/colors";
+import { parseOrdinalParts } from "@/utils/academic-ordinal";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 export { fontFamily, titleFontFamily };
 
 export const BENTO_COLORS = {
   // Base Surfaces
-  background: "#f7f9fb",
-  surface: "#ffffff",
-  surfaceElevated: "#ffffff",
-  surfaceSubtle: "#f1f5f9",
+  background: colors.homeBackground,
+  surface: colors.white,
+  surfaceElevated: colors.white,
+  surfaceSubtle: colors.slate100,
 
   // Typography
-  textPrimary: "#131b2e",
-  textSecondary: "#64748b",
-  textMuted: "#94a3b8",
+  textPrimary: colors.navyDeep,
+  textSecondary: colors.slate500,
+  textMuted: colors.slate400,
 
   // Brand / Accents
-  deepNavy: "#131b2e",
+  deepNavy: colors.navyDeep,
   primary: "#3b5bf5",
-  secondary: "#0284c7",
+  secondary: colors.semantic.sky.accent,
 
   // Borders
-  border: "rgba(19, 27, 46, 0.08)",
-  borderColor: "#e2e8f0",
-  subtleBorder: "rgba(19, 27, 46, 0.05)",
+  border: colors.navyAlpha08,
+  borderColor: colors.slate200,
+  subtleBorder: colors.navyAlpha05,
 
   // Feedback
-  success: "#059669",
-  warning: "#d97706",
-  danger: "#dc2626",
+  success: colors.semantic.emerald.accent,
+  warning: colors.semantic.amber.accent,
+  danger: colors.semantic.red.accent,
 
   // Pastels
-  pastelMint: "#d1fae5",
-  pastelBlue: "#e0f2fe",
-  pastelIndigo: "#e0e7ff",
-  pastelLavender: "#f3e8ff",
-  pastelPink: "#fce7f3",
-  pastelYellow: "#fef08a",
-  pastelPeach: "#ffedd5",
-  pastelRose: "#ffe4e6",
-  pastelSage: "#dcfce7",
+  pastelMint: colors.semantic.emerald.border,
+  pastelBlue: colors.semantic.sky.soft,
+  pastelIndigo: colors.semantic.indigo.border,
+  pastelLavender: colors.semantic.violet.soft,
+  pastelPink: colors.semantic.rose.soft,
+  pastelYellow: colors.auth.cornerYellow,
+  pastelPeach: colors.semantic.orange.soft,
+  pastelRose: colors.semantic.rose.softBorder,
+  pastelSage: colors.semantic.emerald.soft,
   pastelTeal: "#ccfbf1",
 
   // Geometry
@@ -49,21 +49,21 @@ export const BENTO_COLORS = {
 
   // Shadows
   shadow: {
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
     shadowRadius: 14,
     elevation: 2,
   },
   cardShadow: {
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.05,
     shadowRadius: 16,
     elevation: 3,
   },
   heroShadow: {
-    shadowColor: "#131b2e",
+    shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.08,
     shadowRadius: 22,
@@ -75,34 +75,16 @@ export const BENTO_COLORS = {
  * Helper to get ordinal suffix for numbers (e.g. 1 -> 1st, 2 -> 2nd, 3 -> 3rd)
  */
 export const getOrdinalSuffix = (num: number | string): string => {
-  const n = typeof num === "string" ? parseInt(num, 10) : num;
-  if (isNaN(n)) return String(num);
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  const parts = parseOrdinalParts(num);
+  return `${parts.numberPart}${parts.suffix}`;
 };
 
 /**
  * Helper to split a number or ordinal string into number and suffix for superscript styling
- * e.g. 1 -> { number: "1", suffix: "st" }
- * e.g. 2 -> { number: "2", suffix: "nd" }
- * e.g. "3rd" -> { number: "3", suffix: "rd" }
- * e.g. 4 -> { number: "4", suffix: "th" }
  */
 export const splitOrdinal = (
-  val?: number | string | null
+  val?: number | string | null,
 ): { number: string; suffix: string } => {
-  if (val === undefined || val === null || val === "") {
-    return { number: "", suffix: "" };
-  }
-  const str = String(val).replace(/^(?:batch|sem|semester)\s*/i, "").trim();
-  const match = str.match(/^(\d+)(?:st|nd|rd|th)?/i);
-  if (match) {
-    const n = parseInt(match[1], 10);
-    const s = ["th", "st", "nd", "rd"];
-    const v = n % 100;
-    const suffix = s[(v - 20) % 10] || s[v] || s[0];
-    return { number: String(n), suffix };
-  }
-  return { number: str, suffix: "" };
+  const parts = parseOrdinalParts(val);
+  return { number: parts.numberPart, suffix: parts.suffix };
 };

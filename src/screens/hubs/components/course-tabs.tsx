@@ -1,5 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { colors } from "@/theme/colors";
 import { BENTO_COLORS, fontFamily } from "../constants";
 
 export type HubTab = "ACTIVE" | "ARCHIVED";
@@ -63,7 +64,7 @@ const styles = StyleSheet.create({
   },
   container: {
     flexDirection: "row",
-    backgroundColor: "#e8edf2",
+    backgroundColor: colors.softNeutralSurface,
     borderRadius: 16,
     padding: 4,
   },
@@ -79,8 +80,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   tabButtonActive: {
-    backgroundColor: "#ffffff",
-    shadowColor: "#0f172a",
+    backgroundColor: colors.white,
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
@@ -90,7 +91,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "600",
-    color: "#64748b",
+    color: colors.slate500,
   },
   tabTextActive: {
     fontWeight: "800",
@@ -100,7 +101,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7.5,
     paddingVertical: 2.5,
     borderRadius: BENTO_COLORS.pillRadius,
-    backgroundColor: "rgba(100, 116, 139, 0.12)",
+    backgroundColor: colors.navyAlpha08,
     minWidth: 22,
     alignItems: "center",
     justifyContent: "center",
@@ -112,9 +113,9 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
   },
   badgeTextActive: {
-    color: "#ffffff",
+    color: colors.white,
   },
 });

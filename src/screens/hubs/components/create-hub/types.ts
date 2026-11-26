@@ -65,6 +65,7 @@ export interface CreateHubModalProps {
   onClose: () => void;
   onSubmit: (payload: CreateHubPayload) => void;
   isPending: boolean;
+  submitError?: string | null;
   teachers?: any[];
   isLoadingTeachers?: boolean;
   currentUser?: CreateHubCurrentUser | null;

@@ -6,34 +6,35 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
-  Platform,
   ActivityIndicator,
-  KeyboardAvoidingView,
   Linking,
-  StatusBar,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import Toast from "react-native-toast-message";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { normalizeSafeMeetUrl } from "@/screens/schedule/schedule-logic";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { colors } from "@/theme/colors";
+import { fontFamily } from "@/theme/typography";
 
 const BENTO = {
-  canvas: "#f8fafc",
-  card: "#ffffff",
-  navy: "#0f172a",
-  slate: "#64748b",
-  slateLight: "#94a3b8",
-  border: "rgba(15, 23, 42, 0.08)",
-  mintSoft: "#f0fdf4",
-  mintBorder: "#bbf7d0",
-  mintText: "#15803d",
-  blueSoft: "#eff6ff",
-  blueBorder: "#bfdbfe",
-  blueText: "#1d4ed8",
-  roseSoft: "#fff1f2",
-  roseBorder: "#fecdd3",
-  roseText: "#e11d48",
+  canvas: colors.slate50,
+  card: colors.white,
+  navy: colors.navyInk,
+  slate: colors.slate500,
+  slateLight: colors.slate400,
+  border: colors.inkAlpha08,
+  mintSoft: colors.semantic.emerald.softTint,
+  mintBorder: colors.semantic.emerald.mintBorder,
+  mintText: colors.semantic.emerald.darker,
+  blueSoft: colors.semantic.blue.tint,
+  blueBorder: colors.semantic.blue.border,
+  blueText: colors.semantic.blue.darker,
+  roseSoft: colors.semantic.rose.tint,
+  roseBorder: colors.semantic.rose.border,
+  roseText: colors.semantic.rose.solid,
 };
 
 interface Props {
@@ -41,8 +42,12 @@ interface Props {
   onClose: () => void;
   currentMeetUrl?: string | null;
   courseName?: string;
+  isClassLive?: boolean;
+  isArchived?: boolean;
   onSave: (meetUrl: string | null) => Promise<void> | void;
+  onToggleLive?: (isLive: boolean, meetUrl?: string) => Promise<void> | void;
   isPending?: boolean;
+  isTogglePending?: boolean;
 }
 
 export default function EditClassLinkModal({
@@ -50,15 +55,22 @@ export default function EditClassLinkModal({
   onClose,
   currentMeetUrl,
   courseName,
+  isClassLive = false,
+  isArchived = false,
   onSave,
+  onToggleLive,
   isPending = false,
+  isTogglePending = false,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [url, setUrl] = useState("");
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const busy = isPending || isTogglePending;
 
   useEffect(() => {
     if (isVisible) {
       setUrl(currentMeetUrl || "");
+      setLinkError(null);
     }
   }, [isVisible, currentMeetUrl]);
 
@@ -67,6 +79,7 @@ export default function EditClassLinkModal({
       const text = await Clipboard.getStringAsync();
       if (text) {
         setUrl(text.trim());
+        setLinkError(null);
         Toast.show({ type: "info", text1: "Pasted from clipboard" });
       }
     } catch {
@@ -76,16 +89,19 @@ export default function EditClassLinkModal({
 
   const handleClear = () => {
     setUrl("");
+    setLinkError(null);
   };
 
   const handleTestLink = () => {
-    if (!url.trim()) return;
-    const target =
-      url.trim().startsWith("http://") || url.trim().startsWith("https://")
-        ? url.trim()
-        : `https://${url.trim()}`;
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    const safeUrl = normalizeSafeMeetUrl(trimmed);
+    if (!safeUrl) {
+      setLinkError("Please enter a valid http:// or https:// meeting URL.");
+      return;
+    }
 
-    Linking.openURL(target).catch(() => {
+    Linking.openURL(safeUrl).catch(() => {
       Toast.show({
         type: "error",
         text1: "Invalid URL",
@@ -95,33 +111,52 @@ export default function EditClassLinkModal({
   };
 
   const handleSave = () => {
+    if (busy) return;
     const trimmed = url.trim();
     if (!trimmed) {
+      setLinkError(null);
       onSave(null);
       return;
     }
 
-    const formatted =
-      trimmed.startsWith("http://") || trimmed.startsWith("https://")
-        ? trimmed
-        : `https://${trimmed}`;
+    const safeUrl = normalizeSafeMeetUrl(trimmed);
+    if (!safeUrl) {
+      setLinkError("Please enter a valid http:// or https:// meeting URL.");
+      return;
+    }
 
-    onSave(formatted);
+    setLinkError(null);
+    onSave(safeUrl);
+  };
+
+  const handleToggleLiveStatus = () => {
+    if (!onToggleLive || busy) return;
+    const nextLive = !isClassLive;
+    const trimmed = url.trim();
+    if (trimmed) {
+      const safeUrl = normalizeSafeMeetUrl(trimmed);
+      if (!safeUrl) {
+        setLinkError("Please enter a valid http:// or https:// meeting URL.");
+        return;
+      }
+      setLinkError(null);
+      onToggleLive(nextLive, safeUrl);
+      return;
+    }
+    setLinkError(null);
+    onToggleLive(nextLive);
   };
 
   return (
     <Modal
       visible={isVisible}
       animationType="fade"
-      transparent={true}
-      onRequestClose={onClose}
-      statusBarTranslucent={true}
+      transparent
+      onRequestClose={busy ? undefined : onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <ExpoStatusBar style="light" />
       <View
         style={[
           styles.overlay,
@@ -137,12 +172,12 @@ export default function EditClassLinkModal({
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={isPending ? undefined : onClose}
+          onPress={busy ? undefined : onClose}
           accessible={false}
         />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <ModalKeyboardAvoidingView
           style={styles.keyboardWrap}
+          statusBarTranslucent
         >
           <View style={styles.modalContent}>
             {/* Header */}
@@ -153,7 +188,7 @@ export default function EditClassLinkModal({
               </View>
               <TouchableOpacity
                 onPress={onClose}
-                disabled={isPending}
+                disabled={busy}
                 style={styles.closeBtn}
                 activeOpacity={0.7}
                 accessible={true}
@@ -182,6 +217,126 @@ export default function EditClassLinkModal({
                 </View>
               </View>
 
+              {onToggleLive && !isArchived ? (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    backgroundColor: isClassLive
+                      ? colors.semantic.emerald.softTint
+                      : colors.slate50,
+                    borderWidth: 1,
+                    borderColor: isClassLive
+                      ? colors.semantic.emerald.mintBorder
+                      : BENTO.border,
+                    borderRadius: 14,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    marginBottom: 14,
+                    gap: 10,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontFamily,
+                        fontSize: 12.5,
+                        fontWeight: "800",
+                        color: BENTO.navy,
+                      }}
+                    >
+                      {isClassLive ? "Live Class Active" : "Live Class Offline"}
+                    </Text>
+                    <Text
+                      style={{
+                        fontFamily,
+                        fontSize: 11,
+                        color: BENTO.slate,
+                        marginTop: 1,
+                      }}
+                    >
+                      {isClassLive
+                        ? "Students see the live join indicator."
+                        : "Start live class to alert students."}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={handleToggleLiveStatus}
+                    disabled={busy}
+                    activeOpacity={0.8}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 5,
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 10,
+                      backgroundColor: isClassLive
+                        ? colors.semantic.red.accent
+                        : colors.semantic.emerald.accent,
+                      opacity: busy ? 0.7 : 1,
+                    }}
+                  >
+                    {isTogglePending ? (
+                      <ActivityIndicator size="small" color={colors.white} />
+                    ) : (
+                      <>
+                        <Feather
+                          name={isClassLive ? "square" : "radio"}
+                          size={13}
+                          color={colors.white}
+                        />
+                        <Text
+                          style={{
+                            fontFamily,
+                            fontSize: 11.5,
+                            fontWeight: "800",
+                            color: colors.white,
+                          }}
+                        >
+                          {isClassLive ? "End Live" : "Go Live"}
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
+              {linkError ? (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    borderRadius: 10,
+                    marginBottom: 12,
+                    backgroundColor: colors.semantic.red.tint,
+                    borderWidth: 1,
+                    borderColor: colors.semantic.red.border,
+                  }}
+                >
+                  <Feather
+                    name="alert-circle"
+                    size={14}
+                    color={colors.semantic.red.accent}
+                  />
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontFamily,
+                      fontSize: 11.5,
+                      fontWeight: "600",
+                      color: colors.semantic.red.darkText,
+                    }}
+                  >
+                    {linkError}
+                  </Text>
+                </View>
+              ) : null}
+
               {/* URL Input */}
               <View style={styles.inputSection}>
                 <Text style={styles.inputLabel}>MEETING / CLASSROOM URL</Text>
@@ -195,13 +350,16 @@ export default function EditClassLinkModal({
                   <TextInput
                     style={styles.textInput}
                     value={url}
-                    onChangeText={setUrl}
+                    onChangeText={(text) => {
+                      setLinkError(null);
+                      setUrl(text);
+                    }}
                     placeholder="https://meet.google.com/abc-defg-hij"
                     placeholderTextColor={BENTO.slateLight}
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="url"
-                    editable={!isPending}
+                    editable={!busy}
                     accessible={true}
                     accessibilityLabel="Online class link input"
                   />
@@ -256,7 +414,7 @@ export default function EditClassLinkModal({
                 <TouchableOpacity
                   style={styles.cancelBtn}
                   onPress={onClose}
-                  disabled={isPending}
+                  disabled={busy}
                   activeOpacity={0.75}
                 >
                   <Text style={styles.cancelBtnText}>Cancel</Text>
@@ -265,20 +423,20 @@ export default function EditClassLinkModal({
                 <TouchableOpacity
                   style={[
                     styles.saveBtn,
-                    isPending && { opacity: 0.7 },
+                    busy && { opacity: 0.7 },
                   ]}
                   onPress={handleSave}
-                  disabled={isPending}
+                  disabled={busy}
                   activeOpacity={0.85}
                 >
                   {isPending ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
+                    <ActivityIndicator size="small" color={colors.white} />
                   ) : (
                     <>
                       <Feather
                         name="check"
                         size={15}
-                        color="#ffffff"
+                        color={colors.white}
                         style={{ marginRight: 6 }}
                       />
                       <Text style={styles.saveBtnText}>Save Link</Text>
@@ -288,7 +446,7 @@ export default function EditClassLinkModal({
               </View>
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
       </View>
     </Modal>
   );

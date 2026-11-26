@@ -1,5 +1,11 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ActivityIndicator,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { HubRole } from "@/types/member.types";
 import { BENTO, fontFamily, ROLE_CONFIG } from "../constants";
@@ -7,6 +13,7 @@ import { BENTO, fontFamily, ROLE_CONFIG } from "../constants";
 interface RoleSelectorSectionProps {
   currentRole: HubRole;
   availableRoles: HubRole[];
+  pendingRole?: HubRole | null;
   isPending: boolean;
   onSelectRole: (role: HubRole) => void;
 }
@@ -14,6 +21,7 @@ interface RoleSelectorSectionProps {
 export const RoleSelectorSection = React.memo(function RoleSelectorSection({
   currentRole,
   availableRoles,
+  pendingRole = null,
   isPending,
   onSelectRole,
 }: RoleSelectorSectionProps) {
@@ -24,6 +32,7 @@ export const RoleSelectorSection = React.memo(function RoleSelectorSection({
       <View style={styles.roleList}>
         {availableRoles.map((role) => {
           const isCurrent = currentRole === role;
+          const isUpdatingThis = isPending && pendingRole === role;
           const roleMeta = ROLE_CONFIG[role] || ROLE_CONFIG.STUDENT;
 
           return (
@@ -33,12 +42,23 @@ export const RoleSelectorSection = React.memo(function RoleSelectorSection({
               style={[styles.roleItem, isCurrent && styles.roleItemCurrent]}
               onPress={() => onSelectRole(role)}
               activeOpacity={0.7}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel={`Set role to ${roleMeta.title}`}
+              accessibilityState={{ selected: isCurrent, disabled: isPending || isCurrent }}
             >
-              <View style={[styles.roleIconCircle, { backgroundColor: roleMeta.bg }]}>
+              <View
+                style={[styles.roleIconCircle, { backgroundColor: roleMeta.bg }]}
+              >
                 <Feather name={roleMeta.icon} size={15} color={roleMeta.color} />
               </View>
 
-              <Text style={[styles.roleTitle, isCurrent && styles.roleTitleCurrent]}>
+              <Text
+                style={[
+                  styles.roleTitle,
+                  isCurrent && styles.roleTitleCurrent,
+                ]}
+              >
                 {roleMeta.title}
               </Text>
 
@@ -54,7 +74,7 @@ export const RoleSelectorSection = React.memo(function RoleSelectorSection({
                 </View>
               ) : null}
 
-              {isPending && isCurrent ? (
+              {isUpdatingThis ? (
                 <ActivityIndicator
                   size="small"
                   color={BENTO.navy}
@@ -71,6 +91,7 @@ export const RoleSelectorSection = React.memo(function RoleSelectorSection({
 
 const styles = StyleSheet.create({
   sectionWrap: {
+    marginTop: 12,
     marginBottom: 16,
   },
   sectionTitle: {

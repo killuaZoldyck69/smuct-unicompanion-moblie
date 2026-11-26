@@ -5,10 +5,9 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Platform,
   BackHandler,
-  StatusBar,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import Toast from "react-native-toast-message";
@@ -16,7 +15,6 @@ import Toast from "react-native-toast-message";
 // Header
 import HubHeader from "./components/hub-header";
 import { getHubTheme } from "@/features/hubs/hub-themes";
-import { resolveCourseTheme } from "@/screens/hubs/theme/course-theme-resolver";
 
 // 5 Bento Content Tabs
 import StreamTab from "./tabs/StreamTab";
@@ -33,35 +31,39 @@ import CourseHubSkeleton from "./components/course-hub-skeleton";
 
 import {
   useHubDetails,
-  useMyHubs,
+  useMyHubsList,
   useUpdateHub,
   useArchiveHub,
   useDeleteHub,
   useRemoveMember,
   useToggleLiveClass,
 } from "@/features/hubs/useHubs";
+import {
+  canUserArchiveHub,
+  canUserDeleteHub,
+  canUserEditHub,
+  canUserLeaveHub,
+  classifyHubDetailError,
+  resolveLeaveMembershipId,
+} from "@/features/hubs/hub-core-logic";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import { colors } from "@/theme/colors";
+import { fontFamily } from "@/theme/typography";
 
 // ==================================================
 // 1. SOFT CAMPUS BENTO DESIGN SYSTEM CONSTANTS
 // ==================================================
 const BENTO_COLORS = {
-  background: "#f7f9fb",
-  deepNavy: "#131b2e",
-  white: "#ffffff",
-  neutralText: "#191c1d",
-  subtleText: "#64748b",
+  background: colors.homeBackground,
+  deepNavy: colors.navyDeep,
+  white: colors.white,
+  neutralText: colors.onSurface,
+  subtleText: colors.slate500,
   cardRadius: 20,
   pillRadius: 9999,
-  border: "rgba(19, 27, 46, 0.08)",
-  shadow: {
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    elevation: 2,
-  },
+  border: colors.navyAlpha08,
 };
 
 export type HubTabId = "stream" | "classwork" | "materials" | "review" | "members";
@@ -115,15 +117,22 @@ export function HubDetail({ hubId }: HubDetailProps) {
   const [isHubOptionsVisible, setIsHubOptionsVisible] = useState(false);
   const [isEditClassLinkModalVisible, setIsEditClassLinkModalVisible] = useState(false);
 
+  const { user: currentUser, role: userGlobalRole } = useCurrentUser();
+  const { isOffline } = useNetworkStatus();
+  const isAdmin =
+    userGlobalRole === "ADMIN" || (currentUser as { role?: string } | null)?.role === "ADMIN";
+
   // --- Data Fetching ---
   const {
     data: hubDetails,
     isLoading: isLoadingHub,
+    isError: isHubError,
+    error: hubError,
     refetch: refetchHub,
     isRefetching: isRefetchingHub,
   } = useHubDetails(hubId);
 
-  const { data: myHubs } = useMyHubs();
+  const { data: myHubs } = useMyHubsList(!isAdmin);
 
   // Resolve matching theme from Course Hubs card list
   const hubTheme = useMemo(() => {
@@ -136,7 +145,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
       colorIdx = searchParams.colorIndex;
     } else if (Array.isArray(myHubs)) {
       const idx = myHubs.findIndex(
-        (m: any) => m.hubId === hubId || m.hub?.id === hubId,
+        (m) => m.hubId === hubId || m.hub?.id === hubId,
       );
       if (idx !== -1) {
         colorIdx = idx;
@@ -144,21 +153,6 @@ export function HubDetail({ hubId }: HubDetailProps) {
     }
     return getHubTheme(hubId, colorIdx);
   }, [searchParams.colorIndex, myHubs, hubId]);
-
-  const resolvedVisualTheme = useMemo(
-    () => resolveCourseTheme(hubDetails),
-    [hubDetails]
-  );
-  const headerBg = hubTheme?.bg || resolvedVisualTheme?.bg || "#d1fae5";
-
-  // Restore transparent status bar on unmount
-  useEffect(() => {
-    return () => {
-      if (Platform.OS === "android") {
-        StatusBar.setBackgroundColor("transparent", true);
-      }
-    };
-  }, []);
 
   // --- Mutations ---
   const updateHubMutation = useUpdateHub(hubId);
@@ -187,18 +181,14 @@ export function HubDetail({ hubId }: HubDetailProps) {
     router.setParams({ tab: tabId, assessmentId: "" });
   };
 
-  const { user: currentUser, role: userGlobalRole } = useCurrentUser();
-  const isAdmin =
-    userGlobalRole === "ADMIN" || (currentUser as any)?.role === "ADMIN";
-
   // User membership & role resolution
   const myHubMembership = myHubs?.find(
-    (m: any) => m.hubId === hubId || m.hub?.id === hubId
+    (m) => m.hubId === hubId || m.hub?.id === hubId,
   );
   const myUserId = currentUser?.id || myHubMembership?.userId;
 
   const memberFromDetails = hubDetails?.members?.find(
-    (m: any) => m.userId === myUserId || m.user?.id === myUserId
+    (m: any) => m.userId === myUserId || m.user?.id === myUserId,
   );
 
   const myRole = isAdmin
@@ -216,21 +206,36 @@ export function HubDetail({ hubId }: HubDetailProps) {
   const isCR =
     !isAdmin &&
     (myRole === "CR" ||
-      (currentUser?.studentProfile as any)?.isCR === true);
+      currentUser?.studentProfile?.isCR === true);
 
-  const canPostAnnouncement = !isAdmin && (isTeacher || isCR);
-  const canEditClassLink = !isAdmin && (isTeacher || isCR);
-  const canManage = !isAdmin && canPostAnnouncement;
+  const isArchived = Boolean(hubDetails?.isArchived);
+  const canPostAnnouncement = !isAdmin && canUserEditHub(userGlobalRole, myRole, isArchived);
+  const canEditClassLink = !isAdmin && canUserEditHub(userGlobalRole, myRole, isArchived);
+  const canManage = canPostAnnouncement;
+  const canArchive = canUserArchiveHub(userGlobalRole, myRole);
+  const canDelete = canUserDeleteHub(userGlobalRole, myRole);
+  const teacherCount = useMemo(
+    () =>
+      Array.isArray(hubDetails?.members)
+        ? hubDetails.members.filter((m: { role?: string }) => m.role === "TEACHER")
+            .length
+        : 1,
+    [hubDetails?.members],
+  );
+  const canLeave =
+    !isAdmin && canUserLeaveHub(userGlobalRole, myRole, teacherCount);
 
   const handleBack = useCallback(() => {
     if (searchParams.fromNotification === "true" || searchParams.assessmentId) {
       router.replace("/(tabs)/notifications");
     } else if (router.canGoBack()) {
       router.back();
+    } else if (isAdmin) {
+      router.replace("/(tabs)/admin_course_hubs");
     } else {
       router.replace("/(tabs)/hubs");
     }
-  }, [router, searchParams.fromNotification, searchParams.assessmentId]);
+  }, [router, searchParams.fromNotification, searchParams.assessmentId, isAdmin]);
 
   useEffect(() => {
     const onHardwareBack = () => {
@@ -244,6 +249,12 @@ export function HubDetail({ hubId }: HubDetailProps) {
 
   const handleUpdateHub = async (payload: EditHubPayload) => {
     if (updateHubInFlightRef.current) return;
+    if (isOffline) {
+      setEditHubError(
+        "You appear to be offline. Check your connection and try again.",
+      );
+      return;
+    }
     updateHubInFlightRef.current = true;
     setEditHubError(null);
     try {
@@ -251,11 +262,12 @@ export function HubDetail({ hubId }: HubDetailProps) {
       setIsEditHubModalVisible(false);
       Toast.show({ type: "success", text1: "Course Hub Updated" });
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
       setEditHubError(
-        apiErr?.response?.data?.message ||
-          apiErr?.message ||
+        extractApiErrorMessage(
+          err,
           "Could not update course hub. Please try again.",
+          isOffline,
+        ),
       );
     } finally {
       updateHubInFlightRef.current = false;
@@ -267,7 +279,17 @@ export function HubDetail({ hubId }: HubDetailProps) {
       Toast.show({
         type: "error",
         text1: "Permission Denied",
-        text2: "Only Teachers and student CRs can edit the class link.",
+        text2: isArchived
+          ? "Unarchive this Course Hub to modify the class link."
+          : "Only Teachers and student CRs can edit the class link.",
+      });
+      return;
+    }
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "You are offline",
+        text2: "Reconnect to update the class link.",
       });
       return;
     }
@@ -278,16 +300,28 @@ export function HubDetail({ hubId }: HubDetailProps) {
         text1: meetUrl ? "Class Link Saved!" : "Class Link Removed",
       });
       setIsEditClassLinkModalVisible(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Failed to Update Link",
-        text2: err?.response?.data?.message || err.message || "Could not update class link",
+        text2: extractApiErrorMessage(
+          err,
+          "Could not update class link",
+          isOffline,
+        ),
       });
     }
   };
 
   const handleArchiveHub = async () => {
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "You are offline",
+        text2: "Reconnect to update archive status.",
+      });
+      return;
+    }
     try {
       const nextArchived = !hubDetails?.isArchived;
       await archiveHubMutation.mutateAsync(nextArchived);
@@ -296,16 +330,28 @@ export function HubDetail({ hubId }: HubDetailProps) {
         text1: nextArchived ? "Course Hub Archived" : "Course Hub Restored",
       });
       setIsHubOptionsVisible(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Archive Failed",
-        text2: err?.response?.data?.message || err.message,
+        text2: extractApiErrorMessage(
+          err,
+          "Could not update archive status.",
+          isOffline,
+        ),
       });
     }
   };
 
   const handleDeleteHub = async () => {
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "You are offline",
+        text2: "Reconnect to delete this course hub.",
+      });
+      return;
+    }
     try {
       await deleteHubMutation.mutateAsync(hubId);
       Toast.show({ type: "success", text1: "Course Hub Deleted" });
@@ -314,43 +360,91 @@ export function HubDetail({ hubId }: HubDetailProps) {
       } else {
         router.replace("/(tabs)/hubs");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Deletion Failed",
-        text2: err?.response?.data?.message || err.message,
+        text2: extractApiErrorMessage(
+          err,
+          "Could not delete this course hub.",
+          isOffline,
+        ),
       });
     }
   };
 
   const handleLeaveHub = async () => {
-    if (!myHubMembership?.id) return;
+    const membershipId =
+      resolveLeaveMembershipId(hubDetails?.members, myUserId) ??
+      myHubMembership?.id;
+    if (!membershipId) {
+      Toast.show({
+        type: "error",
+        text1: "Unable to Leave",
+        text2: "Could not find your active membership in this hub.",
+      });
+      return;
+    }
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "You are offline",
+        text2: "Reconnect to leave this course hub.",
+      });
+      return;
+    }
     try {
-      await removeMemberMutation.mutateAsync(myHubMembership.id);
+      await removeMemberMutation.mutateAsync(membershipId);
       Toast.show({ type: "success", text1: "You left this Course Hub" });
       router.replace("/(tabs)/hubs");
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Failed to Leave",
-        text2: err?.response?.data?.message || err.message,
+        text2: extractApiErrorMessage(
+          err,
+          "Could not leave this course hub.",
+          isOffline,
+        ),
       });
     }
   };
 
   const handleToggleLive = async (isLive: boolean, meetUrl?: string) => {
+    if (!canEditClassLink) {
+      Toast.show({
+        type: "error",
+        text1: "Permission Denied",
+        text2: isArchived
+          ? "Unarchive this Course Hub to start a live class."
+          : "Only Teachers and student CRs can toggle live classes.",
+      });
+      return;
+    }
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "You are offline",
+        text2: "Reconnect to update live class status.",
+      });
+      return;
+    }
     try {
       await toggleLiveClassMutation.mutateAsync({ isLive, meetUrl });
       Toast.show({
         type: "success",
-        text1: isLive ? "Class is Now Live! 🟢" : "Live Class Ended",
-        text2: isLive ? "Students can now 1-tap join Google Meet." : undefined,
+        text1: isLive ? "Class is Now Live!" : "Live Class Ended",
+        text2: isLive ? "Students can now 1-tap join the class." : undefined,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Status Update Failed",
-        text2: err?.response?.data?.message || err.message,
+        text2: extractApiErrorMessage(
+          err,
+          "Could not update live class status.",
+          isOffline,
+        ),
       });
     }
   };
@@ -358,23 +452,65 @@ export function HubDetail({ hubId }: HubDetailProps) {
   if (isLoadingHub) {
     return (
       <View style={styles.container}>
-        <StatusBar
-          barStyle="dark-content"
-          backgroundColor={headerBg}
-          translucent={true}
-        />
+        <ExpoStatusBar style="dark" />
         <CourseHubSkeleton />
+      </View>
+    );
+  }
+
+  if (isHubError || !hubDetails) {
+    const classified = classifyHubDetailError(hubError, isOffline);
+    return (
+      <View style={styles.recoveryContainer}>
+        <ExpoStatusBar style="dark" />
+        <View style={styles.recoveryCard}>
+          <View style={styles.recoveryIconCircle}>
+            <Feather
+              name={classified.kind === "offline" ? "wifi-off" : "alert-circle"}
+              size={32}
+              color={colors.semantic.red.accent}
+            />
+          </View>
+          <Text style={styles.recoveryTitle}>{classified.title}</Text>
+          <Text style={styles.recoveryMessage}>{classified.message}</Text>
+          <View style={styles.recoveryActionsRow}>
+            {classified.kind !== "not_found" && classified.kind !== "forbidden" ? (
+              <TouchableOpacity
+                style={styles.recoveryPrimaryBtn}
+                onPress={() => void refetchHub()}
+                activeOpacity={0.8}
+              >
+                <Feather
+                  name="refresh-cw"
+                  size={15}
+                  color={colors.white}
+                  style={{ marginRight: 6 }}
+                />
+                <Text style={styles.recoveryPrimaryText}>Try Again</Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              style={styles.recoverySecondaryBtn}
+              onPress={handleBack}
+              activeOpacity={0.8}
+            >
+              <Feather
+                name="arrow-left"
+                size={15}
+                color={BENTO_COLORS.deepNavy}
+                style={{ marginRight: 6 }}
+              />
+              <Text style={styles.recoverySecondaryText}>Go Back</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor={headerBg}
-        translucent={true}
-      />
+      <ExpoStatusBar style="dark" />
       {/* 1. COMPACT BENTO COURSE HEADER */}
       <View style={styles.headerWrapper}>
         <HubHeader
@@ -389,6 +525,32 @@ export function HubDetail({ hubId }: HubDetailProps) {
           theme={hubTheme}
         />
       </View>
+
+      {isOffline && (
+        <View style={styles.offlineBanner}>
+          <Feather
+            name="wifi-off"
+            size={14}
+            color={colors.semantic.amber.darkText}
+          />
+          <Text style={styles.offlineBannerText}>
+            You are offline. Changes are disabled until you reconnect.
+          </Text>
+        </View>
+      )}
+
+      {isArchived && (
+        <View style={styles.archivedBanner}>
+          <Feather
+            name="archive"
+            size={14}
+            color={colors.semantic.amber.darkText}
+          />
+          <Text style={styles.archivedBannerText}>
+            This Course Hub is archived and in read-only mode.
+          </Text>
+        </View>
+      )}
 
       {/* 2. THE 5 SOFT BENTO PRIMARY TABS */}
       <View style={styles.tabsWrapper}>
@@ -480,6 +642,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
             isLoading={isLoadingHub}
             myRole={myRole}
             myUserId={myUserId}
+            isArchived={isArchived}
             onRefresh={refetchHub}
             isRefreshing={isRefetchingHub}
           />
@@ -492,8 +655,12 @@ export function HubDetail({ hubId }: HubDetailProps) {
         onClose={() => setIsEditClassLinkModalVisible(false)}
         currentMeetUrl={hubDetails?.meetUrl}
         courseName={hubDetails?.courseName}
+        isClassLive={Boolean(hubDetails?.isClassLive)}
+        isArchived={isArchived}
         onSave={handleUpdateClassLink}
+        onToggleLive={handleToggleLive}
         isPending={updateHubMutation.isPending}
+        isTogglePending={toggleLiveClassMutation.isPending}
       />
 
       <EditHubModal
@@ -512,9 +679,12 @@ export function HubDetail({ hubId }: HubDetailProps) {
         isVisible={isHubOptionsVisible}
         onClose={() => setIsHubOptionsVisible(false)}
         canManage={canManage}
+        canArchive={canArchive}
+        canDelete={canDelete}
+        canLeave={canLeave}
         isAdmin={isAdmin}
-        isArchived={hubDetails?.isArchived}
-        isTeacher={myRole === "TEACHER"}
+        isArchived={isArchived}
+        isTeacher={isTeacher}
         hubDetails={hubDetails}
         isPending={
           archiveHubMutation.isPending ||
@@ -543,6 +713,122 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: BENTO_COLORS.background,
   },
+  recoveryContainer: {
+    flex: 1,
+    backgroundColor: BENTO_COLORS.background,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 28,
+  },
+  recoveryCard: {
+    width: "100%",
+    maxWidth: 380,
+    backgroundColor: colors.white,
+    borderRadius: 24,
+    padding: 24,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: BENTO_COLORS.border,
+  },
+  recoveryIconCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: colors.semantic.red.tint,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  recoveryTitle: {
+    fontFamily,
+    fontSize: 18,
+    fontWeight: "800",
+    color: BENTO_COLORS.deepNavy,
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  recoveryMessage: {
+    fontFamily,
+    fontSize: 13.5,
+    color: BENTO_COLORS.subtleText,
+    textAlign: "center",
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  recoveryActionsRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  recoveryPrimaryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: BENTO_COLORS.deepNavy,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 9999,
+  },
+  recoveryPrimaryText: {
+    fontFamily,
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.white,
+  },
+  recoverySecondaryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.slate100,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 9999,
+  },
+  recoverySecondaryText: {
+    fontFamily,
+    fontSize: 13,
+    fontWeight: "700",
+    color: BENTO_COLORS.deepNavy,
+  },
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.semantic.amber.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.amber.border,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.semantic.amber.darkText,
+  },
+  archivedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 6,
+    marginBottom: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.semantic.amber.softSurface,
+    borderWidth: 1,
+    borderColor: colors.semantic.amber.border,
+  },
+  archivedBannerText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.semantic.amber.darkText,
+  },
   // --- HEADER WRAPPER (ELEVATES SHADOW OVER TABS) ---
   headerWrapper: {
     zIndex: 20,
@@ -570,8 +856,8 @@ const styles = StyleSheet.create({
     borderRadius: BENTO_COLORS.pillRadius,
     backgroundColor: BENTO_COLORS.white,
     borderWidth: 1,
-    borderColor: "rgba(19, 27, 46, 0.08)",
-    shadowColor: "#0f172a",
+    borderColor: colors.navyAlpha08,
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.07,
     shadowRadius: 6,
@@ -580,7 +866,7 @@ const styles = StyleSheet.create({
   tabButtonActive: {
     backgroundColor: BENTO_COLORS.deepNavy,
     borderColor: BENTO_COLORS.deepNavy,
-    shadowColor: "#131b2e",
+    shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 8,
@@ -593,7 +879,7 @@ const styles = StyleSheet.create({
     color: BENTO_COLORS.subtleText,
   },
   tabTextActive: {
-    color: "#ffffff",
+    color: colors.white,
   },
 
   // --- CONTENT CONTAINER ---

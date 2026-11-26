@@ -1,6 +1,6 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
-import { BENTO_COLORS } from "../constants";
+import { colors } from "@/theme/colors";
 
 export const CourseHubsSkeleton = React.memo(function CourseHubsSkeleton() {
   return (
@@ -47,12 +47,12 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   skeletonCard: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 24,
     padding: 18,
     borderWidth: 1,
-    borderColor: "rgba(19, 27, 46, 0.05)",
-    shadowColor: "#0f172a",
+    borderColor: colors.navyAlpha05,
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.03,
     shadowRadius: 12,

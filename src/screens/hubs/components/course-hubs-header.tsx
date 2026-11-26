@@ -1,7 +1,9 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Image, Platform } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, Platform } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
-import { BENTO_COLORS, fontFamily, titleFontFamily } from "../constants";
+import { colors } from "@/theme/colors";
+import { BENTO_COLORS } from "../constants";
 import { NotificationBell } from "@/components/ui/notification-bell";
 
 interface CourseHubsHeaderProps {
@@ -19,7 +21,9 @@ export const CourseHubsHeader = React.memo(function CourseHubsHeader({
         <Image
           source={require("@/assets/icons/student-benefits.png")}
           style={styles.bgIllustration}
-          resizeMode="contain"
+          contentFit="contain"
+          cachePolicy="memory-disk"
+          accessible={false}
         />
       </View>
 
@@ -76,7 +80,7 @@ const styles = StyleSheet.create({
     width: 150,
     height: 150,
     borderRadius: 75,
-    backgroundColor: "rgba(59, 91, 245, 0.05)",
+    backgroundColor: colors.semantic.blue.alpha06,
   },
   bgIllustration: {
     position: "absolute",
@@ -107,32 +111,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
     lineHeight: 30,
   },
-  screenTitle: {
-    fontFamily: Platform.select({
-      web: "'Bricolage Grotesque', sans-serif",
-      android: "BricolageGrotesque_800ExtraBold",
-      default: "BricolageGrotesque_800ExtraBold",
-    }),
-    fontSize: 24,
-    fontWeight: "800",
-    color: BENTO_COLORS.deepNavy,
-    letterSpacing: -0.4,
-    lineHeight: 30,
-  },
   subtitle: {
-    fontFamily: Platform.select({
-      web: "'Onest', sans-serif",
-      android: "Onest_500Medium",
-      default: "Onest_500Medium",
-    }),
-    fontSize: 13,
-    fontWeight: "500",
-    color: BENTO_COLORS.textSecondary,
-    lineHeight: 18,
-    marginTop: 4,
-    letterSpacing: -0.1,
-  },
-  screenSubtitle: {
     fontFamily: Platform.select({
       web: "'Onest', sans-serif",
       android: "Onest_500Medium",
@@ -155,32 +134,15 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
     borderColor: BENTO_COLORS.border,
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 8,
     elevation: 2,
-  },
-  adminBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#eff6ff",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#bfdbfe",
-  },
-  adminBadgeText: {
-    fontFamily,
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#2563eb",
-    letterSpacing: 0.4,
   },
 });

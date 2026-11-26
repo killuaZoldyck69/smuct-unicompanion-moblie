@@ -1,5 +1,11 @@
 export type HubRole = "TEACHER" | "CR" | "STUDENT";
 
+export interface ConsultationSlotItem {
+  day: string;
+  startTime: string;
+  endTime: string;
+}
+
 export interface StudentProfileData {
   studentId?: string | null;
   department?: string | null;
@@ -15,7 +21,7 @@ export interface TeacherProfileData {
   designation?: string | null;
   faculty?: string | null;
   officeRoom?: string | null;
-  consultationSlots?: Array<{ day: string; startTime: string; endTime: string }> | any | null;
+  consultationSlots?: ConsultationSlotItem[] | null;
 }
 
 export interface MemberUserData {
@@ -35,6 +41,7 @@ export interface CourseHubMember {
   hubId?: string;
   userId?: string;
   role: HubRole;
+  isActive?: boolean;
   joinedAt?: string;
   user: MemberUserData;
 }

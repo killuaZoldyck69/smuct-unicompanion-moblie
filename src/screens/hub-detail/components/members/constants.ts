@@ -1,26 +1,28 @@
 import { Feather } from "@expo/vector-icons";
 import { CourseHubMember, HubRole } from "@/types/member.types";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
-export { fontFamily, titleFontFamily };
+import { colors } from "@/theme/colors";
+import { parseOrdinalParts } from "@/utils/academic-ordinal";
+import { fontFamily } from "@/theme/typography";
+export { fontFamily };
 
 export const BENTO = {
-  canvas: "#f7f9fb",
-  card: "#ffffff",
-  navy: "#0f172a",
-  slate: "#64748b",
-  slateLight: "#94a3b8",
-  border: "rgba(15, 23, 42, 0.08)",
-  blueSoft: "#eff6ff",
-  blueBorder: "#dbeafe",
-  blueText: "#1d4ed8",
-  mintSoft: "#f0fdf4",
-  mintBorder: "#bbf7d0",
-  mintText: "#15803d",
-  roseSoft: "#fff1f2",
-  roseBorder: "#fecdd3",
-  roseText: "#e11d48",
-  amberSoft: "#fffbeb",
-  amberText: "#b45309",
+  canvas: colors.homeBackground,
+  card: colors.white,
+  navy: colors.navyInk,
+  slate: colors.slate500,
+  slateLight: colors.slate400,
+  border: colors.inkAlpha08,
+  blueSoft: colors.semantic.blue.tint,
+  blueBorder: colors.semantic.blue.soft,
+  blueText: colors.semantic.blue.darker,
+  mintSoft: colors.semantic.emerald.softTint,
+  mintBorder: colors.semantic.emerald.mintBorder,
+  mintText: colors.semantic.emerald.darker,
+  roseSoft: colors.semantic.rose.tint,
+  roseBorder: colors.semantic.rose.border,
+  roseText: colors.semantic.rose.solid,
+  amberSoft: colors.semantic.amber.tint,
+  amberText: colors.semantic.amber.deep,
 };
 
 export const ROLE_CONFIG: Record<
@@ -52,21 +54,15 @@ export const ROLE_CONFIG: Record<
     badgeLabel: "Instructor",
     icon: "award",
     color: BENTO.navy,
-    bg: "#f1f5f9",
+    bg: colors.slate100,
   },
 };
 
 export function formatSemester(sem?: number | string | null): string {
   if (!sem) return "";
-  const n = Number(sem);
-  if (isNaN(n) || n <= 0) return `${sem} Semester`;
-  const j = n % 10,
-    k = n % 100;
-  let suffix = "th";
-  if (j === 1 && k !== 11) suffix = "st";
-  else if (j === 2 && k !== 12) suffix = "nd";
-  else if (j === 3 && k !== 13) suffix = "rd";
-  return `${n}${suffix} Semester`;
+  const { numberPart, suffix } = parseOrdinalParts(sem);
+  if (!numberPart) return "";
+  return suffix ? `${numberPart}${suffix} Semester` : `${numberPart} Semester`;
 }
 
 export function getMemberSubtext(member: CourseHubMember): string {

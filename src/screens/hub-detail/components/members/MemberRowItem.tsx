@@ -1,7 +1,9 @@
-import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Image } from "react-native";
+import React, { useEffect, useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { CourseHubMember } from "@/types/member.types";
+import { colors } from "@/theme/colors";
 import { BENTO, fontFamily, getMemberSubtext } from "./constants";
 
 interface MemberRowItemProps {
@@ -13,6 +15,12 @@ export const MemberRowItem = React.memo(function MemberRowItem({
   member,
   onPress,
 }: MemberRowItemProps) {
+  const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [member.user?.image]);
+
   const isTeacher = member.role === "TEACHER";
   const isCR = member.role === "CR";
   const subtext = getMemberSubtext(member);
@@ -29,8 +37,14 @@ export const MemberRowItem = React.memo(function MemberRowItem({
       }`}
     >
       <View style={styles.avatarWrapper}>
-        {member.user?.image ? (
-          <Image source={{ uri: member.user.image }} style={styles.avatarImage} />
+        {member.user?.image && !imageError ? (
+          <Image
+            source={{ uri: member.user.image }}
+            style={styles.avatarImage}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            onError={() => setImageError(true)}
+          />
         ) : (
           <View
             style={[
@@ -64,7 +78,7 @@ export const MemberRowItem = React.memo(function MemberRowItem({
           <Feather
             name={member.user?.googleDriveConnected ? "check" : "x"}
             size={8}
-            color="#ffffff"
+            color={colors.white}
           />
         </View>
       </View>
@@ -89,7 +103,12 @@ export const MemberRowItem = React.memo(function MemberRowItem({
             <Text style={[styles.pillText, styles.pillTextCR]}>CR</Text>
           </View>
         )}
-        <Feather name="chevron-right" size={17} color="#cbd5e1" style={styles.chevron} />
+        <Feather
+          name="chevron-right"
+          size={17}
+          color={colors.slate300}
+          style={styles.chevron}
+        />
       </View>
     </TouchableOpacity>
   );
@@ -102,7 +121,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 4,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(15, 23, 42, 0.08)",
+    borderBottomColor: BENTO.border,
   },
   avatarWrapper: {
     position: "relative",
@@ -110,7 +129,7 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 24,
     borderWidth: 2,
-    borderColor: "#e0f2fe",
+    borderColor: colors.semantic.sky.soft,
     padding: 1.5,
     alignItems: "center",
     justifyContent: "center",
@@ -119,7 +138,7 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
     borderRadius: 22,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
   },
   driveStatus: {
     position: "absolute",
@@ -129,21 +148,21 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: "#ffffff",
+    borderColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
   },
   driveConnected: {
-    backgroundColor: "#2563eb",
+    backgroundColor: colors.semantic.blue.accent,
   },
   driveDisconnected: {
-    backgroundColor: "#dc2626",
+    backgroundColor: colors.semantic.red.accent,
   },
   avatarFallback: {
     width: "100%",
     height: "100%",
     borderRadius: 22,
-    backgroundColor: "#e0f2fe",
+    backgroundColor: colors.semantic.sky.soft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -157,16 +176,17 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 16,
     fontWeight: "700",
-    color: "#0369a1",
+    color: colors.semantic.sky.deep,
   },
   avatarTextTeacher: {
-    color: "#ffffff",
+    color: colors.white,
   },
   avatarTextLeadership: {
     color: BENTO.blueText,
   },
   infoCol: {
     flex: 1,
+    minWidth: 0,
     marginLeft: 14,
     marginRight: 10,
     justifyContent: "center",
@@ -193,25 +213,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2.5,
     borderRadius: 999,
-    backgroundColor: "#f0f4f9",
+    backgroundColor: colors.slate100,
   },
   pillText: {
     fontFamily,
     fontSize: 11,
     fontWeight: "600",
-    color: "#475569",
+    color: colors.slate600,
   },
   pillTeacher: {
     backgroundColor: BENTO.blueSoft,
   },
   pillTextTeacher: {
-    color: "#2563eb",
+    color: colors.semantic.blue.accent,
   },
   pillCR: {
     backgroundColor: BENTO.blueSoft,
   },
   pillTextCR: {
-    color: "#0284c7",
+    color: colors.semantic.sky.accent,
     fontWeight: "700",
   },
   chevron: {

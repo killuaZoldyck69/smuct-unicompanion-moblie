@@ -6,12 +6,13 @@ import {
   TouchableOpacity,
   Modal,
   ScrollView,
-  TouchableWithoutFeedback,
+  Pressable,
   Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { SMUCT_PROGRAM_DEPARTMENTS } from "@/data/programs";
+import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 
 interface AdminCourseHubsFilterModalProps {
@@ -54,7 +55,7 @@ export const AdminCourseHubsFilterModal: React.FC<
         const exists = list.some(
           (d) =>
             d.name.toLowerCase() === trimmed.toLowerCase() ||
-            d.code.toLowerCase() === trimmed.toLowerCase()
+            d.code.toLowerCase() === trimmed.toLowerCase(),
         );
         if (!exists) {
           list.push({
@@ -74,205 +75,207 @@ export const AdminCourseHubsFilterModal: React.FC<
       animationType="slide"
       transparent
       statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.backdrop}>
-          <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-            <View
-              style={[
-                styles.sheetContent,
-                { paddingBottom: Math.max(insets.bottom + 16, 28) },
-              ]}
+      <View style={styles.backdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityLabel="Close filter modal"
+        />
+        <View
+          style={[
+            styles.sheetContent,
+            { paddingBottom: Math.max(insets.bottom + 16, 28) },
+          ]}
+        >
+          {/* Header Handle */}
+          <View style={styles.handleBar} />
+
+          {/* Title & Close Row */}
+          <View style={styles.headerRow}>
+            <View style={styles.headerTitleGroup}>
+              <Text style={styles.headerTitle}>Filter Course Hubs</Text>
+              <Text style={styles.headerSubtitle}>
+                Refine by status and academic department
+              </Text>
+            </View>
+
+            {isFiltered && (
+              <TouchableOpacity
+                style={styles.resetButton}
+                onPress={onReset}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.resetButtonText}>Reset</Text>
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              style={styles.closeBtn}
+              onPress={onClose}
+              activeOpacity={0.7}
+              accessibilityLabel="Close filter"
             >
-              {/* Header Handle */}
-              <View style={styles.handleBar} />
+              <Feather name="x" size={18} color={colors.navyInk} />
+            </TouchableOpacity>
+          </View>
 
-              {/* Title & Close Row */}
-              <View style={styles.headerRow}>
-                <View style={styles.headerTitleGroup}>
-                  <Text style={styles.headerTitle}>Filter Course Hubs</Text>
-                  <Text style={styles.headerSubtitle}>
-                    Refine by status and academic department
-                  </Text>
-                </View>
-
-                {isFiltered && (
-                  <TouchableOpacity
-                    style={styles.resetButton}
-                    onPress={onReset}
-                    activeOpacity={0.7}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            style={styles.scrollBody}
+            nestedScrollEnabled
+          >
+            {/* 1. Status Filter Section */}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionLabel}>COURSE STATUS</Text>
+              <View style={styles.chipRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.chip,
+                    status === "ALL" && styles.chipActive,
+                  ]}
+                  onPress={() => onStatusChange("ALL")}
+                  activeOpacity={0.75}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      status === "ALL" && styles.chipTextActive,
+                    ]}
                   >
-                    <Text style={styles.resetButtonText}>Reset</Text>
-                  </TouchableOpacity>
-                )}
+                    All Classes
+                  </Text>
+                </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.closeBtn}
-                  onPress={onClose}
-                  activeOpacity={0.7}
-                  accessibilityLabel="Close filter"
+                  style={[
+                    styles.chip,
+                    status === "ACTIVE" && styles.chipActive,
+                  ]}
+                  onPress={() => onStatusChange("ACTIVE")}
+                  activeOpacity={0.75}
                 >
-                  <Feather name="x" size={18} color="#0f172a" />
+                  <View
+                    style={[
+                      styles.statusDot,
+                      {
+                        backgroundColor:
+                          status === "ACTIVE"
+                            ? colors.white
+                            : colors.semantic.emerald.solid,
+                      },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.chipText,
+                      status === "ACTIVE" && styles.chipTextActive,
+                    ]}
+                  >
+                    Active ({totalActive})
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.chip,
+                    status === "ARCHIVED" && styles.chipActive,
+                  ]}
+                  onPress={() => onStatusChange("ARCHIVED")}
+                  activeOpacity={0.75}
+                >
+                  <Feather
+                    name="archive"
+                    size={12}
+                    color={
+                      status === "ARCHIVED" ? colors.white : colors.slate500
+                    }
+                    style={{ marginRight: 5 }}
+                  />
+                  <Text
+                    style={[
+                      styles.chipText,
+                      status === "ARCHIVED" && styles.chipTextActive,
+                    ]}
+                  >
+                    Archived ({totalArchived})
+                  </Text>
                 </TouchableOpacity>
               </View>
+            </View>
 
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                style={styles.scrollBody}
-              >
-                {/* 1. Status Filter Section (Moved under Filter option as requested) */}
-                <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionLabel}>COURSE STATUS</Text>
-                  <View style={styles.chipRow}>
+            {/* 2. Department Filter Section */}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionLabel}>ACADEMIC DEPARTMENT</Text>
+              <View style={styles.chipWrap}>
+                <TouchableOpacity
+                  style={[
+                    styles.chip,
+                    (!department || department === "ALL") && styles.chipActive,
+                  ]}
+                  onPress={() => onDepartmentChange("ALL")}
+                  activeOpacity={0.75}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      (!department || department === "ALL") &&
+                        styles.chipTextActive,
+                    ]}
+                  >
+                    All Departments
+                  </Text>
+                </TouchableOpacity>
+
+                {departmentsList.map((dept) => {
+                  const isSelected =
+                    department.trim().toLowerCase() ===
+                      dept.name.toLowerCase() ||
+                    department.trim().toUpperCase() === dept.code.toUpperCase();
+                  return (
                     <TouchableOpacity
-                      style={[
-                        styles.chip,
-                        status === "ALL" && styles.chipActive,
-                      ]}
-                      onPress={() => onStatusChange("ALL")}
+                      key={dept.code}
+                      style={[styles.chip, isSelected && styles.chipActive]}
+                      onPress={() =>
+                        onDepartmentChange(isSelected ? "ALL" : dept.name)
+                      }
                       activeOpacity={0.75}
                     >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          status === "ALL" && styles.chipTextActive,
-                        ]}
-                      >
-                        All Classes
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.chip,
-                        status === "ACTIVE" && styles.chipActive,
-                      ]}
-                      onPress={() => onStatusChange("ACTIVE")}
-                      activeOpacity={0.75}
-                    >
-                      <View
-                        style={[
-                          styles.statusDot,
-                          {
-                            backgroundColor:
-                              status === "ACTIVE" ? "#ffffff" : "#10b981",
-                          },
-                        ]}
-                      />
-                      <Text
-                        style={[
-                          styles.chipText,
-                          status === "ACTIVE" && styles.chipTextActive,
-                        ]}
-                      >
-                        Active ({totalActive})
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.chip,
-                        status === "ARCHIVED" && styles.chipActive,
-                      ]}
-                      onPress={() => onStatusChange("ARCHIVED")}
-                      activeOpacity={0.75}
-                    >
-                      <Feather
-                        name="archive"
-                        size={12}
-                        color={status === "ARCHIVED" ? "#ffffff" : "#64748b"}
+                      <Ionicons
+                        name="school-outline"
+                        size={13}
+                        color={isSelected ? colors.white : colors.slate500}
                         style={{ marginRight: 5 }}
                       />
                       <Text
                         style={[
                           styles.chipText,
-                          status === "ARCHIVED" && styles.chipTextActive,
+                          isSelected && styles.chipTextActive,
                         ]}
                       >
-                        Archived ({totalArchived})
+                        {dept.name}
                       </Text>
                     </TouchableOpacity>
-                  </View>
-                </View>
-
-                {/* 2. Department Filter Section */}
-                <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionLabel}>ACADEMIC DEPARTMENT</Text>
-                  <View style={styles.chipWrap}>
-                    <TouchableOpacity
-                      style={[
-                        styles.chip,
-                        (!department || department === "ALL") &&
-                          styles.chipActive,
-                      ]}
-                      onPress={() => onDepartmentChange("ALL")}
-                      activeOpacity={0.75}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          (!department || department === "ALL") &&
-                            styles.chipTextActive,
-                        ]}
-                      >
-                        All Departments
-                      </Text>
-                    </TouchableOpacity>
-
-                    {departmentsList.map((dept) => {
-                      const isSelected =
-                        department.trim().toLowerCase() ===
-                          dept.name.toLowerCase() ||
-                        department.trim().toUpperCase() ===
-                          dept.code.toUpperCase();
-                      return (
-                        <TouchableOpacity
-                          key={dept.code}
-                          style={[
-                            styles.chip,
-                            isSelected && styles.chipActive,
-                          ]}
-                          onPress={() =>
-                            onDepartmentChange(isSelected ? "ALL" : dept.name)
-                          }
-                          activeOpacity={0.75}
-                        >
-                          <Ionicons
-                            name="school-outline"
-                            size={13}
-                            color={isSelected ? "#ffffff" : "#64748b"}
-                            style={{ marginRight: 5 }}
-                          />
-                          <Text
-                            style={[
-                              styles.chipText,
-                              isSelected && styles.chipTextActive,
-                            ]}
-                          >
-                            {dept.name}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-              </ScrollView>
-
-              {/* Apply Button */}
-              <View style={styles.footerActionRow}>
-                <TouchableOpacity
-                  style={styles.applyButton}
-                  onPress={onClose}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.applyButtonText}>Apply Filters</Text>
-                </TouchableOpacity>
+                  );
+                })}
               </View>
             </View>
-          </TouchableWithoutFeedback>
+          </ScrollView>
+
+          {/* Apply Button */}
+          <View style={styles.footerActionRow}>
+            <TouchableOpacity
+              style={styles.applyButton}
+              onPress={onClose}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.applyButtonText}>Apply Filters</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </TouchableWithoutFeedback>
+      </View>
     </Modal>
   );
 };
@@ -280,17 +283,17 @@ export const AdminCourseHubsFilterModal: React.FC<
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    backgroundColor: colors.inkAlpha40,
     justifyContent: "flex-end",
   },
   sheetContent: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "80%",
     paddingTop: 12,
     paddingHorizontal: 20,
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
     shadowRadius: 16,
@@ -300,7 +303,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: colors.slate300,
     alignSelf: "center",
     marginBottom: 12,
   },
@@ -311,7 +314,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: colors.slate100,
   },
   headerTitleGroup: {
     flex: 1,
@@ -324,7 +327,7 @@ const styles = StyleSheet.create({
     }),
     fontSize: 20,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: -0.3,
   },
   headerSubtitle: {
@@ -334,7 +337,7 @@ const styles = StyleSheet.create({
       default: "Onest_500Medium",
     }),
     fontSize: 13,
-    color: "#64748b",
+    color: colors.slate500,
     marginTop: 2,
     fontWeight: "500",
   },
@@ -347,13 +350,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#2563eb",
+    color: colors.semantic.blue.accent,
   },
   closeBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -367,7 +370,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: "#94a3b8",
+    color: colors.slate400,
     letterSpacing: 0.6,
     marginBottom: 10,
   },
@@ -387,22 +390,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 9999,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
   },
   chipActive: {
-    backgroundColor: "#131b2e",
-    borderColor: "#131b2e",
+    backgroundColor: colors.navyDeep,
+    borderColor: colors.navyDeep,
   },
   chipText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "600",
-    color: "#334155",
+    color: colors.slate700,
   },
   chipTextActive: {
-    color: "#ffffff",
+    color: colors.white,
     fontWeight: "700",
   },
   statusDot: {
@@ -416,12 +419,12 @@ const styles = StyleSheet.create({
     paddingTop: 10,
   },
   applyButton: {
-    backgroundColor: "#131b2e",
+    backgroundColor: colors.navyDeep,
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#131b2e",
+    shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 10,
@@ -431,7 +434,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 15,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
     letterSpacing: 0.2,
   },
 });

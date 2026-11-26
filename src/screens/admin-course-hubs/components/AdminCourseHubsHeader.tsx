@@ -5,11 +5,13 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  Image,
   Platform,
 } from "react-native";
+import { Image } from "expo-image";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { getDepartmentShortName } from "@/data/programs";
+import { colors } from "@/theme/colors";
+import { fontFamily } from "@/theme/typography";
 
 interface AdminCourseHubsHeaderProps {
   searchQuery: string;
@@ -23,8 +25,6 @@ interface AdminCourseHubsHeaderProps {
   totalActive: number;
   totalArchived: number;
 }
-
-import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
   searchQuery,
@@ -60,7 +60,8 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
           <Image
             source={require("@/assets/icons/student-benefits.png")}
             style={styles.headerIllustration}
-            resizeMode="contain"
+            contentFit="contain"
+            cachePolicy="memory-disk"
             accessible={false}
           />
         </View>
@@ -73,13 +74,13 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
           <Feather
             name="search"
             size={18}
-            color="#64748b"
+            color={colors.slate500}
             style={styles.searchIcon}
           />
           <TextInput
             style={styles.searchInput}
             placeholder="Search course name or code..."
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.slate400}
             value={searchQuery}
             onChangeText={onSearchChange}
             autoCapitalize="none"
@@ -94,7 +95,7 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
               activeOpacity={0.7}
               accessibilityLabel="Clear search text"
             >
-              <Feather name="x" size={14} color="#64748b" />
+              <Feather name="x" size={14} color={colors.slate500} />
             </TouchableOpacity>
           )}
         </View>
@@ -112,7 +113,7 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
           <Feather
             name="sliders"
             size={18}
-            color={filterCount > 0 ? "#ffffff" : "#0f172a"}
+            color={filterCount > 0 ? colors.white : colors.navyInk}
           />
           {filterCount > 0 && (
             <View style={styles.filterBadge}>
@@ -137,7 +138,7 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
               <Feather
                 name="x"
                 size={12}
-                color="#2563eb"
+                color={colors.semantic.blue.accent}
                 style={{ marginLeft: 4 }}
               />
             </TouchableOpacity>
@@ -152,7 +153,7 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
               <Ionicons
                 name="school"
                 size={11}
-                color="#2563eb"
+                color={colors.semantic.blue.accent}
                 style={{ marginRight: 3 }}
               />
               <Text style={styles.activePillText}>
@@ -161,7 +162,7 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
               <Feather
                 name="x"
                 size={12}
-                color="#2563eb"
+                color={colors.semantic.blue.accent}
                 style={{ marginLeft: 4 }}
               />
             </TouchableOpacity>
@@ -179,7 +180,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     position: "relative",
     overflow: "hidden",
-    backgroundColor: "#f7f9fb",
+    backgroundColor: colors.homeBackground,
   },
   decorativeLayer: {
     position: "absolute",
@@ -195,7 +196,7 @@ const styles = StyleSheet.create({
     width: 140,
     height: 140,
     borderRadius: 70,
-    backgroundColor: "rgba(59, 91, 245, 0.06)",
+    backgroundColor: colors.semantic.blue.alpha06,
   },
   topRow: {
     flexDirection: "row",
@@ -228,19 +229,7 @@ const styles = StyleSheet.create({
     }),
     fontSize: 24,
     fontWeight: "800",
-    color: "#131b2e",
-    letterSpacing: -0.4,
-    lineHeight: 30,
-  },
-  headerTitle: {
-    fontFamily: Platform.select({
-      web: "'Bricolage Grotesque', sans-serif",
-      android: "BricolageGrotesque_800ExtraBold",
-      default: "BricolageGrotesque_800ExtraBold",
-    }),
-    fontSize: 24,
-    fontWeight: "800",
-    color: "#131b2e",
+    color: colors.navyDeep,
     letterSpacing: -0.4,
     lineHeight: 30,
   },
@@ -251,20 +240,7 @@ const styles = StyleSheet.create({
       default: "Onest_500Medium",
     }),
     fontSize: 13,
-    color: "#64748b",
-    marginTop: 4,
-    fontWeight: "500",
-    lineHeight: 18,
-    letterSpacing: -0.1,
-  },
-  headerSubtitle: {
-    fontFamily: Platform.select({
-      web: "'Onest', sans-serif",
-      android: "Onest_500Medium",
-      default: "Onest_500Medium",
-    }),
-    fontSize: 13,
-    color: "#64748b",
+    color: colors.slate500,
     marginTop: 4,
     fontWeight: "500",
     lineHeight: 18,
@@ -280,12 +256,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     height: 48,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 16,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: "rgba(19, 27, 46, 0.08)",
-    shadowColor: "#131b2e",
+    borderColor: colors.navyAlpha08,
+    shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
     shadowRadius: 6,
@@ -298,14 +274,14 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily,
     fontSize: 14,
-    color: "#0f172a",
+    color: colors.navyInk,
     paddingVertical: 0,
   },
   clearSearchBtn: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -313,21 +289,21 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "rgba(19, 27, 46, 0.08)",
+    borderColor: colors.navyAlpha08,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
-    shadowColor: "#131b2e",
+    shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
     shadowRadius: 6,
     elevation: 2,
   },
   filterTriggerBtnActive: {
-    backgroundColor: "#131b2e",
-    borderColor: "#131b2e",
+    backgroundColor: colors.navyDeep,
+    borderColor: colors.navyDeep,
   },
   filterBadge: {
     position: "absolute",
@@ -336,17 +312,17 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: "#ef4444",
+    backgroundColor: colors.semantic.red.solid,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
-    borderColor: "#ffffff",
+    borderColor: colors.white,
   },
   filterBadgeText: {
     fontFamily,
     fontSize: 9,
     fontWeight: "800",
-    color: "#ffffff",
+    color: colors.white,
   },
   activePillsRow: {
     flexDirection: "row",
@@ -357,9 +333,9 @@ const styles = StyleSheet.create({
   activePill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#eff6ff",
+    backgroundColor: colors.semantic.blue.tint,
     borderWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: colors.semantic.blue.border,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 9999,
@@ -368,6 +344,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#2563eb",
+    color: colors.semantic.blue.accent,
   },
 });

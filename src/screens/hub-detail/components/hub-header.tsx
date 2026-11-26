@@ -1,22 +1,24 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  Image,
   Share,
-  Platform,
   Linking,
 } from "react-native";
+import { Image } from "expo-image";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import Toast from "react-native-toast-message";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HubCardTheme } from "@/features/hubs/hub-themes";
+import { normalizeSafeMeetUrl } from "@/screens/schedule/schedule-logic";
 import { resolveCourseTheme } from "@/screens/hubs/theme/course-theme-resolver";
 import { getDepartmentShortName } from "@/data/programs";
+import { parseOrdinalParts } from "@/utils/academic-ordinal";
+import { colors } from "@/theme/colors";
 import { HubHeaderBackdrop } from "./hub-header-backdrop";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
@@ -32,40 +34,10 @@ interface HubHeaderProps {
   theme?: HubCardTheme;
 }
 
-const getOrdinal = (num?: number | string) => {
-  if (!num) return "";
-  const n = parseInt(String(num), 10);
-  if (isNaN(n)) return String(num);
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
-};
-
-const splitOrdinal = (
-  num?: number | string | null,
-): { number: string; suffix: string } => {
-  if (num === undefined || num === null || num === "") {
-    return { number: "", suffix: "" };
-  }
-  const rawStr = String(num)
-    .replace(/^(?:batch|sem|semester)\s*/i, "")
-    .trim();
-  const match = rawStr.match(/^(\d+)(?:st|nd|rd|th)?/i);
-  if (match) {
-    const n = parseInt(match[1], 10);
-    const s = ["th", "st", "nd", "rd"];
-    const v = n % 100;
-    const suffix = s[(v - 20) % 10] || s[v] || s[0];
-    return { number: String(n), suffix };
-  }
-  return { number: rawStr, suffix: "" };
-};
-
 export default function HubHeader({
   hubDetails,
   canManage,
   canEditClassLink,
-  isAdmin = false,
   onOptionsPress,
   onLiveClassPress,
   onEditClassLink,
@@ -73,6 +45,7 @@ export default function HubHeader({
   theme,
 }: HubHeaderProps) {
   const router = useRouter();
+  const [teacherImageError, setTeacherImageError] = useState(false);
 
   const handleBack = () => {
     if (onBack) {
@@ -123,6 +96,10 @@ export default function HubHeader({
     teacherMember?.user?.name || hubDetails?.teacher?.name || "Instructor";
   const teacherImage = teacherMember?.user?.image;
 
+  useEffect(() => {
+    setTeacherImageError(false);
+  }, [teacherImage]);
+
   const rawSection =
     hubDetails?.section ||
     crMember?.user?.studentProfile?.section ||
@@ -135,18 +112,33 @@ export default function HubHeader({
         .trim()
     : "";
 
-  const semesterOrdinal = splitOrdinal(
+  const semesterOrdinal = parseOrdinalParts(
     hubDetails?.semesterNumber || hubDetails?.termOffer || "1st Semester",
   );
 
   const departmentShortName = hubDetails?.department
     ? getDepartmentShortName(hubDetails.department)
     : "";
-  const batchOrdinal = splitOrdinal(hubDetails?.batch);
+  const batchOrdinal = parseOrdinalParts(hubDetails?.batch);
 
   const handleJoinMeet = () => {
     if (hubDetails?.meetUrl) {
-      Linking.openURL(hubDetails.meetUrl);
+      const safeUrl = normalizeSafeMeetUrl(hubDetails.meetUrl);
+      if (!safeUrl) {
+        Toast.show({
+          type: "error",
+          text1: "Invalid Class Link",
+          text2: "The saved classroom link is not a valid http:// or https:// URL.",
+        });
+        return;
+      }
+      Linking.openURL(safeUrl).catch(() => {
+        Toast.show({
+          type: "error",
+          text1: "Unable to Open Link",
+          text2: "Could not open the online classroom link on this device.",
+        });
+      });
     } else if (onLiveClassPress) {
       onLiveClassPress();
     } else {
@@ -160,8 +152,10 @@ export default function HubHeader({
 
   const insets = useSafeAreaInsets();
   const resolvedVisualTheme = resolveCourseTheme(hubDetails);
-  const accentColor = resolvedVisualTheme.accent || "#059669";
-  const headerBg = theme?.bg || resolvedVisualTheme.bg || "#d1fae5";
+  const accentColor =
+    resolvedVisualTheme.accent || colors.semantic.emerald.accent;
+  const headerBg =
+    theme?.bg || resolvedVisualTheme.bg || colors.semantic.emerald.border;
 
   return (
     <View
@@ -190,7 +184,7 @@ export default function HubHeader({
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <Feather name="arrow-left" size={18} color="#0f172a" />
+          <Feather name="arrow-left" size={18} color={colors.navyInk} />
         </TouchableOpacity>
 
         <Text style={styles.courseTitle}>
@@ -205,7 +199,7 @@ export default function HubHeader({
           accessibilityRole="button"
           accessibilityLabel="Course options and settings"
         >
-          <Feather name="settings" size={18} color="#0f172a" />
+          <Feather name="settings" size={18} color={colors.navyInk} />
         </TouchableOpacity>
       </View>
 
@@ -216,7 +210,7 @@ export default function HubHeader({
             <Feather
               name="book-open"
               size={11}
-              color="#0f172a"
+              color={colors.navyInk}
               style={styles.pillIcon}
             />
             <Text style={styles.pillText}>{hubDetails.courseCode}</Text>
@@ -227,11 +221,11 @@ export default function HubHeader({
           <Feather
             name="calendar"
             size={11}
-            color="#0f172a"
+            color={colors.navyInk}
             style={styles.pillIcon}
           />
           <View style={styles.pillInlineWrapper}>
-            <Text style={styles.pillText}>{semesterOrdinal.number}</Text>
+            <Text style={styles.pillText}>{semesterOrdinal.numberPart}</Text>
             {semesterOrdinal.suffix ? (
               <Text style={styles.pillSuperscript}>
                 {semesterOrdinal.suffix}
@@ -288,7 +282,7 @@ export default function HubHeader({
             />
             <View style={styles.batchInlineWrapper}>
               <Text style={styles.inlineMetaText}>
-                Batch {batchOrdinal.number}
+                Batch {batchOrdinal.numberPart}
               </Text>
               {batchOrdinal.suffix ? (
                 <Text style={styles.batchSuperscript}>
@@ -310,7 +304,7 @@ export default function HubHeader({
             <Ionicons
               name="school-outline"
               size={12.5}
-              color="#334155"
+              color={colors.slate700}
               style={styles.inlineMetaIcon}
             />
             <Text style={styles.inlineMetaText}>
@@ -324,8 +318,14 @@ export default function HubHeader({
       {/* 4. Instructor Information */}
       <View style={styles.instructorsRow}>
         <View style={styles.instructorCol}>
-          {teacherImage ? (
-            <Image source={{ uri: teacherImage }} style={styles.avatarImg} />
+          {teacherImage && !teacherImageError ? (
+            <Image
+              source={{ uri: teacherImage }}
+              style={styles.avatarImg}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              onError={() => setTeacherImageError(true)}
+            />
           ) : (
             <View style={styles.avatarFallback}>
               <Text style={styles.avatarLetter}>
