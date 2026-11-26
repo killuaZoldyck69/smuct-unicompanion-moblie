@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -8,16 +8,18 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Platform,
-  KeyboardAvoidingView,
+  FlatList,
   ScrollView,
-  Image,
-  StatusBar,
-  Alert,
 } from "react-native";
+import { Image } from "expo-image";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import {
   AssessmentData,
   AssessmentSubmission,
@@ -25,7 +27,13 @@ import {
   AssessmentLink,
 } from "./types";
 import { openSafeUrl } from "./utils";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import {
+  MAX_BULK_GRADE_ENTRIES,
+  MAX_GRADE_FEEDBACK_LENGTH,
+  parseValidGradeMarks,
+  sanitizeMarksInput,
+} from "../classwork/classwork-logic";
+import { fontFamily } from "@/theme/typography";
 
 export interface BulkGradeEntry {
   studentId: string;
@@ -73,6 +81,10 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
   onSaveBulk,
 }) => {
   const insets = useSafeAreaInsets();
+  const { isOffline: isNetworkOffline } = useNetworkStatus();
+  const hasInitializedRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
@@ -81,6 +93,13 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
   >({});
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
   const [showQuickActionMenu, setShowQuickActionMenu] = useState(false);
+  const [isConfirmingReset, setIsConfirmingReset] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // 1. Build Comprehensive Student Records
   const allStudents = useMemo<StudentRowItem[]>(() => {
@@ -168,27 +187,33 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
     });
   }, [hubMembers, submissions, isOffline]);
 
-  // 2. Initialize Grades Map when Modal opens or submissions change
+  // 2. Initialize Grades Map once per modal open (never overwrite unsaved edits on background refetch)
   useEffect(() => {
-    if (isVisible) {
-      const initial: Record<string, { marks: string; feedback: string }> = {};
-      for (const st of allStudents) {
-        initial[st.studentId] = {
-          marks: st.initialMarks !== null ? String(st.initialMarks) : "",
-          feedback: st.initialFeedback || "",
-        };
-      }
-      setGradesState(initial);
-      setSearchQuery("");
-      setActiveTab("ALL");
-      setExpandedStudentId(null);
-      setShowQuickActionMenu(false);
+    if (!isVisible) {
+      hasInitializedRef.current = false;
+      return;
     }
+    if (hasInitializedRef.current) return;
+    hasInitializedRef.current = true;
+
+    const initial: Record<string, { marks: string; feedback: string }> = {};
+    for (const st of allStudents) {
+      initial[st.studentId] = {
+        marks: st.initialMarks !== null ? String(st.initialMarks) : "",
+        feedback: st.initialFeedback || "",
+      };
+    }
+    setGradesState(initial);
+    setSearchQuery("");
+    setActiveTab("ALL");
+    setExpandedStudentId(null);
+    setShowQuickActionMenu(false);
+    setIsConfirmingReset(false);
   }, [isVisible, allStudents]);
 
   // 3. Mark Input Change Handlers
   const handleMarksChange = useCallback((studentId: string, val: string) => {
-    const sanitized = val.replace(/[^0-9.]/g, "");
+    const sanitized = sanitizeMarksInput(val);
     setGradesState((prev) => ({
       ...prev,
       [studentId]: {
@@ -203,7 +228,7 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
       ...prev,
       [studentId]: {
         marks: prev[studentId]?.marks || "",
-        feedback: val,
+        feedback: val.slice(0, MAX_GRADE_FEEDBACK_LENGTH),
       },
     }));
   }, []);
@@ -268,30 +293,23 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
   }, [allStudents]);
 
   const handleResetChanges = useCallback(() => {
-    Alert.alert(
-      "Reset Unsaved Changes",
-      "Are you sure you want to discard your edits and revert back to current grades?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Reset",
-          style: "destructive",
-          onPress: () => {
-            const initial: Record<string, { marks: string; feedback: string }> = {};
-            for (const st of allStudents) {
-              initial[st.studentId] = {
-                marks: st.initialMarks !== null ? String(st.initialMarks) : "",
-                feedback: st.initialFeedback || "",
-              };
-            }
-            setGradesState(initial);
-            setShowQuickActionMenu(false);
-            Toast.show({ type: "info", text1: "Reverted", text2: "All edits reset." });
-          },
-        },
-      ]
-    );
-  }, [allStudents]);
+    if (!isConfirmingReset) {
+      setIsConfirmingReset(true);
+      return;
+    }
+
+    const initial: Record<string, { marks: string; feedback: string }> = {};
+    for (const st of allStudents) {
+      initial[st.studentId] = {
+        marks: st.initialMarks !== null ? String(st.initialMarks) : "",
+        feedback: st.initialFeedback || "",
+      };
+    }
+    setGradesState(initial);
+    setIsConfirmingReset(false);
+    setShowQuickActionMenu(false);
+    Toast.show({ type: "info", text1: "Reverted", text2: "All edits reset." });
+  }, [allStudents, isConfirmingReset]);
 
   // 5. Modified & Validation Computations
   const modifiedEntries = useMemo(() => {
@@ -310,8 +328,8 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
         currentMarksTrim !== origMarksStr || currentFeedbackTrim !== origFeedbackStr;
 
       if (isChanged && currentMarksTrim.length > 0) {
-        const num = parseFloat(currentMarksTrim);
-        if (!isNaN(num) && num >= 0 && num <= assessment.totalMarks) {
+        const num = parseValidGradeMarks(currentMarksTrim, assessment.totalMarks);
+        if (num !== null) {
           list.push({
             studentId: st.studentId,
             marks: num,
@@ -328,8 +346,7 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
     for (const st of allStudents) {
       const current = gradesState[st.studentId];
       if (!current || !current.marks.trim()) continue;
-      const num = parseFloat(current.marks.trim());
-      if (isNaN(num) || num < 0 || num > assessment.totalMarks) {
+      if (parseValidGradeMarks(current.marks.trim(), assessment.totalMarks) === null) {
         count++;
       }
     }
@@ -341,8 +358,7 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
     for (const st of allStudents) {
       const current = gradesState[st.studentId];
       if (!current || !current.marks.trim()) continue;
-      const num = parseFloat(current.marks.trim());
-      if (!isNaN(num) && num >= 0 && num <= assessment.totalMarks) {
+      if (parseValidGradeMarks(current.marks.trim(), assessment.totalMarks) !== null) {
         count++;
       }
     }
@@ -381,6 +397,17 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
 
   // 7. Save All Handler
   const handleSaveAll = async () => {
+    if (isPending || inFlightRef.current) return;
+
+    if (isNetworkOffline) {
+      Toast.show({
+        type: "error",
+        text1: "No Internet Connection",
+        text2: "Reconnect to the internet before saving bulk grades.",
+      });
+      return;
+    }
+
     if (invalidEntriesCount > 0) {
       Toast.show({
         type: "error",
@@ -399,10 +426,21 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
       return;
     }
 
+    if (modifiedEntries.length > MAX_BULK_GRADE_ENTRIES) {
+      Toast.show({
+        type: "error",
+        text1: "Batch Limit Exceeded",
+        text2: `You can save up to ${MAX_BULK_GRADE_ENTRIES} student grades at once.`,
+      });
+      return;
+    }
+
+    inFlightRef.current = true;
     try {
       await onSaveBulk(modifiedEntries);
       onClose();
-      setTimeout(() => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
         Toast.show({
           type: "success",
           text1: "Bulk Marks Saved!",
@@ -411,12 +449,14 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
           }.`,
         });
       }, 350);
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Save Failed",
-        text2: err?.response?.data?.message || err?.message || "Failed to save bulk grades.",
+        text2: extractApiErrorMessage(err, "Failed to save bulk grades."),
       });
+    } finally {
+      inFlightRef.current = false;
     }
   };
 
@@ -426,9 +466,10 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       onRequestClose={onClose}
     >
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent={true} />
+      <ExpoStatusBar style="dark" />
       <SafeAreaView style={styles.safeContainer} edges={["top", "bottom"]}>
         {/* Header Bar */}
         <View style={styles.headerBar}>
@@ -494,8 +535,20 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
                 style={styles.quickActionOption}
                 onPress={handleResetChanges}
               >
-                <Feather name="rotate-ccw" size={14} color="#64748b" style={{ marginRight: 6 }} />
-                <Text style={styles.quickActionOptionText}>Reset All Changes</Text>
+                <Feather
+                  name="rotate-ccw"
+                  size={14}
+                  color={isConfirmingReset ? "#dc2626" : "#64748b"}
+                  style={{ marginRight: 6 }}
+                />
+                <Text
+                  style={[
+                    styles.quickActionOptionText,
+                    isConfirmingReset && { color: "#dc2626" },
+                  ]}
+                >
+                  {isConfirmingReset ? "Tap again to confirm reset" : "Reset All Changes"}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -576,18 +629,22 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
         </View>
 
         {/* Student List View */}
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <ModalKeyboardAvoidingView
+          enabled={isVisible}
           style={styles.keyboardContainer}
           keyboardVerticalOffset={Platform.OS === "ios" ? 10 : 0}
         >
-          <ScrollView
+          <FlatList
+            data={filteredStudents}
+            keyExtractor={(st) => st.studentId}
             style={styles.listScrollView}
             contentContainerStyle={styles.listScrollContent}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={true}
-          >
-            {filteredStudents.length === 0 ? (
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <Feather name="search" size={36} color="#cbd5e1" />
                 <Text style={styles.emptyTitle}>No Students Found</Text>
@@ -595,232 +652,236 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
                   No students matched your search or selected filter.
                 </Text>
               </View>
-            ) : (
-              filteredStudents.map((item, index) => {
-                const currentGrade = gradesState[item.studentId] || { marks: "", feedback: "" };
-                const marksVal = currentGrade.marks;
-                const feedbackVal = currentGrade.feedback;
+            }
+            renderItem={({ item, index }) => {
+              const currentGrade = gradesState[item.studentId] || { marks: "", feedback: "" };
+              const marksVal = currentGrade.marks;
+              const feedbackVal = currentGrade.feedback;
 
-                const origMarksStr = item.initialMarks !== null ? String(item.initialMarks) : "";
-                const origFeedbackStr = item.initialFeedback.trim();
-                const isModified =
-                  marksVal.trim() !== origMarksStr || feedbackVal.trim() !== origFeedbackStr;
+              const origMarksStr = item.initialMarks !== null ? String(item.initialMarks) : "";
+              const origFeedbackStr = item.initialFeedback.trim();
+              const isModified =
+                marksVal.trim() !== origMarksStr || feedbackVal.trim() !== origFeedbackStr;
 
-                const num = parseFloat(marksVal.trim());
-                const isMarksInvalid = marksVal.trim().length > 0 && (isNaN(num) || num < 0 || num > assessment.totalMarks);
-                const isExpanded = expandedStudentId === item.studentId;
+              const isMarksInvalid =
+                marksVal.trim().length > 0 &&
+                parseValidGradeMarks(marksVal.trim(), assessment.totalMarks) === null;
+              const isExpanded = expandedStudentId === item.studentId;
 
-                const hasAttachments = item.attachments && item.attachments.length > 0;
-                const hasLinks = item.links && item.links.length > 0;
-                const hasContentNotes = Boolean(item.content?.trim());
-                const canPreviewSubmission = hasAttachments || hasLinks || hasContentNotes;
+              const hasAttachments = item.attachments && item.attachments.length > 0;
+              const hasLinks = item.links && item.links.length > 0;
+              const hasContentNotes = Boolean(item.content?.trim());
+              const canPreviewSubmission = hasAttachments || hasLinks || hasContentNotes;
 
-                return (
-                  <View
-                    key={item.studentId}
-                    style={[
-                      styles.studentRowCard,
-                      isModified && styles.studentRowCardModified,
-                      isMarksInvalid && styles.studentRowCardInvalid,
-                    ]}
-                  >
-                    {/* Top Row: Index + Avatar + Name + ID + Badges */}
-                    <View style={styles.studentRowTop}>
-                      {/* Index counter */}
-                      <Text style={styles.indexNumText}>{index + 1}.</Text>
+              return (
+                <View
+                  style={[
+                    styles.studentRowCard,
+                    isModified && styles.studentRowCardModified,
+                    isMarksInvalid && styles.studentRowCardInvalid,
+                  ]}
+                >
+                  {/* Top Row: Index + Avatar + Name + ID + Badges */}
+                  <View style={styles.studentRowTop}>
+                    {/* Index counter */}
+                    <Text style={styles.indexNumText}>{index + 1}.</Text>
 
-                      {/* Avatar */}
-                      {item.avatar ? (
-                        <Image source={{ uri: item.avatar }} style={styles.avatarImg} />
-                      ) : (
-                        <View style={styles.avatarFallback}>
-                          <Text style={styles.avatarText}>
-                            {item.name.charAt(0).toUpperCase() || "S"}
-                          </Text>
-                        </View>
-                      )}
-
-                      {/* Student Info */}
-                      <View style={styles.nameIdContainer}>
-                        <View style={styles.nameHeaderRow}>
-                          <Text style={styles.studentNameText} numberOfLines={1}>
-                            {item.name}
-                          </Text>
-                          {isModified && (
-                            <View style={styles.modifiedBadge}>
-                              <Text style={styles.modifiedBadgeText}>Edited</Text>
-                            </View>
-                          )}
-                        </View>
-
-                        <View style={styles.studentMetaRow}>
-                          {item.studentIdDisplay ? (
-                            <View style={styles.studentIdBadge}>
-                              <Feather name="hash" size={10} color="#475569" style={{ marginRight: 2 }} />
-                              <Text style={styles.studentIdBadgeText}>{item.studentIdDisplay}</Text>
-                            </View>
-                          ) : null}
-
-                          {/* Submission status badge */}
-                          {isOffline ? (
-                            <View style={styles.offlineStatusBadge}>
-                              <Text style={styles.offlineStatusBadgeText}>In-Person</Text>
-                            </View>
-                          ) : item.hasSubmitted ? (
-                            <View
-                              style={[
-                                styles.statusBadgeSubmitted,
-                                item.isLate && styles.statusBadgeLate,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.statusBadgeSubmittedText,
-                                  item.isLate && styles.statusBadgeLateText,
-                                ]}
-                              >
-                                {item.isLate ? "Late" : "Submitted"}
-                              </Text>
-                            </View>
-                          ) : (
-                            <View style={styles.statusBadgeMissing}>
-                              <Text style={styles.statusBadgeMissingText}>Missing</Text>
-                            </View>
-                          )}
-                        </View>
-                      </View>
-
-                      {/* Marks Input Box */}
-                      <View style={styles.marksInputWrapper}>
-                        <TextInput
-                          style={[
-                            styles.marksInput,
-                            isMarksInvalid && styles.marksInputError,
-                            isModified && styles.marksInputModified,
-                          ]}
-                          placeholder="—"
-                          placeholderTextColor="#94a3b8"
-                          value={marksVal}
-                          onChangeText={(txt) => handleMarksChange(item.studentId, txt)}
-                          keyboardType="decimal-pad"
-                          selectTextOnFocus
-                          maxLength={6}
-                        />
-                        <Text style={styles.marksTotalLabel}>/{assessment.totalMarks}</Text>
-                      </View>
-                    </View>
-
-                    {/* Invalid Mark Warning Note */}
-                    {isMarksInvalid && (
-                      <View style={styles.errorRow}>
-                        <Feather name="alert-circle" size={12} color="#ef4444" style={{ marginRight: 4 }} />
-                        <Text style={styles.errorRowText}>
-                          Marks must be between 0 and {assessment.totalMarks}
+                    {/* Avatar */}
+                    {item.avatar ? (
+                      <Image
+                        source={{ uri: item.avatar }}
+                        style={styles.avatarImg}
+                        contentFit="cover"
+                        cachePolicy="memory-disk"
+                      />
+                    ) : (
+                      <View style={styles.avatarFallback}>
+                        <Text style={styles.avatarText}>
+                          {item.name.charAt(0).toUpperCase() || "S"}
                         </Text>
                       </View>
                     )}
 
-                    {/* Middle Row: Expand Submission Preview or Quick Feedback */}
-                    <View style={styles.actionPillsRow}>
-                      {/* Submission preview toggle button */}
-                      {canPreviewSubmission && (
-                        <TouchableOpacity
-                          style={[styles.smallActionBtn, isExpanded && styles.smallActionBtnActive]}
-                          onPress={() =>
-                            setExpandedStudentId((prev) => (prev === item.studentId ? null : item.studentId))
-                          }
-                          activeOpacity={0.7}
-                        >
-                          <Feather
-                            name={isExpanded ? "chevron-up" : "paperclip"}
-                            size={12}
-                            color={isExpanded ? "#2563eb" : "#475569"}
-                            style={{ marginRight: 4 }}
-                          />
-                          <Text
-                            style={[
-                              styles.smallActionBtnText,
-                              isExpanded && styles.smallActionBtnTextActive,
-                            ]}
-                          >
-                            {isExpanded
-                              ? "Hide Files"
-                              : `View Work (${(item.attachments?.length || 0) + (item.links?.length || 0)})`}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
+                    {/* Student Info */}
+                    <View style={styles.nameIdContainer}>
+                      <View style={styles.nameHeaderRow}>
+                        <Text style={styles.studentNameText} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        {isModified && (
+                          <View style={styles.modifiedBadge}>
+                            <Text style={styles.modifiedBadgeText}>Edited</Text>
+                          </View>
+                        )}
+                      </View>
 
-                      {/* Preset Feedback Chips */}
-                      <TouchableOpacity
-                        style={styles.presetChip}
-                        onPress={() => handleApplyPresetFeedback(item.studentId, "Excellent work! ⭐")}
-                      >
-                        <Text style={styles.presetChipText}>Excellent ⭐</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.presetChip}
-                        onPress={() => handleApplyPresetFeedback(item.studentId, "Good effort 👍")}
-                      >
-                        <Text style={styles.presetChipText}>Good 👍</Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    {/* Expandable Submission Files / Work Preview */}
-                    {isExpanded && canPreviewSubmission && (
-                      <View style={styles.expandedSubmissionPreview}>
-                        <Text style={styles.previewSectionTitle}>Student Submission:</Text>
-                        {item.content ? (
-                          <View style={styles.previewContentBox}>
-                            <Text style={styles.previewContentText}>"{item.content}"</Text>
+                      <View style={styles.studentMetaRow}>
+                        {item.studentIdDisplay ? (
+                          <View style={styles.studentIdBadge}>
+                            <Feather name="hash" size={10} color="#475569" style={{ marginRight: 2 }} />
+                            <Text style={styles.studentIdBadgeText}>{item.studentIdDisplay}</Text>
                           </View>
                         ) : null}
 
-                        {item.attachments?.map((att, attIdx) => (
-                          <TouchableOpacity
-                            key={attIdx}
-                            style={styles.attachmentPreviewItem}
-                            onPress={() => openSafeUrl(att.url)}
+                        {/* Submission status badge */}
+                        {isOffline ? (
+                          <View style={styles.offlineStatusBadge}>
+                            <Text style={styles.offlineStatusBadgeText}>In-Person</Text>
+                          </View>
+                        ) : item.hasSubmitted ? (
+                          <View
+                            style={[
+                              styles.statusBadgeSubmitted,
+                              item.isLate && styles.statusBadgeLate,
+                            ]}
                           >
-                            <Feather name="file-text" size={14} color="#2563eb" style={{ marginRight: 6 }} />
-                            <Text style={styles.attachmentPreviewText} numberOfLines={1}>
-                              {att.name || "Attachment"}
+                            <Text
+                              style={[
+                                styles.statusBadgeSubmittedText,
+                                item.isLate && styles.statusBadgeLateText,
+                              ]}
+                            >
+                              {item.isLate ? "Late" : "Submitted"}
                             </Text>
-                            <Feather name="external-link" size={12} color="#94a3b8" style={{ marginLeft: "auto" }} />
-                          </TouchableOpacity>
-                        ))}
-
-                        {item.links?.map((lnk, lnkIdx) => (
-                          <TouchableOpacity
-                            key={lnkIdx}
-                            style={styles.attachmentPreviewItem}
-                            onPress={() => openSafeUrl(lnk.url)}
-                          >
-                            <Feather name="link" size={14} color="#0891b2" style={{ marginRight: 6 }} />
-                            <Text style={styles.attachmentPreviewText} numberOfLines={1}>
-                              {lnk.title || lnk.url}
-                            </Text>
-                            <Feather name="external-link" size={12} color="#94a3b8" style={{ marginLeft: "auto" }} />
-                          </TouchableOpacity>
-                        ))}
+                          </View>
+                        ) : (
+                          <View style={styles.statusBadgeMissing}>
+                            <Text style={styles.statusBadgeMissingText}>Missing</Text>
+                          </View>
+                        )}
                       </View>
-                    )}
+                    </View>
 
-                    {/* Feedback Input Row */}
-                    <View style={styles.feedbackRow}>
-                      <Feather name="message-square" size={13} color="#94a3b8" style={styles.feedbackIcon} />
+                    {/* Marks Input Box */}
+                    <View style={styles.marksInputWrapper}>
                       <TextInput
-                        style={styles.feedbackInput}
-                        placeholder="Add optional student feedback..."
+                        style={[
+                          styles.marksInput,
+                          isMarksInvalid && styles.marksInputError,
+                          isModified && styles.marksInputModified,
+                        ]}
+                        placeholder="—"
                         placeholderTextColor="#94a3b8"
-                        value={feedbackVal}
-                        onChangeText={(txt) => handleFeedbackChange(item.studentId, txt)}
+                        value={marksVal}
+                        onChangeText={(txt) => handleMarksChange(item.studentId, txt)}
+                        keyboardType="decimal-pad"
+                        selectTextOnFocus
+                        maxLength={7}
                       />
+                      <Text style={styles.marksTotalLabel}>/{assessment.totalMarks}</Text>
                     </View>
                   </View>
-                );
-              })
-            )}
-          </ScrollView>
+
+                  {/* Invalid Mark Warning Note */}
+                  {isMarksInvalid && (
+                    <View style={styles.errorRow}>
+                      <Feather name="alert-circle" size={12} color="#ef4444" style={{ marginRight: 4 }} />
+                      <Text style={styles.errorRowText}>
+                        Marks must be between 0 and {assessment.totalMarks}
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* Middle Row: Expand Submission Preview or Quick Feedback */}
+                  <View style={styles.actionPillsRow}>
+                    {canPreviewSubmission && (
+                      <TouchableOpacity
+                        style={[styles.smallActionBtn, isExpanded && styles.smallActionBtnActive]}
+                        onPress={() =>
+                          setExpandedStudentId((prev) => (prev === item.studentId ? null : item.studentId))
+                        }
+                        activeOpacity={0.7}
+                      >
+                        <Feather
+                          name={isExpanded ? "chevron-up" : "paperclip"}
+                          size={12}
+                          color={isExpanded ? "#2563eb" : "#475569"}
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text
+                          style={[
+                            styles.smallActionBtnText,
+                            isExpanded && styles.smallActionBtnTextActive,
+                          ]}
+                        >
+                          {isExpanded
+                            ? "Hide Files"
+                            : `View Work (${(item.attachments?.length || 0) + (item.links?.length || 0)})`}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+
+                    {/* Preset Feedback Chips */}
+                    <TouchableOpacity
+                      style={styles.presetChip}
+                      onPress={() => handleApplyPresetFeedback(item.studentId, "Excellent work! ⭐")}
+                    >
+                      <Text style={styles.presetChipText}>Excellent ⭐</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.presetChip}
+                      onPress={() => handleApplyPresetFeedback(item.studentId, "Good effort 👍")}
+                    >
+                      <Text style={styles.presetChipText}>Good 👍</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Expandable Submission Files / Work Preview */}
+                  {isExpanded && canPreviewSubmission && (
+                    <View style={styles.expandedSubmissionPreview}>
+                      <Text style={styles.previewSectionTitle}>Student Submission:</Text>
+                      {item.content ? (
+                        <View style={styles.previewContentBox}>
+                          <Text style={styles.previewContentText}>"{item.content}"</Text>
+                        </View>
+                      ) : null}
+
+                      {item.attachments?.map((att, attIdx) => (
+                        <TouchableOpacity
+                          key={attIdx}
+                          style={styles.attachmentPreviewItem}
+                          onPress={() => openSafeUrl(att.url)}
+                        >
+                          <Feather name="file-text" size={14} color="#2563eb" style={{ marginRight: 6 }} />
+                          <Text style={styles.attachmentPreviewText} numberOfLines={1}>
+                            {att.name || "Attachment"}
+                          </Text>
+                          <Feather name="external-link" size={12} color="#94a3b8" style={{ marginLeft: "auto" }} />
+                        </TouchableOpacity>
+                      ))}
+
+                      {item.links?.map((lnk, lnkIdx) => (
+                        <TouchableOpacity
+                          key={lnkIdx}
+                          style={styles.attachmentPreviewItem}
+                          onPress={() => openSafeUrl(lnk.url)}
+                        >
+                          <Feather name="link" size={14} color="#0891b2" style={{ marginRight: 6 }} />
+                          <Text style={styles.attachmentPreviewText} numberOfLines={1}>
+                            {lnk.title || lnk.url}
+                          </Text>
+                          <Feather name="external-link" size={12} color="#94a3b8" style={{ marginLeft: "auto" }} />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+
+                  {/* Feedback Input Row */}
+                  <View style={styles.feedbackRow}>
+                    <Feather name="message-square" size={13} color="#94a3b8" style={styles.feedbackIcon} />
+                    <TextInput
+                      style={styles.feedbackInput}
+                      placeholder="Add optional student feedback..."
+                      placeholderTextColor="#94a3b8"
+                      value={feedbackVal}
+                      onChangeText={(txt) => handleFeedbackChange(item.studentId, txt)}
+                      maxLength={MAX_GRADE_FEEDBACK_LENGTH}
+                    />
+                  </View>
+                </View>
+              );
+            }}
+          />
 
           {/* Sticky Bottom Summary & Save Bar */}
           <View
@@ -865,7 +926,7 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
               )}
             </TouchableOpacity>
           </View>
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
       </SafeAreaView>
       {isVisible && <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />}
     </Modal>

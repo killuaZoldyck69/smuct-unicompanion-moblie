@@ -1,5 +1,6 @@
 import React from "react";
-import { View, Text, Image, TouchableOpacity } from "react-native";
+import { View, Text, TouchableOpacity } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 
 import {
@@ -58,7 +59,7 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
               <Image
                 source={typeConfig.assetIcon}
                 style={{ width: 24, height: 24 }}
-                resizeMode="contain"
+                contentFit="contain"
               />
             ) : (
               <Feather

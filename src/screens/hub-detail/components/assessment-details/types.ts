@@ -45,6 +45,13 @@ export interface AssessmentSubmission {
 export interface AssessmentData {
   id: string;
   hubId: string;
+  creatorId?: string | null;
+  creator?: {
+    id: string;
+    name?: string;
+    image?: string | null;
+    role?: string;
+  } | null;
   title: string;
   description?: string | null;
   type: AssessmentTypeEnum;

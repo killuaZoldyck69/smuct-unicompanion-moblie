@@ -238,10 +238,11 @@ export const useRemoveMember = (hubId: string) => {
 
 // --- Assessments Hooks ---
 export const useAssessments = (hubId: string) => {
+  const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["assessments", hubId],
-    queryFn: () => getAssessmentsAPI(hubId),
-    enabled: !!hubId,
+    queryFn: ({ signal }) => getAssessmentsAPI(hubId, signal),
+    enabled: isAuthenticated && !!hubId,
   });
 };
 
@@ -279,11 +280,16 @@ export const useDeleteAssessment = (hubId: string) => {
   });
 };
 
-export const useAssessmentSubmissions = (assessmentId: string) => {
+export const useAssessmentSubmissions = (
+  hubId: string,
+  assessmentId: string,
+) => {
+  const { isAuthenticated } = useCurrentUser();
   return useQuery({
-    queryKey: ["submissions", assessmentId],
-    queryFn: () => getAssessmentSubmissionsAPI(assessmentId),
-    enabled: !!assessmentId,
+    queryKey: ["submissions", hubId, assessmentId],
+    queryFn: ({ signal }) =>
+      getAssessmentSubmissionsAPI(hubId, assessmentId, signal),
+    enabled: isAuthenticated && !!hubId && !!assessmentId,
   });
 };
 
@@ -291,10 +297,12 @@ export const useSubmitAssessment = (hubId: string, assessmentId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: string | SubmitAssessmentInput) =>
-      submitAssessmentAPI(assessmentId, payload),
+      submitAssessmentAPI(hubId, assessmentId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
-      queryClient.invalidateQueries({ queryKey: ["submissions", assessmentId] });
+      queryClient.invalidateQueries({
+        queryKey: ["submissions", hubId, assessmentId],
+      });
     },
   });
 };
@@ -305,39 +313,51 @@ export const useUnsubmitAssessment = (hubId: string, assessmentId: string) => {
     mutationFn: () => unsubmitAssessmentAPI(hubId, assessmentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
-      queryClient.invalidateQueries({ queryKey: ["submissions", assessmentId] });
+      queryClient.invalidateQueries({
+        queryKey: ["submissions", hubId, assessmentId],
+      });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
     },
   });
 };
 
-export const useGradeSubmission = (assessmentId: string) => {
+export const useGradeSubmission = (hubId: string, assessmentId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       submissionId,
       marks,
       feedback,
+      studentId,
     }: {
       submissionId: string;
       marks: number;
       feedback?: string;
-    }) => gradeSubmissionAPI(submissionId, marks, feedback),
+      studentId?: string;
+    }) =>
+      gradeSubmissionAPI(hubId, submissionId, marks, feedback, {
+        studentId,
+        assessmentId,
+      }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["submissions", assessmentId] });
-      queryClient.invalidateQueries({ queryKey: ["assessments"] });
+      queryClient.invalidateQueries({
+        queryKey: ["submissions", hubId, assessmentId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
     },
   });
 };
 
-export const useBulkGrade = (assessmentId: string) => {
+export const useBulkGrade = (hubId: string, assessmentId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (grades: { studentId: string; marks: number; feedback?: string }[]) =>
-      bulkGradeAPI(assessmentId, grades),
+      bulkGradeAPI(hubId, assessmentId, grades),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["submissions", assessmentId] });
-      queryClient.invalidateQueries({ queryKey: ["assessments"] });
+      queryClient.invalidateQueries({
+        queryKey: ["submissions", hubId, assessmentId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
     },
   });
 };
@@ -347,10 +367,11 @@ export const useResources = (
   hubId: string,
   filters?: { isStudentNote?: boolean; category?: string },
 ) => {
+  const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["resources", hubId, filters?.isStudentNote, filters?.category],
-    queryFn: () => getResourcesAPI(hubId, filters),
-    enabled: !!hubId,
+    queryFn: ({ signal }) => getResourcesAPI(hubId, filters, signal),
+    enabled: isAuthenticated && !!hubId,
   });
 };
 

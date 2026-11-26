@@ -6,13 +6,10 @@ import {
   FlatList,
   TouchableOpacity,
   RefreshControl,
-  Platform,
-  StatusBar,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { formatCourseFolderName } from "@/services/google-drive-service";
-import { useQueryClient } from "@tanstack/react-query";
 import Toast from "react-native-toast-message";
 
 import {
@@ -22,6 +19,8 @@ import {
   useDeleteAssessment,
 } from "@/features/hubs/useHubs";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 
 import CreateCourseworkModal from "../components/create-coursework-modal";
 import CourseHubSkeleton from "../components/course-hub-skeleton";
@@ -35,6 +34,9 @@ import {
   ClassworkCard,
   ClassworkEmptyState,
   DeleteCourseworkModal,
+  canManageAssessmentItem,
+  classifyClassworkError,
+  resolveClassworkPermissions,
 } from "../components/classwork";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
@@ -44,51 +46,98 @@ export default function ClassworkTab({
   canManage,
   canSubmit = true,
   isTeacher,
+  isCR,
+  isAdmin,
+  isArchived,
+  myRole,
+  readOnly,
   currentUserId,
   initialAssessmentId,
   fromNotification,
 }: ClassworkTabProps) {
   const router = useRouter();
-  const queryClient = useQueryClient();
+  const { isOffline } = useNetworkStatus();
   const { user: authUser } = useCurrentUser();
   const effectiveUserId = currentUserId || authUser?.id;
   const hasAutoOpenedRef = useRef<string | null>(null);
+  const mutationInFlightRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const editDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isTeacherRole = useMemo(() => {
-    if (typeof isTeacher === "boolean") return isTeacher;
-    if (hubDetails?.teacherId && effectiveUserId) {
-      return hubDetails.teacherId === effectiveUserId;
-    }
-    return Boolean(
-      hubDetails?.members?.some(
-        (m: any) =>
-          (m.userId === effectiveUserId || m.id === effectiveUserId) &&
-          m.role === "TEACHER"
-      )
-    );
-  }, [isTeacher, hubDetails, effectiveUserId]);
+  const permissions = useMemo(
+    () =>
+      resolveClassworkPermissions({
+        myRole,
+        isTeacher:
+          typeof isTeacher === "boolean"
+            ? isTeacher
+            : Boolean(
+                (hubDetails?.teacherId &&
+                  effectiveUserId &&
+                  hubDetails.teacherId === effectiveUserId) ||
+                  hubDetails?.members?.some(
+                    (m: { userId?: string; id?: string; role?: string }) =>
+                      (m.userId === effectiveUserId || m.id === effectiveUserId) &&
+                      m.role === "TEACHER",
+                  ),
+              ),
+        isCR:
+          typeof isCR === "boolean"
+            ? isCR
+            : Boolean(
+                hubDetails?.members?.some(
+                  (m: { userId?: string; id?: string; role?: string }) =>
+                    (m.userId === effectiveUserId || m.id === effectiveUserId) &&
+                    m.role === "CR",
+                ),
+              ),
+        isAdmin,
+        isArchived: Boolean(isArchived || readOnly || hubDetails?.isArchived),
+      }),
+    [myRole, isTeacher, isCR, isAdmin, isArchived, readOnly, hubDetails, effectiveUserId],
+  );
+
+  const effectiveCanCreate = Boolean(canManage && permissions.canCreateAssessment);
+  const effectiveCanSubmit = Boolean(canSubmit && permissions.canSubmit);
 
   const courseTitle = useMemo(() => formatCourseFolderName(hubDetails), [hubDetails]);
 
-  // Queries & Mutations
-  const { data: assessments, isLoading, isRefetching } = useAssessments(hubId);
+  const {
+    data: assessments,
+    isLoading,
+    isError,
+    error,
+    isRefetching,
+    refetch,
+  } = useAssessments(hubId);
   const createMutation = useCreateAssessment(hubId);
   const updateMutation = useUpdateAssessment(hubId);
   const deleteMutation = useDeleteAssessment(hubId);
 
-  // Modal State
   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
   const [editingAssessment, setEditingAssessment] = useState<AssessmentData | null>(null);
   const [selectedAssessment, setSelectedAssessment] = useState<AssessmentData | null>(null);
   const [deletingAssessment, setDeletingAssessment] = useState<AssessmentData | null>(null);
 
-  // Memoized Base Assessment List
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (editDelayTimerRef.current) clearTimeout(editDelayTimerRef.current);
+    };
+  }, []);
+
+  const scheduleSuccessToast = useCallback((text1: string, text2: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      Toast.show({ type: "success", text1, text2 });
+    }, 350);
+  }, []);
+
   const assessmentList: AssessmentData[] = useMemo(
     () => (Array.isArray(assessments) ? assessments : []),
     [assessments]
   );
 
-  // Fresh selected assessment synchronization
   const currentSelectedAssessment = useMemo(() => {
     if (!selectedAssessment) return null;
     return (
@@ -97,7 +146,6 @@ export default function ClassworkTab({
     );
   }, [assessmentList, selectedAssessment]);
 
-  // Chronologically Sorted Assessments List
   const displayedAssessments = useMemo(() => {
     return [...assessmentList].sort((a, b) => {
       const timeA = new Date(a.createdAt || a.deadline || 0).getTime();
@@ -106,7 +154,6 @@ export default function ClassworkTab({
     });
   }, [assessmentList]);
 
-  // Auto-open requested assessment if deep-linked via initialAssessmentId (only once)
   useEffect(() => {
     if (
       initialAssessmentId &&
@@ -121,7 +168,6 @@ export default function ClassworkTab({
     }
   }, [initialAssessmentId, displayedAssessments]);
 
-  // Handle closing details modal with proper navigation back when opened via notification
   const handleCloseDetailsModal = useCallback(() => {
     setSelectedAssessment(null);
     if (initialAssessmentId || fromNotification) {
@@ -129,130 +175,215 @@ export default function ClassworkTab({
     }
   }, [initialAssessmentId, fromNotification, router]);
 
-  // Handlers
   const handleCreateSubmit = useCallback(
     async (payload: CreateCourseworkPayload) => {
-      await createMutation.mutateAsync(payload as any);
-      setIsCreateModalVisible(false);
-      setTimeout(() => {
+      if (mutationInFlightRef.current) return;
+      if (!effectiveCanCreate) {
         Toast.show({
-          type: "success",
-          text1: "Coursework Published!",
-          text2: "Your coursework has been published successfully.",
+          type: "error",
+          text1: "Read-Only Mode",
+          text2: "Coursework cannot be created right now.",
         });
-      }, 350);
+        return;
+      }
+      if (isOffline) {
+        Toast.show({
+          type: "error",
+          text1: "No Internet Connection",
+          text2: "Reconnect to publish coursework.",
+        });
+        return;
+      }
+
+      mutationInFlightRef.current = true;
+      try {
+        await createMutation.mutateAsync(payload as unknown as Parameters<typeof createMutation.mutateAsync>[0]);
+        setIsCreateModalVisible(false);
+        scheduleSuccessToast(
+          "Coursework Published!",
+          "Your coursework has been published successfully.",
+        );
+      } finally {
+        mutationInFlightRef.current = false;
+      }
     },
-    [createMutation]
+    [effectiveCanCreate, isOffline, createMutation, scheduleSuccessToast]
   );
 
   const handleEditSubmit = useCallback(
-    async (payload: any) => {
-      if (!editingAssessment) return;
-      await updateMutation.mutateAsync({
-        assessmentId: editingAssessment.id,
-        payload,
-      });
-      setEditingAssessment(null);
-      setTimeout(() => {
-        Toast.show({
-          type: "success",
-          text1: "Coursework Updated!",
-          text2: "Your changes have been saved successfully.",
-        });
-      }, 350);
-    },
-    [editingAssessment, updateMutation]
-  );
-
-  const handleDelete = useCallback(
-    async (assessmentId: string) => {
-      try {
-        await deleteMutation.mutateAsync(assessmentId);
-        setTimeout(() => {
-          Toast.show({
-            type: "success",
-            text1: "Coursework Deleted",
-            text2: "The coursework has been removed.",
-          });
-        }, 350);
-      } catch (err: any) {
+    async (payload: Record<string, unknown>) => {
+      if (!editingAssessment || mutationInFlightRef.current) return;
+      if (permissions.isReadOnly) {
         Toast.show({
           type: "error",
-          text1: "Delete Failed",
-          text2:
-            err?.response?.data?.message ||
-            err?.message ||
-            "Failed to delete coursework.",
+          text1: "Read-Only Mode",
+          text2: "Coursework cannot be modified right now.",
         });
+        return;
+      }
+      if (isOffline) {
+        Toast.show({
+          type: "error",
+          text1: "No Internet Connection",
+          text2: "Reconnect to save changes.",
+        });
+        return;
+      }
+
+      mutationInFlightRef.current = true;
+      try {
+        await updateMutation.mutateAsync({
+          assessmentId: editingAssessment.id,
+          payload,
+        });
+        setEditingAssessment(null);
+        scheduleSuccessToast(
+          "Coursework Updated!",
+          "Your changes have been saved successfully.",
+        );
+      } finally {
+        mutationInFlightRef.current = false;
       }
     },
-    [deleteMutation]
+    [editingAssessment, permissions.isReadOnly, isOffline, updateMutation, scheduleSuccessToast]
   );
 
   const handleConfirmDelete = useCallback(async () => {
-    if (!deletingAssessment) return;
+    if (!deletingAssessment || mutationInFlightRef.current) return;
+    if (permissions.isReadOnly) {
+      setDeletingAssessment(null);
+      Toast.show({
+        type: "error",
+        text1: "Read-Only Mode",
+        text2: "Coursework cannot be deleted right now.",
+      });
+      return;
+    }
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "No Internet Connection",
+        text2: "Reconnect before deleting coursework.",
+      });
+      return;
+    }
+
+    mutationInFlightRef.current = true;
     try {
       await deleteMutation.mutateAsync(deletingAssessment.id);
       setDeletingAssessment(null);
-      setTimeout(() => {
-        Toast.show({
-          type: "success",
-          text1: "Coursework Deleted",
-          text2: "The coursework has been removed.",
-        });
-      }, 350);
-    } catch (err: any) {
+      scheduleSuccessToast(
+        "Coursework Deleted",
+        "The coursework has been removed.",
+      );
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Delete Failed",
-        text2:
-          err?.response?.data?.message ||
-          err?.message ||
-          "Failed to delete coursework.",
+        text2: extractApiErrorMessage(err, "Failed to delete coursework."),
       });
+    } finally {
+      mutationInFlightRef.current = false;
     }
-  }, [deletingAssessment, deleteMutation]);
+  }, [deletingAssessment, permissions.isReadOnly, isOffline, deleteMutation, scheduleSuccessToast]);
 
   const handleCardPress = useCallback((item: AssessmentData) => {
     setSelectedAssessment(item);
   }, []);
 
   const handleRefresh = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
-  }, [queryClient, hubId]);
+    if (isOffline) {
+      Toast.show({
+        type: "info",
+        text1: "You are offline",
+        text2: "Reconnect to refresh coursework.",
+      });
+      return;
+    }
+    void refetch();
+  }, [isOffline, refetch]);
 
-  // Render Item for FlatList
   const renderItem = useCallback(
-    ({ item }: { item: AssessmentData }) => (
-      <ClassworkCard
-        item={item}
-        canManage={canManage}
-        currentUserId={effectiveUserId}
-        isTeacher={isTeacherRole}
-        onPress={handleCardPress}
-        onEdit={(it) => setEditingAssessment(it)}
-        onDelete={(it) => setDeletingAssessment(it)}
-      />
-    ),
-    [canManage, effectiveUserId, isTeacherRole, handleCardPress]
+    ({ item }: { item: AssessmentData }) => {
+      const canManageItem = canManageAssessmentItem({
+        isReadOnly: permissions.isReadOnly,
+        effectiveIsTeacher: permissions.effectiveIsTeacher,
+        effectiveIsCR: permissions.effectiveIsCR,
+        currentUserId: effectiveUserId,
+        creatorId: item.creatorId || item.creator?.id,
+      });
+
+      return (
+        <ClassworkCard
+          item={item}
+          canManage={canManageItem}
+          currentUserId={effectiveUserId}
+          isTeacher={permissions.canViewAllSubmissions}
+          onPress={handleCardPress}
+          onEdit={(it) => setEditingAssessment(it)}
+          onDelete={(it) => setDeletingAssessment(it)}
+        />
+      );
+    },
+    [
+      permissions.isReadOnly,
+      permissions.effectiveIsTeacher,
+      permissions.effectiveIsCR,
+      permissions.canViewAllSubmissions,
+      effectiveUserId,
+      handleCardPress,
+    ]
   );
+
+  const errorInfo = isError ? classifyClassworkError(error) : null;
 
   return (
     <View style={styles.container}>
       {isLoading ? (
         <CourseHubSkeleton variant="classwork" />
+      ) : errorInfo && assessmentList.length === 0 ? (
+        <View style={styles.errorContainer}>
+          <View style={styles.errorIconCircle}>
+            <Feather
+              name={isOffline ? "wifi-off" : "alert-circle"}
+              size={28}
+              color="#dc2626"
+            />
+          </View>
+          <Text style={styles.errorTitle}>{errorInfo.title}</Text>
+          <Text style={styles.errorSubtitle}>{errorInfo.message}</Text>
+          <TouchableOpacity
+            style={styles.retryBtn}
+            onPress={handleRefresh}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading coursework"
+          >
+            <Feather
+              name="refresh-cw"
+              size={14}
+              color="#ffffff"
+              style={{ marginRight: 6 }}
+            />
+            <Text style={styles.retryBtnText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
       ) : displayedAssessments.length === 0 ? (
         <ClassworkEmptyState
-          canManage={canManage}
+          canManage={effectiveCanCreate}
           onCreatePress={() => setIsCreateModalVisible(true)}
         />
       ) : (
         <FlatList
           data={displayedAssessments}
           keyExtractor={(item) => item.id}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          removeClippedSubviews={true}
           renderItem={renderItem}
           ListHeaderComponent={
-            canManage ? (
+            effectiveCanCreate ? (
               <View style={styles.headerActionRow}>
                 <TouchableOpacity
                   style={styles.createBtn}
@@ -286,7 +417,7 @@ export default function ClassworkTab({
       )}
 
       {/* Create Coursework Modal */}
-      {isCreateModalVisible && (
+      {isCreateModalVisible && effectiveCanCreate && (
         <CreateCourseworkModal
           isVisible={isCreateModalVisible}
           onClose={() => setIsCreateModalVisible(false)}
@@ -297,7 +428,7 @@ export default function ClassworkTab({
       )}
 
       {/* Edit Coursework Modal */}
-      {editingAssessment && (
+      {editingAssessment && !permissions.isReadOnly && (
         <EditCourseworkModal
           isVisible={!!editingAssessment}
           onClose={() => setEditingAssessment(null)}
@@ -316,15 +447,27 @@ export default function ClassworkTab({
           assessment={currentSelectedAssessment}
           hubId={hubId}
           courseTitle={courseTitle}
-          canManage={canManage}
-          canSubmit={canSubmit}
-          isTeacher={isTeacherRole}
-          currentUserId={currentUserId}
+          canManage={canManageAssessmentItem({
+            isReadOnly: permissions.isReadOnly,
+            effectiveIsTeacher: permissions.effectiveIsTeacher,
+            effectiveIsCR: permissions.effectiveIsCR,
+            currentUserId: effectiveUserId,
+            creatorId:
+              currentSelectedAssessment.creatorId ||
+              currentSelectedAssessment.creator?.id,
+          })}
+          canSubmit={effectiveCanSubmit}
+          isTeacher={permissions.effectiveIsTeacher}
+          isCR={permissions.effectiveIsCR}
+          isAdmin={permissions.isAdmin}
+          isArchived={Boolean(isArchived || readOnly || hubDetails?.isArchived)}
+          myRole={myRole}
+          currentUserId={effectiveUserId}
           hubMembers={hubDetails?.members || []}
           onEdit={(item) => {
-            StatusBar.setBarStyle("dark-content", true);
             setSelectedAssessment(null);
-            setTimeout(() => {
+            if (editDelayTimerRef.current) clearTimeout(editDelayTimerRef.current);
+            editDelayTimerRef.current = setTimeout(() => {
               setEditingAssessment(item);
             }, 120);
           }}
@@ -335,8 +478,6 @@ export default function ClassworkTab({
             setSelectedAssessment(null);
             if (item) {
               setDeletingAssessment(item);
-            } else {
-              handleDelete(id);
             }
           }}
         />
@@ -389,10 +530,49 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 100,
   },
-  centerContainer: {
+  errorContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    padding: 24,
+    paddingHorizontal: 32,
+  },
+  errorIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: "#fef2f2",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  errorTitle: {
+    fontFamily: titleFontFamily,
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#0f172a",
+    marginBottom: 6,
+    textAlign: "center",
+  },
+  errorSubtitle: {
+    fontFamily,
+    fontSize: 13,
+    color: "#64748b",
+    textAlign: "center",
+    lineHeight: 19,
+    marginBottom: 18,
+  },
+  retryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#0f172a",
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 9999,
+  },
+  retryBtnText: {
+    fontFamily,
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#ffffff",
   },
 });

@@ -5,15 +5,14 @@ import {
   StyleSheet,
   TouchableOpacity,
   Modal,
-  Platform,
   ActivityIndicator,
-  StatusBar,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import { AssessmentData } from "./types";
 import { getAssessmentTypeConfig, formatDueDate } from "./utils";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { fontFamily } from "@/theme/typography";
 
 const BENTO = {
   card: "#ffffff",
@@ -51,12 +50,9 @@ export function DeleteCourseworkModal({
       transparent={true}
       onRequestClose={onClose}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <ExpoStatusBar style="light" />
       <View
         style={[
           styles.overlay,

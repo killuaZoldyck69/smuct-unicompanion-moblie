@@ -1,14 +1,15 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   StyleSheet,
   Modal,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StatusBar,
 } from "react-native";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 
 import {
   CourseworkFormData,
@@ -30,6 +31,10 @@ import {
   CourseworkInstructionsInput,
   CourseworkSubmitBar,
 } from "./create-coursework";
+import {
+  MAX_CLASSWORK_TOTAL_MARKS,
+  parseValidTotalMarks,
+} from "./classwork/classwork-logic";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
 import { useGoogleDrive } from "@/hooks/use-google-drive";
@@ -52,7 +57,9 @@ export default function EditCourseworkModal({
   courseTitle,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { isOffline } = useNetworkStatus();
   const { ensureConnected, uploadFiles } = useGoogleDrive();
+  const inFlightRef = useRef(false);
 
   const [form, setForm] = useState<CourseworkFormData>({
     title: "",
@@ -106,40 +113,36 @@ export default function EditCourseworkModal({
     }
   }, [assessment, isVisible]);
 
-  const applyDarkStatusBar = useCallback(() => {
-    StatusBar.setBarStyle("dark-content", true);
-    if (Platform.OS === "android") {
-      StatusBar.setBackgroundColor("transparent", true);
-      StatusBar.setTranslucent(true);
-    }
-  }, []);
-
-  // Ensure status bar icons/text are dark on Android & iOS, with timers to handle modal transitions
-  useEffect(() => {
-    if (isVisible) {
-      applyDarkStatusBar();
-      const t1 = setTimeout(applyDarkStatusBar, 100);
-      const t2 = setTimeout(applyDarkStatusBar, 250);
-      const t3 = setTimeout(applyDarkStatusBar, 500);
-
-      return () => {
-        clearTimeout(t1);
-        clearTimeout(t2);
-        clearTimeout(t3);
-      };
-    }
-  }, [isVisible, applyDarkStatusBar]);
-
   const handleClose = useCallback(() => {
     if (isPending || isUploading) return;
     onClose();
   }, [isPending, isUploading, onClose]);
 
   const handleSubmit = useCallback(async () => {
-    if (!form.title.trim() || !form.totalMarks.trim() || isPending || isUploading) {
+    if (!form.title.trim() || isPending || isUploading || inFlightRef.current) {
       return;
     }
 
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "No Internet Connection",
+        text2: "Reconnect to the internet before saving changes.",
+      });
+      return;
+    }
+
+    const validTotalMarks = parseValidTotalMarks(form.totalMarks);
+    if (validTotalMarks === null) {
+      Toast.show({
+        type: "error",
+        text1: "Invalid Total Marks",
+        text2: `Enter a mark value between 1 and ${MAX_CLASSWORK_TOTAL_MARKS}.`,
+      });
+      return;
+    }
+
+    inFlightRef.current = true;
     setIsUploading(true);
     try {
       let finalAttachments: AttachmentItem[] = [];
@@ -210,28 +213,42 @@ export default function EditCourseworkModal({
 
       await onSubmit({
         title: form.title.trim(),
-        description: form.description.trim() || undefined,
+        description: form.description.trim() || null,
         type: form.type,
         submissionType: form.submissionType,
-        totalMarks: parseFloat(form.totalMarks) || 100,
+        totalMarks: validTotalMarks,
         deadline: deadline.toISOString(),
         allowLateSubmission: form.allowLateSubmission,
-        attachments: finalAttachments.length > 0 ? finalAttachments : undefined,
-        links: links.length > 0 ? links : undefined,
+        attachments: finalAttachments,
+        links,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Update Failed",
-        text2:
-          err?.response?.data?.message ||
-          err?.message ||
+        text2: extractApiErrorMessage(
+          err,
           "Failed to upload attachments or update coursework.",
+        ),
       });
     } finally {
+      inFlightRef.current = false;
       setIsUploading(false);
     }
-  }, [form, deadline, attachments, links, isPending, isUploading, onSubmit, ensureConnected, uploadFiles]);
+  }, [
+    form,
+    deadline,
+    attachments,
+    links,
+    isPending,
+    isUploading,
+    isOffline,
+    assessment?.title,
+    courseTitle,
+    onSubmit,
+    ensureConnected,
+    uploadFiles,
+  ]);
 
   const handleAddAttachments = useCallback((newItems: AttachmentItem[]) => {
     setAttachments((prev) => [...prev, ...newItems]);
@@ -251,7 +268,7 @@ export default function EditCourseworkModal({
 
   const isFormValid =
     form.title.trim().length > 0 &&
-    form.totalMarks.trim().length > 0 &&
+    parseValidTotalMarks(form.totalMarks) !== null &&
     !isUploading;
 
   return (
@@ -260,19 +277,14 @@ export default function EditCourseworkModal({
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       onRequestClose={handleClose}
-      onShow={applyDarkStatusBar}
     >
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
       <ExpoStatusBar style="dark" />
 
       <SafeAreaView style={styles.container} edges={["top"]}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <ModalKeyboardAvoidingView
+          enabled={isVisible}
           style={styles.keyboardContainer}
         >
           {/* Bento Header */}
@@ -354,7 +366,7 @@ export default function EditCourseworkModal({
             bottomInset={insets.bottom}
             label="Save Changes"
           />
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
       </SafeAreaView>
       {isVisible && (
         <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />

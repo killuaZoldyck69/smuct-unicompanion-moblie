@@ -4,12 +4,10 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Platform,
-  Image,
   Modal,
   Dimensions,
-  Alert,
 } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { AssessmentData } from "./types";
 import {
@@ -144,7 +142,7 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
               <Image
                 source={typeConfig.assetIcon}
                 style={{ width: 24, height: 24 }}
-                resizeMode="contain"
+                contentFit="contain"
               />
             ) : (
               <Feather
@@ -393,6 +391,7 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
           animationType="fade"
           onRequestClose={() => setIsMenuOpen(false)}
           statusBarTranslucent={true}
+          navigationBarTranslucent={true}
         >
           <TouchableOpacity
             style={styles.menuBackdrop}

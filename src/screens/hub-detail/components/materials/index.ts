@@ -1,4 +1,5 @@
 export * from "./types";
+export * from "./materials-logic";
 export * from "./MaterialCard";
 export * from "./MaterialsFilterTabs";
 export * from "./MaterialsHeaderAction";

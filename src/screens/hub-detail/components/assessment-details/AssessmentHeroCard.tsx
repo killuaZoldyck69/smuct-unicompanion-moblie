@@ -1,5 +1,6 @@
 import React from "react";
-import { View, Text, StyleSheet, Platform, Image, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { AssessmentData, AssessmentTypeConfig } from "./types";
 import { formatDueDate, formatFileSize, openSafeUrl } from "./utils";
@@ -51,7 +52,7 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
               <Image
                 source={typeConfig.assetIcon}
                 style={{ width: 24, height: 24 }}
-                resizeMode="contain"
+                contentFit="contain"
               />
             ) : (
               <Feather

@@ -6,6 +6,11 @@ export interface ClassworkTabProps {
   canManage: boolean;
   canSubmit?: boolean;
   isTeacher?: boolean;
+  isCR?: boolean;
+  isAdmin?: boolean;
+  isArchived?: boolean;
+  myRole?: string;
+  readOnly?: boolean;
   currentUserId?: string;
   initialAssessmentId?: string;
   fromNotification?: boolean;

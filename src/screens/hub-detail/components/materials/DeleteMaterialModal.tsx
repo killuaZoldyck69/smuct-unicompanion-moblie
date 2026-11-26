@@ -5,14 +5,13 @@ import {
   StyleSheet,
   Modal,
   TouchableOpacity,
-  StatusBar,
-  Platform,
   ActivityIndicator,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialItem } from "./types";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { fontFamily } from "@/theme/typography";
 
 export interface DeleteMaterialModalProps {
   isVisible: boolean;
@@ -39,14 +38,13 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> = React.mem
         visible={isVisible}
         animationType="fade"
         transparent={true}
-        onRequestClose={isDeleting ? undefined : onClose}
+        onRequestClose={() => {
+          if (!isDeleting) onClose();
+        }}
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
       >
-        <StatusBar
-          barStyle="light-content"
-          backgroundColor="transparent"
-          translucent={true}
-        />
+        <ExpoStatusBar style="light" />
         <View
           style={[
             styles.overlay,

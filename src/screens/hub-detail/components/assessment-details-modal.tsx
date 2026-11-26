@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -6,11 +6,10 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
-  Alert,
   Platform,
-  StatusBar,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { toastConfig } from "@/components/ui/toast-config";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
@@ -22,6 +21,8 @@ import {
   useGradeSubmission,
   useBulkGrade,
 } from "@/features/hubs/useHubs";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 
 import {
   AssessmentDetailsModalProps,
@@ -37,7 +38,8 @@ import { TeacherSubmissionsList } from "./assessment-details/TeacherSubmissionsL
 import { GradingModalSheet } from "./assessment-details/GradingModalSheet";
 import { StudentSubmissionView } from "./assessment-details/StudentSubmissionView";
 import { BulkGradingModal, BulkGradeEntry } from "./assessment-details/BulkGradingModal";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { resolveClassworkPermissions } from "./classwork/classwork-logic";
+import { fontFamily } from "@/theme/typography";
 
 interface AssessmentDetailsContentProps {
   onClose: () => void;
@@ -46,6 +48,10 @@ interface AssessmentDetailsContentProps {
   canManage: boolean;
   canSubmit?: boolean;
   isTeacher?: boolean;
+  isCR?: boolean;
+  isAdmin?: boolean;
+  isArchived?: boolean;
+  myRole?: string;
   currentUserId?: string;
   hubMembers?: any[];
   onEdit?: (item: AssessmentData) => void;
@@ -57,47 +63,74 @@ function AssessmentDetailsContent({
   onClose,
   assessment,
   hubId,
-  canManage: _canManage,
+  canManage,
   canSubmit = true,
   isTeacher,
+  isCR,
+  isAdmin,
+  isArchived,
+  myRole,
   currentUserId,
   hubMembers = [],
   onEdit,
   onDelete,
   courseTitle,
 }: AssessmentDetailsContentProps) {
-  // Check if current user has the TEACHER role.
-  // Class representatives are treated as students for coursework submission and cannot grade peer submissions.
-  const isTeacherUser = Boolean(
-    isTeacher ||
-      hubMembers?.some(
-        (m: any) =>
-          (m.userId === currentUserId || m.id === currentUserId) &&
-          m.role === "TEACHER"
-      )
+  const { isOffline } = useNetworkStatus();
+  const actionInFlightRef = useRef(false);
+
+  const permissions = useMemo(
+    () =>
+      resolveClassworkPermissions({
+        myRole,
+        isTeacher:
+          typeof isTeacher === "boolean"
+            ? isTeacher
+            : Boolean(
+                hubMembers?.some(
+                  (m: { userId?: string; id?: string; role?: string }) =>
+                    (m.userId === currentUserId || m.id === currentUserId) &&
+                    m.role === "TEACHER",
+                ),
+              ),
+        isCR:
+          typeof isCR === "boolean"
+            ? isCR
+            : Boolean(
+                hubMembers?.some(
+                  (m: { userId?: string; id?: string; role?: string }) =>
+                    (m.userId === currentUserId || m.id === currentUserId) &&
+                    m.role === "CR",
+                ),
+              ),
+        isAdmin,
+        isArchived,
+      }),
+    [myRole, isTeacher, isCR, isAdmin, isArchived, hubMembers, currentUserId],
   );
 
-  // React Queries & Mutations - Only teachers can fetch all student submissions
+  // Only teachers & admins can fetch all student submissions
   const { data: serverSubmissions, isLoading: isLoadingSubmissions } =
-    useAssessmentSubmissions(isTeacherUser ? assessment.id : "");
+    useAssessmentSubmissions(
+      hubId,
+      permissions.canViewAllSubmissions ? assessment.id : "",
+    );
   const submitMutation = useSubmitAssessment(hubId, assessment.id);
   const unsubmitMutation = useUnsubmitAssessment(hubId, assessment.id);
-  const gradeMutation = useGradeSubmission(assessment.id);
-  const bulkGradeMutation = useBulkGrade(assessment.id);
-  const isOfflineAssessment = assessment.submissionType === "HAND" || assessment.submissionType === "OFFLINE";
+  const gradeMutation = useGradeSubmission(hubId, assessment.id);
+  const bulkGradeMutation = useBulkGrade(hubId, assessment.id);
+  const isOfflineAssessment =
+    assessment.submissionType === "HAND" || assessment.submissionType === "OFFLINE";
 
-  // Tab State: Teachers default to DETAILS; students and class representatives default to MY_SUBMISSION
   const [activeTab, setActiveTab] = useState<"DETAILS" | "MY_SUBMISSION">(
-    isTeacherUser ? "DETAILS" : "MY_SUBMISSION"
+    permissions.canViewAllSubmissions ? "DETAILS" : "MY_SUBMISSION",
   );
 
-  // Grading Sheet Target State
   const [gradingTarget, setGradingTarget] = useState<GradingStudentTarget | null>(null);
   const [initialGradeMarks, setInitialGradeMarks] = useState<number | null>(null);
   const [initialGradeFeedback, setInitialGradeFeedback] = useState<string | null>(null);
   const [isBulkGradingOpen, setIsBulkGradingOpen] = useState(false);
 
-  // Memoized Submissions List
   const submissionsList: AssessmentSubmission[] = useMemo(() => {
     if (Array.isArray(serverSubmissions) && serverSubmissions.length > 0) {
       return serverSubmissions;
@@ -108,14 +141,12 @@ function AssessmentDetailsContent({
     return [];
   }, [serverSubmissions, assessment.submissions]);
 
-  // Current student's own submission
   const mySub = useMemo(() => {
     return submissionsList.find(
       (s: AssessmentSubmission) => s.studentId === currentUserId || s.student?.id === currentUserId
     );
   }, [submissionsList, currentUserId]);
 
-  // Submissions Analytics Computation
   const eligibleStudentCount = useMemo(() => {
     const students = hubMembers.filter((m: { role?: string }) =>
       ["STUDENT", "CR"].includes(m.role || "")
@@ -151,30 +182,39 @@ function AssessmentDetailsContent({
     return isOverdue ? "Closed" : "Published";
   }, [assessment.status, isOverdue]);
 
-  // Navigation title
   const appBarTitle = useMemo(() => {
-    if (!isTeacherUser) return "Submit Classwork";
+    if (!permissions.canViewAllSubmissions) return "Submit Classwork";
     if (activeTab === "DETAILS") return "Classwork Details";
     return "Submit Classwork";
-  }, [activeTab, isTeacherUser]);
+  }, [activeTab, permissions.canViewAllSubmissions]);
 
-  // Handlers
+  const effectiveCanSubmit = Boolean(canSubmit && permissions.canSubmit);
+
   const handleOpenGrading = useCallback(
     (
       target: GradingStudentTarget,
       currentMarks?: number | null,
       currentFeedback?: string | null
     ) => {
+      if (!permissions.canGrade) return;
       setGradingTarget(target);
       setInitialGradeMarks(currentMarks ?? null);
       setInitialGradeFeedback(currentFeedback ?? null);
     },
-    []
+    [permissions.canGrade]
   );
 
   const handleSaveGrade = useCallback(
     (marks: number, feedback?: string) => {
-      if (!gradingTarget) return;
+      if (!gradingTarget || !permissions.canGrade || actionInFlightRef.current) return;
+      if (isOffline) {
+        Toast.show({
+          type: "error",
+          text1: "No Internet Connection",
+          text2: "Reconnect to the internet before saving grades.",
+        });
+        return;
+      }
 
       const isOfflineOrNew =
         isOfflineAssessment ||
@@ -182,60 +222,54 @@ function AssessmentDetailsContent({
         gradingTarget.submissionId === gradingTarget.userId ||
         gradingTarget.submissionId.startsWith("offline-");
 
-      if (isOfflineOrNew) {
-        bulkGradeMutation.mutate(
-          [
-            {
-              studentId: gradingTarget.userId,
-              marks,
-              feedback,
-            },
-          ],
-          {
-            onSuccess: () => {
-              setGradingTarget(null);
-              Toast.show({ type: "success", text1: "Grade & Feedback Saved!" });
-            },
-            onError: (err: any) => {
-              Toast.show({
-                type: "error",
-                text1: "Grading Failed",
-                text2: err.response?.data?.message || err.message,
-              });
-            },
-          }
-        );
-      } else {
-        gradeMutation.mutate(
-          {
-            submissionId: gradingTarget.submissionId,
-            marks,
-            feedback,
+      actionInFlightRef.current = true;
+      gradeMutation.mutate(
+        {
+          submissionId: gradingTarget.submissionId || gradingTarget.userId,
+          marks,
+          feedback,
+          studentId: isOfflineOrNew ? gradingTarget.userId : undefined,
+        },
+        {
+          onSuccess: () => {
+            setGradingTarget(null);
+            Toast.show({ type: "success", text1: "Grade & Feedback Saved!" });
           },
-          {
-            onSuccess: () => {
-              setGradingTarget(null);
-              Toast.show({ type: "success", text1: "Grade & Feedback Saved!" });
-            },
-            onError: (err: any) => {
-              Toast.show({
-                type: "error",
-                text1: "Grading Failed",
-                text2: err.response?.data?.message || err.message,
-              });
-            },
-          }
-        );
-      }
+          onError: (err: unknown) => {
+            Toast.show({
+              type: "error",
+              text1: "Grading Failed",
+              text2: extractApiErrorMessage(err, "Failed to save grade."),
+            });
+          },
+          onSettled: () => {
+            actionInFlightRef.current = false;
+          },
+        }
+      );
     },
-    [gradingTarget, isOfflineAssessment, gradeMutation, bulkGradeMutation]
+    [gradingTarget, permissions.canGrade, isOffline, isOfflineAssessment, gradeMutation]
   );
 
   const handleSaveBulk = useCallback(
     async (grades: BulkGradeEntry[]) => {
-      await bulkGradeMutation.mutateAsync(grades);
+      if (!permissions.canGrade || actionInFlightRef.current) return;
+      if (isOffline) {
+        Toast.show({
+          type: "error",
+          text1: "No Internet Connection",
+          text2: "Reconnect to the internet before saving bulk grades.",
+        });
+        return;
+      }
+      actionInFlightRef.current = true;
+      try {
+        await bulkGradeMutation.mutateAsync(grades);
+      } finally {
+        actionInFlightRef.current = false;
+      }
     },
-    [bulkGradeMutation]
+    [permissions.canGrade, isOffline, bulkGradeMutation]
   );
 
   const handleStudentSubmit = useCallback(
@@ -247,208 +281,239 @@ function AssessmentDetailsContent({
       status: "SUBMITTED" | "HAND_SUBMISSION";
       isLate?: boolean;
     }) => {
-      submitMutation.mutate(payload as any, {
+      if (!effectiveCanSubmit || actionInFlightRef.current) return;
+      if (isOffline) {
+        Toast.show({
+          type: "error",
+          text1: "No Internet Connection",
+          text2: "Reconnect before submitting coursework.",
+        });
+        return;
+      }
+      actionInFlightRef.current = true;
+      submitMutation.mutate(payload as unknown as Parameters<typeof submitMutation.mutate>[0], {
         onSuccess: () => {
           Toast.show({ type: "success", text1: "Work Submitted Successfully!" });
         },
-        onError: (err: any) => {
+        onError: (err: unknown) => {
           Toast.show({
             type: "error",
             text1: "Submission Failed",
-            text2: err.response?.data?.message || err.message,
+            text2: extractApiErrorMessage(err, "Failed to submit work."),
           });
+        },
+        onSettled: () => {
+          actionInFlightRef.current = false;
         },
       });
     },
-    [submitMutation]
+    [effectiveCanSubmit, isOffline, submitMutation]
   );
 
   const handleStudentUnsubmit = useCallback(() => {
+    if (!effectiveCanSubmit || actionInFlightRef.current) return;
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "No Internet Connection",
+        text2: "Reconnect before modifying your submission.",
+      });
+      return;
+    }
+    actionInFlightRef.current = true;
     unsubmitMutation.mutate(undefined, {
       onSuccess: () => Toast.show({ type: "success", text1: "Coursework unsubmitted" }),
-      onError: (err: any) => Toast.show({
+      onError: (err: unknown) => Toast.show({
         type: "error",
         text1: "Could not unsubmit coursework",
-        text2: err.response?.data?.message || err.message,
+        text2: extractApiErrorMessage(err, "Failed to unsubmit coursework."),
       }),
+      onSettled: () => {
+        actionInFlightRef.current = false;
+      },
     });
-  }, [unsubmitMutation]);
+  }, [effectiveCanSubmit, isOffline, unsubmitMutation]);
 
   return (
     <SafeAreaView style={styles.modalRoot} edges={["top", "bottom"]}>
-        {/* TOP APP BAR */}
-        <View style={styles.appBar}>
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={onClose}
-            activeOpacity={0.7}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <Feather name="arrow-left" size={22} color="#0f172a" />
-          </TouchableOpacity>
+      {/* TOP APP BAR */}
+      <View style={styles.appBar}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={onClose}
+          activeOpacity={0.7}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Feather name="arrow-left" size={22} color="#0f172a" />
+        </TouchableOpacity>
 
-          <Text style={styles.appBarTitle} numberOfLines={1}>
-            {appBarTitle}
-          </Text>
+        <Text style={styles.appBarTitle} numberOfLines={1}>
+          {appBarTitle}
+        </Text>
 
-          {/* Teacher Only Management Controls */}
-          {isTeacherUser && (
-            <View style={styles.headerActionsRow}>
-              {canSubmit && (
-                <TouchableOpacity
+        {/* Management Controls (Owner/Teacher on active non-archived hub) */}
+        {(canManage || (permissions.canViewAllSubmissions && effectiveCanSubmit)) && (
+          <View style={styles.headerActionsRow}>
+            {permissions.canViewAllSubmissions && effectiveCanSubmit && (
+              <TouchableOpacity
+                style={[
+                  styles.modeTogglePill,
+                  activeTab === "MY_SUBMISSION" && styles.modeTogglePillActive,
+                ]}
+                onPress={() =>
+                  setActiveTab((prev) =>
+                    prev === "MY_SUBMISSION" ? "DETAILS" : "MY_SUBMISSION"
+                  )
+                }
+              >
+                <Text
                   style={[
-                    styles.modeTogglePill,
-                    activeTab === "MY_SUBMISSION" && styles.modeTogglePillActive,
+                    styles.modeToggleText,
+                    activeTab === "MY_SUBMISSION" && styles.modeToggleTextActive,
                   ]}
-                  onPress={() =>
-                    setActiveTab((prev) =>
-                      prev === "MY_SUBMISSION" ? "DETAILS" : "MY_SUBMISSION"
-                    )
-                  }
                 >
-                  <Text
-                    style={[
-                      styles.modeToggleText,
-                      activeTab === "MY_SUBMISSION" && styles.modeToggleTextActive,
-                    ]}
-                  >
-                    {activeTab === "MY_SUBMISSION" ? "Overview" : "My Submission"}
-                  </Text>
-                </TouchableOpacity>
-              )}
+                  {activeTab === "MY_SUBMISSION" ? "Overview" : "My Submission"}
+                </Text>
+              </TouchableOpacity>
+            )}
 
-              {activeTab === "DETAILS" && onEdit && (
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  onPress={() => onEdit(assessment)}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit classwork"
-                >
-                  <Feather name="edit-2" size={15} color="#64748b" />
-                </TouchableOpacity>
-              )}
+            {canManage && onEdit && (
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => onEdit(assessment)}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Edit classwork"
+              >
+                <Feather name="edit-2" size={15} color="#64748b" />
+              </TouchableOpacity>
+            )}
 
-              {activeTab === "DETAILS" && onDelete && (
-                <TouchableOpacity
-                  style={[styles.iconBtn, styles.deleteBtn]}
-                  onPress={() => {
-                    Alert.alert(
-                      "Delete Classwork",
-                      `Are you sure you want to delete "${assessment.title}"?`,
-                      [
-                        { text: "Cancel", style: "cancel" },
-                        {
-                          text: "Delete",
-                          style: "destructive",
-                          onPress: () => onDelete(assessment.id),
-                        },
-                      ]
-                    );
-                  }}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel="Delete classwork"
-                >
-                  <Feather name="trash-2" size={15} color="#ef4444" />
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-        </View>
+            {canManage && onDelete && (
+              <TouchableOpacity
+                style={[styles.iconBtn, styles.deleteBtn]}
+                onPress={() => onDelete(assessment.id)}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Delete classwork"
+              >
+                <Feather name="trash-2" size={15} color="#ef4444" />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+      </View>
 
-        {/* ===================================================================== */}
-        {/* VIEW 1: TEACHER CLASSWORK DETAILS & INLINE SUBMISSIONS (UNIFIED)      */}
-        {/* ===================================================================== */}
-        {isTeacherUser && activeTab === "DETAILS" && (
-          <View style={{ flex: 1 }}>
-            <ScrollView
-              contentContainerStyle={styles.scrollContent}
-              showsVerticalScrollIndicator={false}
-            >
-              <AssessmentHeroCard
-                assessment={assessment}
-                typeConfig={typeConfig}
-                statusLabel={statusLabel}
-                isOverdue={isOverdue}
-              />
+      {/* VIEW 1: TEACHER & ADMIN CLASSWORK DETAILS & SUBMISSIONS */}
+      {permissions.canViewAllSubmissions && activeTab === "DETAILS" && (
+        <View style={{ flex: 1 }}>
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+          >
+            <AssessmentHeroCard
+              assessment={assessment}
+              typeConfig={typeConfig}
+              statusLabel={statusLabel}
+              isOverdue={isOverdue}
+            />
 
-              <SubmissionsAnalyticsCard
-                total={eligibleStudentCount}
-                submitted={isOfflineAssessment ? gradedCount : totalSubmitted}
-                pending={isOfflineAssessment ? Math.max(0, eligibleStudentCount - gradedCount) : pendingCount}
-                graded={gradedCount}
+            <SubmissionsAnalyticsCard
+              total={eligibleStudentCount}
+              submitted={isOfflineAssessment ? gradedCount : totalSubmitted}
+              pending={
+                isOfflineAssessment
+                  ? Math.max(0, eligibleStudentCount - gradedCount)
+                  : pendingCount
+              }
+              graded={gradedCount}
+              isOffline={isOfflineAssessment}
+              readOnly={!permissions.canGrade}
+              onBulkGrade={
+                permissions.canGrade
+                  ? () => setIsBulkGradingOpen(true)
+                  : undefined
+              }
+            />
+
+            {/* ALL SUBMISSIONS UNDER STATS */}
+            <View style={styles.submissionsSectionContainer}>
+              <TeacherSubmissionsList
+                submissions={submissionsList}
+                totalMarks={assessment.totalMarks}
+                isLoading={isLoadingSubmissions}
+                hubMembers={hubMembers}
                 isOffline={isOfflineAssessment}
-                onBulkGrade={() => setIsBulkGradingOpen(true)}
+                readOnly={!permissions.canGrade}
+                onOpenGrading={handleOpenGrading}
+                onOpenBulkGrading={
+                  permissions.canGrade
+                    ? () => setIsBulkGradingOpen(true)
+                    : undefined
+                }
               />
+            </View>
 
-              {/* ALL SUBMISSIONS UNDER STATS */}
-              <View style={styles.submissionsSectionContainer}>
-                <TeacherSubmissionsList
-                  submissions={submissionsList}
-                  totalMarks={assessment.totalMarks}
-                  isLoading={isLoadingSubmissions}
-                  hubMembers={hubMembers}
-                  isOffline={isOfflineAssessment}
-                  onOpenGrading={handleOpenGrading}
-                  onOpenBulkGrading={() => setIsBulkGradingOpen(true)}
-                />
-              </View>
+            <View style={{ height: 40 }} />
+          </ScrollView>
 
-              <View style={{ height: 40 }} />
-            </ScrollView>
-
-            {/* SECURE GRADING MODAL SHEET */}
+          {permissions.canGrade && (
             <GradingModalSheet
               target={gradingTarget}
               totalMarks={assessment.totalMarks}
               initialMarks={initialGradeMarks}
               initialFeedback={initialGradeFeedback}
-              isPending={gradeMutation.isPending || bulkGradeMutation.isPending}
+              isPending={gradeMutation.isPending}
               onClose={() => setGradingTarget(null)}
               onSave={handleSaveGrade}
             />
+          )}
 
-            {/* DEDICATED BULK MARK INPUT MODAL */}
-            {isBulkGradingOpen && (
-              <BulkGradingModal
-                isVisible={isBulkGradingOpen}
-                onClose={() => setIsBulkGradingOpen(false)}
-                assessment={assessment}
-                submissions={submissionsList}
-                hubMembers={hubMembers}
-                isOffline={isOfflineAssessment}
-                isPending={bulkGradeMutation.isPending}
-                onSaveBulk={handleSaveBulk}
-              />
-            )}
-          </View>
-        )}
-
-        {/* ===================================================================== */}
-        {/* VIEW 2: STUDENT SUBMISSION SCREEN (IMAGE 2)                          */}
-        {/* ===================================================================== */}
-        {(!isTeacherUser || activeTab === "MY_SUBMISSION") && (
-          <View style={{ flex: 1 }}>
-            <StudentSubmissionView
+          {permissions.canGrade && isBulkGradingOpen && (
+            <BulkGradingModal
+              isVisible={isBulkGradingOpen}
+              onClose={() => setIsBulkGradingOpen(false)}
               assessment={assessment}
-              typeConfig={typeConfig}
-              mySub={mySub}
-              isSubmitting={submitMutation.isPending}
-              isUnsubmitting={unsubmitMutation.isPending}
-              onSubmit={handleStudentSubmit}
-              onUnsubmit={handleStudentUnsubmit}
-              courseTitle={courseTitle}
+              submissions={submissionsList}
+              hubMembers={hubMembers}
+              isOffline={isOfflineAssessment}
+              isPending={bulkGradeMutation.isPending}
+              onSaveBulk={handleSaveBulk}
             />
-          </View>
-        )}
-      </SafeAreaView>
+          )}
+        </View>
+      )}
+
+      {/* VIEW 2: STUDENT SUBMISSION SCREEN */}
+      {(!permissions.canViewAllSubmissions || activeTab === "MY_SUBMISSION") && (
+        <View style={{ flex: 1 }}>
+          <StudentSubmissionView
+            assessment={assessment}
+            typeConfig={typeConfig}
+            mySub={mySub}
+            readOnly={!effectiveCanSubmit}
+            isSubmitting={submitMutation.isPending}
+            isUnsubmitting={unsubmitMutation.isPending}
+            onSubmit={handleStudentSubmit}
+            onUnsubmit={handleStudentUnsubmit}
+            courseTitle={courseTitle}
+          />
+        </View>
+      )}
+    </SafeAreaView>
   );
 }
 
-export default function AssessmentDetailsModal(props: AssessmentDetailsModalProps) {
+export default function AssessmentDetailsModal(
+  props: AssessmentDetailsModalProps & {
+    isCR?: boolean;
+    isAdmin?: boolean;
+    isArchived?: boolean;
+    myRole?: string;
+  },
+) {
   const { isVisible, onClose, assessment } = props;
   const insets = useSafeAreaInsets();
 
@@ -458,9 +523,10 @@ export default function AssessmentDetailsModal(props: AssessmentDetailsModalProp
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       onRequestClose={onClose}
     >
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent={true} />
+      <ExpoStatusBar style="dark" />
       {assessment ? <AssessmentDetailsContent {...props} assessment={assessment} /> : null}
       {isVisible && (
         <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />

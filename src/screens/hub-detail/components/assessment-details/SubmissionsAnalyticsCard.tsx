@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { fontFamily } from "@/theme/typography";
 
 interface SubmissionsAnalyticsCardProps {
   total: number;
@@ -9,19 +9,20 @@ interface SubmissionsAnalyticsCardProps {
   pending: number;
   graded: number;
   isOffline?: boolean;
+  readOnly?: boolean;
   onViewAll?: () => void;
   onBulkGrade?: () => void;
 }
 
 export const SubmissionsAnalyticsCard: React.FC<SubmissionsAnalyticsCardProps> = React.memo(
-  ({ total, submitted, pending, graded, isOffline = false, onViewAll, onBulkGrade }) => {
+  ({ total, submitted, pending, graded, isOffline = false, readOnly = false, onViewAll, onBulkGrade }) => {
     return (
       <View style={styles.container}>
         {/* Header Row */}
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>{isOffline ? "In-Person Evaluation Overview" : "Submissions Overview"}</Text>
           <View style={styles.headerRightActions}>
-            {onBulkGrade && (
+            {!readOnly && onBulkGrade && (
               <TouchableOpacity
                 style={styles.headerBulkBtn}
                 onPress={onBulkGrade}

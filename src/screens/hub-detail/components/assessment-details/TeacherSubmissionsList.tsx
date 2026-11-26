@@ -5,13 +5,13 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Image,
   Platform,
 } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { AssessmentSubmission, GradingStudentTarget } from "./types";
 import { openSafeUrl } from "./utils";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { fontFamily } from "@/theme/typography";
 
 interface TeacherSubmissionsListProps {
   submissions: AssessmentSubmission[];
@@ -19,6 +19,7 @@ interface TeacherSubmissionsListProps {
   isLoading: boolean;
   hubMembers?: any[];
   isOffline?: boolean;
+  readOnly?: boolean;
   onOpenGrading: (
     target: GradingStudentTarget,
     currentMarks?: number | null,
@@ -104,6 +105,7 @@ export const TeacherSubmissionsList: React.FC<TeacherSubmissionsListProps> = Rea
     isLoading,
     hubMembers = [],
     isOffline = false,
+    readOnly = false,
     onOpenGrading,
     onOpenBulkGrading,
   }) => {
@@ -220,7 +222,7 @@ export const TeacherSubmissionsList: React.FC<TeacherSubmissionsListProps> = Rea
             )}
           </View>
 
-          {onOpenBulkGrading && studentRecords.length > 0 && (
+          {!readOnly && onOpenBulkGrading && studentRecords.length > 0 && (
             <TouchableOpacity
               style={styles.bulkGradeBtn}
               onPress={onOpenBulkGrading}
@@ -266,7 +268,12 @@ export const TeacherSubmissionsList: React.FC<TeacherSubmissionsListProps> = Rea
                 <View style={styles.subCardHeaderRow}>
                   {/* Profile Avatar / Initials */}
                   {item.studentAvatar ? (
-                    <Image source={{ uri: item.studentAvatar }} style={styles.studentAvatar} />
+                    <Image
+                      source={{ uri: item.studentAvatar }}
+                      style={styles.studentAvatar}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                    />
                   ) : (
                     <View style={styles.studentAvatarFallback}>
                       <Text style={styles.studentAvatarText}>
@@ -381,33 +388,35 @@ export const TeacherSubmissionsList: React.FC<TeacherSubmissionsListProps> = Rea
                 ) : null}
 
                 {/* Assign / Edit Grade Button */}
-                <TouchableOpacity
-                  style={styles.gradeActionBtn}
-                  onPress={() =>
-                    onOpenGrading(
-                      {
-                        submissionId: item.submissionId,
-                        userId: item.studentId,
-                        name: item.studentName,
-                      },
-                      item.marks,
-                      item.feedback
-                    )
-                  }
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Grade ${item.studentName}`}
-                >
-                  <Feather
-                    name="check-square"
-                    size={14}
-                    color="#ffffff"
-                    style={{ marginRight: 6 }}
-                  />
-                  <Text style={styles.gradeActionBtnText}>
-                    {item.isGraded ? "Edit Marks & Feedback" : "Assign Grade"}
-                  </Text>
-                </TouchableOpacity>
+                {!readOnly && (
+                  <TouchableOpacity
+                    style={styles.gradeActionBtn}
+                    onPress={() =>
+                      onOpenGrading(
+                        {
+                          submissionId: item.submissionId,
+                          userId: item.studentId,
+                          name: item.studentName,
+                        },
+                        item.marks,
+                        item.feedback
+                      )
+                    }
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Grade ${item.studentName}`}
+                  >
+                    <Feather
+                      name="check-square"
+                      size={14}
+                      color="#ffffff"
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={styles.gradeActionBtnText}>
+                      {item.isGraded ? "Edit Marks & Feedback" : "Assign Grade"}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             );
           })

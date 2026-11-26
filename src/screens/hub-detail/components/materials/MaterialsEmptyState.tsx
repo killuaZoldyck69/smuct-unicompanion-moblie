@@ -61,6 +61,7 @@ export const MaterialsEmptyState: React.FC<MaterialsEmptyStateProps> = React.mem
             </Text>
           </TouchableOpacity>
         ) : (
+          !readOnly &&
           onSwitchToStudentNotes && (
             <TouchableOpacity
               style={[styles.actionBtn, { backgroundColor: "#16a34a" }]}

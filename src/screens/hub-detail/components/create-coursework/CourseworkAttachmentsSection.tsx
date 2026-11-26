@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  ActivityIndicator,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
@@ -13,6 +12,11 @@ import Toast from "react-native-toast-message";
 import { AttachmentItem, LinkItem } from "./types";
 import { BENTO, fontFamily } from "./constants";
 import { formatFileSize, getFileIcon } from "./utils";
+import {
+  MAX_CLASSWORK_ATTACHMENTS,
+  MAX_CLASSWORK_LINKS,
+  normalizeSafeClassworkUrl,
+} from "../classwork/classwork-logic";
 
 interface Props {
   attachments: AttachmentItem[];
@@ -33,7 +37,7 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
   onAddLink,
   onRemoveLink,
   isUploading,
-  setIsUploading,
+  setIsUploading: _setIsUploading,
 }) => {
   const [isLinkDrawerOpen, setIsLinkDrawerOpen] = useState(false);
   const [tempLinkUrl, setTempLinkUrl] = useState("");
@@ -48,11 +52,11 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
 
       if (res.canceled || !res.assets || res.assets.length === 0) return;
 
-      if (attachments.length + res.assets.length > 5) {
+      if (attachments.length + res.assets.length > MAX_CLASSWORK_ATTACHMENTS) {
         Toast.show({
           type: "error",
-          text1: "Maximum 5 files",
-          text2: "You can attach up to 5 files to coursework.",
+          text1: `Maximum ${MAX_CLASSWORK_ATTACHMENTS} files`,
+          text2: `You can attach up to ${MAX_CLASSWORK_ATTACHMENTS} files to coursework.`,
         });
         return;
       }
@@ -81,15 +85,28 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
   };
 
   const handleSaveLink = () => {
-    if (!tempLinkUrl.trim()) return;
-    const formattedUrl =
-      tempLinkUrl.startsWith("http://") || tempLinkUrl.startsWith("https://")
-        ? tempLinkUrl.trim()
-        : `https://${tempLinkUrl.trim()}`;
+    if (links.length >= MAX_CLASSWORK_LINKS) {
+      Toast.show({
+        type: "error",
+        text1: `Maximum ${MAX_CLASSWORK_LINKS} links`,
+        text2: `You can attach up to ${MAX_CLASSWORK_LINKS} links to coursework.`,
+      });
+      return;
+    }
+
+    const safeUrl = normalizeSafeClassworkUrl(tempLinkUrl);
+    if (!safeUrl) {
+      Toast.show({
+        type: "error",
+        text1: "Invalid Link",
+        text2: "Please enter a valid http:// or https:// web link.",
+      });
+      return;
+    }
 
     onAddLink({
-      title: tempLinkTitle.trim() || formattedUrl,
-      url: formattedUrl,
+      title: tempLinkTitle.trim() || safeUrl,
+      url: safeUrl,
     });
     setTempLinkUrl("");
     setTempLinkTitle("");
@@ -126,7 +143,7 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
             { backgroundColor: BENTO.mintSoft, borderColor: BENTO.mintBorder },
           ]}
           onPress={handlePickFiles}
-          disabled={isUploading || attachments.length >= 5}
+          disabled={isUploading || attachments.length >= MAX_CLASSWORK_ATTACHMENTS}
           activeOpacity={0.8}
         >
           <View style={[styles.actionIconCircle, { backgroundColor: "#dcfce7" }]}>

@@ -4,11 +4,11 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Platform,
   ActivityIndicator,
 } from "react-native";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { MaterialItem } from "./types";
+import { canDeleteMaterialItem } from "./materials-logic";
 import {
   getMaterialTheme,
   getMaterialSubtitle,
@@ -42,18 +42,37 @@ interface MaterialCardProps {
   item: MaterialItem;
   canManage: boolean;
   currentUserId?: string;
+  isReadOnly?: boolean;
+  isTeacher?: boolean;
+  isCR?: boolean;
   onDelete: (id: string, title: string, item?: MaterialItem) => void;
   isFirst?: boolean;
   isLast?: boolean;
 }
 
 export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
-  ({ item, canManage, currentUserId, onDelete, isFirst = true, isLast = true }) => {
+  ({
+    item,
+    canManage,
+    currentUserId,
+    isReadOnly = false,
+    isTeacher,
+    isCR,
+    onDelete,
+    isFirst = true,
+    isLast = true,
+  }) => {
     const [isExpanded, setIsExpanded] = useState(false);
     const [downloadingUrl, setDownloadingUrl] = useState<string | null>(null);
 
-    const isUploader = currentUserId && item.uploaderId === currentUserId;
-    const canDelete = Boolean(isUploader || canManage);
+    const canDelete = canDeleteMaterialItem({
+      isReadOnly,
+      effectiveIsTeacher: Boolean(isTeacher),
+      effectiveIsCR: Boolean(isCR ?? (!isTeacher && canManage)),
+      currentUserId,
+      uploaderId: item.uploaderId,
+      isStudentNote: Boolean(item.isStudentNote),
+    });
     const attachments = Array.isArray(item.attachments) ? item.attachments : [];
     const links = Array.isArray(item.links) ? item.links : [];
     const theme = getMaterialTheme(item);

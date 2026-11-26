@@ -125,22 +125,16 @@ export const getAssessmentTypeConfig = (type?: string): AssessmentTypeConfig => 
   };
 };
 
+import { normalizeSafeClassworkUrl } from "../classwork/classwork-logic";
+
 export const isValidHttpUrl = (str: string): boolean => {
-  if (!str) return false;
-  try {
-    const url = new URL(str);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
+  return Boolean(normalizeSafeClassworkUrl(str));
 };
 
 export const openSafeUrl = async (url?: string): Promise<void> => {
-  if (!url) return;
-  const trimmed = url.trim();
-  const safeUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const safeUrl = normalizeSafeClassworkUrl(url);
 
-  if (!isValidHttpUrl(safeUrl)) {
+  if (!safeUrl) {
     Toast.show({
       type: "error",
       text1: "Invalid URL",
@@ -181,4 +175,4 @@ export const ALLOWED_FILE_EXTENSIONS = [
 ];
 
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
-export const MAX_FILE_COUNT = 5;
+export const MAX_FILE_COUNT = 10;

@@ -11,10 +11,17 @@ import {
   Keyboard,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { useNetworkStatus } from "@/hooks/use-network-status";
 import { GradingStudentTarget } from "./types";
+import {
+  MAX_GRADE_FEEDBACK_LENGTH,
+  parseValidGradeMarks,
+  sanitizeMarksInput,
+} from "../classwork/classwork-logic";
 import { fontFamily } from "@/theme/typography";
 
 interface GradingModalSheetProps {
@@ -37,6 +44,7 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
   onSave,
 }) => {
   const insets = useSafeAreaInsets();
+  const { isOffline } = useNetworkStatus();
   const [marksStr, setMarksStr] = useState("");
   const [feedback, setFeedback] = useState("");
 
@@ -54,6 +62,16 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
   if (!target) return null;
 
   const handleValidateAndSave = () => {
+    if (isPending) return;
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "No Internet Connection",
+        text2: "Reconnect to the internet before saving grades.",
+      });
+      return;
+    }
+
     const trimmed = marksStr.trim();
     if (!trimmed) {
       Toast.show({
@@ -64,26 +82,21 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
       return;
     }
 
-    const num = parseFloat(trimmed);
-    if (isNaN(num) || num < 0) {
+    const num = parseValidGradeMarks(trimmed, totalMarks);
+    if (num === null) {
+      const parsed = Number(trimmed);
       Toast.show({
         type: "error",
-        text1: "Invalid Marks",
-        text2: "Marks must be a positive number.",
+        text1: Number.isFinite(parsed) && parsed > totalMarks ? "Marks Exceeded" : "Invalid Marks",
+        text2:
+          Number.isFinite(parsed) && parsed > totalMarks
+            ? `Marks cannot exceed the maximum mark of ${totalMarks}.`
+            : `Marks must be between 0 and ${totalMarks}.`,
       });
       return;
     }
 
-    if (num > totalMarks) {
-      Toast.show({
-        type: "error",
-        text1: "Marks Exceeded",
-        text2: `Marks cannot exceed the maximum mark of ${totalMarks}.`,
-      });
-      return;
-    }
-
-    onSave(num, feedback.trim() || undefined);
+    onSave(num, feedback.trim().slice(0, MAX_GRADE_FEEDBACK_LENGTH) || undefined);
   };
 
   return (
@@ -92,8 +105,10 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
       animationType="fade"
       transparent
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       onRequestClose={onClose}
     >
+      <ExpoStatusBar style="light" />
       <ModalKeyboardAvoidingView
         enabled={!!target}
         style={[
@@ -137,10 +152,9 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
                   placeholderTextColor="#94a3b8"
                   value={marksStr}
                   onChangeText={(text) => {
-                    const sanitized = text.replace(/[^0-9.]/g, "");
-                    setMarksStr(sanitized);
+                    setMarksStr(sanitizeMarksInput(text));
                   }}
-                  keyboardType="numeric"
+                  keyboardType="decimal-pad"
                 />
                 <Text style={styles.marksSuffix}>/ {totalMarks} Marks</Text>
               </View>
@@ -153,6 +167,7 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
                 placeholderTextColor="#94a3b8"
                 value={feedback}
                 onChangeText={setFeedback}
+                maxLength={MAX_GRADE_FEEDBACK_LENGTH}
                 multiline
                 numberOfLines={3}
               />

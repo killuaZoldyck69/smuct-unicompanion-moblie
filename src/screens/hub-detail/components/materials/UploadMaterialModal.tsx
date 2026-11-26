@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -6,11 +6,8 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   ScrollView,
-  StatusBar,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
@@ -19,7 +16,17 @@ import Toast from "react-native-toast-message";
 import * as DocumentPicker from "expo-document-picker";
 
 import { useGoogleDrive } from "@/hooks/use-google-drive";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { GoogleDriveConnectPrompt } from "./GoogleDriveConnectPrompt";
+import {
+  MAX_MATERIAL_ATTACHMENTS,
+  MAX_MATERIAL_DESCRIPTION_LENGTH,
+  MAX_MATERIAL_LINKS,
+  MAX_MATERIAL_TITLE_LENGTH,
+  normalizeSafeMaterialUrl,
+} from "./materials-logic";
 import {
   CreateMaterialPayload,
   MaterialAttachment,
@@ -27,7 +34,7 @@ import {
   MaterialSectionTab,
 } from "./types";
 import { formatFileSize, getFileIcon } from "./utils";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { fontFamily } from "@/theme/typography";
 
 interface StagedAttachment {
   id: string;
@@ -54,6 +61,8 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
   ({ isVisible, onClose, onSubmit, isPending, canManage, initialTab, courseTitle }) => {
     const insets = useSafeAreaInsets();
     const googleDrive = useGoogleDrive();
+    const { isOffline } = useNetworkStatus();
+    const submitInFlightRef = useRef(false);
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
     const [isStudentNote, setIsStudentNote] = useState(!canManage || initialTab === "STUDENT_NOTES");
@@ -64,6 +73,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
     const [isLinkDrawerOpen, setIsLinkDrawerOpen] = useState(false);
     const [tempLinkUrl, setTempLinkUrl] = useState("");
     const [tempLinkTitle, setTempLinkTitle] = useState("");
+    const [linkUrlError, setLinkUrlError] = useState<string | null>(null);
 
     // Sync state when modal visibility changes
     useEffect(() => {
@@ -76,36 +86,10 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
         setIsLinkDrawerOpen(false);
         setTempLinkUrl("");
         setTempLinkTitle("");
+        setLinkUrlError(null);
         setUploadProgressText(null);
       }
     }, [isVisible, canManage, initialTab]);
-
-    const topSafeInset =
-      Platform.OS === "android"
-        ? Math.max(insets.top, StatusBar.currentHeight ?? 0, 24)
-        : insets.top;
-
-    const applyDarkStatusBar = useCallback(() => {
-      StatusBar.setBarStyle("dark-content", true);
-      if (Platform.OS === "android") {
-        StatusBar.setBackgroundColor("transparent", true);
-        StatusBar.setTranslucent(true);
-      }
-    }, []);
-
-    useEffect(() => {
-      if (isVisible) {
-        applyDarkStatusBar();
-        const t1 = setTimeout(applyDarkStatusBar, 100);
-        const t2 = setTimeout(applyDarkStatusBar, 250);
-        const t3 = setTimeout(applyDarkStatusBar, 500);
-        return () => {
-          clearTimeout(t1);
-          clearTimeout(t2);
-          clearTimeout(t3);
-        };
-      }
-    }, [isVisible, applyDarkStatusBar]);
 
     const handleClose = useCallback(() => {
       if (isPending || isUploadingFiles) return;
@@ -122,6 +106,16 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
 
         if (res.canceled || !res.assets || res.assets.length === 0) return;
 
+        if (attachedFiles.length + res.assets.length > MAX_MATERIAL_ATTACHMENTS) {
+          Toast.show({
+            type: "error",
+            text1: `Maximum ${MAX_MATERIAL_ATTACHMENTS} files`,
+            text2: `You can attach at most ${MAX_MATERIAL_ATTACHMENTS} files per material.`,
+            visibilityTime: 3500,
+          });
+          return;
+        }
+
         const newItems: StagedAttachment[] = res.assets.map((asset) => {
           const ext = asset.name.split(".").pop()?.toLowerCase();
           return {
@@ -134,7 +128,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
           };
         });
 
-        setAttachedFiles((prev) => [...prev, ...newItems].slice(0, 15));
+        setAttachedFiles((prev) => [...prev, ...newItems]);
         Toast.show({
           type: "success",
           text1: `${newItems.length} File${newItems.length > 1 ? "s" : ""} Attached`,
@@ -168,28 +162,28 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
     };
 
     const handleAddLink = () => {
-      const trimmedUrl = tempLinkUrl.trim();
-      if (!trimmedUrl) {
+      if (links.length >= MAX_MATERIAL_LINKS) {
         Toast.show({
           type: "error",
-          text1: "Link URL Required",
-          text2: "Please enter a valid website address or file link.",
+          text1: `Maximum ${MAX_MATERIAL_LINKS} links`,
+          text2: `You can attach at most ${MAX_MATERIAL_LINKS} links per material.`,
           visibilityTime: 3000,
         });
         return;
       }
 
-      const formattedUrl =
-        trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")
-          ? trimmedUrl
-          : `https://${trimmedUrl}`;
+      const normalizedUrl = normalizeSafeMaterialUrl(tempLinkUrl);
+      if (!normalizedUrl) {
+        setLinkUrlError("Please enter a valid http:// or https:// web URL.");
+        return;
+      }
 
-      const linkTitle = tempLinkTitle.trim() || formattedUrl;
+      const linkTitle = tempLinkTitle.trim() || normalizedUrl;
 
       setLinks((prev) => [
         ...prev,
         {
-          url: formattedUrl,
+          url: normalizedUrl,
           title: linkTitle,
         },
       ]);
@@ -203,6 +197,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
 
       setTempLinkUrl("");
       setTempLinkTitle("");
+      setLinkUrlError(null);
       setIsLinkDrawerOpen(false);
     };
 
@@ -211,6 +206,9 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
     };
 
     const handleSubmit = async () => {
+      if (submitInFlightRef.current || isPending || isUploadingFiles) {
+        return;
+      }
       if (!title.trim()) {
         Toast.show({
           type: "error",
@@ -220,8 +218,19 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
         });
         return;
       }
+      if (isOffline) {
+        Toast.show({
+          type: "error",
+          text1: "You are offline",
+          text2: "Connect to the internet before uploading or publishing.",
+          visibilityTime: 3500,
+        });
+        return;
+      }
 
+      submitInFlightRef.current = true;
       setIsUploadingFiles(true);
+      let driveUploadCompleted = false;
       try {
         let finalAttachments: MaterialAttachment[] = [];
 
@@ -314,6 +323,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
             ? "link"
             : undefined;
 
+        driveUploadCompleted = true;
         setUploadProgressText("Publishing material...");
         await onSubmit({
           title: title.trim(),
@@ -325,17 +335,20 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
           attachments: finalAttachments.length > 0 ? finalAttachments : undefined,
           links: links.length > 0 ? links : undefined,
         });
-      } catch (err: any) {
-        Toast.show({
-          type: "error",
-          text1: "Upload Failed",
-          text2:
-            err?.response?.data?.message ||
-            err?.message ||
-            "Unable to upload files or publish material. Please try again.",
-          visibilityTime: 4000,
-        });
+      } catch (err: unknown) {
+        if (!driveUploadCompleted) {
+          Toast.show({
+            type: "error",
+            text1: "Upload Failed",
+            text2: extractApiErrorMessage(
+              err,
+              "Unable to upload files to Google Drive. Please try again.",
+            ),
+            visibilityTime: 4000,
+          });
+        }
       } finally {
+        submitInFlightRef.current = false;
         setIsUploadingFiles(false);
         setUploadProgressText(null);
       }
@@ -349,13 +362,12 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
         animationType="slide"
         transparent={true}
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={handleClose}
-        onShow={applyDarkStatusBar}
       >
-        <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent={true} />
         <ExpoStatusBar style="dark" />
 
-        <View style={[styles.modalOverlay, { paddingTop: topSafeInset }]}>
+        <View style={[styles.modalOverlay, { paddingTop: Math.max(insets.top, 24) }]}>
           {/* Backdrop (tap to close) */}
           <TouchableOpacity
             style={styles.backdrop}
@@ -364,8 +376,8 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
             accessible={false}
           />
 
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+          <ModalKeyboardAvoidingView
+            enabled={isVisible}
             style={styles.sheetWrap}
           >
             <View
@@ -497,6 +509,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
                     placeholderTextColor="#94a3b8"
                     value={title}
                     onChangeText={setTitle}
+                    maxLength={MAX_MATERIAL_TITLE_LENGTH}
                   />
                 </View>
 
@@ -509,6 +522,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
                     placeholderTextColor="#94a3b8"
                     value={description}
                     onChangeText={setDescription}
+                    maxLength={MAX_MATERIAL_DESCRIPTION_LENGTH}
                     multiline={true}
                     numberOfLines={3}
                     textAlignVertical="top"
@@ -602,11 +616,27 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
                           placeholder="https://drive.google.com/... or web URL"
                           placeholderTextColor="#94a3b8"
                           value={tempLinkUrl}
-                          onChangeText={setTempLinkUrl}
+                          onChangeText={(text) => {
+                            setTempLinkUrl(text);
+                            if (linkUrlError) setLinkUrlError(null);
+                          }}
                           autoCapitalize="none"
                           keyboardType="url"
                         />
                       </View>
+                      {linkUrlError ? (
+                        <Text
+                          style={{
+                            fontFamily,
+                            fontSize: 11,
+                            color: "#dc2626",
+                            marginTop: 5,
+                            marginLeft: 2,
+                          }}
+                        >
+                          {linkUrlError}
+                        </Text>
+                      ) : null}
 
                       <View style={[styles.linkInputField, { marginTop: 8 }]}>
                         <Feather name="type" size={14} color="#64748b" style={{ marginRight: 8 }} />
@@ -743,7 +773,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = React.mem
                 </TouchableOpacity>
               </View>
             </View>
-          </KeyboardAvoidingView>
+          </ModalKeyboardAvoidingView>
         </View>
       </Modal>
     );

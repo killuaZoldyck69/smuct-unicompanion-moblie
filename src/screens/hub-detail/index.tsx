@@ -609,8 +609,13 @@ export function HubDetail({ hubId }: HubDetailProps) {
             hubId={hubId}
             hubDetails={hubDetails}
             canManage={canManage}
-            canSubmit={!isTeacher && !isAdmin}
+            canSubmit={!isTeacher && !isAdmin && !isArchived}
             isTeacher={isTeacher}
+            isCR={isCR}
+            isAdmin={isAdmin}
+            isArchived={isArchived}
+            myRole={myRole}
+            readOnly={isAdmin || isArchived}
             currentUserId={myUserId}
             initialAssessmentId={searchParams.assessmentId}
             fromNotification={Boolean(searchParams.fromNotification === "true" || searchParams.assessmentId)}
@@ -623,7 +628,12 @@ export function HubDetail({ hubId }: HubDetailProps) {
             hubDetails={hubDetails}
             canManage={canManage}
             currentUserId={myUserId}
-            readOnly={isAdmin}
+            readOnly={isAdmin || isArchived}
+            myRole={myRole}
+            isTeacher={isTeacher}
+            isCR={isCR}
+            isArchived={isArchived}
+            isAdmin={isAdmin}
           />
         )}
 

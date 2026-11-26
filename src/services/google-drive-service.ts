@@ -27,8 +27,23 @@ const SECURE_STORE_KEY_PREFIX = "smuct_unicompanion_google_drive_tokens_v2";
 const LEGACY_SECURE_STORE_KEY = "smuct_unicompanion_google_drive_tokens_v1";
 const FOLDER_NAME = "SMUCT UniCompanion - Course Hub";
 export const GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS = 30_000;
+const GOOGLE_DRIVE_HTTP_TIMEOUT_MS = 25_000;
 
 const memoryTokens = new Map<string, GoogleDriveTokens>();
+
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit = {},
+  timeoutMs: number = GOOGLE_DRIVE_HTTP_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function getTokenStorageKey(appUserId: string): string {
   return `${SECURE_STORE_KEY_PREFIX}_${encodeURIComponent(appUserId)}`;
@@ -101,6 +116,10 @@ export async function saveDriveTokens(
   tokens: GoogleDriveTokens,
 ): Promise<void> {
   const userId = requireAppUserId(appUserId);
+  const previous = memoryTokens.get(userId);
+  if (previous && previous.email !== tokens.email) {
+    clearUserFolderCache(userId);
+  }
   const storageKey = getTokenStorageKey(userId);
   const scopedTokens = { ...tokens, appUserId: userId };
   memoryTokens.set(userId, scopedTokens);
@@ -127,6 +146,7 @@ export async function clearDriveTokens(appUserId: string): Promise<void> {
   const userId = requireAppUserId(appUserId);
   const storageKey = getTokenStorageKey(userId);
   memoryTokens.delete(userId);
+  clearUserFolderCache(userId);
   try {
     if (Platform.OS === "web") {
       if (typeof sessionStorage !== "undefined") {
@@ -161,9 +181,12 @@ async function fetchGoogleUserInfo(accessToken: string): Promise<{
   picture?: string;
 }> {
   try {
-    const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const res = await fetchWithTimeout(
+      "https://www.googleapis.com/oauth2/v3/userinfo",
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
     if (!res.ok) return {};
     return await res.json();
   } catch {
@@ -302,11 +325,11 @@ export async function ensureValidAccessToken(appUserId: string): Promise<string>
     return tokens.accessToken;
   }
 
-  // If expired and refresh token is available, attempt silent refresh
+    // If expired and refresh token is available, attempt silent refresh
   if (tokens.refreshToken) {
     try {
       const clientId = getGoogleClientId();
-      const res = await fetch("https://oauth2.googleapis.com/token", {
+      const res = await fetchWithTimeout("https://oauth2.googleapis.com/token", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
@@ -373,16 +396,32 @@ export function formatCourseFolderName(hubDetails?: {
 const folderIdCache = new Map<string, string>();
 const inFlightFolderPromises = new Map<string, Promise<string>>();
 
+export function clearUserFolderCache(appUserId?: string): void {
+  if (!appUserId) {
+    folderIdCache.clear();
+    inFlightFolderPromises.clear();
+    return;
+  }
+  const prefix = `${appUserId}:`;
+  for (const key of folderIdCache.keys()) {
+    if (key.startsWith(prefix)) folderIdCache.delete(key);
+  }
+  for (const key of inFlightFolderPromises.keys()) {
+    if (key.startsWith(prefix)) inFlightFolderPromises.delete(key);
+  }
+}
+
 /**
  * Finds or creates a single folder under an optional parent folder in Google Drive.
  */
 export async function getOrCreateFolder(
   accessToken: string,
   folderName: string,
-  parentId?: string
+  parentId?: string,
+  cacheNamespace: string = "default",
 ): Promise<string> {
   const cleanName = sanitizeFolderName(folderName);
-  const cacheKey = `${parentId || "root"}:${cleanName}`;
+  const cacheKey = `${cacheNamespace}:${parentId || "root"}:${cleanName}`;
 
   if (folderIdCache.has(cacheKey)) {
     return folderIdCache.get(cacheKey)!;
@@ -399,11 +438,11 @@ export async function getOrCreateFolder(
       const parentClause = parentId ? `'${parentId}' in parents` : `'root' in parents`;
       const query = `name = '${escapedName}' and mimeType = 'application/vnd.google-apps.folder' and ${parentClause} and trashed = false`;
 
-      const searchRes = await fetch(
+      const searchRes = await fetchWithTimeout(
         `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&fields=files(id,name)`,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
-        }
+        },
       );
 
       if (searchRes.ok) {
@@ -419,18 +458,21 @@ export async function getOrCreateFolder(
       }
 
       // 2. Create folder if not found
-      const createRes = await fetch("https://www.googleapis.com/drive/v3/files", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
+      const createRes = await fetchWithTimeout(
+        "https://www.googleapis.com/drive/v3/files",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name: cleanName,
+            mimeType: "application/vnd.google-apps.folder",
+            parents: parentId ? [parentId] : undefined,
+          }),
         },
-        body: JSON.stringify({
-          name: cleanName,
-          mimeType: "application/vnd.google-apps.folder",
-          parents: parentId ? [parentId] : undefined,
-        }),
-      });
+      );
 
       if (createRes.ok) {
         const folder = await createRes.json();
@@ -459,9 +501,10 @@ export async function getOrCreateFolder(
  * Finds or creates the dedicated "SMUCT UniCompanion - Course Hub" folder in student's drive.
  */
 export async function getOrCreateUniCompanionFolder(
-  accessToken: string
+  accessToken: string,
+  cacheNamespace: string = "default",
 ): Promise<string> {
-  return getOrCreateFolder(accessToken, FOLDER_NAME);
+  return getOrCreateFolder(accessToken, FOLDER_NAME, undefined, cacheNamespace);
 }
 
 /**
@@ -470,10 +513,11 @@ export async function getOrCreateUniCompanionFolder(
  */
 export async function getOrCreateFolderPath(
   accessToken: string,
-  pathSegments: string[]
+  pathSegments: string[],
+  cacheNamespace: string = "default",
 ): Promise<string> {
   if (!pathSegments || pathSegments.length === 0) {
-    return getOrCreateUniCompanionFolder(accessToken);
+    return getOrCreateUniCompanionFolder(accessToken, cacheNamespace);
   }
 
   let currentParentId: string | undefined = undefined;
@@ -483,11 +527,12 @@ export async function getOrCreateFolderPath(
     currentParentId = await getOrCreateFolder(
       accessToken,
       cleanSegment,
-      currentParentId
+      currentParentId,
+      cacheNamespace,
     );
   }
 
-  return currentParentId || getOrCreateUniCompanionFolder(accessToken);
+  return currentParentId || getOrCreateUniCompanionFolder(accessToken, cacheNamespace);
 }
 
 /**
@@ -498,17 +543,20 @@ export async function setFilePublicPermissions(
   accessToken: string
 ): Promise<{ webViewLink: string; webContentLink?: string }> {
   // Set permission to anyone with link as reader
-  const permissionRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
+  const permissionRes = await fetchWithTimeout(
+    `https://www.googleapis.com/drive/v3/files/${fileId}/permissions`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        role: "reader",
+        type: "anyone",
+      }),
     },
-    body: JSON.stringify({
-      role: "reader",
-      type: "anyone",
-    }),
-  });
+  );
   if (!permissionRes.ok) {
     throw new Error(
       `Google Drive could not enable link access (${permissionRes.status}). Check your account's sharing settings.`,
@@ -517,11 +565,11 @@ export async function setFilePublicPermissions(
 
   // Query publicly accessible links
   const fields = encodeURIComponent("id,name,mimeType,size,webViewLink,webContentLink");
-  const fileRes = await fetch(
+  const fileRes = await fetchWithTimeout(
     `https://www.googleapis.com/drive/v3/files/${fileId}?fields=${fields}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
-    }
+    },
   );
 
   if (!fileRes.ok) {
@@ -564,7 +612,11 @@ export async function uploadFileToGoogleDrive({
   onProgress?.("Locating Course Hub folder in Google Drive...");
   const resolvedPath =
     folderPath && folderPath.length > 0 ? folderPath : [FOLDER_NAME];
-  const folderId = await getOrCreateFolderPath(accessToken, resolvedPath);
+  const folderId = await getOrCreateFolderPath(
+    accessToken,
+    resolvedPath,
+    appUserId,
+  );
 
   const cleanMimeType = mimeType || "application/octet-stream";
   const cleanName = name || `document-${Date.now()}`;
@@ -582,7 +634,7 @@ export async function uploadFileToGoogleDrive({
   onProgress?.("Uploading directly to your Google Drive...");
 
   // 1. Initialize Resumable Upload Session
-  const initRes = await fetch(
+  const initRes = await fetchWithTimeout(
     "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable",
     {
       method: "POST",
@@ -596,7 +648,7 @@ export async function uploadFileToGoogleDrive({
         name: cleanName,
         parents: folderId === "root" ? undefined : [folderId],
       }),
-    }
+    },
   );
 
   if (!initRes.ok) {
@@ -700,7 +752,7 @@ export async function deleteGoogleDriveFile(
   fileId: string,
   accessToken: string,
 ): Promise<void> {
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`,
     {
       method: "DELETE",

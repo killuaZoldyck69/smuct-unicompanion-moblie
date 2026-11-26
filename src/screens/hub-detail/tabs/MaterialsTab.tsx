@@ -1,17 +1,21 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useRef } from "react";
 import {
   View,
+  Text,
   StyleSheet,
   FlatList,
   RefreshControl,
-  Alert,
+  TouchableOpacity,
 } from "react-native";
-import { useQueryClient } from "@tanstack/react-query";
+import { Feather } from "@expo/vector-icons";
 import { formatCourseFolderName } from "@/services/google-drive-service";
 import Toast from "react-native-toast-message";
 import CourseHubSkeleton from "../components/course-hub-skeleton";
 
 import { useResources, useCreateResource, useDeleteResource } from "@/features/hubs/useHubs";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import { fontFamily, titleFontFamily } from "@/theme/typography";
 import {
   MaterialSectionTab,
   MaterialItem,
@@ -22,6 +26,8 @@ import {
   MaterialsEmptyState,
   UploadMaterialModal,
   DeleteMaterialModal,
+  classifyMaterialsError,
+  resolveMaterialPermissions,
 } from "../components/materials";
 
 interface MaterialsTabProps {
@@ -29,6 +35,11 @@ interface MaterialsTabProps {
   canManage: boolean;
   currentUserId?: string;
   readOnly?: boolean;
+  myRole?: string;
+  isTeacher?: boolean;
+  isCR?: boolean;
+  isArchived?: boolean;
+  isAdmin?: boolean;
   hubDetails?: any;
 }
 
@@ -37,12 +48,40 @@ export default function MaterialsTab({
   canManage,
   currentUserId,
   readOnly = false,
+  myRole,
+  isTeacher,
+  isCR,
+  isArchived = false,
+  isAdmin = false,
   hubDetails,
 }: MaterialsTabProps) {
-  const queryClient = useQueryClient();
+  const { isOffline } = useNetworkStatus();
   const courseTitle = useMemo(() => formatCourseFolderName(hubDetails), [hubDetails]);
 
-  const { data: resources, isLoading, isRefetching } = useResources(hubId);
+  const effectiveArchived = Boolean(isArchived || hubDetails?.isArchived);
+  const permissions = useMemo(
+    () =>
+      resolveMaterialPermissions({
+        myRole,
+        isTeacher,
+        isCR,
+        isAdmin: isAdmin || (readOnly && !effectiveArchived),
+        isArchived: effectiveArchived,
+      }),
+    [myRole, isTeacher, isCR, isAdmin, readOnly, effectiveArchived],
+  );
+  const effectiveReadOnly = Boolean(readOnly || permissions.isReadOnly);
+  const effectiveCanManage =
+    !effectiveReadOnly && (canManage || permissions.canUploadOfficial);
+
+  const {
+    data: resources,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isRefetching,
+  } = useResources(hubId);
   const createMutation = useCreateResource(hubId);
   const deleteMutation = useDeleteResource(hubId);
 
@@ -50,6 +89,7 @@ export default function MaterialsTab({
   const [activeSection, setActiveSection] = useState<MaterialSectionTab>("OFFICIAL");
   const [isUploadModalVisible, setIsUploadModalVisible] = useState(false);
   const [materialToDelete, setMaterialToDelete] = useState<MaterialItem | null>(null);
+  const mutationInFlightRef = useRef(false);
 
   const resourceList: MaterialItem[] = useMemo(() => {
     return Array.isArray(resources) ? (resources as MaterialItem[]) : [];
@@ -64,47 +104,93 @@ export default function MaterialsTab({
   }, [resourceList, activeSection]);
 
   const handleRefresh = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ["resources", hubId] });
-  }, [queryClient, hubId]);
+    refetch();
+  }, [refetch]);
 
   const handleUploadSubmit = useCallback(
     async (payload: CreateMaterialPayload) => {
+      if (mutationInFlightRef.current) return;
+      if (effectiveReadOnly) {
+        Toast.show({
+          type: "error",
+          text1: "Read-Only Course Hub",
+          text2: effectiveArchived
+            ? "Archived Course Hubs cannot receive new materials."
+            : "Administrators have read-only access.",
+        });
+        throw new Error("Course Hub is read-only");
+      }
+      if (isOffline) {
+        Toast.show({
+          type: "error",
+          text1: "You are offline",
+          text2: "Check your internet connection and try again.",
+        });
+        throw new Error("Offline");
+      }
+
+      mutationInFlightRef.current = true;
       try {
         await createMutation.mutateAsync(payload as any);
         setIsUploadModalVisible(false);
         const isStudentResource = payload.isStudentNote;
         Toast.show({
           type: "success",
-          text1: isStudentResource ? "Student Resource Shared" : "Course Material Published",
+          text1: isStudentResource
+            ? "Student Resource Shared"
+            : "Course Material Published",
           text2: `"${payload.title}" is now available in this hub.`,
           visibilityTime: 3500,
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         Toast.show({
           type: "error",
           text1: "Publish Failed",
-          text2:
-            err.response?.data?.message ||
-            err.message ||
+          text2: extractApiErrorMessage(
+            err,
             "Unable to publish material. Please check your network and try again.",
+          ),
           visibilityTime: 4000,
         });
         throw err;
+      } finally {
+        mutationInFlightRef.current = false;
       }
     },
-    [createMutation]
+    [createMutation, effectiveArchived, effectiveReadOnly, isOffline],
   );
 
   const handleDeletePress = useCallback(
     (resourceId: string, itemTitle: string, item?: MaterialItem) => {
-      setMaterialToDelete(item || ({ id: resourceId, title: itemTitle } as MaterialItem));
+      if (effectiveReadOnly) return;
+      setMaterialToDelete(
+        item || ({ id: resourceId, title: itemTitle } as MaterialItem),
+      );
     },
-    []
+    [effectiveReadOnly],
   );
 
   const handleConfirmDelete = useCallback(async () => {
-    if (!materialToDelete) return;
+    if (!materialToDelete || mutationInFlightRef.current) return;
+    if (effectiveReadOnly) {
+      Toast.show({
+        type: "error",
+        text1: "Read-Only Course Hub",
+        text2: "Archived or audited Course Hubs cannot delete materials.",
+      });
+      return;
+    }
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "You are offline",
+        text2: "Check your internet connection and try again.",
+      });
+      return;
+    }
+
     const targetTitle = materialToDelete.title;
+    mutationInFlightRef.current = true;
     try {
       await deleteMutation.mutateAsync(materialToDelete.id);
       setMaterialToDelete(null);
@@ -114,32 +200,47 @@ export default function MaterialsTab({
         text2: `"${targetTitle}" was permanently removed from this hub.`,
         visibilityTime: 3500,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Delete Failed",
-        text2:
-          err.response?.data?.message ||
-          err.message ||
+        text2: extractApiErrorMessage(
+          err,
           "Could not remove this material. Please try again.",
+        ),
         visibilityTime: 4000,
       });
+    } finally {
+      mutationInFlightRef.current = false;
     }
-  }, [deleteMutation, materialToDelete]);
+  }, [deleteMutation, effectiveReadOnly, isOffline, materialToDelete]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: MaterialItem; index: number }) => (
       <MaterialCard
         item={item}
-        canManage={canManage}
+        canManage={effectiveCanManage}
         currentUserId={currentUserId}
+        isReadOnly={effectiveReadOnly}
+        isTeacher={permissions.effectiveIsTeacher}
+        isCR={permissions.effectiveIsCR}
         onDelete={handleDeletePress}
         isFirst={index === 0}
         isLast={index === displayedResources.length - 1}
       />
     ),
-    [canManage, currentUserId, handleDeletePress, displayedResources.length]
+    [
+      effectiveCanManage,
+      currentUserId,
+      effectiveReadOnly,
+      permissions.effectiveIsTeacher,
+      permissions.effectiveIsCR,
+      handleDeletePress,
+      displayedResources.length,
+    ],
   );
+
+  const errorInfo = isError ? classifyMaterialsError(error, isOffline) : null;
 
   return (
     <View style={styles.container}>
@@ -152,27 +253,57 @@ export default function MaterialsTab({
       {/* 2. Materials List with Section Header */}
       {isLoading ? (
         <CourseHubSkeleton variant="materials" />
+      ) : errorInfo && resourceList.length === 0 ? (
+        <View style={styles.errorContainer}>
+          <View style={styles.errorIconCircle}>
+            <Feather
+              name={isOffline ? "wifi-off" : "alert-circle"}
+              size={28}
+              color="#dc2626"
+            />
+          </View>
+          <Text style={styles.errorTitle}>{errorInfo.title}</Text>
+          <Text style={styles.errorSubtitle}>{errorInfo.message}</Text>
+          <TouchableOpacity
+            style={styles.retryBtn}
+            onPress={handleRefresh}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading materials"
+          >
+            <Feather
+              name="refresh-cw"
+              size={14}
+              color="#ffffff"
+              style={{ marginRight: 6 }}
+            />
+            <Text style={styles.retryBtnText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
       ) : (
         <FlatList
           data={displayedResources}
           keyExtractor={(item) => item.id}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
             <MaterialsHeaderAction
-              canManage={canManage}
+              canManage={effectiveCanManage}
               activeTab={activeSection}
               onUploadPress={() => setIsUploadModalVisible(true)}
-              readOnly={readOnly}
+              readOnly={effectiveReadOnly}
             />
           }
           ListEmptyComponent={
             <MaterialsEmptyState
               activeTab={activeSection}
-              canManage={canManage}
+              canManage={effectiveCanManage}
               onUploadPress={() => setIsUploadModalVisible(true)}
-              readOnly={readOnly}
+              readOnly={effectiveReadOnly}
               onSwitchToStudentNotes={() => {
                 setActiveSection("STUDENT_NOTES");
                 setIsUploadModalVisible(true);
@@ -191,18 +322,18 @@ export default function MaterialsTab({
 
       {/* 4. Upload Material Modal */}
       <UploadMaterialModal
-        isVisible={isUploadModalVisible}
+        isVisible={isUploadModalVisible && !effectiveReadOnly}
         onClose={() => setIsUploadModalVisible(false)}
         onSubmit={handleUploadSubmit}
         isPending={createMutation.isPending}
-        canManage={canManage}
+        canManage={effectiveCanManage}
         initialTab={activeSection}
         courseTitle={courseTitle}
       />
 
       {/* 5. Delete Material Modal */}
       <DeleteMaterialModal
-        isVisible={Boolean(materialToDelete)}
+        isVisible={Boolean(materialToDelete) && !effectiveReadOnly}
         item={materialToDelete}
         isDeleting={deleteMutation.isPending}
         onClose={() => setMaterialToDelete(null)}
@@ -218,14 +349,54 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     backgroundColor: "#f7f9fb",
   },
-  centerContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-  },
   listContent: {
     paddingHorizontal: 16,
     paddingBottom: 90,
+  },
+  errorContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    paddingBottom: 60,
+  },
+  errorIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    backgroundColor: "#fee2e2",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  errorTitle: {
+    fontFamily: titleFontFamily,
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#0f172a",
+    marginBottom: 8,
+    textAlign: "center",
+  },
+  errorSubtitle: {
+    fontFamily,
+    fontSize: 13,
+    color: "#64748b",
+    textAlign: "center",
+    lineHeight: 19,
+    marginBottom: 20,
+  },
+  retryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#0f172a",
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 12,
+  },
+  retryBtnText: {
+    fontFamily,
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#ffffff",
   },
 });

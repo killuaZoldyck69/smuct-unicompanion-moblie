@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Toast from "react-native-toast-message";
 import * as DocumentPicker from "expo-document-picker";
 
@@ -8,6 +8,13 @@ import {
   AssessmentAttachment,
 } from "../types";
 import { useGoogleDrive } from "@/hooks/use-google-drive";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import {
+  MAX_SUBMISSION_ATTACHMENTS,
+  MAX_SUBMISSION_LINKS,
+  normalizeSafeClassworkUrl,
+} from "../../classwork/classwork-logic";
 import {
   SubmissionLink,
   SubmissionMethod,
@@ -16,52 +23,13 @@ import {
   StagedSubmissionAttachment,
 } from "./types";
 
-
 interface UseStudentSubmissionFormProps {
   assessment: AssessmentData;
   mySub?: AssessmentSubmission;
   isSubmitting: boolean;
+  readOnly?: boolean;
   onSubmit: (payload: StudentSubmissionPayload) => void;
   courseTitle?: string;
-}
-
-/**
- * Sanitizes and validates a user-provided URL.
- * Rejects malicious schemes (javascript:, data:, vbscript:) and ensures http(s) protocol.
- */
-function sanitizeAndValidateUrl(inputUrl: string): { isValid: boolean; url: string; error?: string } {
-  const trimmed = inputUrl.trim();
-  if (!trimmed) {
-    return { isValid: false, url: "", error: "URL cannot be empty." };
-  }
-
-  // Prevent XSS schemes
-  const lower = trimmed.toLowerCase();
-  if (
-    lower.startsWith("javascript:") ||
-    lower.startsWith("data:") ||
-    lower.startsWith("vbscript:") ||
-    lower.startsWith("file:")
-  ) {
-    return { isValid: false, url: "", error: "Invalid or unsafe URL scheme." };
-  }
-
-  // Prepend https:// if no scheme provided
-  const formatted =
-    lower.startsWith("http://") || lower.startsWith("https://")
-      ? trimmed
-      : `https://${trimmed}`;
-
-  // Basic structure check
-  try {
-    const parsed = new URL(formatted);
-    if (!parsed.hostname || !parsed.hostname.includes(".")) {
-      return { isValid: false, url: "", error: "Please enter a valid web domain." };
-    }
-    return { isValid: true, url: formatted };
-  } catch {
-    return { isValid: false, url: "", error: "Invalid URL format." };
-  }
 }
 
 function getGoogleDriveFileId(url: string): string | undefined {
@@ -78,11 +46,14 @@ export function useStudentSubmissionForm({
   assessment,
   mySub,
   isSubmitting,
+  readOnly = false,
   onSubmit,
   courseTitle,
 }: UseStudentSubmissionFormProps) {
+  const { isOffline } = useNetworkStatus();
   const { ensureConnected, uploadFiles } = useGoogleDrive();
-  // Determine allowed submission methods from assessment configuration
+  const inFlightRef = useRef(false);
+
   const isOfflineAssessment =
     assessment.submissionType === "HAND" ||
     assessment.submissionType === "OFFLINE";
@@ -99,31 +70,28 @@ export function useStudentSubmissionForm({
       ? "OFFLINE"
       : "ONLINE";
 
-  // Method State: ONLINE vs OFFLINE
   const [submissionMethod, setSubmissionMethodRaw] = useState<SubmissionMethod>(initialMethod);
 
   const setSubmissionMethod = useCallback(
     (next: SubmissionMethod) => {
+      if (readOnly) return;
       if (next === "ONLINE" && !allowOnline) return;
       if (next === "OFFLINE" && !allowOffline) return;
       setSubmissionMethodRaw(next);
     },
-    [allowOnline, allowOffline]
+    [allowOnline, allowOffline, readOnly]
   );
 
-  // Submission Data State
   const [files, setFiles] = useState<StagedSubmissionAttachment[]>([]);
   const [links, setLinks] = useState<SubmissionLink[]>([]);
   const [noteContent, setNoteContent] = useState("");
 
-  // Drawers State
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawerType>(null);
   const [tempLinkUrl, setTempLinkUrl] = useState("");
   const [tempLinkTitle, setTempLinkTitle] = useState("");
   const [tempNoteText, setTempNoteText] = useState("");
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
 
-  // Synchronize initial data from existing submission or assessment defaults
   useEffect(() => {
     if (mySub) {
       if (mySub.status === "HAND_SUBMISSION" && allowOffline) {
@@ -133,28 +101,40 @@ export function useStudentSubmissionForm({
       }
 
       if (Array.isArray(mySub.attachments) && mySub.attachments.length > 0) {
-        setFiles(mySub.attachments.map((attachment) => ({
-          ...attachment,
-          driveFileId: getGoogleDriveFileId(attachment.url),
-        })));
+        setFiles(
+          mySub.attachments.map((attachment) => ({
+            ...attachment,
+            driveFileId: getGoogleDriveFileId(attachment.url),
+          }))
+        );
+      } else {
+        setFiles([]);
       }
 
-      if (mySub.submittedUrl) {
+      const subLinks = (mySub as AssessmentSubmission & { links?: SubmissionLink[] }).links;
+      if (Array.isArray(subLinks) && subLinks.length > 0) {
+        setLinks(subLinks);
+      } else if (mySub.submittedUrl) {
         setLinks([{ title: "Submitted Link", url: mySub.submittedUrl }]);
+      } else {
+        setLinks([]);
       }
 
-      if (mySub.content) {
-        setNoteContent(mySub.content);
+      setNoteContent(mySub.content || "");
+    } else {
+      setFiles([]);
+      setLinks([]);
+      setNoteContent("");
+      if (allowOffline && !allowOnline) {
+        setSubmissionMethodRaw("OFFLINE");
+      } else if (allowOnline && !allowOffline) {
+        setSubmissionMethodRaw("ONLINE");
       }
-    } else if (allowOffline && !allowOnline) {
-      setSubmissionMethodRaw("OFFLINE");
-    } else if (allowOnline && !allowOffline) {
-      setSubmissionMethodRaw("ONLINE");
     }
-  }, [mySub, allowOffline, allowOnline]);
+  }, [assessment.id, mySub, allowOffline, allowOnline]);
 
-  // Pick Files with Security & Size Validation (Deferred Upload)
   const handlePickFiles = useCallback(async () => {
+    if (readOnly) return;
     try {
       const res = await DocumentPicker.getDocumentAsync({
         multiple: true,
@@ -163,7 +143,15 @@ export function useStudentSubmissionForm({
 
       if (res.canceled || !res.assets || res.assets.length === 0) return;
 
-      // Accept any file kind and no file count/size limit (stored directly in student's Google Drive)
+      if (files.length + res.assets.length > MAX_SUBMISSION_ATTACHMENTS) {
+        Toast.show({
+          type: "error",
+          text1: `Maximum ${MAX_SUBMISSION_ATTACHMENTS} files`,
+          text2: `You can attach up to ${MAX_SUBMISSION_ATTACHMENTS} files to a submission.`,
+        });
+        return;
+      }
+
       const newStaged: StagedSubmissionAttachment[] = res.assets.map((asset) => {
         const ext = asset.name.split(".").pop()?.toLowerCase();
         return {
@@ -177,16 +165,15 @@ export function useStudentSubmissionForm({
 
       setFiles((prev) => [...prev, ...newStaged]);
       Toast.show({ type: "success", text1: "Files Attached Successfully!" });
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Pick Error",
-        text2: err.message || "Failed to select file",
+        text2: extractApiErrorMessage(err, "Failed to select file"),
       });
     }
-  }, []);
+  }, [files.length, readOnly]);
 
-  // Remove handlers
   const handleRemoveFile = useCallback((idx: number) => {
     setFiles((prev) => prev.filter((_, i) => i !== idx));
   }, []);
@@ -199,14 +186,22 @@ export function useStudentSubmissionForm({
     setNoteContent("");
   }, []);
 
-  // Add Link with sanitized validation
   const handleSaveLink = useCallback(() => {
-    const { isValid, url, error } = sanitizeAndValidateUrl(tempLinkUrl);
-    if (!isValid) {
+    if (links.length >= MAX_SUBMISSION_LINKS) {
+      Toast.show({
+        type: "error",
+        text1: `Maximum ${MAX_SUBMISSION_LINKS} links`,
+        text2: `You can attach up to ${MAX_SUBMISSION_LINKS} links to a submission.`,
+      });
+      return;
+    }
+
+    const safeUrl = normalizeSafeClassworkUrl(tempLinkUrl);
+    if (!safeUrl) {
       Toast.show({
         type: "error",
         text1: "Invalid Link",
-        text2: error || "Please enter a valid URL.",
+        text2: "Please enter a valid http:// or https:// URL.",
       });
       return;
     }
@@ -214,28 +209,25 @@ export function useStudentSubmissionForm({
     setLinks((prev) => [
       ...prev,
       {
-        title: tempLinkTitle.trim() || url,
-        url,
+        title: tempLinkTitle.trim() || safeUrl,
+        url: safeUrl,
       },
     ]);
     setTempLinkUrl("");
     setTempLinkTitle("");
     setActiveDrawer(null);
-  }, [tempLinkUrl, tempLinkTitle]);
+  }, [links.length, tempLinkUrl, tempLinkTitle]);
 
-  // Save Text Note
   const handleSaveNote = useCallback(() => {
     setNoteContent(tempNoteText.trim());
     setActiveDrawer(null);
   }, [tempNoteText]);
 
-  // Open text drawer
   const handleOpenTextDrawer = useCallback(() => {
     setTempNoteText(noteContent);
     setActiveDrawer((prev) => (prev === "TEXT" ? null : "TEXT"));
   }, [noteContent]);
 
-  // Deadline & policy status computations
   const isOverdue = useMemo(() => {
     return Boolean(
       assessment.deadline &&
@@ -244,16 +236,52 @@ export function useStudentSubmissionForm({
   }, [assessment.deadline]);
 
   const allowLate = Boolean(assessment.allowLateSubmission);
-  const isClosed = isOverdue && !allowLate;
-  const isLateActive = isOverdue && allowLate;
+  const isNotPublished = Boolean(
+    assessment.status && assessment.status !== "PUBLISHED"
+  );
+  const isGraded = Boolean(
+    mySub && ((mySub.marks !== null && mySub.marks !== undefined) || mySub.status === "GRADED")
+  );
+  const isClosed = (isOverdue && !allowLate) || isNotPublished;
+  const isLateActive = isOverdue && allowLate && !isNotPublished;
 
-  // Submit Action with security guard and deferred file upload
   const handleFormSubmit = useCallback(async () => {
+    if (isSubmitting || isUploadingFiles || inFlightRef.current) return;
+
+    if (readOnly) {
+      Toast.show({
+        type: "error",
+        text1: "Read-Only Mode",
+        text2: "Submissions cannot be changed right now.",
+      });
+      return;
+    }
+
+    if (isGraded) {
+      Toast.show({
+        type: "error",
+        text1: "Already Graded",
+        text2: "Graded submissions can no longer be modified.",
+      });
+      return;
+    }
+
     if (isClosed) {
       Toast.show({
         type: "error",
         text1: "Submissions Closed",
-        text2: "The deadline for this coursework has passed and late submissions are not allowed.",
+        text2: isNotPublished
+          ? "Submissions are only accepted while coursework is published."
+          : "The deadline for this coursework has passed and late submissions are not allowed.",
+      });
+      return;
+    }
+
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "No Internet Connection",
+        text2: "Reconnect to the internet before submitting coursework.",
       });
       return;
     }
@@ -268,6 +296,7 @@ export function useStudentSubmissionForm({
       return;
     }
 
+    inFlightRef.current = true;
     setIsUploadingFiles(true);
     try {
       const finalAttachments: AssessmentAttachment[] = [];
@@ -349,16 +378,35 @@ export function useStudentSubmissionForm({
         status: "SUBMITTED",
         isLate,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "Upload Failed",
-        text2: err.message || "Failed to upload files. Please try again.",
+        text2: extractApiErrorMessage(err, "Failed to upload files. Please try again."),
       });
     } finally {
+      inFlightRef.current = false;
       setIsUploadingFiles(false);
     }
-  }, [isClosed, isOverdue, submissionMethod, links, noteContent, files, onSubmit, ensureConnected, uploadFiles]);
+  }, [
+    isSubmitting,
+    isUploadingFiles,
+    readOnly,
+    isGraded,
+    isClosed,
+    isNotPublished,
+    isOffline,
+    isOverdue,
+    submissionMethod,
+    links,
+    noteContent,
+    files,
+    assessment.title,
+    courseTitle,
+    onSubmit,
+    ensureConnected,
+    uploadFiles,
+  ]);
 
   const isOnlineEmpty = useMemo(() => {
     return (
@@ -370,14 +418,12 @@ export function useStudentSubmissionForm({
   }, [submissionMethod, files.length, links.length, noteContent]);
 
   const isSubmitDisabled =
-    isClosed || isSubmitting || isUploadingFiles || isOnlineEmpty;
-
-  const hasResources = useMemo(() => {
-    return Boolean(
-      (Array.isArray(assessment.attachments) && assessment.attachments.length > 0) ||
-      (Array.isArray(assessment.links) && assessment.links.length > 0)
-    );
-  }, [assessment.attachments, assessment.links]);
+    readOnly ||
+    isGraded ||
+    isClosed ||
+    isSubmitting ||
+    isUploadingFiles ||
+    isOnlineEmpty;
 
   return {
     allowOnline,
@@ -401,7 +447,6 @@ export function useStudentSubmissionForm({
     isClosed,
     isLateActive,
     isSubmitDisabled,
-    hasResources,
     handlePickFiles,
     handleRemoveFile,
     handleRemoveLink,

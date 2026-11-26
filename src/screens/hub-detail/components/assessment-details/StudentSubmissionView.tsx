@@ -26,6 +26,7 @@ interface StudentSubmissionViewProps {
   mySub?: AssessmentSubmission;
   isSubmitting: boolean;
   isUnsubmitting?: boolean;
+  readOnly?: boolean;
   onUnsubmit?: () => void;
   onSubmit: (payload: {
     submittedUrl?: string;
@@ -39,8 +40,19 @@ interface StudentSubmissionViewProps {
 }
 
 export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React.memo(
-  ({ assessment, typeConfig, mySub, isSubmitting, isUnsubmitting = false, onSubmit, onUnsubmit, courseTitle }) => {
-    const isOfflineAssessment = assessment.submissionType === "HAND" || assessment.submissionType === "OFFLINE";
+  ({
+    assessment,
+    typeConfig,
+    mySub,
+    isSubmitting,
+    isUnsubmitting = false,
+    readOnly = false,
+    onSubmit,
+    onUnsubmit,
+    courseTitle,
+  }) => {
+    const isOfflineAssessment =
+      assessment.submissionType === "HAND" || assessment.submissionType === "OFFLINE";
     const {
       allowOnline,
       allowOffline,
@@ -62,7 +74,6 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
       isClosed,
       isLateActive,
       isSubmitDisabled,
-      hasResources,
       handlePickFiles,
       handleRemoveFile,
       handleRemoveLink,
@@ -75,12 +86,17 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
       assessment,
       mySub,
       isSubmitting,
+      readOnly,
       onSubmit,
       courseTitle,
     });
     const isUnsubmitted = mySub?.status === "UNSUBMITTED";
-    const isGraded = mySub?.marks !== null && mySub?.marks !== undefined;
+    const isGraded = Boolean(
+      mySub && ((mySub.marks !== null && mySub.marks !== undefined) || mySub.status === "GRADED")
+    );
     const canUnsubmit = Boolean(
+      !readOnly &&
+      !isClosed &&
       mySub &&
       !isUnsubmitted &&
       !isGraded &&
@@ -97,7 +113,7 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* 1. TOP UNIFIED SUMMARY CARD (Classwork Detail: Hero, Grade & Feedback, Instructions, Resources) */}
+          {/* 1. TOP UNIFIED SUMMARY CARD */}
           <StudentHeroSummary
             assessment={assessment}
             typeConfig={typeConfig}
@@ -117,43 +133,49 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
             <SubmissionClosedCard deadline={assessment.deadline} />
           ) : (
             <>
-              <View pointerEvents={mySub && (!isUnsubmitted || isClosed) ? "none" : "auto"}>
-              {!isOfflineAssessment && (
-                <SubmissionMethodRadio
-                  method={submissionMethod}
-                  disabled={isClosed}
-                  allowOnline={allowOnline}
-                  allowOffline={allowOffline}
-                  onSelect={setSubmissionMethod}
-                />
-              )}
+              <View
+                pointerEvents={
+                  readOnly || isGraded || (mySub && (!isUnsubmitted || isClosed))
+                    ? "none"
+                    : "auto"
+                }
+              >
+                {!isOfflineAssessment && (
+                  <SubmissionMethodRadio
+                    method={submissionMethod}
+                    disabled={readOnly || isGraded || isClosed}
+                    allowOnline={allowOnline}
+                    allowOffline={allowOffline}
+                    onSelect={setSubmissionMethod}
+                  />
+                )}
 
-              {/* 5. ONLINE UPLOAD/LINKS/TEXT VS OFFLINE IN-CLASS CARD */}
-              {submissionMethod === "ONLINE" ? (
-                <SubmissionOnlineContent
-                  files={files}
-                  links={links}
-                  noteContent={noteContent}
-                  activeDrawer={activeDrawer}
-                  tempLinkUrl={tempLinkUrl}
-                  tempLinkTitle={tempLinkTitle}
-                  tempNoteText={tempNoteText}
-                  isUploadingFiles={isUploadingFiles}
-                  onPickFiles={handlePickFiles}
-                  onOpenDrawer={setActiveDrawer}
-                  onOpenTextDrawer={handleOpenTextDrawer}
-                  onChangeTempLinkUrl={setTempLinkUrl}
-                  onChangeTempLinkTitle={setTempLinkTitle}
-                  onChangeTempNoteText={setTempNoteText}
-                  onSaveLink={handleSaveLink}
-                  onSaveNote={handleSaveNote}
-                  onRemoveFile={handleRemoveFile}
-                  onRemoveLink={handleRemoveLink}
-                  onRemoveNote={handleRemoveNote}
-                />
-              ) : (
-                <SubmissionOfflineCard />
-              )}
+                {/* 5. ONLINE UPLOAD/LINKS/TEXT VS OFFLINE IN-CLASS CARD */}
+                {submissionMethod === "ONLINE" ? (
+                  <SubmissionOnlineContent
+                    files={files}
+                    links={links}
+                    noteContent={noteContent}
+                    activeDrawer={activeDrawer}
+                    tempLinkUrl={tempLinkUrl}
+                    tempLinkTitle={tempLinkTitle}
+                    tempNoteText={tempNoteText}
+                    isUploadingFiles={isUploadingFiles}
+                    onPickFiles={handlePickFiles}
+                    onOpenDrawer={setActiveDrawer}
+                    onOpenTextDrawer={handleOpenTextDrawer}
+                    onChangeTempLinkUrl={setTempLinkUrl}
+                    onChangeTempLinkTitle={setTempLinkTitle}
+                    onChangeTempNoteText={setTempNoteText}
+                    onSaveLink={handleSaveLink}
+                    onSaveNote={handleSaveNote}
+                    onRemoveFile={handleRemoveFile}
+                    onRemoveLink={handleRemoveLink}
+                    onRemoveNote={handleRemoveNote}
+                  />
+                ) : (
+                  <SubmissionOfflineCard />
+                )}
               </View>
             </>
           )}
@@ -161,14 +183,14 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
           <View style={{ height: 40 }} />
         </ScrollView>
 
-        {/* 6. FIXED BOTTOM SUBMIT BAR (Only for online submissions) */}
-        {!isOfflineAssessment && (
+        {/* 6. FIXED BOTTOM SUBMIT BAR (Only for active online submissions) */}
+        {!isOfflineAssessment && !readOnly && !isGraded && (
           <SubmissionBottomBar
             isClosed={isClosed}
             isLateActive={isLateActive}
             isSubmitDisabled={isSubmitDisabled}
             isSubmitting={isSubmitting}
-            hasPreviousSubmission={Boolean(mySub)}
+            hasPreviousSubmission={Boolean(mySub && !isUnsubmitted)}
             canUnsubmit={canUnsubmit}
             isUnsubmitting={isUnsubmitting}
             onSubmit={handleFormSubmit}

@@ -14,7 +14,12 @@ import {
   type GoogleDriveUploadedFile,
 } from "@/services/google-drive-service";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useNetworkStatus } from "@/hooks/use-network-status";
 import { syncGoogleDriveConnectionStatus } from "@/services/user-service";
+
+// Deduplicates mount-time Drive status syncs across multiple mounted modals.
+const lastSyncedStatusByUser = new Map<string, string>();
+const inFlightSyncByUser = new Map<string, Promise<void>>();
 
 export interface StagedUploadFile {
   uri: string;
@@ -39,6 +44,7 @@ export interface GoogleDriveAttachmentResult {
 
 export function useGoogleDrive() {
   const { user, isPending: isUserPending } = useCurrentUser();
+  const { isOffline } = useNetworkStatus();
   const queryClient = useQueryClient();
   const appUserId = user?.id;
   const [tokens, setTokens] = useState<GoogleDriveTokens | null>(null);
@@ -62,33 +68,40 @@ export function useGoogleDrive() {
         stored?.accessToken &&
           stored.expiresAt > Date.now() + GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
       );
-      try {
-        const statusChanged =
-          await syncGoogleDriveConnectionStatus(isConnected, isConnected ? stored?.email : null);
-        if (statusChanged) {
-          await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
+      const statusSignature = `${isConnected}:${isConnected ? stored?.email || "" : ""}`;
+      if (
+        !isOffline &&
+        lastSyncedStatusByUser.get(appUserId) !== statusSignature &&
+        (isConnected || lastSyncedStatusByUser.has(appUserId))
+      ) {
+        let syncPromise = inFlightSyncByUser.get(appUserId);
+        if (!syncPromise) {
+          syncPromise = (async () => {
+            try {
+              const statusChanged = await syncGoogleDriveConnectionStatus(
+                isConnected,
+                isConnected ? stored?.email : null,
+              );
+              lastSyncedStatusByUser.set(appUserId, statusSignature);
+              if (statusChanged) {
+                await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
+              }
+            } catch {
+              // Background mount sync stays silent; explicit connect/disconnect surfaces feedback.
+            } finally {
+              inFlightSyncByUser.delete(appUserId);
+            }
+          })();
+          inFlightSyncByUser.set(appUserId, syncPromise);
         }
-      } catch (err) {
-        Toast.show({
-          type: "error",
-          text1: "Drive Status Sync Failed",
-          text2:
-            err instanceof Error
-              ? err.message
-              : "Could not update your Course Hub Drive status.",
-        });
+        await syncPromise;
       }
-    } catch (err) {
+    } catch {
       setTokens(null);
-      Toast.show({
-        type: "error",
-        text1: "Google Drive Status Unavailable",
-        text2: err instanceof Error ? err.message : "Could not read the saved connection.",
-      });
     } finally {
       setIsLoading(false);
     }
-  }, [appUserId, queryClient]);
+  }, [appUserId, isOffline, queryClient]);
 
   useEffect(() => {
     if (!isUserPending) {
@@ -105,6 +118,14 @@ export function useGoogleDrive() {
       });
       return false;
     }
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "You are offline",
+        text2: "Connect to the internet to link Google Drive.",
+      });
+      return false;
+    }
     setIsConnecting(true);
     try {
       const newTokens = await connectGoogleDrive(appUserId);
@@ -113,6 +134,7 @@ export function useGoogleDrive() {
       let statusSyncError = "";
       try {
         const statusChanged = await syncGoogleDriveConnectionStatus(true, newTokens.email);
+        lastSyncedStatusByUser.set(appUserId, `true:${newTokens.email || ""}`);
         if (statusChanged) {
           await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
         }
@@ -139,20 +161,26 @@ export function useGoogleDrive() {
     } finally {
       setIsConnecting(false);
     }
-  }, [appUserId, queryClient]);
+  }, [appUserId, isOffline, queryClient]);
 
   const disconnect = useCallback(async () => {
     if (!appUserId) return;
     await clearDriveTokens(appUserId);
     setTokens(null);
     let statusSynced = true;
-    try {
-      const statusChanged = await syncGoogleDriveConnectionStatus(false, null);
-      if (statusChanged) {
-        await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
-      }
-    } catch {
+    if (isOffline) {
+      lastSyncedStatusByUser.delete(appUserId);
       statusSynced = false;
+    } else {
+      try {
+        const statusChanged = await syncGoogleDriveConnectionStatus(false, null);
+        lastSyncedStatusByUser.set(appUserId, "false:");
+        if (statusChanged) {
+          await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
+        }
+      } catch {
+        statusSynced = false;
+      }
     }
     Toast.show({
       type: statusSynced ? "info" : "error",
@@ -161,7 +189,7 @@ export function useGoogleDrive() {
         ? "Your account was unlinked from UniCompanion."
         : "Disconnected on this device, but Course Hub status could not sync. Check your connection.",
     });
-  }, [appUserId, queryClient]);
+  }, [appUserId, isOffline, queryClient]);
 
   const ensureConnected = useCallback(async (): Promise<boolean> => {
     if (
