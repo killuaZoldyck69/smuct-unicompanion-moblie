@@ -23,6 +23,7 @@ const RatingStars = ({ rating }: { rating: number }) => (
 
 interface ReviewMetricsCardProps {
   isTeacher?: boolean;
+  canConfigure?: boolean;
   isReviewOpen: boolean;
   averageRating: number;
   totalReviews: number;
@@ -33,6 +34,7 @@ interface ReviewMetricsCardProps {
 export const ReviewMetricsCard: React.FC<ReviewMetricsCardProps> = React.memo(
   ({
     isTeacher = false,
+    canConfigure = isTeacher,
     isReviewOpen,
     averageRating,
     totalReviews,
@@ -58,8 +60,8 @@ export const ReviewMetricsCard: React.FC<ReviewMetricsCardProps> = React.memo(
             </View>
           </View>
 
-          {/* Only TEACHER can active review and configure questions */}
-          {isTeacher && (
+          {/* Only active TEACHER can configure review settings & questions */}
+          {canConfigure && (
             <TouchableOpacity
               style={styles.settingsBtn}
               onPress={onOpenSettings}

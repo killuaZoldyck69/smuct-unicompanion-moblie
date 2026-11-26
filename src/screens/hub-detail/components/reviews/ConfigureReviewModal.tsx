@@ -9,15 +9,18 @@ import {
   ScrollView,
   Switch,
   ActivityIndicator,
-  Platform,
-  KeyboardAvoidingView,
-  Dimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import {
+  MAX_REVIEW_QUESTION_LENGTH,
+  MAX_REVIEW_QUESTIONS,
+} from "./reviews-logic";
 import { fontFamily } from "./types";
-
-const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 interface ConfigureReviewModalProps {
   isVisible: boolean;
@@ -57,8 +60,10 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
         animationType="slide"
         transparent={true}
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={onClose}
       >
+        <ExpoStatusBar style="light" />
         <View
           style={[
             styles.modalBackdrop,
@@ -72,8 +77,8 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
             onPress={isSaving ? undefined : onClose}
           />
 
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+          <ModalKeyboardAvoidingView
+            enabled={isVisible}
             style={styles.keyboardWrap}
           >
             <View
@@ -126,7 +131,9 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
 
                 {/* Custom Evaluation Questions Section */}
                 <View style={{ marginTop: 20 }}>
-                  <Text style={styles.inputLabel}>Optional Evaluation Questions</Text>
+                  <Text style={styles.inputLabel}>
+                    Optional Evaluation Questions ({customQuestions.length}/{MAX_REVIEW_QUESTIONS})
+                  </Text>
                   <Text style={styles.settingsSectionSubtitle}>
                     Add specific questions for students. Questions are optional for students to answer.
                   </Text>
@@ -156,6 +163,7 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
                       placeholderTextColor="#94a3b8"
                       value={newQuestionText}
                       onChangeText={setNewQuestionText}
+                      maxLength={MAX_REVIEW_QUESTION_LENGTH}
                       onSubmitEditing={onAddQuestion}
                       returnKeyType="done"
                     />
@@ -186,8 +194,11 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
                 </TouchableOpacity>
               </View>
             </View>
-          </KeyboardAvoidingView>
+          </ModalKeyboardAvoidingView>
         </View>
+        {isVisible && (
+          <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+        )}
       </Modal>
     );
   }

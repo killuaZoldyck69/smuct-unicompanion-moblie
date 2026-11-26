@@ -87,15 +87,15 @@ export interface CreateAnnouncementInput {
 
 export interface SubmitReviewInput {
   rating: number;
-  comment?: string;
+  comment?: string | null;
   isAnonymous?: boolean;
-  answers?: any;
+  answers?: Record<string, string> | null;
 }
 
 export interface EditReviewInput {
   rating?: number;
-  comment?: string;
-  answers?: any;
+  comment?: string | null;
+  answers?: Record<string, string> | null;
 }
 
 
@@ -546,8 +546,11 @@ export const deleteAnnouncementComment = async (
 export const deleteAnnouncementCommentAPI = deleteAnnouncementComment;
 
 // Reviews
-export const getReviews = async (hubId: string) => {
-  const res = await api.get(`/hubs/${hubId}/reviews`);
+export const getReviews = async (hubId: string, signal?: AbortSignal) => {
+  const res = await api.get(`/hubs/${hubId}/reviews`, {
+    signal,
+    timeout: HUB_API_TIMEOUT_MS,
+  });
   return res.data?.data || { reviews: [], totalReviews: 0, averageRating: 0 };
 };
 export const getReviewsAPI = getReviews;
@@ -556,7 +559,9 @@ export const updateReviewSettings = async (
   hubId: string,
   data: { isReviewOpen: boolean; reviewQuestions: string[] },
 ) => {
-  const res = await api.patch(`/hubs/${hubId}/review-settings`, data);
+  const res = await api.patch(`/hubs/${hubId}/review-settings`, data, {
+    timeout: HUB_API_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
 export const updateReviewSettingsAPI = updateReviewSettings;
@@ -565,7 +570,9 @@ export const submitReview = async (
   hubId: string,
   data: SubmitReviewInput,
 ) => {
-  const res = await api.post(`/hubs/${hubId}/reviews`, data);
+  const res = await api.post(`/hubs/${hubId}/reviews`, data, {
+    timeout: HUB_API_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
 export const submitReviewAPI = submitReview;
@@ -574,13 +581,17 @@ export const editReview = async (
   hubId: string,
   data: EditReviewInput,
 ) => {
-  const res = await api.patch(`/hubs/${hubId}/reviews`, data);
+  const res = await api.patch(`/hubs/${hubId}/reviews`, data, {
+    timeout: HUB_API_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
 export const editReviewAPI = editReview;
 
 export const deleteReview = async (hubId: string) => {
-  const res = await api.delete(`/hubs/${hubId}/reviews`);
+  const res = await api.delete(`/hubs/${hubId}/reviews`, {
+    timeout: HUB_API_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
 export const deleteReviewAPI = deleteReview;

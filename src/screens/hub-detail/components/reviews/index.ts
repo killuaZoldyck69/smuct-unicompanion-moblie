@@ -1,4 +1,5 @@
 export * from "./types";
+export * from "./reviews-logic";
 export * from "./useReviewTab";
 export * from "./ReviewMetricsCard";
 export * from "./MyReviewCard";

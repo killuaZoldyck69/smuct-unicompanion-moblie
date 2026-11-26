@@ -62,6 +62,10 @@ export interface ReviewsDataResponse {
 export interface ReviewTabProps {
   hubId: string;
   isTeacher?: boolean;
+  isAdmin?: boolean;
+  isArchived?: boolean;
+  myRole?: string;
+  readOnly?: boolean;
   canManage: boolean;
   canSubmit: boolean;
   currentUserId?: string;

@@ -7,7 +7,11 @@ import {
   TouchableOpacity,
   ActivityIndicator,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
 import { BENTO, fontFamily } from "./types";
 
 interface DeleteReviewModalProps {
@@ -19,6 +23,7 @@ interface DeleteReviewModalProps {
 
 export const DeleteReviewModal: React.FC<DeleteReviewModalProps> = React.memo(
   ({ isVisible, isDeleting, onClose, onDelete }) => {
+    const insets = useSafeAreaInsets();
     if (!isVisible) return null;
 
     return (
@@ -27,8 +32,10 @@ export const DeleteReviewModal: React.FC<DeleteReviewModalProps> = React.memo(
         animationType="fade"
         transparent={true}
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={onClose}
       >
+        <ExpoStatusBar style="light" />
         <View style={styles.modalBackdropCentered}>
           <TouchableOpacity
             style={styles.backdropTap}
@@ -70,6 +77,9 @@ export const DeleteReviewModal: React.FC<DeleteReviewModalProps> = React.memo(
             </View>
           </View>
         </View>
+        {isVisible && (
+          <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+        )}
       </Modal>
     );
   }

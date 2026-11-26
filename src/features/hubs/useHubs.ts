@@ -503,10 +503,11 @@ export const useDeleteAnnouncementComment = (hubId: string) => {
 
 // --- Reviews Hooks ---
 export const useReviews = (hubId: string) => {
+  const { isAuthenticated } = useCurrentUser();
   return useQuery({
     queryKey: ["reviews", hubId],
-    queryFn: () => getReviewsAPI(hubId),
-    enabled: !!hubId,
+    queryFn: ({ signal }) => getReviewsAPI(hubId, signal),
+    enabled: isAuthenticated && !!hubId,
   });
 };
 

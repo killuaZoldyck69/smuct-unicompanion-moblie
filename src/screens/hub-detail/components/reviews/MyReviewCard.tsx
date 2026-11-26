@@ -1,43 +1,20 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Feather, Ionicons } from "@expo/vector-icons";
+import { getReviewQuestionLabel } from "./reviews-logic";
 import { BENTO, fontFamily, RATING_LABELS, ReviewItem } from "./types";
 
 interface MyReviewCardProps {
   myReview: ReviewItem;
   reviewQuestions?: string[];
+  canEdit?: boolean;
+  canDelete?: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }
 
-const getQuestionLabel = (key: string, index: number, questions?: string[]): string => {
-  const trimmed = String(key).trim();
-  let num = index + 1;
-  let text = "";
-
-  if (/^\d+$/.test(trimmed)) {
-    const idx = parseInt(trimmed, 10);
-    num = idx + 1;
-    if (questions && questions[idx]) {
-      text = questions[idx].trim();
-    }
-  } else {
-    text = trimmed;
-  }
-
-  if (/^q\d+[:.\s-]/i.test(text)) {
-    return text;
-  }
-
-  if (text && !/^question\s*\d+$/i.test(text)) {
-    return `Q${num}: ${text}`;
-  }
-
-  return `Q${num}`;
-};
-
 export const MyReviewCard: React.FC<MyReviewCardProps> = React.memo(
-  ({ myReview, reviewQuestions, onEdit, onDelete }) => {
+  ({ myReview, reviewQuestions, canEdit = true, canDelete = true, onEdit, onDelete }) => {
     return (
       <View style={styles.card}>
         <View style={styles.header}>
@@ -55,16 +32,18 @@ export const MyReviewCard: React.FC<MyReviewCardProps> = React.memo(
           </View>
 
           {/* Delete Action Button */}
-          <View style={styles.actions}>
-            <TouchableOpacity
-              style={[styles.actionIconButton, styles.deleteIconButton]}
-              onPress={onDelete}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Delete Review"
-            >
-              <Feather name="trash-2" size={14} color="#ef4444" />
-            </TouchableOpacity>
-          </View>
+          {canDelete && (
+            <View style={styles.actions}>
+              <TouchableOpacity
+                style={[styles.actionIconButton, styles.deleteIconButton]}
+                onPress={onDelete}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Delete Review"
+              >
+                <Feather name="trash-2" size={14} color="#ef4444" />
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
         {/* Rating Stars & Title */}
@@ -94,7 +73,7 @@ export const MyReviewCard: React.FC<MyReviewCardProps> = React.memo(
           <View style={styles.answersBox}>
             {Object.entries(myReview.answers).map(([key, a], idx) => {
               if (a === null || a === undefined || String(a).trim() === "") return null;
-              const questionText = getQuestionLabel(key, idx, reviewQuestions);
+              const questionText = getReviewQuestionLabel(key, idx, reviewQuestions);
               return (
                 <View key={key || idx} style={styles.answerItem}>
                   <Text style={styles.answerQuestion}>{questionText}</Text>
@@ -119,9 +98,11 @@ export const MyReviewCard: React.FC<MyReviewCardProps> = React.memo(
                   year: "numeric",
                 })}`}
           </Text>
-          <TouchableOpacity onPress={onEdit}>
-            <Text style={styles.editLinkText}>Edit feedback</Text>
-          </TouchableOpacity>
+          {canEdit && (
+            <TouchableOpacity onPress={onEdit}>
+              <Text style={styles.editLinkText}>Edit feedback</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     );

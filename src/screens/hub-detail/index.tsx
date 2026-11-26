@@ -641,8 +641,12 @@ export function HubDetail({ hubId }: HubDetailProps) {
           <ReviewTab
             hubId={hubId}
             isTeacher={isTeacher}
-            canManage={!isAdmin && isTeacher}
-            canSubmit={!isTeacher && !isAdmin}
+            isAdmin={isAdmin}
+            isArchived={isArchived}
+            myRole={myRole}
+            readOnly={isAdmin || isArchived}
+            canManage={!isAdmin && !isArchived && isTeacher}
+            canSubmit={!isTeacher && !isAdmin && !isArchived}
             currentUserId={myUserId}
           />
         )}

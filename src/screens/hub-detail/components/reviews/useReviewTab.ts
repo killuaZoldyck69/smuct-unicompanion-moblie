@@ -1,5 +1,4 @@
-import { useState, useMemo, useCallback } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useState, useMemo, useCallback, useRef } from "react";
 import Toast from "react-native-toast-message";
 
 import {
@@ -9,17 +8,31 @@ import {
   useDeleteReview,
   useUpdateReviewSettings,
 } from "@/features/hubs/useHubs";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { ReviewItem, ReviewsDataResponse } from "./types";
+import {
+  buildReviewSubmissionPayload,
+  MAX_REVIEW_QUESTIONS,
+  sanitizeCustomQuestionsDraft,
+} from "./reviews-logic";
 
 interface UseReviewTabProps {
   hubId: string;
-  isTeacher?: boolean;
 }
 
-export function useReviewTab({ hubId, isTeacher = false }: UseReviewTabProps) {
-  const queryClient = useQueryClient();
+export function useReviewTab({ hubId }: UseReviewTabProps) {
+  const { isOffline } = useNetworkStatus();
+  const inFlightRef = useRef(false);
 
-  const { data: rawReviewsData, isLoading, isRefetching } = useReviews(hubId);
+  const {
+    data: rawReviewsData,
+    isLoading,
+    isError,
+    error,
+    isRefetching,
+    refetch,
+  } = useReviews(hubId);
   const reviewsData = rawReviewsData as ReviewsDataResponse | undefined;
 
   const submitMutation = useSubmitReview(hubId);
@@ -43,9 +56,10 @@ export function useReviewTab({ hubId, isTeacher = false }: UseReviewTabProps) {
   // Delete Confirmation Modal
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
 
-  const allReviews: ReviewItem[] = Array.isArray(reviewsData?.reviews)
-    ? reviewsData.reviews
-    : [];
+  const allReviews: ReviewItem[] = useMemo(
+    () => (Array.isArray(reviewsData?.reviews) ? reviewsData.reviews : []),
+    [reviewsData?.reviews],
+  );
   const averageRating = reviewsData?.averageRating || 0;
   const totalReviews = reviewsData?.totalReviews || 0;
   const ratingDistribution = reviewsData?.ratingDistribution || {
@@ -55,28 +69,39 @@ export function useReviewTab({ hubId, isTeacher = false }: UseReviewTabProps) {
     4: 0,
     5: 0,
   };
-  const isReviewOpen = !!reviewsData?.isReviewOpen;
-  const reviewQuestions: string[] = Array.isArray(reviewsData?.reviewQuestions)
-    ? reviewsData.reviewQuestions
-    : [];
-  const hasSubmitted = !!reviewsData?.hasSubmitted;
+  const isReviewOpen = Boolean(reviewsData?.isReviewOpen);
+  const reviewQuestions: string[] = useMemo(
+    () =>
+      Array.isArray(reviewsData?.reviewQuestions)
+        ? reviewsData.reviewQuestions
+        : [],
+    [reviewsData?.reviewQuestions],
+  );
+  const hasSubmitted = Boolean(reviewsData?.hasSubmitted);
   const myReview = reviewsData?.myReview || null;
 
-  // Filter out the student's own review so the peer feed shows other feedback without duplication
   const otherReviews = useMemo(() => {
     if (!myReview) return allReviews;
     return allReviews.filter((r) => r.id !== myReview.id);
   }, [allReviews, myReview]);
 
-  // Pull to refresh
   const handleRefresh = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ["reviews", hubId] });
-  }, [queryClient, hubId]);
+    if (isOffline) {
+      Toast.show({
+        type: "info",
+        text1: "You are offline",
+        text2: "Reconnect to refresh course evaluations.",
+      });
+      return;
+    }
+    void refetch();
+  }, [isOffline, refetch]);
 
   // Teacher settings handlers
   const handleOpenSettingsModal = useCallback(() => {
     setSettingsOpen(isReviewOpen);
     setCustomQuestions([...reviewQuestions]);
+    setNewQuestionText("");
     setIsSettingsModalVisible(true);
   }, [isReviewOpen, reviewQuestions]);
 
@@ -87,35 +112,61 @@ export function useReviewTab({ hubId, isTeacher = false }: UseReviewTabProps) {
   }, [settingsMutation.isPending]);
 
   const handleSaveSettings = useCallback(() => {
+    if (settingsMutation.isPending || inFlightRef.current) return;
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "No Internet Connection",
+        text2: "Reconnect before updating evaluation settings.",
+      });
+      return;
+    }
+
+    const sanitizedQuestions = sanitizeCustomQuestionsDraft(
+      customQuestions,
+      newQuestionText,
+    );
+
+    inFlightRef.current = true;
     settingsMutation.mutate(
       {
         isReviewOpen: settingsOpen,
-        reviewQuestions: customQuestions
-          .map((q) => q.trim())
-          .filter((q) => q.length > 0),
+        reviewQuestions: sanitizedQuestions,
       },
       {
         onSuccess: () => {
+          setNewQuestionText("");
           setIsSettingsModalVisible(false);
           Toast.show({ type: "success", text1: "Review Settings Updated" });
         },
-        onError: (err: any) => {
+        onError: (err: unknown) => {
           Toast.show({
             type: "error",
             text1: "Failed to update settings",
-            text2: err.response?.data?.message || err.message,
+            text2: extractApiErrorMessage(err, "Could not update evaluation settings."),
           });
         },
-      }
+        onSettled: () => {
+          inFlightRef.current = false;
+        },
+      },
     );
-  }, [settingsMutation, settingsOpen, customQuestions]);
+  }, [settingsMutation, isOffline, settingsOpen, customQuestions, newQuestionText]);
 
   const handleAddQuestion = useCallback(() => {
     const trimmed = newQuestionText.trim();
     if (!trimmed) return;
-    setCustomQuestions((prev) => [...prev, trimmed]);
+    if (customQuestions.length >= MAX_REVIEW_QUESTIONS) {
+      Toast.show({
+        type: "error",
+        text1: `Maximum ${MAX_REVIEW_QUESTIONS} questions`,
+        text2: `You can configure up to ${MAX_REVIEW_QUESTIONS} evaluation questions.`,
+      });
+      return;
+    }
+    setCustomQuestions((prev) => sanitizeCustomQuestionsDraft(prev, trimmed));
     setNewQuestionText("");
-  }, [newQuestionText]);
+  }, [newQuestionText, customQuestions.length]);
 
   const handleRemoveQuestion = useCallback((idx: number) => {
     setCustomQuestions((prev) => prev.filter((_, i) => i !== idx));
@@ -145,8 +196,8 @@ export function useReviewTab({ hubId, isTeacher = false }: UseReviewTabProps) {
     setComment(myReview.comment || "");
     setAnswers(
       myReview.answers && typeof myReview.answers === "object"
-        ? { ...myReview.answers }
-        : {}
+        ? { ...(myReview.answers as Record<string, string>) }
+        : {},
     );
     setIsSubmitModalVisible(true);
   }, [myReview]);
@@ -158,29 +209,37 @@ export function useReviewTab({ hubId, isTeacher = false }: UseReviewTabProps) {
   }, [submitMutation.isPending, editMutation.isPending]);
 
   const handleSubmitOrEditReview = useCallback(() => {
-    if (rating < 1 || rating > 5) {
-      Toast.show({ type: "error", text1: "Please select a star rating (1 to 5)" });
+    if (submitMutation.isPending || editMutation.isPending || inFlightRef.current) {
       return;
     }
 
-    const sanitizedComment = comment.trim() || undefined;
-    const cleanAnswers: Record<string, string> = {};
-    if (answers && typeof answers === "object") {
-      Object.entries(answers).forEach(([k, v]) => {
-        const valStr = String(v ?? "").trim();
-        if (valStr.length > 0) {
-          cleanAnswers[k] = valStr;
-        }
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "No Internet Connection",
+        text2: "Reconnect to submit or update your evaluation.",
       });
+      return;
     }
-    const sanitizedAnswers = Object.keys(cleanAnswers).length > 0 ? cleanAnswers : undefined;
+
+    const built = buildReviewSubmissionPayload({
+      rating,
+      comment,
+      answers,
+      isEditMode,
+    });
+    if (!built.ok) {
+      Toast.show({ type: "error", text1: built.message });
+      return;
+    }
 
     if (isEditMode) {
+      inFlightRef.current = true;
       editMutation.mutate(
         {
-          rating,
-          comment: sanitizedComment,
-          answers: sanitizedAnswers,
+          rating: built.payload.rating,
+          comment: built.payload.comment,
+          answers: built.payload.answers,
         },
         {
           onSuccess: () => {
@@ -191,54 +250,84 @@ export function useReviewTab({ hubId, isTeacher = false }: UseReviewTabProps) {
               text2: "Your evaluation has been updated successfully.",
             });
           },
-          onError: (err: any) => {
+          onError: (err: unknown) => {
             Toast.show({
               type: "error",
               text1: "Update Failed",
-              text2: err.response?.data?.message || err.message,
+              text2: extractApiErrorMessage(err, "Failed to update evaluation."),
             });
           },
-        }
-      );
-    } else {
-      if (hasSubmitted || myReview) {
-        Toast.show({
-          type: "error",
-          text1: "Already Submitted",
-          text2: "You can only submit one evaluation per course. You can edit your existing evaluation.",
-        });
-        setIsSubmitModalVisible(false);
-        return;
-      }
-      submitMutation.mutate(
-        {
-          rating,
-          comment: sanitizedComment,
-          isAnonymous: true,
-          answers: sanitizedAnswers,
+          onSettled: () => {
+            inFlightRef.current = false;
+          },
         },
-        {
-          onSuccess: () => {
-            setIsSubmitModalVisible(false);
-            Toast.show({
-              type: "success",
-              text1: "Review Submitted Anonymously",
-              text2: "Thank you for your academic evaluation!",
-            });
-          },
-          onError: (err: any) => {
-            Toast.show({
-              type: "error",
-              text1: "Submission Failed",
-              text2: err.response?.data?.message || err.message,
-            });
-          },
-        }
       );
+      return;
     }
-  }, [rating, comment, answers, isEditMode, editMutation, submitMutation, hasSubmitted, myReview]);
+
+    if (hasSubmitted || myReview) {
+      Toast.show({
+        type: "error",
+        text1: "Already Submitted",
+        text2: "You can only submit one evaluation per course. You can edit your existing evaluation.",
+      });
+      setIsSubmitModalVisible(false);
+      return;
+    }
+
+    inFlightRef.current = true;
+    submitMutation.mutate(
+      {
+        rating: built.payload.rating,
+        comment: built.payload.comment,
+        isAnonymous: true,
+        answers: built.payload.answers,
+      },
+      {
+        onSuccess: () => {
+          setIsSubmitModalVisible(false);
+          Toast.show({
+            type: "success",
+            text1: "Review Submitted Anonymously",
+            text2: "Thank you for your academic evaluation!",
+          });
+        },
+        onError: (err: unknown) => {
+          Toast.show({
+            type: "error",
+            text1: "Submission Failed",
+            text2: extractApiErrorMessage(err, "Failed to submit evaluation."),
+          });
+        },
+        onSettled: () => {
+          inFlightRef.current = false;
+        },
+      },
+    );
+  }, [
+    isOffline,
+    rating,
+    comment,
+    answers,
+    isEditMode,
+    editMutation,
+    submitMutation,
+    hasSubmitted,
+    myReview,
+  ]);
 
   const handleDeleteReview = useCallback(() => {
+    if (deleteMutation.isPending || inFlightRef.current) return;
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "No Internet Connection",
+        text2: "Reconnect before deleting your review.",
+      });
+      return;
+    }
+
+    inFlightRef.current = true;
     deleteMutation.mutate(undefined, {
       onSuccess: () => {
         setIsDeleteModalVisible(false);
@@ -248,15 +337,18 @@ export function useReviewTab({ hubId, isTeacher = false }: UseReviewTabProps) {
           text2: "Your evaluation has been removed.",
         });
       },
-      onError: (err: any) => {
+      onError: (err: unknown) => {
         Toast.show({
           type: "error",
           text1: "Deletion Failed",
-          text2: err.response?.data?.message || err.message,
+          text2: extractApiErrorMessage(err, "Failed to delete evaluation."),
         });
       },
+      onSettled: () => {
+        inFlightRef.current = false;
+      },
     });
-  }, [deleteMutation]);
+  }, [deleteMutation, isOffline]);
 
   const isFormSubmitting = submitMutation.isPending || editMutation.isPending;
 
@@ -271,6 +363,9 @@ export function useReviewTab({ hubId, isTeacher = false }: UseReviewTabProps) {
     hasSubmitted,
     myReview,
     isLoading,
+    isError,
+    error,
+    isOffline,
     isRefetching,
     handleRefresh,
 

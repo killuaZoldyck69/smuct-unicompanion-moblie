@@ -8,15 +8,18 @@ import {
   TextInput,
   ScrollView,
   ActivityIndicator,
-  Platform,
-  KeyboardAvoidingView,
-  Dimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather, Ionicons } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import {
+  MAX_REVIEW_ANSWER_LENGTH,
+  MAX_REVIEW_COMMENT_LENGTH,
+} from "./reviews-logic";
 import { fontFamily, RATING_LABELS } from "./types";
-
-const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 interface ReviewFormModalProps {
   isVisible: boolean;
@@ -58,8 +61,10 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = React.memo(
         animationType="slide"
         transparent={true}
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={onClose}
       >
+        <ExpoStatusBar style="light" />
         <View
           style={[
             styles.modalBackdrop,
@@ -73,8 +78,8 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = React.memo(
             onPress={isSubmitting ? undefined : onClose}
           />
 
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+          <ModalKeyboardAvoidingView
+            enabled={isVisible}
             style={styles.keyboardWrap}
           >
             <View
@@ -153,6 +158,7 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = React.memo(
                   placeholderTextColor="#94a3b8"
                   value={comment}
                   onChangeText={setComment}
+                  maxLength={MAX_REVIEW_COMMENT_LENGTH}
                   multiline
                 />
 
@@ -179,6 +185,7 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = React.memo(
                           style={styles.input}
                           placeholder="Your answer (optional)..."
                           placeholderTextColor="#94a3b8"
+                          maxLength={MAX_REVIEW_ANSWER_LENGTH}
                           value={answers[String(idx)] ?? answers[idx] ?? answers[q] ?? ""}
                           onChangeText={(val) =>
                             setAnswers((prev) => {
@@ -213,8 +220,11 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = React.memo(
                 </TouchableOpacity>
               </View>
             </View>
-          </KeyboardAvoidingView>
+          </ModalKeyboardAvoidingView>
         </View>
+        {isVisible && (
+          <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+        )}
       </Modal>
     );
   }

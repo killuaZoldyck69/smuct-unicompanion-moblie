@@ -204,13 +204,13 @@ export interface CreateAnnouncementInput {
 
 export interface SubmitReviewInput {
   rating: number;
-  comment?: string;
+  comment?: string | null;
   isAnonymous?: boolean;
-  answers?: any;
+  answers?: Record<string, string> | null;
 }
 
 export interface EditReviewInput {
   rating?: number;
-  comment?: string;
-  answers?: any;
+  comment?: string | null;
+  answers?: Record<string, string> | null;
 }
