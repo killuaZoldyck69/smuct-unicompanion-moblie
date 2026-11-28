@@ -1,0 +1,45 @@
+import React, { useEffect } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import { colors } from "@/theme/colors";
+import { fontFamily } from "@/theme/typography";
+
+WebBrowser.maybeCompleteAuthSession();
+
+export default function GoogleDriveOAuthCallbackScreen() {
+  const router = useRouter();
+
+  useEffect(() => {
+    WebBrowser.maybeCompleteAuthSession();
+    const timer = setTimeout(() => {
+      router.replace("/(tabs)/hubs");
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [router]);
+
+  return (
+    <View style={styles.container}>
+      <ActivityIndicator size="large" color={colors.navyDeep} />
+      <Text style={styles.label}>Completing Google Drive connection...</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.homeBackground,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 12,
+  },
+  label: {
+    fontFamily,
+    fontSize: 14,
+    fontWeight: "600",
+    color: colors.slate600,
+    textAlign: "center",
+  },
+});

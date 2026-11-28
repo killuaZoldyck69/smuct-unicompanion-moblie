@@ -28,3 +28,39 @@ test("P1-4: StudentSubmissionView online helper communicates unlisted Google Dri
     /Uploaded files are shared via an unlisted Google Drive link so your instructor can view them\./,
   );
 });
+
+test("Google Drive backend OAuth relay, deep-link callback route, and persistent restore stay wired", () => {
+  const driveSrc = readMobileFile("src/services/google-drive-service.ts");
+  for (const token of [
+    'Linking.createURL("oauth/google-drive")',
+    "/google-drive/auth-url",
+    "/google-drive/access-token",
+    "/google-drive/connection",
+    "restoreDriveConnection",
+    "disconnectGoogleDrive",
+  ]) {
+    assert.equal(
+      driveSrc.includes(token),
+      true,
+      `Expected ${token} in google-drive-service.ts`,
+    );
+  }
+  assert.equal(driveSrc.includes("response_type=token"), false);
+
+  const hookSrc = readMobileFile("src/hooks/use-google-drive.ts");
+  for (const token of [
+    "restoreDriveConnection",
+    "disconnectGoogleDrive",
+    "notifyDriveListeners",
+    "lastSyncedStatusByUser",
+  ]) {
+    assert.equal(
+      hookSrc.includes(token),
+      true,
+      `Expected ${token} in use-google-drive.ts`,
+    );
+  }
+
+  const callbackRouteSrc = readMobileFile("src/app/oauth/google-drive.tsx");
+  assert.equal(callbackRouteSrc.includes("maybeCompleteAuthSession"), true);
+});

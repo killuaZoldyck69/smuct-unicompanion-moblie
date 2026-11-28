@@ -133,6 +133,7 @@ export const NotificationBell = React.memo(function NotificationBell({
             loop
             resizeMode="contain"
             style={{ width: catSize, height: catSize }}
+            webStyle={{ width: catSize, height: catSize }}
             onAnimationLoaded={startBadgeCycle}
             onAnimationLoop={startBadgeCycle}
           />

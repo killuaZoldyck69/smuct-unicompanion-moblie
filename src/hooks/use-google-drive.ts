@@ -4,11 +4,12 @@ import Toast from "react-native-toast-message";
 import {
   getStoredDriveTokens,
   connectGoogleDrive,
-  clearDriveTokens,
+  disconnectGoogleDrive,
+  restoreDriveConnection,
   uploadFileToGoogleDrive,
   deleteGoogleDriveFile,
   ensureValidAccessToken,
-  getGoogleClientId,
+  isGoogleDriveConfigured,
   GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
   type GoogleDriveTokens,
   type GoogleDriveUploadedFile,
@@ -20,6 +21,21 @@ import { syncGoogleDriveConnectionStatus } from "@/services/user-service";
 // Deduplicates mount-time Drive status syncs across multiple mounted modals.
 const lastSyncedStatusByUser = new Map<string, string>();
 const inFlightSyncByUser = new Map<string, Promise<void>>();
+const driveListenersByUser = new Map<
+  string,
+  Set<(tokens: GoogleDriveTokens | null) => void>
+>();
+
+function notifyDriveListeners(
+  appUserId: string,
+  tokens: GoogleDriveTokens | null,
+): void {
+  const listeners = driveListenersByUser.get(appUserId);
+  if (!listeners) return;
+  for (const listener of listeners) {
+    listener(tokens);
+  }
+}
 
 export interface StagedUploadFile {
   uri: string;
@@ -53,6 +69,25 @@ export function useGoogleDrive() {
   const [isUploading, setIsUploading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!appUserId) return;
+    let listeners = driveListenersByUser.get(appUserId);
+    if (!listeners) {
+      listeners = new Set();
+      driveListenersByUser.set(appUserId, listeners);
+    }
+    const listener = (nextTokens: GoogleDriveTokens | null) => {
+      setTokens(nextTokens);
+    };
+    listeners.add(listener);
+    return () => {
+      listeners?.delete(listener);
+      if (listeners && listeners.size === 0) {
+        driveListenersByUser.delete(appUserId);
+      }
+    };
+  }, [appUserId]);
+
   const loadTokens = useCallback(async () => {
     if (!appUserId) {
       setTokens(null);
@@ -62,8 +97,14 @@ export function useGoogleDrive() {
 
     setIsLoading(true);
     try {
-      const stored = await getStoredDriveTokens(appUserId);
+      const stored = isOffline
+        ? await getStoredDriveTokens(appUserId)
+        : await restoreDriveConnection(appUserId).catch(() =>
+            getStoredDriveTokens(appUserId),
+          );
       setTokens(stored);
+      notifyDriveListeners(appUserId, stored);
+
       const isConnected = Boolean(
         stored?.accessToken &&
           stored.expiresAt > Date.now() + GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
@@ -130,32 +171,23 @@ export function useGoogleDrive() {
     try {
       const newTokens = await connectGoogleDrive(appUserId);
       setTokens(newTokens);
-      let statusSynced = true;
-      let statusSyncError = "";
-      try {
-        const statusChanged = await syncGoogleDriveConnectionStatus(true, newTokens.email);
-        lastSyncedStatusByUser.set(appUserId, `true:${newTokens.email || ""}`);
-        if (statusChanged) {
-          await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
-        }
-      } catch (err) {
-        statusSynced = false;
-        statusSyncError =
-          err instanceof Error ? ` ${err.message}` : "";
-      }
+      notifyDriveListeners(appUserId, newTokens);
+      lastSyncedStatusByUser.set(appUserId, `true:${newTokens.email || ""}`);
+      await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
+
       Toast.show({
-        type: statusSynced ? "success" : "info",
+        type: "success",
         text1: "Google Drive Connected",
-        text2: statusSynced
-          ? `Linked to ${newTokens.email || "your Google Account"}.`
-          : `Drive is linked on this device, but Course Hub status could not sync.${statusSyncError}`,
+        text2: `Linked to ${newTokens.email || "your Google Account"}.`,
       });
       return true;
-    } catch (err: any) {
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Could not link Google Drive.";
       Toast.show({
         type: "error",
         text1: "Connection Failed",
-        text2: err?.message || "Could not link Google Drive.",
+        text2: msg,
       });
       return false;
     } finally {
@@ -165,33 +197,44 @@ export function useGoogleDrive() {
 
   const disconnect = useCallback(async () => {
     if (!appUserId) return;
-    await clearDriveTokens(appUserId);
-    setTokens(null);
-    let statusSynced = true;
     if (isOffline) {
-      lastSyncedStatusByUser.delete(appUserId);
-      statusSynced = false;
-    } else {
-      try {
-        const statusChanged = await syncGoogleDriveConnectionStatus(false, null);
-        lastSyncedStatusByUser.set(appUserId, "false:");
-        if (statusChanged) {
-          await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
-        }
-      } catch {
-        statusSynced = false;
-      }
+      Toast.show({
+        type: "error",
+        text1: "You are offline",
+        text2: "Reconnect to disconnect Google Drive from your account.",
+      });
+      return;
     }
-    Toast.show({
-      type: statusSynced ? "info" : "error",
-      text1: "Google Drive Disconnected",
-      text2: statusSynced
-        ? "Your account was unlinked from UniCompanion."
-        : "Disconnected on this device, but Course Hub status could not sync. Check your connection.",
-    });
+
+    try {
+      await disconnectGoogleDrive(appUserId);
+      setTokens(null);
+      notifyDriveListeners(appUserId, null);
+      lastSyncedStatusByUser.set(appUserId, "false:");
+      await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
+
+      Toast.show({
+        type: "info",
+        text1: "Google Drive Disconnected",
+        text2: "Your account was unlinked from UniCompanion.",
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Could not unlink Google Drive. Please try again.";
+      Toast.show({
+        type: "error",
+        text1: "Disconnect Failed",
+        text2: msg,
+      });
+    }
   }, [appUserId, isOffline, queryClient]);
 
   const ensureConnected = useCallback(async (): Promise<boolean> => {
+    if (!appUserId) {
+      return connect();
+    }
     if (
       tokens &&
       tokens.appUserId === appUserId &&
@@ -200,14 +243,28 @@ export function useGoogleDrive() {
     ) {
       return true;
     }
+
+    if (!isOffline) {
+      try {
+        const restored = await restoreDriveConnection(appUserId);
+        if (restored?.accessToken) {
+          setTokens(restored);
+          notifyDriveListeners(appUserId, restored);
+          return true;
+        }
+      } catch {
+        // Fall through to interactive OAuth connect if refresh failed.
+      }
+    }
+
     return connect();
-  }, [appUserId, connect, tokens]);
+  }, [appUserId, connect, isOffline, tokens]);
 
   const uploadFiles = useCallback(
     async (
       files: StagedUploadFile[],
       optionsOrProgress?: ((text: string) => void) | UploadFilesOptions,
-      legacyFolderPath?: string[]
+      legacyFolderPath?: string[],
     ): Promise<GoogleDriveAttachmentResult[]> => {
       let onProgressUpdate: ((text: string) => void) | undefined;
       let folderPath: string[] | undefined;
@@ -222,7 +279,9 @@ export function useGoogleDrive() {
 
       if (!files || files.length === 0) return [];
       if (!appUserId) {
-        throw new Error("Sign in to UniCompanion before uploading Course Hub files.");
+        throw new Error(
+          "Sign in to UniCompanion before uploading Course Hub files.",
+        );
       }
 
       setIsUploading(true);
@@ -231,25 +290,27 @@ export function useGoogleDrive() {
       try {
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
-          const fileCounter = files.length > 1 ? `(${i + 1}/${files.length}) ` : "";
+          const fileCounter =
+            files.length > 1 ? `(${i + 1}/${files.length}) ` : "";
           const progressMsg = `Uploading ${fileCounter}"${file.name}" to Google Drive...`;
 
           setStatusMessage(progressMsg);
           onProgressUpdate?.(progressMsg);
 
-          const uploaded: GoogleDriveUploadedFile = await uploadFileToGoogleDrive({
-            appUserId,
-            uri: file.uri,
-            name: file.name,
-            mimeType: file.mimeType,
-            size: file.size,
-            folderPath,
-            onProgress: (step) => {
-              const fullStep = `${fileCounter}${step}`;
-              setStatusMessage(fullStep);
-              onProgressUpdate?.(fullStep);
-            },
-          });
+          const uploaded: GoogleDriveUploadedFile =
+            await uploadFileToGoogleDrive({
+              appUserId,
+              uri: file.uri,
+              name: file.name,
+              mimeType: file.mimeType,
+              size: file.size,
+              folderPath,
+              onProgress: (step) => {
+                const fullStep = `${fileCounter}${step}`;
+                setStatusMessage(fullStep);
+                onProgressUpdate?.(fullStep);
+              },
+            });
 
           results.push({
             id: uploaded.id,
@@ -271,7 +332,10 @@ export function useGoogleDrive() {
               uploadedIds.map((id) => deleteGoogleDriveFile(id, accessToken)),
             );
           } catch (cleanupError) {
-            console.warn("[GoogleDrive] Failed to clean up partial uploads:", cleanupError);
+            console.warn(
+              "[GoogleDrive] Failed to clean up partial uploads:",
+              cleanupError,
+            );
           }
         }
         throw err;
@@ -280,13 +344,15 @@ export function useGoogleDrive() {
         setStatusMessage(null);
       }
     },
-    [appUserId]
+    [appUserId],
   );
 
   const deleteFiles = useCallback(
     async (fileIds: string[]): Promise<void> => {
       if (!appUserId) {
-        throw new Error("Sign in to UniCompanion before managing Drive files.");
+        throw new Error(
+          "Sign in to UniCompanion before managing Drive files.",
+        );
       }
       if (fileIds.length === 0) return;
       try {
@@ -312,7 +378,7 @@ export function useGoogleDrive() {
     userName: tokens && tokens.appUserId === appUserId ? tokens.name : undefined,
     avatarUrl:
       tokens && tokens.appUserId === appUserId ? tokens.avatarUrl : undefined,
-    hasClientIdConfigured: Boolean(getGoogleClientId()),
+    hasClientIdConfigured: isGoogleDriveConfigured(),
     isLoading: isLoading || isUserPending,
     isConnecting,
     isUploading,

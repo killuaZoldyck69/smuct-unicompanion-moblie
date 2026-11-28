@@ -1,8 +1,11 @@
 import { Platform } from "react-native";
+import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import * as SecureStore from "expo-secure-store";
 import * as FileSystem from "expo-file-system/legacy";
 import { FileSystemUploadType } from "expo-file-system/legacy";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import api from "./api";
 
 export interface GoogleDriveTokens {
   appUserId: string;
@@ -23,6 +26,25 @@ export interface GoogleDriveUploadedFile {
   webContentLink?: string;
 }
 
+interface BackendAuthUrlResponse {
+  data?: {
+    authUrl?: string;
+    redirectUri?: string;
+  };
+}
+
+interface BackendAccessTokenResponse {
+  data?: {
+    connected?: boolean;
+    revoked?: boolean;
+    accessToken?: string;
+    expiresAt?: number;
+    email?: string | null;
+    name?: string | null;
+    avatarUrl?: string | null;
+  };
+}
+
 const SECURE_STORE_KEY_PREFIX = "smuct_unicompanion_google_drive_tokens_v2";
 const LEGACY_SECURE_STORE_KEY = "smuct_unicompanion_google_drive_tokens_v1";
 const FOLDER_NAME = "SMUCT UniCompanion - Course Hub";
@@ -32,6 +54,7 @@ export const DRIVE_UPLOAD_TIMEOUT_MS = 120_000;
 
 const memoryTokens = new Map<string, GoogleDriveTokens>();
 const inFlightTokenChecks = new Map<string, Promise<string>>();
+const inFlightRestores = new Map<string, Promise<GoogleDriveTokens | null>>();
 let legacyTokensCleared = false;
 
 async function fetchWithTimeout(
@@ -98,16 +121,16 @@ async function clearLegacyTokensOnce(): Promise<void> {
   legacyTokensCleared = true;
 }
 
-/**
- * Returns the configured Google OAuth Client ID.
- * Priority: Environment variable EXPO_PUBLIC_GOOGLE_CLIENT_ID -> Empty
- */
 export function getGoogleClientId(): string {
   return process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || "";
 }
 
+export function isGoogleDriveConfigured(): boolean {
+  return true;
+}
+
 /**
- * Retrieves stored Google Drive tokens securely.
+ * Retrieves cached Google Drive access tokens on this device.
  */
 export async function getStoredDriveTokens(
   appUserId: string,
@@ -126,7 +149,7 @@ export async function getStoredDriveTokens(
       return cached?.appUserId === userId ? cached : null;
     }
     const raw = await SecureStore.getItemAsync(storageKey);
-    if (!raw) return null;
+    if (!raw) return memoryTokens.get(userId) || null;
     const stored = JSON.parse(raw) as GoogleDriveTokens;
     return stored.appUserId === userId ? stored : null;
   } catch (err) {
@@ -136,7 +159,7 @@ export async function getStoredDriveTokens(
 }
 
 /**
- * Persists Google Drive tokens securely.
+ * Persists short-lived Google Drive tokens locally.
  */
 export async function saveDriveTokens(
   appUserId: string,
@@ -167,7 +190,7 @@ export async function saveDriveTokens(
 }
 
 /**
- * Clears stored Google Drive tokens on disconnect.
+ * Clears cached Google Drive tokens on disconnect or expiration.
  */
 export async function clearDriveTokens(appUserId: string): Promise<void> {
   const userId = requireAppUserId(appUserId);
@@ -189,109 +212,121 @@ export async function clearDriveTokens(appUserId: string): Promise<void> {
 }
 
 /**
- * Checks if the user has an active Google Drive connection.
- */
-export async function isGoogleDriveConnected(appUserId: string): Promise<boolean> {
-  const tokens = await getStoredDriveTokens(appUserId);
-  return Boolean(
-    tokens?.accessToken &&
-      tokens.expiresAt > Date.now() + GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
-  );
-}
-
-/**
- * Fetches user identity details (email, name, picture) using the access token.
- */
-async function fetchGoogleUserInfo(accessToken: string): Promise<{
-  email?: string;
-  name?: string;
-  picture?: string;
-}> {
-  try {
-    const res = await fetchWithTimeout(
-      "https://www.googleapis.com/oauth2/v3/userinfo",
-      {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      },
-    );
-    if (!res.ok) return {};
-    return await res.json();
-  } catch {
-    return {};
-  }
-}
-
-/**
- * Resolves the appropriate OAuth Redirect URI based on runtime platform.
- * - Web: current window origin (e.g. http://localhost:8081).
- *   Note: Google strictly disallows raw private IPs (e.g. 192.168.x.x) in OAuth redirect URIs.
- * - Native: smuct-unicompanion://oauth/google-drive (configured in app.json scheme)
+ * Resolves the app return URL for the backend HTTPS OAuth relay:
+ * - Web: `<origin>/oauth/google-drive`
+ * - Native APK: `smuct-unicompanion://oauth/google-drive`
+ * - Expo Go 56: `exp://<LAN-IP>:<port>/--/oauth/google-drive`
  */
 export function getRedirectUri(): string {
   if (Platform.OS === "web") {
     if (typeof window !== "undefined" && window.location) {
-      // Check if user is using an IP address (like 192.168.0.104)
-      if (/^\d+\.\d+\.\d+\.\d+$/.test(window.location.hostname)) {
-        const port = window.location.port ? `:${window.location.port}` : ":8081";
-        return `http://localhost${port}`;
-      }
-      return window.location.origin;
+      const origin = /^\d+\.\d+\.\d+\.\d+$/.test(window.location.hostname)
+        ? `http://localhost${window.location.port ? `:${window.location.port}` : ":8081"}`
+        : window.location.origin;
+      return `${origin}/oauth/google-drive`;
     }
-    return "http://localhost:8081";
+    return "http://localhost:8081/oauth/google-drive";
   }
 
-  // Native mobile app scheme
-  return "smuct-unicompanion://oauth/google-drive";
+  return Linking.createURL("oauth/google-drive");
+}
+
+function hasValidLocalToken(
+  tokens: GoogleDriveTokens | null,
+  userId: string,
+): tokens is GoogleDriveTokens {
+  return Boolean(
+    tokens &&
+      tokens.appUserId === userId &&
+      tokens.accessToken &&
+      tokens.expiresAt > Date.now() + GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
+  );
+}
+
+async function fetchFreshDriveTokensFromBackend(
+  userId: string,
+): Promise<GoogleDriveTokens | null> {
+  const response = await api.post<BackendAccessTokenResponse>(
+    "/google-drive/access-token",
+    {},
+    { timeout: 15_000 },
+  );
+  const payload = response.data?.data;
+  if (!payload?.connected || !payload.accessToken) {
+    await clearDriveTokens(userId);
+    return null;
+  }
+
+  const tokens: GoogleDriveTokens = {
+    appUserId: userId,
+    accessToken: payload.accessToken,
+    expiresAt:
+      typeof payload.expiresAt === "number" && Number.isFinite(payload.expiresAt)
+        ? payload.expiresAt
+        : Date.now() + 55 * 60 * 1000,
+    email: payload.email ?? undefined,
+    name: payload.name ?? undefined,
+    avatarUrl: payload.avatarUrl ?? undefined,
+  };
+  await saveDriveTokens(userId, tokens);
+  return tokens;
 }
 
 /**
- * Initiates the Google OAuth 2.0 flow for Google Drive with scope `drive.file`.
- * Scope `drive.file` only grants permission to files created by this app (0 CASA costs).
+ * Restores a user's persistent Google Drive connection across Web reloads,
+ * Expo Go reloads, and Android APK restarts via the backend refresh token.
+ */
+export async function restoreDriveConnection(
+  appUserId: string,
+): Promise<GoogleDriveTokens | null> {
+  const userId = requireAppUserId(appUserId);
+  const existingRestore = inFlightRestores.get(userId);
+  if (existingRestore) {
+    return existingRestore;
+  }
+
+  const promise = (async (): Promise<GoogleDriveTokens | null> => {
+    const cached = await getStoredDriveTokens(userId).catch(() => null);
+    if (hasValidLocalToken(cached, userId)) {
+      return cached;
+    }
+
+    return await fetchFreshDriveTokensFromBackend(userId);
+  })().finally(() => {
+    inFlightRestores.delete(userId);
+  });
+
+  inFlightRestores.set(userId, promise);
+  return promise;
+}
+
+/**
+ * Initiates the backend-relayed Google OAuth 2.0 Authorization Code flow.
+ * Works across Production Android APK, Expo Go 56, and Web localhost.
  */
 export async function connectGoogleDrive(
   appUserId: string,
 ): Promise<GoogleDriveTokens> {
   const userId = requireAppUserId(appUserId);
-  const clientId = getGoogleClientId();
+  const redirectUri = getRedirectUri();
 
-  if (!clientId) {
+  let authUrl: string | undefined;
+  try {
+    const authRes = await api.post<BackendAuthUrlResponse>(
+      "/google-drive/auth-url",
+      { returnUrl: redirectUri },
+      { timeout: 15_000 },
+    );
+    authUrl = authRes.data?.data?.authUrl;
+  } catch (err) {
     throw new Error(
-      "Google Client ID is missing. Please add EXPO_PUBLIC_GOOGLE_CLIENT_ID to your environment variables."
+      extractApiErrorMessage(err, "Could not start Google Drive sign-in."),
     );
   }
 
-  if (Platform.OS === "web" && typeof window !== "undefined") {
-    if (/^\d+\.\d+\.\d+\.\d+$/.test(window.location.hostname)) {
-      const port = window.location.port ? `:${window.location.port}` : ":8081";
-      const localhostUrl = `http://localhost${port}${window.location.pathname}${window.location.search}`;
-      throw new Error(
-        `Google OAuth rejects raw IP addresses like "${window.location.hostname}". Please open the app in your browser at: ${localhostUrl}`
-      );
-    }
+  if (!authUrl) {
+    throw new Error("Server did not return a Google Drive authorization URL.");
   }
-
-  const redirectUri = getRedirectUri();
-  const scope = encodeURIComponent(
-    "https://www.googleapis.com/auth/drive.file email profile openid"
-  );
-  const cryptoApi = globalThis.crypto;
-  if (!cryptoApi?.getRandomValues) {
-    throw new Error("Secure random generation is unavailable on this device.");
-  }
-  const stateBytes = cryptoApi.getRandomValues(new Uint8Array(32));
-  const state = Array.from(stateBytes, (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-
-  const authUrl =
-    `https://accounts.google.com/o/oauth2/v2/auth?` +
-    `client_id=${encodeURIComponent(clientId)}&` +
-    `redirect_uri=${encodeURIComponent(redirectUri)}&` +
-    `response_type=token&` +
-    `scope=${scope}&` +
-    `state=${encodeURIComponent(state)}&` +
-    `prompt=consent&` +
-    `include_granted_scopes=true`;
 
   const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
 
@@ -299,46 +334,50 @@ export async function connectGoogleDrive(
     throw new Error("Google Drive authentication was cancelled or failed.");
   }
 
-  // Parse hash parameters from redirect url
   const [urlWithoutHash, hash = ""] = result.url.split("#", 2);
   const query = urlWithoutHash.split("?")[1] || "";
   const params = new URLSearchParams(hash || query);
 
-  if (params.get("state") !== state) {
+  const driveError = params.get("drive_error");
+  if (driveError) {
+    throw new Error(driveError);
+  }
+  if (params.get("drive_connected") !== "1") {
+    throw new Error("Google Drive authentication did not complete.");
+  }
+
+  const tokens = await fetchFreshDriveTokensFromBackend(userId);
+  if (!tokens) {
     throw new Error(
-      "Google Drive authentication could not be verified. Please try again.",
+      "Could not retrieve Google Drive access token after linking. Please try again.",
     );
   }
-
-  const accessToken = params.get("access_token");
-  const expiresIn = params.get("expires_in");
-
-  if (!accessToken) {
-    const errorDesc = params.get("error_description") || params.get("error");
-    throw new Error(errorDesc || "No access token received from Google.");
-  }
-
-  const expiresInSec = expiresIn ? parseInt(expiresIn, 10) : 3600;
-  const expiresAt = Date.now() + expiresInSec * 1000;
-
-  // Retrieve user profile metadata for display
-  const userInfo = await fetchGoogleUserInfo(accessToken);
-
-  const tokens: GoogleDriveTokens = {
-    appUserId: userId,
-    accessToken,
-    expiresAt,
-    email: userInfo.email,
-    name: userInfo.name,
-    avatarUrl: userInfo.picture,
-  };
-
-  await saveDriveTokens(userId, tokens);
   return tokens;
 }
 
 /**
- * Ensures the access token is currently valid, refreshing if needed.
+ * Revokes backend Google Drive refresh token and clears cached device tokens.
+ */
+export async function disconnectGoogleDrive(appUserId: string): Promise<void> {
+  const userId = requireAppUserId(appUserId);
+  try {
+    await api.delete("/google-drive/connection", { timeout: 15_000 });
+  } finally {
+    await clearDriveTokens(userId);
+  }
+}
+
+/**
+ * Checks if the user has a valid cached Google Drive token.
+ */
+export async function isGoogleDriveConnected(appUserId: string): Promise<boolean> {
+  const userId = requireAppUserId(appUserId);
+  const tokens = await getStoredDriveTokens(userId);
+  return hasValidLocalToken(tokens, userId);
+}
+
+/**
+ * Ensures a valid short-lived Google Drive access token, refreshing silently via backend.
  */
 export async function ensureValidAccessToken(appUserId: string): Promise<string> {
   const userId = requireAppUserId(appUserId);
@@ -348,48 +387,28 @@ export async function ensureValidAccessToken(appUserId: string): Promise<string>
   }
 
   const validationPromise = (async () => {
-    const tokens = await getStoredDriveTokens(userId);
-    if (!tokens?.accessToken) {
-      throw new Error("Google Drive is not connected. Please connect your Drive.");
+    const cached = await getStoredDriveTokens(userId).catch(() => null);
+    if (hasValidLocalToken(cached, userId)) {
+      return cached.accessToken;
     }
 
-    // If token is valid for more than the expiry buffer, return immediately
-    if (tokens.expiresAt > Date.now() + GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS) {
-      return tokens.accessToken;
-    }
-
-    // If expired and refresh token is available, attempt silent refresh
-    if (tokens.refreshToken) {
-      try {
-        const clientId = getGoogleClientId();
-        const res = await fetchWithTimeout("https://oauth2.googleapis.com/token", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            client_id: clientId,
-            grant_type: "refresh_token",
-            refresh_token: tokens.refreshToken,
-          }).toString(),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          const newTokens: GoogleDriveTokens = {
-            ...tokens,
-            accessToken: data.access_token,
-            expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
-          };
-          await saveDriveTokens(userId, newTokens);
-          return newTokens.accessToken;
-        }
-      } catch (err) {
-        console.warn("[GoogleDrive] Silent refresh failed:", err);
+    try {
+      const refreshed = await fetchFreshDriveTokensFromBackend(userId);
+      if (refreshed?.accessToken) {
+        return refreshed.accessToken;
       }
+    } catch (err) {
+      throw new Error(
+        extractApiErrorMessage(
+          err,
+          "Could not refresh your Google Drive connection. Please check your internet and try again.",
+        ),
+      );
     }
 
     await clearDriveTokens(userId);
     throw new Error(
-      "Your Google Drive connection expired. Please reconnect and try again.",
+      "Your Google Drive connection expired or was disconnected. Please reconnect and try again.",
     );
   })().finally(() => {
     inFlightTokenChecks.delete(userId);
@@ -472,9 +491,10 @@ export async function getOrCreateFolder(
 
   const promise = (async () => {
     try {
-      // 1. Search for existing folder
       const escapedName = cleanName.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-      const parentClause = parentId ? `'${parentId}' in parents` : `'root' in parents`;
+      const parentClause = parentId
+        ? `'${parentId}' in parents`
+        : `'root' in parents`;
       const query = `name = '${escapedName}' and mimeType = 'application/vnd.google-apps.folder' and ${parentClause} and trashed = false`;
 
       const searchRes = await fetchWithTimeout(
@@ -496,7 +516,6 @@ export async function getOrCreateFolder(
         console.warn("[GoogleDrive] Folder search notice:", searchRes.status, err);
       }
 
-      // 2. Create folder if not found
       const createRes = await fetchWithTimeout(
         "https://www.googleapis.com/drive/v3/files",
         {
@@ -525,7 +544,9 @@ export async function getOrCreateFolder(
       console.warn("[GoogleDrive] Folder lookup/creation fallback:", err);
     }
 
-    throw new Error(`Could not create or locate Google Drive folder "${cleanName}".`);
+    throw new Error(
+      `Could not create or locate Google Drive folder "${cleanName}".`,
+    );
   })();
 
   inFlightFolderPromises.set(cacheKey, promise);
@@ -548,7 +569,6 @@ export async function getOrCreateUniCompanionFolder(
 
 /**
  * Finds or creates a nested folder hierarchy in Google Drive.
- * Example pathSegments: ["SMUCT UniCompanion - Course Hub", "CSE101 - Intro", "Classwork", "Assignment 1"]
  */
 export async function getOrCreateFolderPath(
   accessToken: string,
@@ -571,7 +591,9 @@ export async function getOrCreateFolderPath(
     );
   }
 
-  return currentParentId || getOrCreateUniCompanionFolder(accessToken, cacheNamespace);
+  return (
+    currentParentId || getOrCreateUniCompanionFolder(accessToken, cacheNamespace)
+  );
 }
 
 /**
@@ -579,9 +601,8 @@ export async function getOrCreateFolderPath(
  */
 export async function setFilePublicPermissions(
   fileId: string,
-  accessToken: string
+  accessToken: string,
 ): Promise<{ webViewLink: string; webContentLink?: string }> {
-  // Set permission to anyone with link as reader
   const permissionRes = await fetchWithTimeout(
     `https://www.googleapis.com/drive/v3/files/${fileId}/permissions`,
     {
@@ -602,8 +623,9 @@ export async function setFilePublicPermissions(
     );
   }
 
-  // Query publicly accessible links
-  const fields = encodeURIComponent("id,name,mimeType,size,webViewLink,webContentLink");
+  const fields = encodeURIComponent(
+    "id,name,mimeType,size,webViewLink,webContentLink",
+  );
   const fileRes = await fetchWithTimeout(
     `https://www.googleapis.com/drive/v3/files/${fileId}?fields=${fields}`,
     {
@@ -612,7 +634,9 @@ export async function setFilePublicPermissions(
   );
 
   if (!fileRes.ok) {
-    throw new Error(`Google Drive could not verify the file link (${fileRes.status}).`);
+    throw new Error(
+      `Google Drive could not verify the file link (${fileRes.status}).`,
+    );
   }
 
   const fileData = await fileRes.json();
@@ -661,11 +685,14 @@ export async function uploadFileToGoogleDrive({
   const cleanName = name || `document-${Date.now()}`;
 
   let resolvedSize = size;
-  if (!resolvedSize && Platform.OS !== "web") {
+  if (Platform.OS !== "web") {
     try {
       const fileInfo = await FileSystem.getInfoAsync(uri);
-      if (fileInfo.exists && typeof (fileInfo as any).size === "number") {
-        resolvedSize = (fileInfo as any).size;
+      if (
+        fileInfo.exists &&
+        typeof (fileInfo as { size?: unknown }).size === "number"
+      ) {
+        resolvedSize = (fileInfo as { size: number }).size;
       }
     } catch {}
   }
@@ -681,7 +708,9 @@ export async function uploadFileToGoogleDrive({
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json; charset=UTF-8",
         "X-Upload-Content-Type": cleanMimeType,
-        ...(resolvedSize ? { "X-Upload-Content-Length": String(resolvedSize) } : {}),
+        ...(resolvedSize && resolvedSize > 0
+          ? { "X-Upload-Content-Length": String(resolvedSize) }
+          : {}),
       },
       body: JSON.stringify({
         name: cleanName,
@@ -701,13 +730,13 @@ export async function uploadFileToGoogleDrive({
 
     if (errorText.includes("storageQuotaExceeded")) {
       throw new Error(
-        "Your Google Drive storage is full. Please free up space in your Google Drive."
+        "Your Google Drive storage is full. Please free up space in your Google Drive.",
       );
     }
     throw new Error(
       parsedMessage
         ? `Google Drive API: ${parsedMessage}`
-        : `Failed to initiate Drive upload (${initRes.status}): ${initRes.statusText}`
+        : `Failed to initiate Drive upload (${initRes.status}): ${initRes.statusText}`,
     );
   }
 
@@ -728,7 +757,6 @@ export async function uploadFileToGoogleDrive({
         method: "PUT",
         headers: {
           "Content-Type": cleanMimeType,
-          ...(resolvedSize ? { "Content-Range": `bytes 0-${resolvedSize - 1}/${resolvedSize}` } : {}),
         },
         body: fileBlob,
       },
@@ -740,13 +768,9 @@ export async function uploadFileToGoogleDrive({
     const data = await uploadRes.json();
     uploadedFileId = data.id;
   } else {
-    // Native Mobile: Upload efficiently via FileSystem.uploadAsync with hard timeout guard
     const uploadHeaders: Record<string, string> = {
       "Content-Type": cleanMimeType,
     };
-    if (resolvedSize && resolvedSize > 0) {
-      uploadHeaders["Content-Range"] = `bytes 0-${resolvedSize - 1}/${resolvedSize}`;
-    }
 
     const uploadRes = await withTimeout(
       FileSystem.uploadAsync(uploadUrl, uri, {
@@ -759,7 +783,9 @@ export async function uploadFileToGoogleDrive({
     );
 
     if (uploadRes.status < 200 || uploadRes.status >= 300) {
-      throw new Error(`Failed to upload file content to Google Drive (${uploadRes.status}).`);
+      throw new Error(
+        `Failed to upload file content to Google Drive (${uploadRes.status}).`,
+      );
     }
 
     try {
@@ -781,16 +807,16 @@ export async function uploadFileToGoogleDrive({
   };
   try {
     links = await setFilePublicPermissions(uploadedFileId, accessToken);
-  } catch (err: any) {
-    console.warn("[GoogleDrive] Public link sharing restricted or failed:", err?.message || err);
-    // Keep uploaded file link intact even if domain policies forbid external public reader role
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn("[GoogleDrive] Public link sharing restricted or failed:", message);
   }
 
   return {
     id: uploadedFileId,
     name: cleanName,
     mimeType: cleanMimeType,
-    size,
+    size: resolvedSize ?? size,
     webViewLink: links.webViewLink,
     webContentLink: links.webContentLink,
   };
@@ -808,6 +834,8 @@ export async function deleteGoogleDriveFile(
     },
   );
   if (!response.ok && response.status !== 404) {
-    throw new Error(`Could not remove the Google Drive file (${response.status}).`);
+    throw new Error(
+      `Could not remove the Google Drive file (${response.status}).`,
+    );
   }
 }
