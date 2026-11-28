@@ -1,6 +1,8 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import type { DriveBatchUploadProgress } from "@/hooks/use-google-drive";
+import { DriveUploadProgressCard } from "../DriveUploadProgressCard";
 import { BENTO, fontFamily } from "./constants";
 
 interface Props {
@@ -8,6 +10,7 @@ interface Props {
   isFormValid: boolean;
   isPending: boolean;
   isUploading: boolean;
+  uploadProgress?: DriveBatchUploadProgress | null;
   bottomInset: number;
   label?: string;
 }
@@ -17,6 +20,7 @@ export const CourseworkSubmitBar: React.FC<Props> = ({
   isFormValid,
   isPending,
   isUploading,
+  uploadProgress = null,
   bottomInset,
   label = "Publish Coursework",
 }) => {
@@ -31,6 +35,7 @@ export const CourseworkSubmitBar: React.FC<Props> = ({
         },
       ]}
     >
+      <DriveUploadProgressCard progress={uploadProgress} />
       <TouchableOpacity
         onPress={onSubmit}
         disabled={isDisabled}
@@ -40,8 +45,17 @@ export const CourseworkSubmitBar: React.FC<Props> = ({
         accessibilityRole="button"
         accessibilityLabel={label}
       >
-        {isPending ? (
-          <ActivityIndicator size="small" color="#ffffff" />
+        {isPending || isUploading ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <ActivityIndicator size="small" color="#ffffff" />
+            <Text style={styles.publishBtnText}>
+              {isUploading
+                ? uploadProgress
+                  ? `Uploading ${uploadProgress.overallPercent}%`
+                  : "Uploading Files..."
+                : "Saving..."}
+            </Text>
+          </View>
         ) : (
           <>
             <Feather
@@ -56,7 +70,7 @@ export const CourseworkSubmitBar: React.FC<Props> = ({
                 isDisabled && styles.publishBtnTextDisabled,
               ]}
             >
-              {isUploading ? "Uploading Files..." : label}
+              {label}
             </Text>
           </>
         )}

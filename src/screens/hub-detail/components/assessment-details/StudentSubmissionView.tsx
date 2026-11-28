@@ -81,6 +81,7 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
       tempNoteText,
       setTempNoteText,
       isUploadingFiles,
+      uploadProgress,
       removingFileIndex,
       isOverdue,
       isClosed,
@@ -240,6 +241,7 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
             isLateActive={isLateActive}
             isSubmitDisabled={isSubmitDisabled}
             isSubmitting={isSubmitting || isUploadingFiles}
+            uploadProgress={uploadProgress}
             hasPreviousSubmission={Boolean(mySub)}
             canUnsubmit={canUnsubmit}
             isUnsubmitting={isUnsubmitting}

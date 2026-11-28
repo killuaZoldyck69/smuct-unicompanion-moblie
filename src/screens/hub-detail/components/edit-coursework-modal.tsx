@@ -58,7 +58,7 @@ export default function EditCourseworkModal({
 }: Props) {
   const insets = useSafeAreaInsets();
   const { isOffline } = useNetworkStatus();
-  const { ensureConnected, uploadFiles } = useGoogleDrive();
+  const { ensureConnected, uploadFiles, uploadProgress } = useGoogleDrive();
   const inFlightRef = useRef(false);
 
   const [form, setForm] = useState<CourseworkFormData>({
@@ -363,6 +363,7 @@ export default function EditCourseworkModal({
             isFormValid={isFormValid}
             isPending={isPending}
             isUploading={isUploading}
+            uploadProgress={uploadProgress}
             bottomInset={insets.bottom}
             label="Save Changes"
           />

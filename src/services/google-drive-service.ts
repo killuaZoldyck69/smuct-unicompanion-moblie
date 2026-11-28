@@ -652,6 +652,28 @@ export async function setFilePublicPermissions(
   };
 }
 
+export type DriveUploadPhase = "preparing" | "uploading" | "finalizing";
+
+export interface DriveFileTransferProgress {
+  phase: DriveUploadPhase;
+  bytesSent: number;
+  totalBytes: number;
+  percent: number;
+  message: string;
+}
+
+export function computeTransferPercent(
+  phase: DriveUploadPhase,
+  bytesSent: number,
+  totalBytes: number,
+): number {
+  if (phase === "preparing") return 5;
+  if (phase === "finalizing") return 96;
+  if (!Number.isFinite(totalBytes) || totalBytes <= 0) return 12;
+  const ratio = Math.max(0, Math.min(1, bytesSent / totalBytes));
+  return 8 + Math.round(ratio * 86);
+}
+
 function parseDriveUploadError(status: number, bodyText: string): string {
   console.error("[GoogleDrive] Upload PUT Error:", status, bodyText);
   let parsedMessage = "";
@@ -670,32 +692,71 @@ async function uploadPayloadViaFetch(
   uploadUrl: string,
   uri: string,
   cleanMimeType: string,
+  knownTotalBytes: number = 0,
+  onTransferProgress?: (progress: DriveFileTransferProgress) => void,
 ): Promise<string> {
   const fileRes = await fetchWithTimeout(uri, {}, DRIVE_UPLOAD_TIMEOUT_MS);
   if (!fileRes.ok) {
     throw new Error("Could not read selected file for upload.");
   }
   const fileBlob = await fileRes.blob();
-  const uploadRes = await fetchWithTimeout(
-    uploadUrl,
-    {
-      method: "PUT",
-      headers: {
-        "Content-Type": cleanMimeType,
-      },
-      body: fileBlob,
-    },
-    DRIVE_UPLOAD_TIMEOUT_MS,
-  );
-  if (!uploadRes.ok) {
-    const errBody = await uploadRes.text().catch(() => "");
-    throw new Error(parseDriveUploadError(uploadRes.status, errBody));
-  }
-  const data = (await uploadRes.json()) as { id?: string };
-  if (!data?.id) {
-    throw new Error("Google Drive did not return the uploaded file ID.");
-  }
-  return data.id;
+  const totalBytes = fileBlob.size > 0 ? fileBlob.size : knownTotalBytes;
+
+  return new Promise<string>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", uploadUrl);
+    xhr.timeout = DRIVE_UPLOAD_TIMEOUT_MS;
+    xhr.setRequestHeader("Content-Type", cleanMimeType);
+
+    if (xhr.upload) {
+      xhr.upload.onprogress = (event) => {
+        const expected =
+          event.lengthComputable && event.total > 0 ? event.total : totalBytes;
+        const sent =
+          expected > 0 ? Math.min(event.loaded, expected) : event.loaded;
+        onTransferProgress?.({
+          phase: "uploading",
+          bytesSent: sent,
+          totalBytes: expected,
+          percent: computeTransferPercent("uploading", sent, expected),
+          message: "Uploading to Google Drive...",
+        });
+      };
+    }
+
+    xhr.ontimeout = () => {
+      reject(
+        new Error(
+          "Google Drive upload timed out. Please check your connection and try again.",
+        ),
+      );
+    };
+
+    xhr.onerror = () => {
+      reject(new Error("Network error while uploading file to Google Drive."));
+    };
+
+    xhr.onload = () => {
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(new Error(parseDriveUploadError(xhr.status, xhr.responseText || "")));
+        return;
+      }
+      try {
+        const data = JSON.parse(xhr.responseText || "{}") as { id?: string };
+        if (!data?.id) {
+          reject(new Error("Google Drive did not return the uploaded file ID."));
+          return;
+        }
+        resolve(data.id);
+      } catch {
+        reject(
+          new Error("Could not parse file upload response from Google Drive."),
+        );
+      }
+    };
+
+    xhr.send(fileBlob);
+  });
 }
 
 /**
@@ -710,6 +771,7 @@ export async function uploadFileToGoogleDrive({
   size,
   folderPath,
   onProgress,
+  onTransferProgress,
 }: {
   appUserId: string;
   uri: string;
@@ -718,17 +780,9 @@ export async function uploadFileToGoogleDrive({
   size?: number;
   folderPath?: string[];
   onProgress?: (text: string) => void;
+  onTransferProgress?: (progress: DriveFileTransferProgress) => void;
 }): Promise<GoogleDriveUploadedFile> {
   const accessToken = await ensureValidAccessToken(appUserId);
-
-  onProgress?.("Locating Course Hub folder in Google Drive...");
-  const resolvedPath =
-    folderPath && folderPath.length > 0 ? folderPath : [FOLDER_NAME];
-  const folderId = await getOrCreateFolderPath(
-    accessToken,
-    resolvedPath,
-    appUserId,
-  );
 
   const cleanMimeType = mimeType || "application/octet-stream";
   const cleanName = name || `document-${Date.now()}`;
@@ -751,7 +805,32 @@ export async function uploadFileToGoogleDrive({
     }
   }
 
+  const totalBytesForProgress = resolvedSize ?? size ?? 0;
+  onProgress?.("Locating Course Hub folder in Google Drive...");
+  onTransferProgress?.({
+    phase: "preparing",
+    bytesSent: 0,
+    totalBytes: totalBytesForProgress,
+    percent: computeTransferPercent("preparing", 0, totalBytesForProgress),
+    message: "Preparing Google Drive folder...",
+  });
+
+  const resolvedPath =
+    folderPath && folderPath.length > 0 ? folderPath : [FOLDER_NAME];
+  const folderId = await getOrCreateFolderPath(
+    accessToken,
+    resolvedPath,
+    appUserId,
+  );
+
   onProgress?.("Uploading directly to your Google Drive...");
+  onTransferProgress?.({
+    phase: "uploading",
+    bytesSent: 0,
+    totalBytes: totalBytesForProgress,
+    percent: computeTransferPercent("uploading", 0, totalBytesForProgress),
+    message: "Starting upload to Google Drive...",
+  });
 
   // 1. Initialize Resumable Upload Session
   const initRes = await fetchWithTimeout(
@@ -803,7 +882,13 @@ export async function uploadFileToGoogleDrive({
   let uploadedFileId = "";
 
   if (Platform.OS === "web") {
-    uploadedFileId = await uploadPayloadViaFetch(uploadUrl, uri, cleanMimeType);
+    uploadedFileId = await uploadPayloadViaFetch(
+      uploadUrl,
+      uri,
+      cleanMimeType,
+      totalBytesForProgress,
+      onTransferProgress,
+    );
   } else {
     const abortController = new AbortController();
     let timedOut = false;
@@ -821,6 +906,19 @@ export async function uploadFileToGoogleDrive({
           "Content-Type": cleanMimeType,
         },
         signal: abortController.signal,
+        onProgress: ({ bytesSent, totalBytes }) => {
+          const expected =
+            totalBytes > 0 ? totalBytes : totalBytesForProgress;
+          const sent =
+            expected > 0 ? Math.min(bytesSent, expected) : bytesSent;
+          onTransferProgress?.({
+            phase: "uploading",
+            bytesSent: sent,
+            totalBytes: expected,
+            percent: computeTransferPercent("uploading", sent, expected),
+            message: "Uploading to Google Drive...",
+          });
+        },
       });
 
       nativeUploadResult = await withTimeout(
@@ -862,13 +960,15 @@ export async function uploadFileToGoogleDrive({
       }
     } else {
       console.warn(
-        "[GoogleDrive] Native UploadTask failed; falling back to fetch blob PUT:",
+        "[GoogleDrive] Native UploadTask failed; falling back to XHR blob PUT:",
         nativeUploadError,
       );
       uploadedFileId = await uploadPayloadViaFetch(
         uploadUrl,
         uri,
         cleanMimeType,
+        totalBytesForProgress,
+        onTransferProgress,
       );
     }
   }
@@ -878,6 +978,17 @@ export async function uploadFileToGoogleDrive({
   }
 
   onProgress?.("Configuring link access...");
+  onTransferProgress?.({
+    phase: "finalizing",
+    bytesSent: totalBytesForProgress,
+    totalBytes: totalBytesForProgress,
+    percent: computeTransferPercent(
+      "finalizing",
+      totalBytesForProgress,
+      totalBytesForProgress,
+    ),
+    message: "Generating share link...",
+  });
   let links: { webViewLink: string; webContentLink?: string } = {
     webViewLink: `https://drive.google.com/file/d/${uploadedFileId}/view`,
     webContentLink: `https://drive.google.com/uc?id=${uploadedFileId}&export=download`,
@@ -888,6 +999,14 @@ export async function uploadFileToGoogleDrive({
     const message = err instanceof Error ? err.message : String(err);
     console.warn("[GoogleDrive] Public link sharing restricted or failed:", message);
   }
+
+  onTransferProgress?.({
+    phase: "finalizing",
+    bytesSent: totalBytesForProgress,
+    totalBytes: totalBytesForProgress,
+    percent: 100,
+    message: "Upload complete",
+  });
 
   return {
     id: uploadedFileId,

@@ -24,6 +24,7 @@ import {
 } from "./materials-logic";
 import { uploadMaterialStyles as styles } from "./upload-modal/styles";
 import type { UploadMaterialModalProps } from "./upload-modal/types";
+import { DriveUploadProgressCard } from "../DriveUploadProgressCard";
 import { MaterialAttachmentsSection } from "./upload-modal/MaterialAttachmentsSection";
 import { useMaterialUpload } from "./upload-modal/useMaterialUpload";
 
@@ -294,6 +295,12 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                   />
                 </ScrollView>
 
+                {upload.uploadProgress ? (
+                  <View style={{ paddingHorizontal: 18, paddingTop: 10 }}>
+                    <DriveUploadProgressCard progress={upload.uploadProgress} />
+                  </View>
+                ) : null}
+
                 <View style={styles.footerBar}>
                   <TouchableOpacity
                     style={styles.cancelBtn}
@@ -335,7 +342,9 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                           style={[styles.submitBtnText, { flexShrink: 1 }]}
                           numberOfLines={1}
                         >
-                          {upload.uploadProgressText || "Publishing..."}
+                          {upload.uploadProgress
+                            ? `Uploading ${upload.uploadProgress.overallPercent}%`
+                            : upload.uploadProgressText || "Publishing..."}
                         </Text>
                       </View>
                     ) : (

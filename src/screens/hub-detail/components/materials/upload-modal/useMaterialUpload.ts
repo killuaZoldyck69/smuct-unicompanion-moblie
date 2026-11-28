@@ -311,6 +311,7 @@ export function useMaterialUpload({
     attachedFiles,
     isUploadingFiles,
     uploadProgressText,
+    uploadProgress: googleDrive.uploadProgress,
     links,
     setLinks,
     isLinkDrawerOpen,

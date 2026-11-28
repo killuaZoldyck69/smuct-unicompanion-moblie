@@ -36,7 +36,8 @@ export function useAnnouncementComposer({
   courseTitle,
   onSubmit,
 }: UseAnnouncementComposerParams) {
-  const { ensureConnected, uploadFiles, deleteFiles } = useGoogleDrive();
+  const { ensureConnected, uploadFiles, deleteFiles, uploadProgress } =
+    useGoogleDrive();
   const { isOffline } = useNetworkStatus();
   const submitInFlightRef = useRef(false);
   const [content, setContent] = useState("");
@@ -351,6 +352,7 @@ export function useAnnouncementComposer({
     setLinkUrlError,
     attachments,
     isUploadingFiles,
+    uploadProgress,
     isEditing,
     canSubmit,
     handleEditorChange,

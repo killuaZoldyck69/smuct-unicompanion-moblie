@@ -11,6 +11,7 @@ import {
   ensureValidAccessToken,
   isGoogleDriveConfigured,
   GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
+  type DriveUploadPhase,
   type GoogleDriveTokens,
   type GoogleDriveUploadedFile,
 } from "@/services/google-drive-service";
@@ -58,6 +59,31 @@ export interface GoogleDriveAttachmentResult {
   type: string;
 }
 
+export interface DriveBatchUploadProgress {
+  fileIndex: number;
+  totalFiles: number;
+  fileName: string;
+  phase: DriveUploadPhase;
+  fileBytesSent: number;
+  fileTotalBytes: number;
+  filePercent: number;
+  overallPercent: number;
+  message: string;
+}
+
+export function computeOverallBatchPercent(
+  fileIndexZeroBased: number,
+  totalFiles: number,
+  filePercent: number,
+): number {
+  if (!Number.isFinite(totalFiles) || totalFiles <= 0) {
+    return Math.max(0, Math.min(100, Math.round(filePercent)));
+  }
+  const clampedFile = Math.max(0, Math.min(100, filePercent));
+  const raw = ((fileIndexZeroBased + clampedFile / 100) / totalFiles) * 100;
+  return Math.max(0, Math.min(100, Math.round(raw)));
+}
+
 export function useGoogleDrive() {
   const { user, isPending: isUserPending } = useCurrentUser();
   const { isOffline } = useNetworkStatus();
@@ -68,6 +94,8 @@ export function useGoogleDrive() {
   const [isConnecting, setIsConnecting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] =
+    useState<DriveBatchUploadProgress | null>(null);
 
   useEffect(() => {
     if (!appUserId) return;
@@ -285,6 +313,17 @@ export function useGoogleDrive() {
       }
 
       setIsUploading(true);
+      setUploadProgress({
+        fileIndex: 1,
+        totalFiles: files.length,
+        fileName: files[0].name,
+        phase: "preparing",
+        fileBytesSent: 0,
+        fileTotalBytes: files[0].size || 0,
+        filePercent: 0,
+        overallPercent: 0,
+        message: "Preparing upload...",
+      });
       const results: GoogleDriveAttachmentResult[] = [];
 
       try {
@@ -309,6 +348,23 @@ export function useGoogleDrive() {
                 const fullStep = `${fileCounter}${step}`;
                 setStatusMessage(fullStep);
                 onProgressUpdate?.(fullStep);
+              },
+              onTransferProgress: (transfer) => {
+                setUploadProgress({
+                  fileIndex: i + 1,
+                  totalFiles: files.length,
+                  fileName: file.name,
+                  phase: transfer.phase,
+                  fileBytesSent: transfer.bytesSent,
+                  fileTotalBytes: transfer.totalBytes || file.size || 0,
+                  filePercent: transfer.percent,
+                  overallPercent: computeOverallBatchPercent(
+                    i,
+                    files.length,
+                    transfer.percent,
+                  ),
+                  message: transfer.message,
+                });
               },
             });
 
@@ -342,6 +398,7 @@ export function useGoogleDrive() {
       } finally {
         setIsUploading(false);
         setStatusMessage(null);
+        setUploadProgress(null);
       }
     },
     [appUserId],
@@ -389,6 +446,7 @@ export function useGoogleDrive() {
     isConnecting,
     isUploading,
     statusMessage,
+    uploadProgress,
     connect,
     disconnect,
     ensureConnected,

@@ -54,7 +54,8 @@ export function useStudentSubmissionForm({
   courseTitle,
 }: UseStudentSubmissionFormProps) {
   const { isOffline } = useNetworkStatus();
-  const { ensureConnected, uploadFiles, deleteFiles } = useGoogleDrive();
+  const { ensureConnected, uploadFiles, deleteFiles, uploadProgress } =
+    useGoogleDrive();
   const inFlightRef = useRef(false);
   const removeLockRef = useRef(false);
 
@@ -604,6 +605,7 @@ export function useStudentSubmissionForm({
     tempNoteText,
     setTempNoteText,
     isUploadingFiles,
+    uploadProgress,
     removingFileIndex,
     isOverdue,
     allowLate,

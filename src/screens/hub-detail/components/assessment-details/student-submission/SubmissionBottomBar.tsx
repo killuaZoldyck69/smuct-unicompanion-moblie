@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
+import type { DriveBatchUploadProgress } from "@/hooks/use-google-drive";
+import { DriveUploadProgressCard } from "../../DriveUploadProgressCard";
 import { styles } from "./styles";
 
 interface SubmissionBottomBarProps {
@@ -10,6 +12,7 @@ interface SubmissionBottomBarProps {
   isLateActive: boolean;
   isSubmitDisabled: boolean;
   isSubmitting: boolean;
+  uploadProgress?: DriveBatchUploadProgress | null;
   hasPreviousSubmission: boolean;
   canUnsubmit?: boolean;
   isUnsubmitting?: boolean;
@@ -23,6 +26,7 @@ export const SubmissionBottomBar: React.FC<SubmissionBottomBarProps> = React.mem
     isLateActive,
     isSubmitDisabled,
     isSubmitting,
+    uploadProgress = null,
     hasPreviousSubmission,
     canUnsubmit = false,
     isUnsubmitting = false,
@@ -38,6 +42,7 @@ export const SubmissionBottomBar: React.FC<SubmissionBottomBarProps> = React.mem
           { paddingBottom: Math.max(insets.bottom + 12, 20) },
         ]}
       >
+        <DriveUploadProgressCard progress={uploadProgress} />
         {canUnsubmit && onUnsubmit ? (
           <TouchableOpacity
             style={[styles.submitButton, { backgroundColor: "#b45309" }]}
@@ -80,7 +85,18 @@ export const SubmissionBottomBar: React.FC<SubmissionBottomBarProps> = React.mem
           }
         >
           {isSubmitting ? (
-            <ActivityIndicator size="small" color="#ffffff" />
+            <View style={styles.buttonInnerRow}>
+              <ActivityIndicator
+                size="small"
+                color="#ffffff"
+                style={uploadProgress ? { marginRight: 8 } : undefined}
+              />
+              {uploadProgress ? (
+                <Text style={styles.submitButtonText}>
+                  Uploading {uploadProgress.overallPercent}%
+                </Text>
+              ) : null}
+            </View>
           ) : isClosed ? (
             <View style={styles.buttonInnerRow}>
               <Feather name="lock" size={15} color="#ffffff" style={{ marginRight: 6 }} />

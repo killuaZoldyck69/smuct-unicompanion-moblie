@@ -26,6 +26,7 @@ import {
   CAMPUS_TAGS,
 } from "./stream/create-announcement.constants";
 import { createAnnouncementStyles as styles } from "./stream/create-announcement.styles";
+import { DriveUploadProgressCard } from "./DriveUploadProgressCard";
 import { AnnouncementAttachmentsCard } from "./stream/AnnouncementAttachmentsCard";
 import { useAnnouncementComposer } from "./stream/useAnnouncementComposer";
 
@@ -263,6 +264,7 @@ export default function CreateAnnouncementModal({
               },
             ]}
           >
+            <DriveUploadProgressCard progress={composer.uploadProgress} />
             <TouchableOpacity
               onPress={composer.handleSubmit}
               disabled={
@@ -289,7 +291,9 @@ export default function CreateAnnouncementModal({
                   <ActivityIndicator size="small" color="#ffffff" />
                   <Text style={styles.publishBtnText}>
                     {composer.isUploadingFiles
-                      ? "Uploading attachments..."
+                      ? composer.uploadProgress
+                        ? `Uploading ${composer.uploadProgress.overallPercent}%`
+                        : "Uploading attachments..."
                       : composer.isEditing
                       ? "Saving changes..."
                       : "Publishing..."}

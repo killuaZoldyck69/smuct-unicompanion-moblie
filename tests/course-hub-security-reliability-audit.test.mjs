@@ -14,7 +14,9 @@ test("P1-4: Google Drive service enforces upload timeouts, refresh deduplication
   assert.match(driveSrc, /const inFlightTokenChecks = new Map<string, Promise<string>>\(\);/);
   assert.match(driveSrc, /async function clearLegacyTokensOnce\(\)/);
   assert.match(driveSrc, /function withTimeout<T>/);
-  assert.match(driveSrc, /fetchWithTimeout\([\s\S]*?uploadUrl[\s\S]*?DRIVE_UPLOAD_TIMEOUT_MS/);
+  assert.match(driveSrc, /xhr\.timeout = DRIVE_UPLOAD_TIMEOUT_MS/);
+  assert.match(driveSrc, /xhr\.upload\.onprogress/);
+  assert.match(driveSrc, /onProgress:\s*\(\{\s*bytesSent,\s*totalBytes\s*\}\)/);
   assert.match(driveSrc, /new UploadTask\([\s\S]*?DRIVE_UPLOAD_TIMEOUT_MS/);
   assert.match(driveSrc, /uploadPayloadViaFetch\(/);
 
@@ -102,4 +104,41 @@ test("Google Classroom coursework unsubmit, Google Drive deletion, and submitted
     "src/screens/hub-detail/components/classwork/ClassworkCard.tsx",
   );
   assert.equal(cardSrc.includes('mySub?.status === "UNSUBMITTED"'), true);
+});
+
+test("Course Hub renders byte-level DriveUploadProgressCard across all upload flows", () => {
+  const driveHookSrc = readMobileFile("src/hooks/use-google-drive.ts");
+  assert.equal(driveHookSrc.includes("uploadProgress,"), true);
+  assert.equal(driveHookSrc.includes("onTransferProgress"), true);
+
+  const progressCardSrc = readMobileFile(
+    "src/screens/hub-detail/components/DriveUploadProgressCard.tsx",
+  );
+  assert.equal(progressCardSrc.includes('accessibilityRole="progressbar"'), true);
+
+  for (const relPath of [
+    "src/screens/hub-detail/components/assessment-details/student-submission/SubmissionBottomBar.tsx",
+    "src/screens/hub-detail/components/materials/UploadMaterialModal.tsx",
+    "src/screens/hub-detail/components/create-announcement-modal.tsx",
+    "src/screens/hub-detail/components/create-coursework/CourseworkSubmitBar.tsx",
+  ]) {
+    const src = readMobileFile(relPath);
+    assert.equal(
+      src.includes("DriveUploadProgressCard"),
+      true,
+      `Expected DriveUploadProgressCard in ${relPath}`,
+    );
+  }
+
+  for (const cwModal of [
+    "src/screens/hub-detail/components/create-coursework-modal.tsx",
+    "src/screens/hub-detail/components/edit-coursework-modal.tsx",
+  ]) {
+    const src = readMobileFile(cwModal);
+    assert.equal(
+      src.includes("uploadProgress={uploadProgress}"),
+      true,
+      `Expected uploadProgress passed to CourseworkSubmitBar in ${cwModal}`,
+    );
+  }
 });
