@@ -58,7 +58,8 @@ export default function EditCourseworkModal({
 }: Props) {
   const insets = useSafeAreaInsets();
   const { isOffline } = useNetworkStatus();
-  const { ensureConnected, uploadFiles, uploadProgress } = useGoogleDrive();
+  const { ensureConnected, uploadFiles, deleteFiles, uploadProgress } =
+    useGoogleDrive();
   const inFlightRef = useRef(false);
 
   const [form, setForm] = useState<CourseworkFormData>({
@@ -115,8 +116,14 @@ export default function EditCourseworkModal({
 
   const handleClose = useCallback(() => {
     if (isPending || isUploading) return;
+    const orphanIds = attachments
+      .map((item) => item.driveFileId)
+      .filter((id): id is string => Boolean(id));
+    if (orphanIds.length > 0) {
+      void deleteFiles(orphanIds).catch(() => {});
+    }
     onClose();
-  }, [isPending, isUploading, onClose]);
+  }, [attachments, deleteFiles, isPending, isUploading, onClose]);
 
   const handleSubmit = useCallback(async () => {
     if (!form.title.trim() || isPending || isUploading || inFlightRef.current) {
@@ -144,6 +151,7 @@ export default function EditCourseworkModal({
 
     inFlightRef.current = true;
     setIsUploading(true);
+    let driveUploadCompleted = false;
     try {
       let finalAttachments: AttachmentItem[] = [];
 
@@ -211,6 +219,7 @@ export default function EditCourseworkModal({
         ];
       }
 
+      driveUploadCompleted = true;
       await onSubmit({
         title: form.title.trim(),
         description: form.description.trim() || null,
@@ -223,14 +232,21 @@ export default function EditCourseworkModal({
         links,
       });
     } catch (err: unknown) {
-      Toast.show({
-        type: "error",
-        text1: "Update Failed",
-        text2: extractApiErrorMessage(
-          err,
-          "Failed to upload attachments or update coursework.",
-        ),
-      });
+      const isEarlyGuard =
+        err instanceof Error &&
+        (err.message === "Read-Only Mode" || err.message === "Offline");
+      if (!isEarlyGuard) {
+        Toast.show({
+          type: "error",
+          text1: "Update Failed",
+          text2: extractApiErrorMessage(
+            err,
+            driveUploadCompleted
+              ? "Attachments uploaded, but changes could not be saved."
+              : "Failed to upload attachments or update coursework.",
+          ),
+        });
+      }
     } finally {
       inFlightRef.current = false;
       setIsUploading(false);
@@ -254,9 +270,26 @@ export default function EditCourseworkModal({
     setAttachments((prev) => [...prev, ...newItems]);
   }, []);
 
-  const handleRemoveAttachment = useCallback((idx: number) => {
-    setAttachments((prev) => prev.filter((_, i) => i !== idx));
-  }, []);
+  const handleRemoveAttachment = useCallback(
+    (idx: number) => {
+      if (isPending || isUploading) return;
+      const target = attachments[idx];
+      if (target?.driveFileId) {
+        void deleteFiles([target.driveFileId]).catch((err: unknown) => {
+          Toast.show({
+            type: "error",
+            text1: "Drive File Not Removed",
+            text2: extractApiErrorMessage(
+              err,
+              "Could not remove the file from Google Drive.",
+            ),
+          });
+        });
+      }
+      setAttachments((prev) => prev.filter((_, i) => i !== idx));
+    },
+    [attachments, deleteFiles, isPending, isUploading],
+  );
 
   const handleAddLink = useCallback((link: LinkItem) => {
     setLinks((prev) => [...prev, link]);

@@ -198,6 +198,15 @@ export function useAnnouncementComposer({
     setAttachments((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const cleanupUnsavedDriveFiles = () => {
+    const orphanIds = attachments
+      .map((item) => item.driveFileId)
+      .filter((id): id is string => Boolean(id));
+    if (orphanIds.length > 0) {
+      void deleteFiles(orphanIds).catch(() => {});
+    }
+  };
+
   const handleSubmit = async () => {
     if (
       submitInFlightRef.current ||
@@ -362,6 +371,7 @@ export function useAnnouncementComposer({
     handleRemoveLink,
     handlePickFiles,
     handleRemoveAttachment,
+    cleanupUnsavedDriveFiles,
     handleSubmit,
   };
 }

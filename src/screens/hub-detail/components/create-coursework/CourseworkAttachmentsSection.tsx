@@ -164,8 +164,10 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
           style={[
             styles.attachmentActionBtn,
             { backgroundColor: BENTO.blueSoft, borderColor: BENTO.blueBorder },
+            isUploading && { opacity: 0.55 },
           ]}
           onPress={() => setIsLinkDrawerOpen((prev) => !prev)}
+          disabled={isUploading}
           activeOpacity={0.8}
         >
           <View style={[styles.actionIconCircle, { backgroundColor: "#dbeafe" }]}>
@@ -264,7 +266,8 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
               </View>
               <TouchableOpacity
                 onPress={() => onRemoveAttachment(idx)}
-                style={styles.removeChipBtn}
+                disabled={isUploading}
+                style={[styles.removeChipBtn, isUploading && { opacity: 0.4 }]}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
                 <Feather name="x" size={13} color={BENTO.slate} />
@@ -292,7 +295,8 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
               </View>
               <TouchableOpacity
                 onPress={() => onRemoveLink(idx)}
-                style={styles.removeChipBtn}
+                disabled={isUploading}
+                style={[styles.removeChipBtn, isUploading && { opacity: 0.4 }]}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
                 <Feather name="x" size={13} color={BENTO.slate} />

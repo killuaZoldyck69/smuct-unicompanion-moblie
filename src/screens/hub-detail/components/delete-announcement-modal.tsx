@@ -32,6 +32,7 @@ interface Props {
   onConfirm: () => void;
   announcementContent?: string;
   isPending?: boolean;
+  willDeleteFromDrive?: boolean;
 }
 
 export default function DeleteAnnouncementModal({
@@ -40,6 +41,7 @@ export default function DeleteAnnouncementModal({
   onConfirm,
   announcementContent,
   isPending = false,
+  willDeleteFromDrive = false,
 }: Props) {
   const insets = useSafeAreaInsets();
 
@@ -87,8 +89,9 @@ export default function DeleteAnnouncementModal({
           {/* Title & Warning Subtitle */}
           <Text style={styles.titleText}>Delete Announcement?</Text>
           <Text style={styles.subtitleText}>
-            Are you sure you want to delete this announcement? This action cannot be
-            undone.
+            {willDeleteFromDrive
+              ? "Are you sure you want to delete this announcement? Attached file(s) will also be removed from your connected Google Drive. This action cannot be undone."
+              : "Are you sure you want to delete this announcement? This action cannot be undone."}
           </Text>
 
           {/* Optional Content Preview Snippet */}

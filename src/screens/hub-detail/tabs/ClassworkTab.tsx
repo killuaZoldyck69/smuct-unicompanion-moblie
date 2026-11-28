@@ -10,7 +10,10 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { formatCourseFolderName } from "@/services/google-drive-service";
+import {
+  extractAttachmentDriveFileIds,
+  formatCourseFolderName,
+} from "@/services/google-drive-service";
 import Toast from "react-native-toast-message";
 import { colors } from "@/theme/colors";
 
@@ -21,6 +24,7 @@ import {
   useDeleteAssessment,
 } from "@/features/hubs/useHubs";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 
@@ -42,6 +46,40 @@ import {
 } from "../components/classwork";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
+function getDeletableCourseworkDriveIds(
+  item: AssessmentData,
+  userId?: string,
+): string[] {
+  const ids = new Set<string>();
+  const ownerId = item.creatorId || item.creator?.id;
+  if (!ownerId || !userId || ownerId === userId) {
+    for (const id of extractAttachmentDriveFileIds(item.attachments)) {
+      ids.add(id);
+    }
+  }
+
+  if (userId) {
+    const ownSubmission =
+      (item.mySubmission &&
+      (item.mySubmission.studentId === userId ||
+        item.mySubmission.student?.id === userId)
+        ? item.mySubmission
+        : undefined) ||
+      item.submissions?.find(
+        (sub) => sub.studentId === userId || sub.student?.id === userId,
+      );
+    if (ownSubmission?.attachments) {
+      for (const id of extractAttachmentDriveFileIds(
+        ownSubmission.attachments,
+      )) {
+        ids.add(id);
+      }
+    }
+  }
+
+  return Array.from(ids);
+}
+
 export default function ClassworkTab({
   hubId,
   hubDetails,
@@ -62,6 +100,7 @@ export default function ClassworkTab({
   const { isOffline } = useNetworkStatus();
   const { user: authUser } = useCurrentUser();
   const effectiveUserId = currentUserId || authUser?.id;
+  const { deleteFiles } = useGoogleDrive();
   const hasAutoOpenedRef = useRef<string | null>(null);
   const mutationInFlightRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -121,6 +160,7 @@ export default function ClassworkTab({
   const [editingAssessment, setEditingAssessment] = useState<AssessmentData | null>(null);
   const [selectedAssessment, setSelectedAssessment] = useState<AssessmentData | null>(null);
   const [deletingAssessment, setDeletingAssessment] = useState<AssessmentData | null>(null);
+  const [isDeletingDriveFiles, setIsDeletingDriveFiles] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -187,7 +227,7 @@ export default function ClassworkTab({
           text1: "Read-Only Mode",
           text2: "Coursework cannot be created right now.",
         });
-        return;
+        throw new Error("Read-Only Mode");
       }
       if (isOffline) {
         Toast.show({
@@ -195,7 +235,7 @@ export default function ClassworkTab({
           text1: "No Internet Connection",
           text2: "Reconnect to publish coursework.",
         });
-        return;
+        throw new Error("Offline");
       }
 
       mutationInFlightRef.current = true;
@@ -222,7 +262,7 @@ export default function ClassworkTab({
           text1: "Read-Only Mode",
           text2: "Coursework cannot be modified right now.",
         });
-        return;
+        throw new Error("Read-Only Mode");
       }
       if (isOffline) {
         Toast.show({
@@ -230,25 +270,66 @@ export default function ClassworkTab({
           text1: "No Internet Connection",
           text2: "Reconnect to save changes.",
         });
-        return;
+        throw new Error("Offline");
       }
+
+      const previousAssessment = editingAssessment;
+      const ownerId =
+        previousAssessment.creatorId || previousAssessment.creator?.id;
+      const canCleanupDrive =
+        !ownerId || !effectiveUserId || ownerId === effectiveUserId;
 
       mutationInFlightRef.current = true;
       try {
         await updateMutation.mutateAsync({
-          assessmentId: editingAssessment.id,
+          assessmentId: previousAssessment.id,
           payload,
         });
+
+        const previousIds = canCleanupDrive
+          ? extractAttachmentDriveFileIds(previousAssessment.attachments)
+          : [];
+        const nextAttachments = Array.isArray(payload.attachments)
+          ? (payload.attachments as { url?: string | null }[])
+          : [];
+        const nextIdSet = new Set(extractAttachmentDriveFileIds(nextAttachments));
+        const removedDriveIds = previousIds.filter((id) => !nextIdSet.has(id));
+        let driveCleanupFailed = false;
+        if (removedDriveIds.length > 0) {
+          try {
+            await deleteFiles(removedDriveIds);
+          } catch {
+            driveCleanupFailed = true;
+          }
+        }
+
         setEditingAssessment(null);
-        scheduleSuccessToast(
-          "Coursework Updated!",
-          "Your changes have been saved successfully.",
-        );
+        if (driveCleanupFailed) {
+          Toast.show({
+            type: "info",
+            text1: "Coursework Updated",
+            text2:
+              "Changes saved, but removed Google Drive file(s) could not be deleted.",
+          });
+        } else {
+          scheduleSuccessToast(
+            "Coursework Updated!",
+            "Your changes have been saved successfully.",
+          );
+        }
       } finally {
         mutationInFlightRef.current = false;
       }
     },
-    [editingAssessment, permissions.isReadOnly, isOffline, updateMutation, scheduleSuccessToast]
+    [
+      deleteFiles,
+      editingAssessment,
+      effectiveUserId,
+      isOffline,
+      permissions.isReadOnly,
+      scheduleSuccessToast,
+      updateMutation,
+    ]
   );
 
   const handleConfirmDelete = useCallback(async () => {
@@ -271,14 +352,43 @@ export default function ClassworkTab({
       return;
     }
 
+    const target = deletingAssessment;
+
     mutationInFlightRef.current = true;
     try {
-      await deleteMutation.mutateAsync(deletingAssessment.id);
+      await deleteMutation.mutateAsync(target.id);
+      const driveIds = getDeletableCourseworkDriveIds(target, effectiveUserId);
+      let driveCleanupFailed = false;
+      if (driveIds.length > 0) {
+        setIsDeletingDriveFiles(true);
+        try {
+          await deleteFiles(driveIds);
+        } catch {
+          driveCleanupFailed = true;
+        } finally {
+          setIsDeletingDriveFiles(false);
+        }
+      }
+
       setDeletingAssessment(null);
-      scheduleSuccessToast(
-        "Coursework Deleted",
-        "The coursework has been removed.",
-      );
+      if (driveIds.length === 0) {
+        scheduleSuccessToast(
+          "Coursework Deleted",
+          "The coursework has been removed.",
+        );
+      } else if (driveCleanupFailed) {
+        Toast.show({
+          type: "info",
+          text1: "Coursework Deleted",
+          text2:
+            "The coursework was removed, but some Google Drive file(s) could not be deleted.",
+        });
+      } else {
+        scheduleSuccessToast(
+          "Coursework Deleted",
+          "The coursework and its Google Drive file(s) have been removed.",
+        );
+      }
     } catch (err: unknown) {
       Toast.show({
         type: "error",
@@ -288,7 +398,15 @@ export default function ClassworkTab({
     } finally {
       mutationInFlightRef.current = false;
     }
-  }, [deletingAssessment, permissions.isReadOnly, isOffline, deleteMutation, scheduleSuccessToast]);
+  }, [
+    deleteFiles,
+    deleteMutation,
+    deletingAssessment,
+    effectiveUserId,
+    isOffline,
+    permissions.isReadOnly,
+    scheduleSuccessToast,
+  ]);
 
   const handleCardPress = useCallback((item: AssessmentData) => {
     setSelectedAssessment(item);
@@ -497,7 +615,12 @@ export default function ClassworkTab({
         onClose={() => setDeletingAssessment(null)}
         onConfirm={handleConfirmDelete}
         assessment={deletingAssessment}
-        isPending={deleteMutation.isPending}
+        isPending={deleteMutation.isPending || isDeletingDriveFiles}
+        willDeleteFromDrive={Boolean(
+          deletingAssessment &&
+            getDeletableCourseworkDriveIds(deletingAssessment, effectiveUserId)
+              .length > 0,
+        )}
       />
     </View>
   );

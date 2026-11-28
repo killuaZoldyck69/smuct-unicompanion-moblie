@@ -71,8 +71,14 @@ export function useMaterialUpload({
 
   const handleClose = useCallback(() => {
     if (isPending || isUploadingFiles) return;
+    const orphanIds = attachedFiles
+      .map((file) => file.driveFileId)
+      .filter((id): id is string => Boolean(id));
+    if (orphanIds.length > 0) {
+      void googleDrive.deleteFiles(orphanIds).catch(() => {});
+    }
     onClose();
-  }, [isPending, isUploadingFiles, onClose]);
+  }, [attachedFiles, googleDrive, isPending, isUploadingFiles, onClose]);
 
   // Keep files local until the material is submitted.
   const handlePickFiles = async () => {

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
+import ts from "typescript";
 
 function readMobileFile(relPath) {
   return fs.readFileSync(path.resolve(process.cwd(), relPath), "utf8");
@@ -141,4 +143,180 @@ test("Course Hub renders byte-level DriveUploadProgressCard across all upload fl
       `Expected uploadProgress passed to CourseworkSubmitBar in ${cwModal}`,
     );
   }
+});
+
+test("Course Hub Stream, Materials, and Classwork clean up owned Google Drive files on delete/edit/cancel", () => {
+  const driveSrc = readMobileFile("src/services/google-drive-service.ts");
+  assert.equal(driveSrc.includes("export function extractGoogleDriveFileId("), true);
+  assert.equal(driveSrc.includes("export function extractGoogleDriveFileIds("), true);
+  assert.equal(driveSrc.includes("export function extractAttachmentDriveFileIds("), true);
+  assert.equal(driveSrc.includes('"drive.google.com"'), true);
+  assert.equal(driveSrc.includes('"docs.google.com"'), true);
+
+  for (const relPath of [
+    "src/screens/hub-detail/tabs/StreamTab.tsx",
+    "src/screens/hub-detail/tabs/MaterialsTab.tsx",
+    "src/screens/hub-detail/tabs/ClassworkTab.tsx",
+  ]) {
+    const src = readMobileFile(relPath);
+    assert.equal(src.includes("useGoogleDrive"), true, `Expected useGoogleDrive in ${relPath}`);
+    assert.equal(
+      src.includes("extractAttachmentDriveFileIds"),
+      true,
+      `Expected extractAttachmentDriveFileIds in ${relPath}`,
+    );
+    assert.equal(src.includes("deleteFiles("), true, `Expected deleteFiles in ${relPath}`);
+    assert.equal(
+      src.includes("isDeletingDriveFiles"),
+      true,
+      `Expected isDeletingDriveFiles in ${relPath}`,
+    );
+    assert.equal(
+      src.includes("willDeleteFromDrive"),
+      true,
+      `Expected willDeleteFromDrive in ${relPath}`,
+    );
+  }
+
+  const materialTabSrc = readMobileFile("src/screens/hub-detail/tabs/MaterialsTab.tsx");
+  assert.equal(materialTabSrc.includes("uploaderId"), true);
+  assert.equal(materialTabSrc.includes("linkUrls.has(candidate)"), true);
+
+  const streamTabSrc = readMobileFile("src/screens/hub-detail/tabs/StreamTab.tsx");
+  assert.equal(streamTabSrc.includes("creatorId"), true);
+  assert.equal(streamTabSrc.includes("removedDriveIds"), true);
+
+  const classworkTabSrc = readMobileFile("src/screens/hub-detail/tabs/ClassworkTab.tsx");
+  assert.equal(classworkTabSrc.includes("creatorId"), true);
+  assert.equal(classworkTabSrc.includes("removedDriveIds"), true);
+
+  const materialUploadHookSrc = readMobileFile(
+    "src/screens/hub-detail/components/materials/upload-modal/useMaterialUpload.ts",
+  );
+  assert.equal(materialUploadHookSrc.includes("orphanIds"), true);
+
+  const streamComposerSrc = readMobileFile(
+    "src/screens/hub-detail/components/stream/useAnnouncementComposer.ts",
+  );
+  assert.equal(streamComposerSrc.includes("cleanupUnsavedDriveFiles"), true);
+
+  const streamModalSrc = readMobileFile(
+    "src/screens/hub-detail/components/create-announcement-modal.tsx",
+  );
+  assert.equal(streamModalSrc.includes("cleanupUnsavedDriveFiles"), true);
+
+  // Execute the real Drive file ID extraction helpers from google-drive-service.ts.
+  const startIdx = driveSrc.indexOf("const GOOGLE_DRIVE_HOSTS");
+  const endIdx = driveSrc.indexOf("export async function deleteGoogleDriveFile");
+  assert.equal(startIdx !== -1 && endIdx > startIdx, true);
+
+  const transpiled = ts.transpileModule(driveSrc.slice(startIdx, endIdx), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  });
+
+  const sandbox = {
+    exports: {},
+    URL,
+    Set,
+    Array,
+  };
+  vm.runInNewContext(transpiled.outputText, sandbox);
+  const {
+    extractGoogleDriveFileId,
+    extractGoogleDriveFileIds,
+    extractAttachmentDriveFileIds,
+  } = sandbox.exports;
+
+  assert.equal(
+    extractGoogleDriveFileId("https://drive.google.com/file/d/1AbCDefGhIJkLmNoPqRsTuVwXyZ123456/view?usp=sharing"),
+    "1AbCDefGhIJkLmNoPqRsTuVwXyZ123456",
+  );
+  assert.equal(
+    extractGoogleDriveFileId("https://docs.google.com/document/d/9XyZ_docId-123456/edit"),
+    "9XyZ_docId-123456",
+  );
+  assert.equal(
+    extractGoogleDriveFileId("https://drive.google.com/uc?id=1AbCDefGhIJkLmNoPqRs&export=download"),
+    "1AbCDefGhIJkLmNoPqRs",
+  );
+  assert.equal(
+    extractGoogleDriveFileId("https://example.com/resource?id=1AbCDefGhIJkLmNoPqRs"),
+    undefined,
+  );
+  assert.equal(extractGoogleDriveFileId("not-a-valid-url"), undefined);
+  assert.equal(extractGoogleDriveFileId(null), undefined);
+
+  assert.deepEqual(
+    extractGoogleDriveFileIds([
+      "https://drive.google.com/file/d/fileOne123456/view",
+      "https://drive.google.com/uc?id=fileOne123456&export=download",
+      "https://github.com/org/repo",
+      "https://docs.google.com/presentation/d/slideTwo98765/edit",
+    ]),
+    ["fileOne123456", "slideTwo98765"],
+  );
+
+  assert.deepEqual(
+    extractAttachmentDriveFileIds([
+      { url: "https://drive.google.com/file/d/attFileId12345/view" },
+      { url: "https://example.com/file.pdf" },
+      { url: null },
+    ]),
+    ["attFileId12345"],
+  );
+});
+
+test("Classwork create/edit/submission/unsubmit enforce safe Google Drive delete order and orphan cleanup", () => {
+  for (const relPath of [
+    "src/screens/hub-detail/components/create-coursework-modal.tsx",
+    "src/screens/hub-detail/components/edit-coursework-modal.tsx",
+  ]) {
+    const src = readMobileFile(relPath);
+    assert.equal(src.includes("deleteFiles"), true, `Expected deleteFiles in ${relPath}`);
+    assert.equal(src.includes("orphanIds"), true, `Expected cancel orphan cleanup in ${relPath}`);
+    assert.equal(
+      src.includes("target?.driveFileId"),
+      true,
+      `Expected driveFileId cleanup on attachment remove in ${relPath}`,
+    );
+  }
+
+  const attachmentsSectionSrc = readMobileFile(
+    "src/screens/hub-detail/components/create-coursework/CourseworkAttachmentsSection.tsx",
+  );
+  assert.equal(attachmentsSectionSrc.includes("disabled={isUploading}"), true);
+
+  const classworkTabSrc = readMobileFile("src/screens/hub-detail/tabs/ClassworkTab.tsx");
+  assert.equal(classworkTabSrc.includes("getDeletableCourseworkDriveIds"), true);
+
+  const detailsModalSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details-modal.tsx",
+  );
+  const unsubmitCallIdx = detailsModalSrc.indexOf(
+    "await unsubmitMutation.mutateAsync({ clearWork: shouldClearWork })",
+  );
+  const driveDeleteIdx = detailsModalSrc.indexOf("await deleteFiles(fileIdsToDelete)");
+  assert.equal(
+    unsubmitCallIdx !== -1 && driveDeleteIdx > unsubmitCallIdx,
+    true,
+    "AssessmentDetailsModal must finish unsubmitMutation before deleting Google Drive files",
+  );
+  assert.equal(detailsModalSrc.includes("await submitMutation.mutateAsync(payload)"), true);
+
+  const submissionFormSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/student-submission/useStudentSubmissionForm.ts",
+  );
+  assert.equal(submissionFormSrc.includes("unsavedDriveFileIdsRef"), true);
+  const syncDraftIdx = submissionFormSrc.indexOf(
+    "await syncDraftChanges(nextFiles, links, noteContent)",
+  );
+  const removeDriveIdx = submissionFormSrc.indexOf("await deleteFiles([driveId])");
+  assert.equal(
+    syncDraftIdx !== -1 && removeDriveIdx > syncDraftIdx,
+    true,
+    "useStudentSubmissionForm must sync draft deletion before deleting Drive file",
+  );
 });

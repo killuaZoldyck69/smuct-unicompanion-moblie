@@ -9,7 +9,10 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { formatCourseFolderName } from "@/services/google-drive-service";
+import {
+  extractAttachmentDriveFileIds,
+  formatCourseFolderName,
+} from "@/services/google-drive-service";
 import Toast from "react-native-toast-message";
 import { colors } from "@/theme/colors";
 
@@ -30,6 +33,8 @@ import {
   useUpdateAnnouncementComment,
   useDeleteAnnouncementComment,
 } from "@/features/hubs/useHubs";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
@@ -67,6 +72,9 @@ export default function StreamTab({
   const insets = useSafeAreaInsets();
   const courseTitle = formatCourseFolderName(hubDetails);
   const { isOffline } = useNetworkStatus();
+  const { user: authUser } = useCurrentUser();
+  const effectiveUserId = currentUserId || authUser?.id;
+  const { deleteFiles } = useGoogleDrive();
   const effectiveArchived = Boolean(isArchived || hubDetails?.isArchived);
   const permissions = resolveStreamPermissions({
     myRole,
@@ -100,7 +108,16 @@ export default function StreamTab({
   const [isComposerVisible, setIsComposerVisible] = useState(false);
   const [editingItem, setEditingItem] = useState<HubAnnouncementItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<HubAnnouncementItem | null>(null);
+  const [isDeletingDriveFiles, setIsDeletingDriveFiles] = useState(false);
   const mutationInFlightRef = useRef(false);
+
+  const canCleanupAnnouncementDriveFiles = useCallback(
+    (item: HubAnnouncementItem) => {
+      const ownerId = item.creatorId || item.creator?.id;
+      return !ownerId || !effectiveUserId || ownerId === effectiveUserId;
+    },
+    [effectiveUserId],
+  );
 
   const showReadOnlyError = useCallback(() => {
     Toast.show({
@@ -169,15 +186,42 @@ export default function StreamTab({
       throw new Error("Offline");
     }
 
+    const previousItem = editingItem;
     mutationInFlightRef.current = true;
     try {
       await updateMutation.mutateAsync({
-        announcementId: editingItem.id,
+        announcementId: previousItem.id,
         data: payload,
       });
+
+      const previousIds = canCleanupAnnouncementDriveFiles(previousItem)
+        ? extractAttachmentDriveFileIds(previousItem.attachments)
+        : [];
+      const nextIdSet = new Set(
+        extractAttachmentDriveFileIds(payload.attachments),
+      );
+      const removedDriveIds = previousIds.filter((id) => !nextIdSet.has(id));
+      let driveCleanupFailed = false;
+      if (removedDriveIds.length > 0) {
+        try {
+          await deleteFiles(removedDriveIds);
+        } catch {
+          driveCleanupFailed = true;
+        }
+      }
+
       setEditingItem(null);
       setIsComposerVisible(false);
-      Toast.show({ type: "success", text1: "Announcement Updated" });
+      if (driveCleanupFailed) {
+        Toast.show({
+          type: "info",
+          text1: "Announcement Updated",
+          text2:
+            "Changes saved, but removed Google Drive file(s) could not be deleted.",
+        });
+      } else {
+        Toast.show({ type: "success", text1: "Announcement Updated" });
+      }
     } catch (err: unknown) {
       Toast.show({
         type: "error",
@@ -201,11 +245,43 @@ export default function StreamTab({
       return;
     }
 
+    const targetItem = deletingItem;
     mutationInFlightRef.current = true;
     try {
-      await deleteMutation.mutateAsync(deletingItem.id);
+      await deleteMutation.mutateAsync(targetItem.id);
+
+      const driveIds = canCleanupAnnouncementDriveFiles(targetItem)
+        ? extractAttachmentDriveFileIds(targetItem.attachments)
+        : [];
+      let driveCleanupFailed = false;
+      if (driveIds.length > 0) {
+        setIsDeletingDriveFiles(true);
+        try {
+          await deleteFiles(driveIds);
+        } catch {
+          driveCleanupFailed = true;
+        } finally {
+          setIsDeletingDriveFiles(false);
+        }
+      }
+
       setDeletingItem(null);
-      Toast.show({ type: "success", text1: "Announcement Deleted" });
+      if (driveIds.length === 0) {
+        Toast.show({ type: "success", text1: "Announcement Deleted" });
+      } else if (driveCleanupFailed) {
+        Toast.show({
+          type: "info",
+          text1: "Announcement Deleted",
+          text2:
+            "Announcement removed, but some Google Drive file(s) could not be deleted.",
+        });
+      } else {
+        Toast.show({
+          type: "success",
+          text1: "Announcement Deleted",
+          text2: "Attached file(s) were also removed from Google Drive.",
+        });
+      }
     } catch (err: unknown) {
       Toast.show({
         type: "error",
@@ -529,7 +605,12 @@ export default function StreamTab({
         onClose={() => setDeletingItem(null)}
         onConfirm={handleConfirmDelete}
         announcementContent={deletingItem?.content}
-        isPending={deleteMutation.isPending}
+        isPending={deleteMutation.isPending || isDeletingDriveFiles}
+        willDeleteFromDrive={Boolean(
+          deletingItem &&
+            canCleanupAnnouncementDriveFiles(deletingItem) &&
+            extractAttachmentDriveFileIds(deletingItem.attachments).length > 0,
+        )}
       />
     </View>
   );

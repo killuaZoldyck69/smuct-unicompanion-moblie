@@ -146,10 +146,15 @@ function AssessmentDetailsContent({
   }, [serverSubmissions, assessment.submissions]);
 
   const mySub = useMemo(() => {
-    return submissionsList.find(
-      (s: AssessmentSubmission) => s.studentId === currentUserId || s.student?.id === currentUserId
+    return (
+      submissionsList.find(
+        (s: AssessmentSubmission) =>
+          s.studentId === currentUserId || s.student?.id === currentUserId,
+      ) ||
+      assessment.mySubmission ||
+      undefined
     );
-  }, [submissionsList, currentUserId]);
+  }, [submissionsList, currentUserId, assessment.mySubmission]);
 
   const activeSubmissions = useMemo(
     () => submissionsList.filter((s) => s.status !== "UNSUBMITTED"),
@@ -282,39 +287,40 @@ function AssessmentDetailsContent({
   );
 
   const handleStudentSubmit = useCallback(
-    (payload: {
+    async (payload: {
       submittedUrl?: string;
       content?: string;
       attachments?: AssessmentAttachment[];
       links?: { title: string; url: string }[];
       status: "SUBMITTED" | "HAND_SUBMISSION";
       isLate?: boolean;
-    }) => {
-      if (!effectiveCanSubmit || actionInFlightRef.current) return;
+    }): Promise<void> => {
+      if (!effectiveCanSubmit) {
+        throw new Error("Read-Only Mode");
+      }
+      if (actionInFlightRef.current) return;
       if (isOffline) {
         Toast.show({
           type: "error",
           text1: "No Internet Connection",
           text2: "Reconnect before submitting coursework.",
         });
-        return;
+        throw new Error("Offline");
       }
       actionInFlightRef.current = true;
-      submitMutation.mutate(payload, {
-        onSuccess: () => {
-          Toast.show({ type: "success", text1: "Work Submitted Successfully!" });
-        },
-        onError: (err: unknown) => {
-          Toast.show({
-            type: "error",
-            text1: "Submission Failed",
-            text2: extractApiErrorMessage(err, "Failed to submit work."),
-          });
-        },
-        onSettled: () => {
-          actionInFlightRef.current = false;
-        },
-      });
+      try {
+        await submitMutation.mutateAsync(payload);
+        Toast.show({ type: "success", text1: "Work Submitted Successfully!" });
+      } catch (err: unknown) {
+        Toast.show({
+          type: "error",
+          text1: "Submission Failed",
+          text2: extractApiErrorMessage(err, "Failed to submit work."),
+        });
+        throw err;
+      } finally {
+        actionInFlightRef.current = false;
+      }
     },
     [effectiveCanSubmit, isOffline, submitMutation]
   );
@@ -339,6 +345,8 @@ function AssessmentDetailsContent({
         : [];
 
       try {
+        await unsubmitMutation.mutateAsync({ clearWork: shouldClearWork });
+
         if (fileIdsToDelete.length > 0) {
           setIsDeletingDriveFiles(true);
           try {
@@ -352,8 +360,6 @@ function AssessmentDetailsContent({
             setIsDeletingDriveFiles(false);
           }
         }
-
-        await unsubmitMutation.mutateAsync({ clearWork: shouldClearWork });
 
         if (!shouldClearWork) {
           Toast.show({

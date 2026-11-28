@@ -1018,6 +1018,66 @@ export async function uploadFileToGoogleDrive({
   };
 }
 
+const GOOGLE_DRIVE_HOSTS = new Set([
+  "drive.google.com",
+  "docs.google.com",
+  "drive.usercontent.google.com",
+]);
+
+export function extractGoogleDriveFileId(
+  url?: string | null,
+): string | undefined {
+  const trimmed = url?.trim();
+  if (!trimmed) return undefined;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return undefined;
+  }
+
+  if (!GOOGLE_DRIVE_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return undefined;
+  }
+
+  const pathMatch = parsed.pathname.match(
+    /\/(?:file|document|spreadsheets|presentation)\/d\/([a-zA-Z0-9_-]+)/,
+  );
+  if (pathMatch?.[1]) {
+    return pathMatch[1];
+  }
+
+  const queryId = parsed.searchParams.get("id")?.trim();
+  if (queryId && /^[a-zA-Z0-9_-]{10,}$/.test(queryId)) {
+    return queryId;
+  }
+
+  return undefined;
+}
+
+export function extractGoogleDriveFileIds(
+  urls: readonly (string | null | undefined)[],
+): string[] {
+  const seen = new Set<string>();
+  for (const url of urls) {
+    const id = extractGoogleDriveFileId(url);
+    if (id) {
+      seen.add(id);
+    }
+  }
+  return Array.from(seen);
+}
+
+export function extractAttachmentDriveFileIds(
+  attachments?: readonly { url?: string | null }[] | null,
+): string[] {
+  if (!Array.isArray(attachments) || attachments.length === 0) {
+    return [];
+  }
+  return extractGoogleDriveFileIds(attachments.map((item) => item?.url));
+}
+
 export async function deleteGoogleDriveFile(
   fileId: string,
   accessToken: string,

@@ -79,6 +79,7 @@ export default function CreateAnnouncementModal({
 
   const handleClose = () => {
     if (isPending || composer.isUploadingFiles) return;
+    composer.cleanupUnsavedDriveFiles();
     onClose();
   };
 

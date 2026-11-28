@@ -9,12 +9,18 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { formatCourseFolderName } from "@/services/google-drive-service";
+import {
+  extractAttachmentDriveFileIds,
+  extractGoogleDriveFileIds,
+  formatCourseFolderName,
+} from "@/services/google-drive-service";
 import Toast from "react-native-toast-message";
 import CourseHubSkeleton from "../components/course-hub-skeleton";
 import { colors } from "@/theme/colors";
 
 import { useResources, useCreateResource, useDeleteResource } from "@/features/hubs/useHubs";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
@@ -45,6 +51,21 @@ interface MaterialsTabProps {
   hubDetails?: any;
 }
 
+function getMaterialDriveFileIds(item: MaterialItem): string[] {
+  const fromAttachments = extractAttachmentDriveFileIds(item.attachments);
+  if (fromAttachments.length > 0) {
+    return fromAttachments;
+  }
+  const linkUrls = new Set(
+    (item.links ?? []).map((l) => l.url?.trim()).filter(Boolean),
+  );
+  const candidate = item.driveUrl?.trim();
+  if (!candidate || linkUrls.has(candidate)) {
+    return [];
+  }
+  return extractGoogleDriveFileIds([candidate]);
+}
+
 export default function MaterialsTab({
   hubId,
   canManage,
@@ -59,6 +80,9 @@ export default function MaterialsTab({
 }: MaterialsTabProps) {
   const insets = useSafeAreaInsets();
   const { isOffline } = useNetworkStatus();
+  const { user: authUser } = useCurrentUser();
+  const effectiveUserId = currentUserId || authUser?.id;
+  const { deleteFiles } = useGoogleDrive();
   const courseTitle = useMemo(() => formatCourseFolderName(hubDetails), [hubDetails]);
 
   const effectiveArchived = Boolean(isArchived || hubDetails?.isArchived);
@@ -92,6 +116,7 @@ export default function MaterialsTab({
   const [activeSection, setActiveSection] = useState<MaterialSectionTab>("OFFICIAL");
   const [isUploadModalVisible, setIsUploadModalVisible] = useState(false);
   const [materialToDelete, setMaterialToDelete] = useState<MaterialItem | null>(null);
+  const [isDeletingDriveFiles, setIsDeletingDriveFiles] = useState(false);
   const mutationInFlightRef = useRef(false);
 
   const resourceList: MaterialItem[] = useMemo(() => {
@@ -192,17 +217,49 @@ export default function MaterialsTab({
       return;
     }
 
-    const targetTitle = materialToDelete.title;
+    const target = materialToDelete;
+    const targetTitle = target.title;
+    const ownerId = target.uploaderId || target.uploader?.id;
+    const canCleanupDrive =
+      !ownerId || !effectiveUserId || ownerId === effectiveUserId;
     mutationInFlightRef.current = true;
     try {
-      await deleteMutation.mutateAsync(materialToDelete.id);
+      await deleteMutation.mutateAsync(target.id);
+      const driveIds = canCleanupDrive ? getMaterialDriveFileIds(target) : [];
+      let driveCleanupFailed = false;
+      if (driveIds.length > 0) {
+        setIsDeletingDriveFiles(true);
+        try {
+          await deleteFiles(driveIds);
+        } catch {
+          driveCleanupFailed = true;
+        } finally {
+          setIsDeletingDriveFiles(false);
+        }
+      }
       setMaterialToDelete(null);
-      Toast.show({
-        type: "success",
-        text1: "Material Deleted",
-        text2: `"${targetTitle}" was permanently removed from this hub.`,
-        visibilityTime: 3500,
-      });
+      if (driveIds.length === 0) {
+        Toast.show({
+          type: "success",
+          text1: "Material Deleted",
+          text2: `"${targetTitle}" was permanently removed from this hub.`,
+          visibilityTime: 3500,
+        });
+      } else if (driveCleanupFailed) {
+        Toast.show({
+          type: "info",
+          text1: "Material Deleted",
+          text2: `"${targetTitle}" was removed from this hub, but its Google Drive file(s) could not be deleted.`,
+          visibilityTime: 4000,
+        });
+      } else {
+        Toast.show({
+          type: "success",
+          text1: "Material Deleted",
+          text2: `"${targetTitle}" and its Google Drive file(s) were permanently removed.`,
+          visibilityTime: 3500,
+        });
+      }
     } catch (err: unknown) {
       Toast.show({
         type: "error",
@@ -216,7 +273,14 @@ export default function MaterialsTab({
     } finally {
       mutationInFlightRef.current = false;
     }
-  }, [deleteMutation, effectiveReadOnly, isOffline, materialToDelete]);
+  }, [
+    deleteFiles,
+    deleteMutation,
+    effectiveReadOnly,
+    effectiveUserId,
+    isOffline,
+    materialToDelete,
+  ]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: MaterialItem; index: number }) => (
@@ -343,7 +407,15 @@ export default function MaterialsTab({
       <DeleteMaterialModal
         isVisible={Boolean(materialToDelete) && !effectiveReadOnly}
         item={materialToDelete}
-        isDeleting={deleteMutation.isPending}
+        isDeleting={deleteMutation.isPending || isDeletingDriveFiles}
+        willDeleteFromDrive={Boolean(
+          materialToDelete &&
+            (!(materialToDelete.uploaderId || materialToDelete.uploader?.id) ||
+              !effectiveUserId ||
+              (materialToDelete.uploaderId || materialToDelete.uploader?.id) ===
+                effectiveUserId) &&
+            getMaterialDriveFileIds(materialToDelete).length > 0,
+        )}
         onClose={() => setMaterialToDelete(null)}
         onConfirm={handleConfirmDelete}
       />

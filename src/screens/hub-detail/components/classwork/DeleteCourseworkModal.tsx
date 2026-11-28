@@ -31,6 +31,7 @@ interface Props {
   onConfirm: () => void;
   assessment?: AssessmentData | null;
   isPending?: boolean;
+  willDeleteFromDrive?: boolean;
 }
 
 export function DeleteCourseworkModal({
@@ -39,6 +40,7 @@ export function DeleteCourseworkModal({
   onConfirm,
   assessment,
   isPending = false,
+  willDeleteFromDrive = false,
 }: Props) {
   const insets = useSafeAreaInsets();
   const typeConfig = assessment ? getAssessmentTypeConfig(assessment.type) : null;
@@ -48,7 +50,9 @@ export function DeleteCourseworkModal({
       visible={isVisible}
       animationType="fade"
       transparent={true}
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (!isPending) onClose();
+      }}
       statusBarTranslucent={true}
       navigationBarTranslucent={true}
     >
@@ -82,8 +86,9 @@ export function DeleteCourseworkModal({
           {/* Title & Warning Subtitle */}
           <Text style={styles.titleText}>Delete Coursework?</Text>
           <Text style={styles.subtitleText}>
-            Are you sure you want to delete this coursework? All student submissions and
-            records will be permanently removed.
+            {willDeleteFromDrive
+              ? "Are you sure you want to delete this coursework? Attached Drive file(s), student submissions, and records will be permanently removed."
+              : "Are you sure you want to delete this coursework? All student submissions and records will be permanently removed."}
           </Text>
 
           {/* Coursework Details Preview Card */}

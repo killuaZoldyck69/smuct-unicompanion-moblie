@@ -42,7 +42,7 @@ interface StudentSubmissionViewProps {
     links?: SubmissionLink[];
     status: "SUBMITTED" | "HAND_SUBMISSION";
     isLate?: boolean;
-  }) => void;
+  }) => Promise<void> | void;
   courseTitle?: string;
 }
 

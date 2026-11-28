@@ -17,12 +17,20 @@ export interface DeleteMaterialModalProps {
   isVisible: boolean;
   item: MaterialItem | null;
   isDeleting?: boolean;
+  willDeleteFromDrive?: boolean;
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
 }
 
 export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> = React.memo(
-  ({ isVisible, item, isDeleting = false, onClose, onConfirm }) => {
+  ({
+    isVisible,
+    item,
+    isDeleting = false,
+    willDeleteFromDrive = false,
+    onClose,
+    onConfirm,
+  }) => {
     const insets = useSafeAreaInsets();
 
     if (!item) return null;
@@ -160,7 +168,9 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> = React.mem
 
               {/* Explanatory Message */}
               <Text style={styles.messageText}>
-                This material and its attached files will be permanently deleted from this course hub. Students and enrolled members will no longer have access. This cannot be undone.
+                {willDeleteFromDrive
+                  ? "This material and its attached files will be permanently deleted from this course hub and your connected Google Drive. Students and enrolled members will no longer have access. This cannot be undone."
+                  : "This material and its attached files will be permanently deleted from this course hub. Students and enrolled members will no longer have access. This cannot be undone."}
               </Text>
 
               {/* Action Buttons Row */}

@@ -8,6 +8,7 @@ import {
   AssessmentAttachment,
 } from "../types";
 import { useGoogleDrive } from "@/hooks/use-google-drive";
+import { extractGoogleDriveFileId } from "@/services/google-drive-service";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import type { UnsubmitAssessmentInput } from "@/services/hub-service";
@@ -29,19 +30,13 @@ interface UseStudentSubmissionFormProps {
   mySub?: AssessmentSubmission;
   isSubmitting: boolean;
   readOnly?: boolean;
-  onSubmit: (payload: StudentSubmissionPayload) => void;
+  onSubmit: (payload: StudentSubmissionPayload) => Promise<void> | void;
   onSyncDraft?: (payload: UnsubmitAssessmentInput) => Promise<void>;
   courseTitle?: string;
 }
 
 export function getGoogleDriveFileId(url: string): string | undefined {
-  const pathMatch = url.match(/\/(?:file|document|spreadsheets|presentation)\/d\/([^/]+)/);
-  if (pathMatch?.[1]) return pathMatch[1];
-  try {
-    return new URL(url).searchParams.get("id") || undefined;
-  } catch {
-    return undefined;
-  }
+  return extractGoogleDriveFileId(url);
 }
 
 export function useStudentSubmissionForm({
@@ -58,6 +53,23 @@ export function useStudentSubmissionForm({
     useGoogleDrive();
   const inFlightRef = useRef(false);
   const removeLockRef = useRef(false);
+  const unsavedDriveFileIdsRef = useRef<Set<string>>(new Set());
+  const deleteFilesRef = useRef(deleteFiles);
+
+  useEffect(() => {
+    deleteFilesRef.current = deleteFiles;
+  }, [deleteFiles]);
+
+  useEffect(() => {
+    const unsavedIds = unsavedDriveFileIdsRef.current;
+    return () => {
+      const orphanIds = Array.from(unsavedIds);
+      if (orphanIds.length > 0) {
+        unsavedIds.clear();
+        void deleteFilesRef.current(orphanIds).catch(() => {});
+      }
+    };
+  }, []);
 
   const isOfflineAssessment =
     assessment.submissionType === "HAND" ||
@@ -246,7 +258,26 @@ export function useStudentSubmissionForm({
       setRemovingFileIndex(idx);
       let driveDeleteError: string | null = null;
       try {
+        const nextFiles = files.filter((_, i) => i !== idx);
+        if (mySub?.status === "UNSUBMITTED" && onSyncDraft) {
+          try {
+            await syncDraftChanges(nextFiles, links, noteContent);
+          } catch (syncErr: unknown) {
+            Toast.show({
+              type: "error",
+              text1: "Draft Sync Failed",
+              text2: extractApiErrorMessage(
+                syncErr,
+                "Could not update submission draft. Try again.",
+              ),
+            });
+            return;
+          }
+        }
+
+        setFiles(nextFiles);
         if (driveId) {
+          unsavedDriveFileIdsRef.current.delete(driveId);
           try {
             await deleteFiles([driveId]);
           } catch (err: unknown) {
@@ -254,25 +285,6 @@ export function useStudentSubmissionForm({
               err,
               "Could not delete file from Google Drive.",
             );
-          }
-        }
-
-        const nextFiles = files.filter((_, i) => i !== idx);
-        setFiles(nextFiles);
-
-        if (mySub?.status === "UNSUBMITTED" && onSyncDraft) {
-          try {
-            await syncDraftChanges(nextFiles, links, noteContent);
-          } catch (syncErr: unknown) {
-            Toast.show({
-              type: "error",
-              text1: "Draft Sync Warning",
-              text2: extractApiErrorMessage(
-                syncErr,
-                "Removed locally, but could not sync submission draft.",
-              ),
-            });
-            return;
           }
         }
 
@@ -452,15 +464,20 @@ export function useStudentSubmissionForm({
     const isLate = isOverdue;
 
     if (submissionMethod === "OFFLINE") {
-      onSubmit({
-        status: "HAND_SUBMISSION",
-        isLate,
-      });
+      try {
+        await onSubmit({
+          status: "HAND_SUBMISSION",
+          isLate,
+        });
+      } catch {
+        // Error toast already surfaced by handleStudentSubmit.
+      }
       return;
     }
 
     inFlightRef.current = true;
     setIsUploadingFiles(true);
+    let driveUploadCompleted = false;
     try {
       const finalAttachments: AssessmentAttachment[] = [];
       const pendingUploads: StagedSubmissionAttachment[] = [];
@@ -506,6 +523,12 @@ export function useStudentSubmissionForm({
           { folderPath }
         );
 
+        for (const uploadedFile of uploaded) {
+          if (uploadedFile.id) {
+            unsavedDriveFileIdsRef.current.add(uploadedFile.id);
+          }
+        }
+
         for (const [index, u] of uploaded.entries()) {
           finalAttachments.push({
             name: u.name,
@@ -517,23 +540,27 @@ export function useStudentSubmissionForm({
 
         setFiles((previous) =>
           previous.map((file) => {
-            const index = pendingUploads.findIndex(
-              (pending) => pending.localUri === file.localUri,
-            );
-            const uploadedFile = index >= 0 ? uploaded[index] : undefined;
-            return uploadedFile
-              ? {
-                  ...file,
-                  url: uploadedFile.url,
-                  driveFileId: uploadedFile.id,
-                  localUri: undefined,
-                }
-              : file;
+            if (!file.url && file.localUri) {
+              const index = pendingUploads.findIndex(
+                (pending) => pending.localUri === file.localUri,
+              );
+              const uploadedFile = index >= 0 ? uploaded[index] : undefined;
+              return uploadedFile
+                ? {
+                    ...file,
+                    url: uploadedFile.url,
+                    driveFileId: uploadedFile.id,
+                    localUri: undefined,
+                  }
+                : file;
+            }
+            return file;
           }),
         );
       }
 
-      onSubmit({
+      driveUploadCompleted = true;
+      await onSubmit({
         submittedUrl: links.length > 0 ? links[0].url : undefined,
         content: noteContent || undefined,
         attachments: finalAttachments.length > 0 ? finalAttachments : undefined,
@@ -541,12 +568,15 @@ export function useStudentSubmissionForm({
         status: "SUBMITTED",
         isLate,
       });
+      unsavedDriveFileIdsRef.current.clear();
     } catch (err: unknown) {
-      Toast.show({
-        type: "error",
-        text1: "Upload Failed",
-        text2: extractApiErrorMessage(err, "Failed to upload files. Please try again."),
-      });
+      if (!driveUploadCompleted) {
+        Toast.show({
+          type: "error",
+          text1: "Upload Failed",
+          text2: extractApiErrorMessage(err, "Failed to upload files. Please try again."),
+        });
+      }
     } finally {
       inFlightRef.current = false;
       setIsUploadingFiles(false);
