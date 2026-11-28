@@ -11,6 +11,8 @@ import {
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
 
 import type { AttachmentItem, HubAnnouncementItem } from "@/features/hubs/types";
 import { RichTextEditor } from "@/components/rich-text-editor";
@@ -317,6 +319,7 @@ export default function CreateAnnouncementModal({
           </View>
         </ModalKeyboardAvoidingView>
       </View>
+      <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
     </Modal>
   );
 }

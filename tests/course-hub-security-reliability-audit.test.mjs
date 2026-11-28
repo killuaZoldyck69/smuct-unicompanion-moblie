@@ -15,7 +15,17 @@ test("P1-4: Google Drive service enforces upload timeouts, refresh deduplication
   assert.match(driveSrc, /async function clearLegacyTokensOnce\(\)/);
   assert.match(driveSrc, /function withTimeout<T>/);
   assert.match(driveSrc, /fetchWithTimeout\([\s\S]*?uploadUrl[\s\S]*?DRIVE_UPLOAD_TIMEOUT_MS/);
-  assert.match(driveSrc, /withTimeout\(\s*FileSystem\.uploadAsync\([\s\S]*?DRIVE_UPLOAD_TIMEOUT_MS/);
+  assert.match(driveSrc, /new UploadTask\([\s\S]*?DRIVE_UPLOAD_TIMEOUT_MS/);
+  assert.match(driveSrc, /uploadPayloadViaFetch\(/);
+
+  const uploadModalSrc = readMobileFile(
+    "src/screens/hub-detail/components/materials/UploadMaterialModal.tsx",
+  );
+  const announcementModalSrc = readMobileFile(
+    "src/screens/hub-detail/components/create-announcement-modal.tsx",
+  );
+  assert.equal(uploadModalSrc.includes("<Toast config={toastConfig}"), true);
+  assert.equal(announcementModalSrc.includes("<Toast config={toastConfig}"), true);
 });
 
 test("P1-4: StudentSubmissionView online helper communicates unlisted Google Drive link visibility", () => {

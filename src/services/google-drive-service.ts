@@ -2,8 +2,7 @@ import { Platform } from "react-native";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import * as SecureStore from "expo-secure-store";
-import * as FileSystem from "expo-file-system/legacy";
-import { FileSystemUploadType } from "expo-file-system/legacy";
+import { File as ExpoFile, UploadTask, UploadType } from "expo-file-system";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import api from "./api";
 
@@ -75,12 +74,16 @@ function withTimeout<T>(
   promise: Promise<T>,
   timeoutMs: number,
   timeoutMessage: string,
+  onTimeout?: () => void,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     promise,
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+      timer = setTimeout(() => {
+        onTimeout?.();
+        reject(new Error(timeoutMessage));
+      }, timeoutMs);
     }),
   ]).finally(() => {
     if (timer) {
@@ -649,6 +652,52 @@ export async function setFilePublicPermissions(
   };
 }
 
+function parseDriveUploadError(status: number, bodyText: string): string {
+  console.error("[GoogleDrive] Upload PUT Error:", status, bodyText);
+  let parsedMessage = "";
+  try {
+    const errObj = JSON.parse(bodyText) as { error?: { message?: string } };
+    parsedMessage = errObj.error?.message || "";
+  } catch {
+    // Non-JSON error response body
+  }
+  return parsedMessage
+    ? `Google Drive API (${status}): ${parsedMessage}`
+    : `Failed to upload file content to Google Drive (${status}).`;
+}
+
+async function uploadPayloadViaFetch(
+  uploadUrl: string,
+  uri: string,
+  cleanMimeType: string,
+): Promise<string> {
+  const fileRes = await fetchWithTimeout(uri, {}, DRIVE_UPLOAD_TIMEOUT_MS);
+  if (!fileRes.ok) {
+    throw new Error("Could not read selected file for upload.");
+  }
+  const fileBlob = await fileRes.blob();
+  const uploadRes = await fetchWithTimeout(
+    uploadUrl,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": cleanMimeType,
+      },
+      body: fileBlob,
+    },
+    DRIVE_UPLOAD_TIMEOUT_MS,
+  );
+  if (!uploadRes.ok) {
+    const errBody = await uploadRes.text().catch(() => "");
+    throw new Error(parseDriveUploadError(uploadRes.status, errBody));
+  }
+  const data = (await uploadRes.json()) as { id?: string };
+  if (!data?.id) {
+    throw new Error("Google Drive did not return the uploaded file ID.");
+  }
+  return data.id;
+}
+
 /**
  * Direct file upload to student's Google Drive via Resumable / Multipart API.
  * Uses zero server storage and zero Cloudinary quota.
@@ -684,17 +733,22 @@ export async function uploadFileToGoogleDrive({
   const cleanMimeType = mimeType || "application/octet-stream";
   const cleanName = name || `document-${Date.now()}`;
 
+  // Only send X-Upload-Content-Length when we know exact local byte count (web size or ExpoFile.size).
+  let exactContentLength: number | undefined =
+    Platform.OS === "web" && typeof size === "number" && size > 0
+      ? size
+      : undefined;
   let resolvedSize = size;
   if (Platform.OS !== "web") {
     try {
-      const fileInfo = await FileSystem.getInfoAsync(uri);
-      if (
-        fileInfo.exists &&
-        typeof (fileInfo as { size?: unknown }).size === "number"
-      ) {
-        resolvedSize = (fileInfo as { size: number }).size;
+      const localSize = new ExpoFile(uri).size;
+      if (typeof localSize === "number" && localSize > 0) {
+        exactContentLength = localSize;
+        resolvedSize = localSize;
       }
-    } catch {}
+    } catch {
+      // Ignore if URI size cannot be inspected synchronously; omit X-Upload-Content-Length.
+    }
   }
 
   onProgress?.("Uploading directly to your Google Drive...");
@@ -708,8 +762,8 @@ export async function uploadFileToGoogleDrive({
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json; charset=UTF-8",
         "X-Upload-Content-Type": cleanMimeType,
-        ...(resolvedSize && resolvedSize > 0
-          ? { "X-Upload-Content-Length": String(resolvedSize) }
+        ...(exactContentLength && exactContentLength > 0
+          ? { "X-Upload-Content-Length": String(exactContentLength) }
           : {}),
       },
       body: JSON.stringify({
@@ -749,50 +803,73 @@ export async function uploadFileToGoogleDrive({
   let uploadedFileId = "";
 
   if (Platform.OS === "web") {
-    const fileRes = await fetchWithTimeout(uri, {}, DRIVE_UPLOAD_TIMEOUT_MS);
-    const fileBlob = await fileRes.blob();
-    const uploadRes = await fetchWithTimeout(
-      uploadUrl,
-      {
-        method: "PUT",
+    uploadedFileId = await uploadPayloadViaFetch(uploadUrl, uri, cleanMimeType);
+  } else {
+    const abortController = new AbortController();
+    let timedOut = false;
+    let nativeUploadResult:
+      | Awaited<ReturnType<UploadTask["uploadAsync"]>>
+      | undefined;
+    let nativeUploadError: unknown;
+
+    try {
+      const nativeFile = new ExpoFile(uri);
+      const uploadTask = new UploadTask(nativeFile, uploadUrl, {
+        httpMethod: "PUT",
+        uploadType: UploadType.BINARY_CONTENT,
         headers: {
           "Content-Type": cleanMimeType,
         },
-        body: fileBlob,
-      },
-      DRIVE_UPLOAD_TIMEOUT_MS,
-    );
-    if (!uploadRes.ok) {
-      throw new Error("Failed to send file payload to Google Drive.");
-    }
-    const data = await uploadRes.json();
-    uploadedFileId = data.id;
-  } else {
-    const uploadHeaders: Record<string, string> = {
-      "Content-Type": cleanMimeType,
-    };
+        signal: abortController.signal,
+      });
 
-    const uploadRes = await withTimeout(
-      FileSystem.uploadAsync(uploadUrl, uri, {
-        httpMethod: "PUT",
-        uploadType: FileSystemUploadType.BINARY_CONTENT,
-        headers: uploadHeaders,
-      }),
-      DRIVE_UPLOAD_TIMEOUT_MS,
-      "Google Drive upload timed out. Please check your connection and try again.",
-    );
-
-    if (uploadRes.status < 200 || uploadRes.status >= 300) {
-      throw new Error(
-        `Failed to upload file content to Google Drive (${uploadRes.status}).`,
+      nativeUploadResult = await withTimeout(
+        uploadTask.uploadAsync(),
+        DRIVE_UPLOAD_TIMEOUT_MS,
+        "Google Drive upload timed out. Please check your connection and try again.",
+        () => {
+          timedOut = true;
+          abortController.abort();
+        },
       );
+    } catch (err) {
+      nativeUploadError = err;
     }
 
-    try {
-      const parsed = JSON.parse(uploadRes.body);
-      uploadedFileId = parsed.id;
-    } catch {
-      throw new Error("Could not parse file upload response from Google Drive.");
+    if (timedOut) {
+      throw nativeUploadError instanceof Error
+        ? nativeUploadError
+        : new Error(
+            "Google Drive upload timed out. Please check your connection and try again.",
+          );
+    }
+
+    if (nativeUploadResult) {
+      if (nativeUploadResult.status < 200 || nativeUploadResult.status >= 300) {
+        throw new Error(
+          parseDriveUploadError(
+            nativeUploadResult.status,
+            nativeUploadResult.body,
+          ),
+        );
+      }
+
+      try {
+        const parsed = JSON.parse(nativeUploadResult.body) as { id?: string };
+        uploadedFileId = parsed.id || "";
+      } catch {
+        throw new Error("Could not parse file upload response from Google Drive.");
+      }
+    } else {
+      console.warn(
+        "[GoogleDrive] Native UploadTask failed; falling back to fetch blob PUT:",
+        nativeUploadError,
+      );
+      uploadedFileId = await uploadPayloadViaFetch(
+        uploadUrl,
+        uri,
+        cleanMimeType,
+      );
     }
   }
 

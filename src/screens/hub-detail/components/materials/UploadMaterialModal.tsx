@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
 
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { GoogleDriveConnectPrompt } from "./GoogleDriveConnectPrompt";
@@ -325,10 +326,15 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                           flexDirection: "row",
                           alignItems: "center",
                           gap: 8,
+                          maxWidth: "100%",
+                          paddingHorizontal: 8,
                         }}
                       >
                         <ActivityIndicator size="small" color="#ffffff" />
-                        <Text style={styles.submitBtnText}>
+                        <Text
+                          style={[styles.submitBtnText, { flexShrink: 1 }]}
+                          numberOfLines={1}
+                        >
                           {upload.uploadProgressText || "Publishing..."}
                         </Text>
                       </View>
@@ -340,6 +346,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
               </View>
             </ModalKeyboardAvoidingView>
           </View>
+          <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
         </Modal>
       );
     },
