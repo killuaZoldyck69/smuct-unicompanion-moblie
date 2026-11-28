@@ -90,6 +90,8 @@ export interface GradingStudentTarget {
   submissionId: string;
   userId: string;
   name: string;
+  avatar?: string | null;
+  studentIdDisplay?: string | null;
 }
 
 export interface AssessmentDetailsModalProps {

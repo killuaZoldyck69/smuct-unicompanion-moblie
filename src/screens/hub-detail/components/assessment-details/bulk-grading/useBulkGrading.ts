@@ -213,9 +213,36 @@ export function useBulkGrading({
     setExpandedStudentId((prev) => (prev === studentId ? null : studentId));
   }, []);
 
+  const isValidGradedMark = useCallback(
+    (raw?: string): boolean => {
+      const trimmed = raw?.trim();
+      if (!trimmed) return false;
+      return parseValidGradeMarks(trimmed, assessment.totalMarks) !== null;
+    },
+    [assessment.totalMarks],
+  );
+
   const handleFillUngraded = useCallback(
     (fillMarks: number) => {
       const marksStr = String(fillMarks);
+      let updatedCount = 0;
+      for (const st of allStudents) {
+        const current = gradesState[st.studentId]?.marks?.trim();
+        if (!current && current !== "0") {
+          updatedCount++;
+        }
+      }
+
+      setShowQuickActionMenu(false);
+      if (updatedCount === 0) {
+        Toast.show({
+          type: "info",
+          text1: "All Students Graded",
+          text2: "Every student already has a mark entered.",
+        });
+        return;
+      }
+
       setGradesState((prev) => {
         const next = { ...prev };
         for (const st of allStudents) {
@@ -229,17 +256,33 @@ export function useBulkGrading({
         }
         return next;
       });
-      setShowQuickActionMenu(false);
       Toast.show({
         type: "success",
         text1: "Marks Filled",
-        text2: `Filled all ungraded students with ${fillMarks} marks.`,
+        text2: `Filled ${updatedCount} ungraded student${updatedCount > 1 ? "s" : ""} with ${fillMarks} marks.`,
       });
     },
-    [allStudents],
+    [allStudents, gradesState],
   );
 
   const handleFillMissingWithZero = useCallback(() => {
+    let updatedCount = 0;
+    for (const st of allStudents) {
+      if (!st.hasSubmitted && gradesState[st.studentId]?.marks?.trim() !== "0") {
+        updatedCount++;
+      }
+    }
+
+    setShowQuickActionMenu(false);
+    if (updatedCount === 0) {
+      Toast.show({
+        type: "info",
+        text1: "No Missing Students",
+        text2: "No missing submissions need 0 marks.",
+      });
+      return;
+    }
+
     setGradesState((prev) => {
       const next = { ...prev };
       for (const st of allStudents) {
@@ -252,32 +295,12 @@ export function useBulkGrading({
       }
       return next;
     });
-    setShowQuickActionMenu(false);
     Toast.show({
       type: "success",
       text1: "Zero Marks Assigned",
-      text2: "Assigned 0 marks and 'Not submitted' note to missing students.",
+      text2: `Assigned 0 marks to ${updatedCount} missing submission${updatedCount > 1 ? "s" : ""}.`,
     });
-  }, [allStudents]);
-
-  const handleResetChanges = useCallback(() => {
-    if (!isConfirmingReset) {
-      setIsConfirmingReset(true);
-      return;
-    }
-
-    const initial: Record<string, { marks: string; feedback: string }> = {};
-    for (const st of allStudents) {
-      initial[st.studentId] = {
-        marks: st.initialMarks !== null ? String(st.initialMarks) : "",
-        feedback: st.initialFeedback || "",
-      };
-    }
-    setGradesState(initial);
-    setIsConfirmingReset(false);
-    setShowQuickActionMenu(false);
-    Toast.show({ type: "info", text1: "Reverted", text2: "All edits reset." });
-  }, [allStudents, isConfirmingReset]);
+  }, [allStudents, gradesState]);
 
   const modifiedEntries = useMemo(() => {
     const list: BulkGradeEntry[] = [];
@@ -324,10 +347,57 @@ export function useBulkGrading({
     return { invalidEntriesCount: invalid, totalGradedCount: graded };
   }, [allStudents, gradesState, assessment.totalMarks]);
 
+  const handleResetChanges = useCallback(() => {
+    const hasFeedbackEdits = allStudents.some((st) => {
+      const currentFeedback = gradesState[st.studentId]?.feedback?.trim() || "";
+      return currentFeedback !== st.initialFeedback.trim();
+    });
+    if (
+      modifiedEntries.length === 0 &&
+      invalidEntriesCount === 0 &&
+      !hasFeedbackEdits
+    ) {
+      setIsConfirmingReset(false);
+      setShowQuickActionMenu(false);
+      Toast.show({
+        type: "info",
+        text1: "Already Up to Date",
+        text2: "There are no unsaved changes to reset.",
+      });
+      return;
+    }
+
+    if (!isConfirmingReset) {
+      setIsConfirmingReset(true);
+      return;
+    }
+
+    const initial: Record<string, { marks: string; feedback: string }> = {};
+    for (const st of allStudents) {
+      initial[st.studentId] = {
+        marks: st.initialMarks !== null ? String(st.initialMarks) : "",
+        feedback: st.initialFeedback || "",
+      };
+    }
+    setGradesState(initial);
+    setIsConfirmingReset(false);
+    setShowQuickActionMenu(false);
+    Toast.show({ type: "info", text1: "Reverted", text2: "All edits reset." });
+  }, [
+    allStudents,
+    gradesState,
+    modifiedEntries.length,
+    invalidEntriesCount,
+    isConfirmingReset,
+  ]);
+
   const submittedCount = useMemo(
     () => allStudents.filter((s) => s.hasSubmitted).length,
     [allStudents],
   );
+
+  const ungradedCount = allStudents.length - totalGradedCount;
+  const missingCount = allStudents.length - submittedCount;
 
   const filteredStudents = useMemo(() => {
     return allStudents.filter((st) => {
@@ -338,9 +408,8 @@ export function useBulkGrading({
         if (!nameMatch && !idMatch) return false;
       }
 
-      const currentMarks = gradesState[st.studentId]?.marks?.trim();
-      const isCurrentlyGraded =
-        currentMarks !== undefined && currentMarks.length > 0;
+      const currentMarks = gradesState[st.studentId]?.marks;
+      const isCurrentlyGraded = isValidGradedMark(currentMarks);
 
       switch (activeTab) {
         case "UNGRADED":
@@ -356,14 +425,14 @@ export function useBulkGrading({
           return true;
       }
     });
-  }, [allStudents, searchQuery, activeTab, gradesState]);
+  }, [allStudents, searchQuery, activeTab, gradesState, isValidGradedMark]);
 
   const filterTabs: { id: BulkFilterTab; label: string; count: number }[] = [
     { id: "ALL", label: "All", count: allStudents.length },
     {
       id: "UNGRADED",
       label: "Ungraded",
-      count: allStudents.length - totalGradedCount,
+      count: ungradedCount,
     },
     { id: "GRADED", label: "Graded", count: totalGradedCount },
     ...(!isOffline
@@ -376,7 +445,7 @@ export function useBulkGrading({
           {
             id: "MISSING" as const,
             label: "Missing",
-            count: allStudents.length - submittedCount,
+            count: missingCount,
           },
         ]
       : []),
@@ -462,6 +531,8 @@ export function useBulkGrading({
     modifiedEntries,
     invalidEntriesCount,
     totalGradedCount,
+    ungradedCount,
+    missingCount,
     initializeGrades,
     handleMarksChange,
     handleFeedbackChange,

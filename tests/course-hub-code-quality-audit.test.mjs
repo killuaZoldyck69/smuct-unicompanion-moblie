@@ -292,3 +292,88 @@ test("Course Hub DepartmentPicker, layered Toasts, and Modal StatusBar fixes sta
   const statusBarHookSrc = readMobileFile("src/hooks/use-modal-status-bar.ts");
   assert.equal(statusBarHookSrc.includes("setBackgroundColor"), false);
 });
+
+test("GradingModalSheet renders student avatar/ID and layered Toast, while BulkGradingModal enforces visual polish and status bar sync", () => {
+  const assessmentTypesSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/types.ts",
+  );
+  assert.match(assessmentTypesSrc, /avatar\?:\s*string \| null/);
+  assert.match(assessmentTypesSrc, /studentIdDisplay\?:\s*string \| null/);
+
+  const teacherListSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/TeacherSubmissionsList.tsx",
+  );
+  assert.equal(teacherListSrc.includes("avatar: item.studentAvatar"), true);
+  assert.equal(
+    teacherListSrc.includes("studentIdDisplay: item.studentIdDisplay"),
+    true,
+  );
+
+  const gradingModalSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/GradingModalSheet.tsx",
+  );
+  for (const token of [
+    "<Image",
+    "target.studentIdDisplay",
+    "useModalStatusBar",
+    "<Toast config={toastConfig}",
+  ]) {
+    assert.equal(
+      gradingModalSrc.includes(token),
+      true,
+      `Expected ${token} in GradingModalSheet.tsx`,
+    );
+  }
+  assert.equal(/#[0-9a-fA-F]{3,6}/.test(gradingModalSrc), false);
+
+  const bulkModalSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/BulkGradingModal.tsx",
+  );
+  for (const token of [
+    "useModalStatusBar",
+    "useStatusBarSyncedModalVisible",
+    "visible={nativeVisible}",
+    "colors.slate600",
+    "styles.saveAllBtnDisabled",
+  ]) {
+    assert.equal(
+      bulkModalSrc.includes(token),
+      true,
+      `Expected ${token} in BulkGradingModal.tsx`,
+    );
+  }
+
+  const bulkStylesSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/bulk-grading/styles.ts",
+  );
+  assert.equal(/#[0-9a-fA-F]{3,6}/.test(bulkStylesSrc), false);
+  assert.equal(/\belevation\s*:/.test(bulkStylesSrc), false);
+
+  assert.equal(
+    bulkModalSrc.indexOf("styles.headerCenterCol") <
+      bulkModalSrc.indexOf("styles.closeBtn"),
+    true,
+    "Expected BulkGradingModal close button on the far right after title",
+  );
+  assert.equal(
+    bulkModalSrc.indexOf("styles.searchBox") <
+      bulkModalSrc.indexOf("styles.quickActionTriggerBtn") &&
+      bulkModalSrc.indexOf("styles.quickActionTriggerBtn") <
+        bulkModalSrc.indexOf("<BulkQuickActionsMenu"),
+    true,
+    "Expected 3-dot trigger next to searchBox and above BulkQuickActionsMenu",
+  );
+
+  const quickActionsSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/bulk-grading/BulkQuickActionsMenu.tsx",
+  );
+  assert.equal(/#[0-9a-fA-F]{3,6}/.test(quickActionsSrc), false);
+
+  const studentCardSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/bulk-grading/BulkStudentGradeCard.tsx",
+  );
+  assert.equal(studentCardSrc.includes("indexNumText"), false);
+  assert.equal(studentCardSrc.includes("Excellent"), false);
+  assert.equal(studentCardSrc.includes("styles.viewWorkBar"), true);
+  assert.equal(studentCardSrc.includes("View Submitted Work"), true);
+});

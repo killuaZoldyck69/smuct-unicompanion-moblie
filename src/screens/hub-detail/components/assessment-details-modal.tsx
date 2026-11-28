@@ -434,11 +434,6 @@ function AssessmentDetailsContent({
               graded={gradedCount}
               isOffline={isOfflineAssessment}
               readOnly={!permissions.canGrade}
-              onBulkGrade={
-                permissions.canGrade
-                  ? () => setIsBulkGradingOpen(true)
-                  : undefined
-              }
             />
 
             {/* ALL SUBMISSIONS UNDER STATS */}

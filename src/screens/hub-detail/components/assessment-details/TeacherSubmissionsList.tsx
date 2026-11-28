@@ -222,7 +222,9 @@ export const TeacherSubmissionsList: React.FC<TeacherSubmissionsListProps> = Rea
             )}
           </View>
 
-          {!readOnly && onOpenBulkGrading && studentRecords.length > 0 && (
+          {!readOnly &&
+            onOpenBulkGrading &&
+            (studentRecords.length > 0 || enrolledStudents.length > 0) && (
             <TouchableOpacity
               style={styles.bulkGradeBtn}
               onPress={onOpenBulkGrading}
@@ -397,6 +399,8 @@ export const TeacherSubmissionsList: React.FC<TeacherSubmissionsListProps> = Rea
                           submissionId: item.submissionId,
                           userId: item.studentId,
                           name: item.studentName,
+                          avatar: item.studentAvatar,
+                          studentIdDisplay: item.studentIdDisplay,
                         },
                         item.marks,
                         item.feedback
