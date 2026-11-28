@@ -1,5 +1,7 @@
 import React from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { colors } from "@/theme/colors";
 
 type SkeletonVariant =
   | "workspace"
@@ -77,6 +79,7 @@ function SkeletonCard({
 export default React.memo(function CourseHubSkeleton({
   variant = "workspace",
 }: CourseHubSkeletonProps) {
+  const insets = useSafeAreaInsets();
   const isWorkspace = variant === "workspace";
   const contentVariant = isWorkspace ? "stream" : variant;
   const count = contentVariant === "members" ? 6 : contentVariant === "materials" ? 3 : 2;
@@ -84,7 +87,10 @@ export default React.memo(function CourseHubSkeleton({
   return (
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={styles.container}
+      contentContainerStyle={[
+        styles.container,
+        isWorkspace && { paddingTop: Math.max(insets.top, 0) + 12 },
+      ]}
       showsVerticalScrollIndicator={false}
       accessible={false}
     >
@@ -135,7 +141,7 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   block: {
-    backgroundColor: "#e8edf3",
+    backgroundColor: colors.slate200,
     borderRadius: 8,
   },
   workspaceHeader: {
@@ -155,12 +161,12 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   courseSummary: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 20,
     padding: 18,
     gap: 10,
     borderWidth: 1,
-    borderColor: "rgba(19, 27, 46, 0.06)",
+    borderColor: colors.navyAlpha06,
   },
   courseEyebrow: {
     width: 100,
@@ -212,10 +218,10 @@ const styles = StyleSheet.create({
   },
   contentCard: {
     padding: 16,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "rgba(19, 27, 46, 0.06)",
+    borderColor: colors.navyAlpha06,
     gap: 12,
   },
   cardHeader: {
@@ -279,17 +285,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 12,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: "rgba(19, 27, 46, 0.06)",
+    borderColor: colors.navyAlpha06,
   },
   materialIcon: {
     width: 42,
     height: 42,
     borderRadius: 12,
-    backgroundColor: "#e8edf3",
+    backgroundColor: colors.slate200,
   },
   materialDetails: {
     flex: 1,
@@ -311,12 +317,12 @@ const styles = StyleSheet.create({
   memberRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 14,
     gap: 12,
     borderWidth: 1,
-    borderColor: "rgba(19, 27, 46, 0.06)",
+    borderColor: colors.navyAlpha06,
   },
   memberDetails: {
     flex: 1,

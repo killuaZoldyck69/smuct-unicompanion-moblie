@@ -314,7 +314,7 @@ describe("Exam Schedule mobile integration, role guard, theme & dead-code checks
 
     assert.match(readSrc("src/screens/hub-detail/components/edit-hub/use-edit-hub.ts"), /wasVisibleRef/);
     assert.match(readSrc("src/screens/hub-detail/components/edit-hub/use-edit-hub.ts"), /Platform\.OS !== "ios"/);
-    assert.match(readSrc("src/screens/hub-detail/index.tsx"), /updateHubInFlightRef/);
+    assert.match(readSrc("src/screens/hub-detail/useHubDetailController.ts"), /updateHubInFlightRef/);
     assert.match(readSrc("src/screens/hub-detail/index.tsx"), /submitError=\{editHubError\}/);
 
     const themeSrc = readSrc("src/screens/exams/theme.ts");

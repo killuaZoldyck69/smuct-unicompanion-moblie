@@ -95,9 +95,9 @@ test("Course Hub lists enforce Android RefreshControl colors, inset-aware bottom
   const reviewTab = readMobileFile("src/screens/hub-detail/tabs/ReviewTab.tsx");
   assert.match(reviewTab, /isLoading \? \(\s*<CourseHubSkeleton variant="review" \/>/);
 
-  const hubsIndex = readMobileFile("src/screens/hubs/index.tsx");
-  assert.match(hubsIndex, /keyboardShouldPersistTaps="handled"/);
-  assert.match(hubsIndex, /returnKeyType="done"/);
+  const joinHubModal = readMobileFile("src/screens/hubs/components/join-hub-modal.tsx");
+  assert.match(joinHubModal, /keyboardShouldPersistTaps="handled"/);
+  assert.match(joinHubModal, /returnKeyType="done"/);
 });
 
 test("Course Hub segmented tabs and modals enforce tablist semantics, clamped Android elevations, and zero heavy shadow halos", () => {

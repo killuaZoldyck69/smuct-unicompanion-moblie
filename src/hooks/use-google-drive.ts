@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Toast from "react-native-toast-message";
 import {
+  getMemoryDriveTokens,
   getStoredDriveTokens,
   connectGoogleDrive,
   disconnectGoogleDrive,
@@ -10,6 +11,7 @@ import {
   deleteGoogleDriveFile,
   ensureValidAccessToken,
   isGoogleDriveConfigured,
+  GoogleDriveAuthError,
   GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
   type DriveUploadPhase,
   type GoogleDriveTokens,
@@ -17,11 +19,7 @@ import {
 } from "@/services/google-drive-service";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useNetworkStatus } from "@/hooks/use-network-status";
-import { syncGoogleDriveConnectionStatus } from "@/services/user-service";
 
-// Deduplicates mount-time Drive status syncs across multiple mounted modals.
-const lastSyncedStatusByUser = new Map<string, string>();
-const inFlightSyncByUser = new Map<string, Promise<void>>();
 const driveListenersByUser = new Map<
   string,
   Set<(tokens: GoogleDriveTokens | null) => void>
@@ -89,8 +87,13 @@ export function useGoogleDrive() {
   const { isOffline } = useNetworkStatus();
   const queryClient = useQueryClient();
   const appUserId = user?.id;
-  const [tokens, setTokens] = useState<GoogleDriveTokens | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const initialCachedTokens = getMemoryDriveTokens(appUserId);
+  const [tokens, setTokens] = useState<GoogleDriveTokens | null>(
+    initialCachedTokens,
+  );
+  const [isLoading, setIsLoading] = useState(
+    Boolean(appUserId && !initialCachedTokens),
+  );
   const [isConnecting, setIsConnecting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -123,6 +126,13 @@ export function useGoogleDrive() {
       return;
     }
 
+    const memoryHit = getMemoryDriveTokens(appUserId);
+    if (memoryHit) {
+      setTokens(memoryHit);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     try {
       const stored = isOffline
@@ -132,45 +142,12 @@ export function useGoogleDrive() {
           );
       setTokens(stored);
       notifyDriveListeners(appUserId, stored);
-
-      const isConnected = Boolean(
-        stored?.accessToken &&
-          stored.expiresAt > Date.now() + GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
-      );
-      const statusSignature = `${isConnected}:${isConnected ? stored?.email || "" : ""}`;
-      if (
-        !isOffline &&
-        lastSyncedStatusByUser.get(appUserId) !== statusSignature &&
-        (isConnected || lastSyncedStatusByUser.has(appUserId))
-      ) {
-        let syncPromise = inFlightSyncByUser.get(appUserId);
-        if (!syncPromise) {
-          syncPromise = (async () => {
-            try {
-              const statusChanged = await syncGoogleDriveConnectionStatus(
-                isConnected,
-                isConnected ? stored?.email : null,
-              );
-              lastSyncedStatusByUser.set(appUserId, statusSignature);
-              if (statusChanged) {
-                await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
-              }
-            } catch {
-              // Background mount sync stays silent; explicit connect/disconnect surfaces feedback.
-            } finally {
-              inFlightSyncByUser.delete(appUserId);
-            }
-          })();
-          inFlightSyncByUser.set(appUserId, syncPromise);
-        }
-        await syncPromise;
-      }
     } catch {
       setTokens(null);
     } finally {
       setIsLoading(false);
     }
-  }, [appUserId, isOffline, queryClient]);
+  }, [appUserId, isOffline]);
 
   useEffect(() => {
     if (!isUserPending) {
@@ -200,7 +177,6 @@ export function useGoogleDrive() {
       const newTokens = await connectGoogleDrive(appUserId);
       setTokens(newTokens);
       notifyDriveListeners(appUserId, newTokens);
-      lastSyncedStatusByUser.set(appUserId, `true:${newTokens.email || ""}`);
       await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
 
       Toast.show({
@@ -238,7 +214,6 @@ export function useGoogleDrive() {
       await disconnectGoogleDrive(appUserId);
       setTokens(null);
       notifyDriveListeners(appUserId, null);
-      lastSyncedStatusByUser.set(appUserId, "false:");
       await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
 
       Toast.show({
@@ -325,6 +300,7 @@ export function useGoogleDrive() {
         message: "Preparing upload...",
       });
       const results: GoogleDriveAttachmentResult[] = [];
+      let anyLinkRestricted = false;
 
       try {
         for (let i = 0; i < files.length; i++) {
@@ -368,6 +344,10 @@ export function useGoogleDrive() {
               },
             });
 
+          if (uploaded.linkSharingRestricted) {
+            anyLinkRestricted = true;
+          }
+
           results.push({
             id: uploaded.id,
             name: uploaded.name,
@@ -375,6 +355,15 @@ export function useGoogleDrive() {
             downloadUrl: uploaded.webContentLink,
             size: uploaded.size,
             type: "google-drive",
+          });
+        }
+
+        if (anyLinkRestricted) {
+          Toast.show({
+            type: "info",
+            text1: "Check Drive Sharing Settings",
+            text2:
+              "Uploaded to Drive, but public link sharing was restricted. Verify file visibility in Google Drive.",
           });
         }
 
@@ -413,10 +402,28 @@ export function useGoogleDrive() {
       }
       if (fileIds.length === 0) return;
 
-      const accessToken = await ensureValidAccessToken(appUserId);
-      const outcomes = await Promise.allSettled(
+      let accessToken = await ensureValidAccessToken(appUserId);
+      let outcomes = await Promise.allSettled(
         fileIds.map((id) => deleteGoogleDriveFile(id, accessToken)),
       );
+
+      const authFailedIds = fileIds.filter((_, idx) => {
+        const outcome = outcomes[idx];
+        return (
+          outcome.status === "rejected" &&
+          outcome.reason instanceof GoogleDriveAuthError
+        );
+      });
+
+      if (authFailedIds.length > 0) {
+        accessToken = await ensureValidAccessToken(appUserId, {
+          forceRefresh: true,
+        });
+        outcomes = await Promise.allSettled(
+          authFailedIds.map((id) => deleteGoogleDriveFile(id, accessToken)),
+        );
+      }
+
       const firstRejected = outcomes.find(
         (result): result is PromiseRejectedResult => result.status === "rejected",
       );

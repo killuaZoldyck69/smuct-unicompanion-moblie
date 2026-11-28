@@ -199,6 +199,8 @@ test("Materials Mobile contract: legacy files deleted, Drive vault scoped, timeo
   const hooksSrc = readMobileFile("src/features/hubs/useHubs.ts");
   const userServiceSrc = readMobileFile("src/services/user-service.ts");
   const driveServiceSrc = readMobileFile("src/services/google-drive-service.ts");
+  const driveAuthSrc = readMobileFile("src/services/google-drive/drive-auth.ts");
+  const driveFilesSrc = readMobileFile("src/services/google-drive/drive-files.ts");
   const driveHookSrc = readMobileFile("src/hooks/use-google-drive.ts");
   const hubDetailSrc = readMobileFile("src/screens/hub-detail/index.tsx");
   const tabSrc = readMobileFile("src/screens/hub-detail/tabs/MaterialsTab.tsx");
@@ -210,12 +212,15 @@ test("Materials Mobile contract: legacy files deleted, Drive vault scoped, timeo
   assert.match(hubServiceSrc, /const HUB_SCHEDULE_TIMEOUT_MS = 45_000/);
   assert.match(hubServiceSrc, /getResources[\s\S]*?timeout: HUB_API_TIMEOUT_MS,\s*signal/);
   assert.match(hooksSrc, /useResources[\s\S]*?enabled:\s*isAuthenticated && !!hubId/);
-  assert.match(userServiceSrc, /google-drive-status[\s\S]*?timeout:\s*15_000/);
+  assert.equal(userServiceSrc.includes("syncGoogleDriveConnectionStatus"), false);
+  assert.equal(driveHookSrc.includes("syncGoogleDriveConnectionStatus"), false);
 
-  assert.match(driveServiceSrc, /clearUserFolderCache/);
-  assert.match(driveServiceSrc, /cacheNamespace/);
-  assert.match(driveServiceSrc, /fetchWithTimeout/);
-  assert.match(driveHookSrc, /lastSyncedStatusByUser/);
+  assert.match(driveServiceSrc, /drive-auth/);
+  assert.match(driveServiceSrc, /drive-files/);
+  assert.match(driveFilesSrc, /clearUserFolderCache/);
+  assert.match(driveFilesSrc, /cacheNamespace/);
+  assert.match(driveAuthSrc, /fetchWithTimeout/);
+  assert.match(driveHookSrc, /getMemoryDriveTokens/);
 
   assert.match(hubDetailSrc, /<MaterialsTab[\s\S]*?readOnly=\{isAdmin \|\| isArchived\}/);
   assert.match(tabSrc, /useNetworkStatus/);

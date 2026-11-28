@@ -127,12 +127,13 @@ export const CourseCard = React.memo(function CourseCard({
         pressed && Platform.OS === "ios" && { opacity: 0.92 },
       ]}
       android_ripple={{ color: colors.navyAlpha08, borderless: false }}
-      onPress={() =>
+      onPress={() => {
+        if (!hub.id) return;
         router.push({
           pathname: "/hub/[id]",
-          params: { id: hub.id || "", colorIndex: String(theme.colorIndex) },
-        })
-      }
+          params: { id: hub.id, colorIndex: String(theme.colorIndex) },
+        });
+      }}
       accessible={true}
       accessibilityRole="button"
       accessibilityLabel={`Open Course Hub: ${hub.courseName || "Course"}, Code: ${hub.courseCode || ""}, taught by ${teacherName}`}

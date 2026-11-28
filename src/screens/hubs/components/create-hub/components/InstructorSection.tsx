@@ -6,15 +6,14 @@ import { colors } from "@/theme/colors";
 import { BENTO_THEME } from "../constants";
 import SearchableTeacherSelect from "../../searchable-teacher-select";
 import { styles } from "../styles";
+import type { CreateHubCurrentUser } from "../types";
 
 interface InstructorSectionProps {
   isVisible?: boolean;
   isCR: boolean;
   isTeacher: boolean;
   selectedTeacherId: string;
-  teachers?: any[];
-  isLoadingTeachers?: boolean;
-  currentUser: any;
+  currentUser?: CreateHubCurrentUser | null;
   onSelectTeacher: (id: string) => void;
 }
 
@@ -23,14 +22,16 @@ export const InstructorSection = React.memo(function InstructorSection({
   isCR,
   isTeacher,
   selectedTeacherId,
-  teachers = [],
-  isLoadingTeachers = false,
   currentUser,
   onSelectTeacher,
 }: InstructorSectionProps) {
+  const teacherProfile = currentUser?.teacherProfile as
+    | { image?: string | null; name?: string | null; department?: string | null; user?: { image?: string | null } | null }
+    | null
+    | undefined;
   const teacherImage =
-    currentUser?.teacherProfile?.image ||
-    currentUser?.teacherProfile?.user?.image ||
+    teacherProfile?.image ||
+    teacherProfile?.user?.image ||
     currentUser?.image ||
     null;
   const [imageError, setImageError] = useState(false);
@@ -85,10 +86,8 @@ export const InstructorSection = React.memo(function InstructorSection({
           </Text>
           <SearchableTeacherSelect
             isParentVisible={isVisible}
-            teachers={teachers}
             selectedId={selectedTeacherId}
             onSelect={onSelectTeacher}
-            isLoading={isLoadingTeachers}
           />
         </View>
       </View>
@@ -98,8 +97,8 @@ export const InstructorSection = React.memo(function InstructorSection({
   // If Teacher, they are the instructor
   if (isTeacher) {
     const teacherName =
-      currentUser?.teacherProfile?.name || currentUser?.name || "You";
-    const dept = currentUser?.teacherProfile?.department || "Faculty Member";
+      teacherProfile?.name || currentUser?.name || "You";
+    const dept = teacherProfile?.department || "Faculty Member";
 
     return (
       <View style={[styles.bentoCard, styles.purpleBentoCard]}>

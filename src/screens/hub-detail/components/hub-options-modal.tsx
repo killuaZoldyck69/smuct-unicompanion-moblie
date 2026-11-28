@@ -11,6 +11,7 @@ import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import type { CourseHubDetails } from "@/features/hubs/types";
 import { colors } from "@/theme/colors";
 import HubConfirmView, { HubConfirmAction } from "./hub-confirm-view";
 import { fontFamily } from "@/theme/typography";
@@ -50,7 +51,7 @@ interface Props {
   isTeacher?: boolean;
   isAdmin?: boolean;
   isArchived?: boolean;
-  hubDetails?: any;
+  hubDetails?: CourseHubDetails | null;
   isPending?: boolean;
   onEditHub: () => void;
   onArchiveHub: () => void | Promise<void>;
@@ -473,7 +474,7 @@ export default function HubOptionsModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(19, 27, 46, 0.6)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -485,7 +486,7 @@ const styles = StyleSheet.create({
     maxWidth: 400,
     width: "100%",
     maxHeight: "88%",
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.12,
     shadowRadius: 28,
@@ -501,7 +502,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: BENTO.borderSubtle,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
   },
   backBtn: {
     width: 32,

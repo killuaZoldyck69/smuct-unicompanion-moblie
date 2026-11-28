@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { Platform } from "react-native";
 import Toast from "react-native-toast-message";
 import type { DateTimePickerChangeEvent } from "@react-native-community/datetimepicker";
 import { useNetworkStatus } from "@/hooks/use-network-status";
@@ -150,11 +151,17 @@ export function useCreateHub({
 
   const handleTimeChange = useCallback(
     (_event: DateTimePickerChangeEvent, selectedDate?: Date) => {
-      if (activePicker && selectedDate) {
+      if (!selectedDate) {
+        setActivePicker(null);
+        return;
+      }
+      if (activePicker) {
         const field = activePicker.type === "start" ? "startTime" : "endTime";
         updateScheduleField(activePicker.id, field, selectedDate);
       }
-      setActivePicker(null);
+      if (Platform.OS !== "ios") {
+        setActivePicker(null);
+      }
     },
     [activePicker, updateScheduleField],
   );

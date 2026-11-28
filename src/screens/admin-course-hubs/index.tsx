@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
+import { Redirect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Feather, Ionicons } from "@expo/vector-icons";
@@ -31,7 +32,7 @@ import { fontFamily } from "@/theme/typography";
 
 export function AdminCourseHubsScreen() {
   const insets = useSafeAreaInsets();
-  const { isAuthenticated, role } = useCurrentUser();
+  const { isAuthenticated, role, isPending } = useCurrentUser();
   const { isOffline } = useNetworkStatus();
   const isAdmin = role === "ADMIN";
 
@@ -130,6 +131,22 @@ export function AdminCourseHubsScreen() {
     );
   }, [isFetchingNextPage]);
 
+  const renderAdminHubItem = useCallback(
+    ({ item, index }: { item: AdminCourseHubItem; index: number }) => (
+      <CourseCard item={item} index={index} />
+    ),
+    [],
+  );
+
+  const adminHubKeyExtractor = useCallback(
+    (item: AdminCourseHubItem) => item.id,
+    [],
+  );
+
+  if (!isPending && !isAdmin) {
+    return <Redirect href="/(tabs)/hubs" />;
+  }
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ExpoStatusBar style="dark" />
@@ -144,8 +161,6 @@ export function AdminCourseHubsScreen() {
         onStatusReset={() => setStatus("ALL")}
         department={department}
         onDepartmentReset={() => setDepartment("ALL")}
-        totalActive={totalActive}
-        totalArchived={totalArchived}
       />
 
       {isOffline && (
@@ -245,10 +260,8 @@ export function AdminCourseHubsScreen() {
       ) : (
         <FlatList
           data={courseHubs}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item, index }) => (
-            <CourseCard item={item} index={index} />
-          )}
+          keyExtractor={adminHubKeyExtractor}
+          renderItem={renderAdminHubItem}
           contentContainerStyle={[
             styles.listContent,
             { paddingBottom: Math.max(insets.bottom + 120, 140) },

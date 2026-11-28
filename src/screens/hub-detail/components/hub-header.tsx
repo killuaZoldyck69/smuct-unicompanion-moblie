@@ -29,7 +29,6 @@ interface HubHeaderProps {
   hubDetails?: CourseHubDetails | null;
   canManage?: boolean;
   canEditClassLink?: boolean;
-  isAdmin?: boolean;
   onOptionsPress: () => void;
   onLiveClassPress?: () => void;
   onEditClassLink?: () => void;
@@ -59,9 +58,12 @@ export default function HubHeader({
   };
 
   const handleCopyCode = async () => {
-    if (hubDetails?.joinCode) {
+    if (!hubDetails?.joinCode) return;
+    try {
       await Clipboard.setStringAsync(hubDetails.joinCode);
       Toast.show({ type: "success", text1: "Invite Code Copied!" });
+    } catch {
+      Toast.show({ type: "error", text1: "Could not copy invite code" });
     }
   };
 
@@ -140,8 +142,8 @@ export default function HubHeader({
           text2: "Could not open the online classroom link on this device.",
         });
       });
-    } else if (onLiveClassPress) {
-      onLiveClassPress();
+    } else if (canEditClassLink && (onEditClassLink || onLiveClassPress)) {
+      (onEditClassLink || onLiveClassPress)?.();
     } else {
       Toast.show({
         type: "info",

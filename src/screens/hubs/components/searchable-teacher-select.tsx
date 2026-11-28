@@ -8,6 +8,7 @@ import {
   FlatList,
   TextInput,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -256,6 +257,7 @@ export default function SearchableTeacherSelect({
               <TouchableOpacity
                 onPress={handleClose}
                 style={styles.closeBtn}
+                hitSlop={6}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Close instructor selection"
@@ -312,6 +314,10 @@ export default function SearchableTeacherSelect({
               showsVerticalScrollIndicator={false}
               onEndReached={handleEndReached}
               onEndReachedThreshold={0.4}
+              initialNumToRender={10}
+              maxToRenderPerBatch={10}
+              windowSize={7}
+              removeClippedSubviews={Platform.OS === "android"}
               ListEmptyComponent={
                 isQueryLoading || (isFetching && teachersList.length === 0) ? (
                   <View style={styles.emptyContainer}>
@@ -454,6 +460,7 @@ export default function SearchableTeacherSelect({
                         styles.assignActionBtn,
                         isSelected && styles.assignActionBtnActive,
                       ]}
+                      hitSlop={6}
                       onPress={() => handleSelect(item)}
                       accessible={true}
                       accessibilityRole="button"
@@ -487,16 +494,16 @@ export default function SearchableTeacherSelect({
 
 const styles = StyleSheet.create({
   selectorBtn: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.06)",
+    borderColor: colors.borderCard,
   },
   selectorBtnActive: {
     borderColor: BENTO_COLORS.blueDark,
-    backgroundColor: "#f8faff",
+    backgroundColor: colors.semantic.indigo.softSurface,
   },
   selectedRow: {
     flexDirection: "row",
@@ -518,7 +525,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
   },
   triggerAvatarFallback: {
     width: 44,
@@ -571,7 +578,7 @@ const styles = StyleSheet.create({
   changeBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.05)",
+    backgroundColor: colors.borderSubtle,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 9999,
@@ -585,7 +592,7 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(19, 27, 46, 0.45)",
+    backgroundColor: colors.inkAlpha40,
     justifyContent: "flex-end",
   },
   backdropTouchable: {
@@ -613,7 +620,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "rgba(0,0,0,0.15)",
+    backgroundColor: colors.inkAlpha25,
   },
   sheetHeader: {
     flexDirection: "row",
@@ -640,22 +647,22 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.06)",
+    borderColor: colors.borderCard,
   },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 16,
     paddingHorizontal: 14,
     height: 50,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.06)",
+    borderColor: colors.borderCard,
   },
   searchIcon: {
     marginRight: 10,
@@ -679,16 +686,16 @@ const styles = StyleSheet.create({
   teacherBentoCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 20,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.05)",
+    borderColor: colors.borderSubtle,
   },
   teacherBentoCardSelected: {
     borderColor: BENTO_COLORS.blueDark,
-    backgroundColor: "#f4f8ff",
+    backgroundColor: colors.semantic.blue.tint,
   },
   avatarTapWrapper: {
     position: "relative",
@@ -697,7 +704,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 16,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
   },
   teacherAvatarFallback: {
     width: 50,
@@ -724,7 +731,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1.5,
-    borderColor: "#ffffff",
+    borderColor: colors.white,
   },
   teacherContentWrapper: {
     flex: 1,
@@ -766,23 +773,11 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     fontFamily,
   },
-  roomRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 4,
-    gap: 4,
-  },
-  roomText: {
-    fontSize: 11,
-    color: BENTO_COLORS.subtleText,
-    fontWeight: "600",
-    fontFamily,
-  },
   assignActionBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     justifyContent: "center",
     alignItems: "center",
   },

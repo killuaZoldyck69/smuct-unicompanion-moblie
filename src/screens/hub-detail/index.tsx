@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React from "react";
 import {
   View,
   Text,
@@ -6,67 +6,38 @@ import {
   TouchableOpacity,
   Pressable,
   ScrollView,
-  BackHandler,
   Platform,
 } from "react-native";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
-import { useRouter, useLocalSearchParams } from "expo-router";
-import Toast from "react-native-toast-message";
 
-// Header
 import HubHeader from "./components/hub-header";
-import { getHubTheme } from "@/features/hubs/hub-themes";
-
-// 5 Bento Content Tabs
 import StreamTab from "./tabs/StreamTab";
 import ClassworkTab from "./tabs/ClassworkTab";
 import MaterialsTab from "./tabs/MaterialsTab";
 import ReviewTab from "./tabs/ReviewTab";
 import MembersTab from "./tabs/MembersTab";
 
-// Options & Management Modals
-import { EditHubModal, type EditHubPayload } from "./components/edit-hub";
+import { EditHubModal } from "./components/edit-hub";
 import HubOptionsModal from "./components/hub-options-modal";
 import EditClassLinkModal from "./components/edit-class-link-modal";
 import CourseHubSkeleton from "./components/course-hub-skeleton";
 
-import {
-  useHubDetails,
-  useMyHubsList,
-  useUpdateHub,
-  useArchiveHub,
-  useDeleteHub,
-  useRemoveMember,
-  useToggleLiveClass,
-} from "@/features/hubs/useHubs";
-import {
-  canUserArchiveHub,
-  canUserDeleteHub,
-  canUserEditHub,
-  canUserLeaveHub,
-  classifyHubDetailError,
-  resolveHubDetailBackHref,
-  resolveLeaveMembershipId,
-} from "@/features/hubs/hub-core-logic";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { useNetworkStatus } from "@/hooks/use-network-status";
-import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import { classifyHubDetailError } from "@/features/hubs/hub-core-logic";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
+import { useHubDetailController, type HubTabId } from "./useHubDetailController";
+
+export type { HubTabId };
 
 const BENTO_COLORS = {
   background: colors.homeBackground,
   deepNavy: colors.navyDeep,
   white: colors.white,
-  neutralText: colors.onSurface,
   subtleText: colors.slate500,
-  cardRadius: 20,
   pillRadius: 9999,
   border: colors.navyAlpha08,
 };
-
-export type HubTabId = "stream" | "classwork" | "materials" | "review" | "members";
 
 interface TabDefinition {
   id: HubTabId;
@@ -87,397 +58,52 @@ export interface HubDetailProps {
 }
 
 export function HubDetail({ hubId }: HubDetailProps) {
-  const router = useRouter();
-  const searchParams = useLocalSearchParams<{
-    id?: string;
-    tab?: string;
-    colorIndex?: string;
-    assessmentId?: string;
-    fromNotification?: string;
-  }>();
-
-  // Deep-linkable tab state
-  const initialTab = (
-    searchParams.assessmentId
-      ? "classwork"
-      : searchParams.tab &&
-          ["stream", "classwork", "materials", "review", "members"].includes(
-            searchParams.tab,
-          )
-        ? searchParams.tab
-        : "stream"
-  ) as HubTabId;
-
-  const [activeTab, setActiveTab] = useState<HubTabId>(initialTab);
-
-  // Modals state
-  const [isEditHubModalVisible, setIsEditHubModalVisible] = useState(false);
-  const [editHubError, setEditHubError] = useState<string | null>(null);
-  const updateHubInFlightRef = useRef(false);
-  const editToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [isHubOptionsVisible, setIsHubOptionsVisible] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      if (editToastTimerRef.current) {
-        clearTimeout(editToastTimerRef.current);
-      }
-    };
-  }, []);
-  const [isEditClassLinkModalVisible, setIsEditClassLinkModalVisible] = useState(false);
-
-  const { user: currentUser, role: userGlobalRole } = useCurrentUser();
-  const { isOffline } = useNetworkStatus();
-  const isAdmin =
-    userGlobalRole === "ADMIN" || (currentUser as { role?: string } | null)?.role === "ADMIN";
-
   const {
-    data: hubDetails,
-    isLoading: isLoadingHub,
-    isError: isHubError,
-    error: hubError,
-    refetch: refetchHub,
-    isRefetching: isRefetchingHub,
-  } = useHubDetails(hubId);
-
-  const { data: myHubs } = useMyHubsList(!isAdmin);
-
-  // Resolve matching theme from Course Hubs card list
-  const hubTheme = useMemo(() => {
-    let colorIdx: string | number | null = null;
-    if (
-      searchParams.colorIndex !== undefined &&
-      searchParams.colorIndex !== null &&
-      !isNaN(Number(searchParams.colorIndex))
-    ) {
-      colorIdx = searchParams.colorIndex;
-    } else if (Array.isArray(myHubs)) {
-      const idx = myHubs.findIndex(
-        (m) => m.hubId === hubId || m.hub?.id === hubId,
-      );
-      if (idx !== -1) {
-        colorIdx = idx;
-      }
-    }
-    return getHubTheme(hubId, colorIdx);
-  }, [searchParams.colorIndex, myHubs, hubId]);
-
-  const updateHubMutation = useUpdateHub(hubId);
-  const archiveHubMutation = useArchiveHub(hubId);
-  const deleteHubMutation = useDeleteHub();
-  const removeMemberMutation = useRemoveMember(hubId);
-  const toggleLiveClassMutation = useToggleLiveClass(hubId);
-
-  // Keep state synced with URL parameter if it changes externally
-  useEffect(() => {
-    if (searchParams.assessmentId) {
-      if (activeTab !== "classwork") {
-        setActiveTab("classwork");
-      }
-    } else if (
-      searchParams.tab &&
-      ["stream", "classwork", "materials", "review", "members"].includes(searchParams.tab) &&
-      searchParams.tab !== activeTab
-    ) {
-      setActiveTab(searchParams.tab as HubTabId);
-    }
-  }, [searchParams.tab, searchParams.assessmentId, activeTab]);
-
-  const handleTabPress = (tabId: HubTabId) => {
-    setActiveTab(tabId);
-    router.setParams({ tab: tabId, assessmentId: "" });
-  };
-
-  // User membership & role resolution
-  const myHubMembership = myHubs?.find(
-    (m) => m.hubId === hubId || m.hub?.id === hubId,
-  );
-  const myUserId = currentUser?.id || myHubMembership?.userId;
-
-  const memberFromDetails = hubDetails?.members?.find(
-    (m) => m.userId === myUserId || m.user?.id === myUserId,
-  );
-
-  const myRole = isAdmin
-    ? "ADMIN"
-    : memberFromDetails?.role ||
-      myHubMembership?.role ||
-      (userGlobalRole === "TEACHER" ? "TEACHER" : "STUDENT");
-
-  const isTeacher =
-    !isAdmin &&
-    (userGlobalRole === "TEACHER" ||
-      myRole === "TEACHER" ||
-      hubDetails?.teacherId === myUserId);
-
-  const isCR =
-    !isAdmin &&
-    (myRole === "CR" ||
-      currentUser?.studentProfile?.isCR === true);
-
-  const isArchived = Boolean(hubDetails?.isArchived);
-  const canPostAnnouncement = !isAdmin && canUserEditHub(userGlobalRole, myRole, isArchived);
-  const canEditClassLink = !isAdmin && canUserEditHub(userGlobalRole, myRole, isArchived);
-  const canManage = canPostAnnouncement;
-  const canArchive = canUserArchiveHub(userGlobalRole, myRole);
-  const canDelete = canUserDeleteHub(userGlobalRole, myRole);
-  const teacherCount = useMemo(
-    () =>
-      Array.isArray(hubDetails?.members)
-        ? hubDetails.members.filter((m: { role?: string }) => m.role === "TEACHER")
-            .length
-        : 1,
-    [hubDetails?.members],
-  );
-  const canLeave =
-    !isAdmin && canUserLeaveHub(userGlobalRole, myRole, teacherCount);
-
-  const handleBack = useCallback(() => {
-    router.replace(
-      resolveHubDetailBackHref({
-        fromNotification: searchParams.fromNotification,
-        assessmentId: searchParams.assessmentId,
-        isAdmin,
-      }),
-    );
-  }, [
-    router,
-    searchParams.fromNotification,
-    searchParams.assessmentId,
+    activeTab,
+    handleTabPress,
+    searchParams,
+    isOffline,
     isAdmin,
-  ]);
+    hubDetails,
+    isLoadingHub,
+    isHubError,
+    hubError,
+    refetchHub,
+    isRefetchingHub,
+    isExiting,
+    hubTheme,
+    myUserId,
+    myRole,
+    isTeacher,
+    isCR,
+    isArchived,
+    canManage,
+    canPostAnnouncement,
+    canEditClassLink,
+    canArchive,
+    canDelete,
+    canLeave,
+    handleBack,
+    handleUpdateHub,
+    handleUpdateClassLink,
+    handleArchiveHub,
+    handleDeleteHub,
+    handleLeaveHub,
+    handleToggleLive,
+    isEditHubModalVisible,
+    setIsEditHubModalVisible,
+    editHubError,
+    setEditHubError,
+    isHubOptionsVisible,
+    setIsHubOptionsVisible,
+    isEditClassLinkModalVisible,
+    setIsEditClassLinkModalVisible,
+    isUpdateHubPending,
+    isToggleLivePending,
+    isOptionsActionPending,
+  } = useHubDetailController(hubId);
 
-  useEffect(() => {
-    const onHardwareBack = () => {
-      handleBack();
-      return true;
-    };
-
-    const sub = BackHandler.addEventListener("hardwareBackPress", onHardwareBack);
-    return () => sub.remove();
-  }, [handleBack]);
-
-  const handleUpdateHub = async (payload: EditHubPayload) => {
-    if (updateHubInFlightRef.current) return;
-    if (isOffline) {
-      const offlineMsg =
-        "You appear to be offline. Check your connection and try again.";
-      setEditHubError(offlineMsg);
-      Toast.show({
-        type: "error",
-        text1: "You're Offline",
-        text2: offlineMsg,
-      });
-      return;
-    }
-    updateHubInFlightRef.current = true;
-    setEditHubError(null);
-    try {
-      await updateHubMutation.mutateAsync(payload);
-      setIsEditHubModalVisible(false);
-      if (editToastTimerRef.current) {
-        clearTimeout(editToastTimerRef.current);
-      }
-      editToastTimerRef.current = setTimeout(() => {
-        Toast.show({
-          type: "success",
-          text1: "Course Hub Updated!",
-          text2: "Your course hub details have been saved.",
-        });
-      }, 220);
-    } catch (err: unknown) {
-      const msg = extractApiErrorMessage(
-        err,
-        "Could not update course hub. Please try again.",
-        isOffline,
-      );
-      setEditHubError(msg);
-      Toast.show({
-        type: "error",
-        text1: "Update Failed",
-        text2: msg,
-      });
-    } finally {
-      updateHubInFlightRef.current = false;
-    }
-  };
-
-  const handleUpdateClassLink = async (meetUrl: string | null) => {
-    if (!canEditClassLink) {
-      Toast.show({
-        type: "error",
-        text1: "Permission Denied",
-        text2: isArchived
-          ? "Unarchive this Course Hub to modify the class link."
-          : "Only Teachers and student CRs can edit the class link.",
-      });
-      return;
-    }
-    if (isOffline) {
-      Toast.show({
-        type: "error",
-        text1: "You are offline",
-        text2: "Reconnect to update the class link.",
-      });
-      return;
-    }
-    try {
-      await updateHubMutation.mutateAsync({ meetUrl });
-      Toast.show({
-        type: "success",
-        text1: meetUrl ? "Class Link Saved!" : "Class Link Removed",
-      });
-      setIsEditClassLinkModalVisible(false);
-    } catch (err: unknown) {
-      Toast.show({
-        type: "error",
-        text1: "Failed to Update Link",
-        text2: extractApiErrorMessage(
-          err,
-          "Could not update class link",
-          isOffline,
-        ),
-      });
-    }
-  };
-
-  const handleArchiveHub = async () => {
-    if (isOffline) {
-      Toast.show({
-        type: "error",
-        text1: "You are offline",
-        text2: "Reconnect to update archive status.",
-      });
-      return;
-    }
-    try {
-      const nextArchived = !hubDetails?.isArchived;
-      await archiveHubMutation.mutateAsync(nextArchived);
-      Toast.show({
-        type: "success",
-        text1: nextArchived ? "Course Hub Archived" : "Course Hub Restored",
-      });
-      setIsHubOptionsVisible(false);
-    } catch (err: unknown) {
-      Toast.show({
-        type: "error",
-        text1: "Archive Failed",
-        text2: extractApiErrorMessage(
-          err,
-          "Could not update archive status.",
-          isOffline,
-        ),
-      });
-    }
-  };
-
-  const handleDeleteHub = async () => {
-    if (isOffline) {
-      Toast.show({
-        type: "error",
-        text1: "You are offline",
-        text2: "Reconnect to delete this course hub.",
-      });
-      return;
-    }
-    try {
-      await deleteHubMutation.mutateAsync(hubId);
-      Toast.show({ type: "success", text1: "Course Hub Deleted" });
-      if (isAdmin) {
-        router.replace("/(tabs)/admin_course_hubs");
-      } else {
-        router.replace("/(tabs)/hubs");
-      }
-    } catch (err: unknown) {
-      Toast.show({
-        type: "error",
-        text1: "Deletion Failed",
-        text2: extractApiErrorMessage(
-          err,
-          "Could not delete this course hub.",
-          isOffline,
-        ),
-      });
-    }
-  };
-
-  const handleLeaveHub = async () => {
-    const membershipId =
-      resolveLeaveMembershipId(hubDetails?.members, myUserId) ??
-      myHubMembership?.id;
-    if (!membershipId) {
-      Toast.show({
-        type: "error",
-        text1: "Unable to Leave",
-        text2: "Could not find your active membership in this hub.",
-      });
-      return;
-    }
-    if (isOffline) {
-      Toast.show({
-        type: "error",
-        text1: "You are offline",
-        text2: "Reconnect to leave this course hub.",
-      });
-      return;
-    }
-    try {
-      await removeMemberMutation.mutateAsync(membershipId);
-      Toast.show({ type: "success", text1: "You left this Course Hub" });
-      router.replace("/(tabs)/hubs");
-    } catch (err: unknown) {
-      Toast.show({
-        type: "error",
-        text1: "Failed to Leave",
-        text2: extractApiErrorMessage(
-          err,
-          "Could not leave this course hub.",
-          isOffline,
-        ),
-      });
-    }
-  };
-
-  const handleToggleLive = async (isLive: boolean, meetUrl?: string) => {
-    if (!canEditClassLink) {
-      Toast.show({
-        type: "error",
-        text1: "Permission Denied",
-        text2: isArchived
-          ? "Unarchive this Course Hub to start a live class."
-          : "Only Teachers and student CRs can toggle live classes.",
-      });
-      return;
-    }
-    if (isOffline) {
-      Toast.show({
-        type: "error",
-        text1: "You are offline",
-        text2: "Reconnect to update live class status.",
-      });
-      return;
-    }
-    try {
-      await toggleLiveClassMutation.mutateAsync({ isLive, meetUrl });
-      Toast.show({
-        type: "success",
-        text1: isLive ? "Class is Now Live!" : "Live Class Ended",
-        text2: isLive ? "Students can now 1-tap join the class." : undefined,
-      });
-    } catch (err: unknown) {
-      Toast.show({
-        type: "error",
-        text1: "Status Update Failed",
-        text2: extractApiErrorMessage(
-          err,
-          "Could not update live class status.",
-          isOffline,
-        ),
-      });
-    }
-  };
-
-  if (isLoadingHub) {
+  if (isLoadingHub || isExiting) {
     return (
       <View style={styles.container}>
         <ExpoStatusBar style="dark" />
@@ -502,7 +128,8 @@ export function HubDetail({ hubId }: HubDetailProps) {
           <Text style={styles.recoveryTitle}>{classified.title}</Text>
           <Text style={styles.recoveryMessage}>{classified.message}</Text>
           <View style={styles.recoveryActionsRow}>
-            {classified.kind !== "not_found" && classified.kind !== "forbidden" ? (
+            {classified.kind !== "not_found" &&
+            classified.kind !== "forbidden" ? (
               <TouchableOpacity
                 style={styles.recoveryPrimaryBtn}
                 onPress={() => void refetchHub()}
@@ -512,7 +139,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
                   name="refresh-cw"
                   size={15}
                   color={colors.white}
-                  style={{ marginRight: 6 }}
+                  style={styles.recoveryBtnIcon}
                 />
                 <Text style={styles.recoveryPrimaryText}>Try Again</Text>
               </TouchableOpacity>
@@ -526,7 +153,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
                 name="arrow-left"
                 size={15}
                 color={BENTO_COLORS.deepNavy}
-                style={{ marginRight: 6 }}
+                style={styles.recoveryBtnIcon}
               />
               <Text style={styles.recoverySecondaryText}>Go Back</Text>
             </TouchableOpacity>
@@ -544,10 +171,17 @@ export function HubDetail({ hubId }: HubDetailProps) {
           hubDetails={hubDetails}
           canManage={canManage}
           canEditClassLink={canEditClassLink}
-          isAdmin={isAdmin}
           onOptionsPress={() => setIsHubOptionsVisible(true)}
-          onLiveClassPress={() => setIsEditClassLinkModalVisible(true)}
-          onEditClassLink={() => setIsEditClassLinkModalVisible(true)}
+          onLiveClassPress={
+            canEditClassLink
+              ? () => setIsEditClassLinkModalVisible(true)
+              : undefined
+          }
+          onEditClassLink={
+            canEditClassLink
+              ? () => setIsEditClassLinkModalVisible(true)
+              : undefined
+          }
           onBack={handleBack}
           theme={hubTheme}
         />
@@ -593,7 +227,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
                 style={({ pressed }) => [
                   styles.tabButton,
                   isActive && styles.tabButtonActive,
-                  pressed && Platform.OS === "ios" && { opacity: 0.8 },
+                  pressed && Platform.OS === "ios" && styles.tabPressed,
                 ]}
                 hitSlop={4}
                 android_ripple={{
@@ -610,7 +244,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
                   name={tab.icon}
                   size={14}
                   color={isActive ? colors.white : BENTO_COLORS.subtleText}
-                  style={{ marginRight: 6 }}
+                  style={styles.tabIcon}
                 />
                 <Text
                   style={[styles.tabText, isActive && styles.tabTextActive]}
@@ -654,7 +288,10 @@ export function HubDetail({ hubId }: HubDetailProps) {
             readOnly={isAdmin || isArchived}
             currentUserId={myUserId}
             initialAssessmentId={searchParams.assessmentId}
-            fromNotification={Boolean(searchParams.fromNotification === "true" || searchParams.assessmentId)}
+            fromNotification={Boolean(
+              searchParams.fromNotification === "true" ||
+                searchParams.assessmentId,
+            )}
           />
         )}
 
@@ -701,7 +338,6 @@ export function HubDetail({ hubId }: HubDetailProps) {
         )}
       </View>
 
-      {/* --- MODALS --- */}
       <EditClassLinkModal
         isVisible={isEditClassLinkModalVisible}
         onClose={() => setIsEditClassLinkModalVisible(false)}
@@ -711,8 +347,8 @@ export function HubDetail({ hubId }: HubDetailProps) {
         isArchived={isArchived}
         onSave={handleUpdateClassLink}
         onToggleLive={handleToggleLive}
-        isPending={updateHubMutation.isPending}
-        isTogglePending={toggleLiveClassMutation.isPending}
+        isPending={isUpdateHubPending}
+        isTogglePending={isToggleLivePending}
       />
 
       <EditHubModal
@@ -722,7 +358,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
           setIsEditHubModalVisible(false);
         }}
         onSubmit={handleUpdateHub}
-        isPending={updateHubMutation.isPending}
+        isPending={isUpdateHubPending}
         hubDetails={hubDetails}
         submitError={editHubError}
       />
@@ -738,11 +374,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
         isArchived={isArchived}
         isTeacher={isTeacher}
         hubDetails={hubDetails}
-        isPending={
-          archiveHubMutation.isPending ||
-          deleteHubMutation.isPending ||
-          removeMemberMutation.isPending
-        }
+        isPending={isOptionsActionPending}
         onViewMembers={() => {
           setIsHubOptionsVisible(false);
           handleTabPress("members");
@@ -819,6 +451,9 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: 9999,
   },
+  recoveryBtnIcon: {
+    marginRight: 6,
+  },
   recoveryPrimaryText: {
     fontFamily,
     fontSize: 13,
@@ -884,7 +519,6 @@ const styles = StyleSheet.create({
   headerWrapper: {
     zIndex: 20,
   },
-
   tabsWrapper: {
     backgroundColor: BENTO_COLORS.background,
     paddingVertical: 4,
@@ -918,6 +552,12 @@ const styles = StyleSheet.create({
     borderColor: BENTO_COLORS.deepNavy,
     elevation: 2,
   },
+  tabPressed: {
+    opacity: 0.8,
+  },
+  tabIcon: {
+    marginRight: 6,
+  },
   tabText: {
     fontFamily,
     fontSize: 13,
@@ -928,7 +568,6 @@ const styles = StyleSheet.create({
   tabTextActive: {
     color: colors.white,
   },
-
   tabContentContainer: {
     flex: 1,
     zIndex: 1,

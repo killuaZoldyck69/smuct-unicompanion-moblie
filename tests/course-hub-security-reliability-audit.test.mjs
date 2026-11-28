@@ -10,17 +10,25 @@ function readMobileFile(relPath) {
 }
 
 test("P1-4: Google Drive service enforces upload timeouts, refresh deduplication, and single-pass legacy cleanup", () => {
-  const driveSrc = readMobileFile("src/services/google-drive-service.ts");
+  const driveAuthSrc = readMobileFile("src/services/google-drive/drive-auth.ts");
+  const driveFilesSrc = readMobileFile("src/services/google-drive/drive-files.ts");
 
-  assert.match(driveSrc, /export const DRIVE_UPLOAD_TIMEOUT_MS = 120_000;/);
-  assert.match(driveSrc, /const inFlightTokenChecks = new Map<string, Promise<string>>\(\);/);
-  assert.match(driveSrc, /async function clearLegacyTokensOnce\(\)/);
-  assert.match(driveSrc, /function withTimeout<T>/);
-  assert.match(driveSrc, /xhr\.timeout = DRIVE_UPLOAD_TIMEOUT_MS/);
-  assert.match(driveSrc, /xhr\.upload\.onprogress/);
-  assert.match(driveSrc, /onProgress:\s*\(\{\s*bytesSent,\s*totalBytes\s*\}\)/);
-  assert.match(driveSrc, /new UploadTask\([\s\S]*?DRIVE_UPLOAD_TIMEOUT_MS/);
-  assert.match(driveSrc, /uploadPayloadViaFetch\(/);
+  assert.match(driveAuthSrc, /export const DRIVE_UPLOAD_TIMEOUT_MS = 120_000;/);
+  assert.match(driveAuthSrc, /export const GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS = 180_000;/);
+  assert.match(driveAuthSrc, /const inFlightTokenChecks = new Map<string, Promise<string>>\(\);/);
+  assert.match(driveAuthSrc, /async function clearLegacyTokensOnce\(\)/);
+  assert.match(driveAuthSrc, /export function withTimeout<T>/);
+  assert.match(driveAuthSrc, /forceRefresh/);
+  assert.equal(driveAuthSrc.includes("getGoogleClientId"), false);
+  assert.equal(driveAuthSrc.includes("isGoogleDriveConnected"), false);
+
+  assert.match(driveFilesSrc, /xhr\.timeout = DRIVE_UPLOAD_TIMEOUT_MS/);
+  assert.match(driveFilesSrc, /xhr\.upload\.onprogress/);
+  assert.match(driveFilesSrc, /onProgress:\s*\(\{\s*bytesSent,\s*totalBytes\s*\}\)/);
+  assert.match(driveFilesSrc, /new UploadTask\([\s\S]*?DRIVE_UPLOAD_TIMEOUT_MS/);
+  assert.match(driveFilesSrc, /uploadPayloadViaFetch\(/);
+  assert.match(driveFilesSrc, /GoogleDriveAuthError/);
+  assert.match(driveFilesSrc, /linkSharingRestricted/);
 
   const uploadModalSrc = readMobileFile(
     "src/screens/hub-detail/components/materials/UploadMaterialModal.tsx",
@@ -44,7 +52,7 @@ test("P1-4: StudentSubmissionView online helper communicates unlisted Google Dri
 });
 
 test("Google Drive backend OAuth relay, deep-link callback route, and persistent restore stay wired", () => {
-  const driveSrc = readMobileFile("src/services/google-drive-service.ts");
+  const driveAuthSrc = readMobileFile("src/services/google-drive/drive-auth.ts");
   for (const token of [
     'Linking.createURL("oauth/google-drive")',
     "/google-drive/auth-url",
@@ -54,19 +62,21 @@ test("Google Drive backend OAuth relay, deep-link callback route, and persistent
     "disconnectGoogleDrive",
   ]) {
     assert.equal(
-      driveSrc.includes(token),
+      driveAuthSrc.includes(token),
       true,
-      `Expected ${token} in google-drive-service.ts`,
+      `Expected ${token} in drive-auth.ts`,
     );
   }
-  assert.equal(driveSrc.includes("response_type=token"), false);
+  assert.equal(driveAuthSrc.includes("response_type=token"), false);
 
   const hookSrc = readMobileFile("src/hooks/use-google-drive.ts");
   for (const token of [
     "restoreDriveConnection",
     "disconnectGoogleDrive",
     "notifyDriveListeners",
-    "lastSyncedStatusByUser",
+    "getMemoryDriveTokens",
+    "GoogleDriveAuthError",
+    "linkSharingRestricted",
   ]) {
     assert.equal(
       hookSrc.includes(token),
@@ -74,9 +84,23 @@ test("Google Drive backend OAuth relay, deep-link callback route, and persistent
       `Expected ${token} in use-google-drive.ts`,
     );
   }
+  assert.equal(hookSrc.includes("syncGoogleDriveConnectionStatus"), false);
+
+  const cloudinarySrc = readMobileFile("src/services/cloudinary-service.ts");
+  assert.equal(cloudinarySrc.includes("uploadFileToCloudinary"), false);
+  assert.equal(cloudinarySrc.includes("uploadMultipleFilesToCloudinary"), false);
 
   const callbackRouteSrc = readMobileFile("src/app/oauth/google-drive.tsx");
   assert.equal(callbackRouteSrc.includes("maybeCompleteAuthSession"), true);
+  assert.equal(callbackRouteSrc.includes("router.canGoBack()"), true);
+  assert.equal(callbackRouteSrc.includes("SafeAreaView"), true);
+
+  const progressCardSrc = readMobileFile(
+    "src/screens/hub-detail/components/DriveUploadProgressCard.tsx",
+  );
+  assert.equal(progressCardSrc.includes("anim.stop()"), true);
+  assert.equal(progressCardSrc.includes("minWidth: 0"), true);
+  assert.equal(progressCardSrc.includes('accessibilityLiveRegion="polite"'), true);
 });
 
 test("Google Classroom coursework unsubmit, Google Drive deletion, and submitted file viewing stay wired", () => {
@@ -146,12 +170,14 @@ test("Course Hub renders byte-level DriveUploadProgressCard across all upload fl
 });
 
 test("Course Hub Stream, Materials, and Classwork clean up owned Google Drive files on delete/edit/cancel", () => {
-  const driveSrc = readMobileFile("src/services/google-drive-service.ts");
-  assert.equal(driveSrc.includes("export function extractGoogleDriveFileId("), true);
-  assert.equal(driveSrc.includes("export function extractGoogleDriveFileIds("), true);
-  assert.equal(driveSrc.includes("export function extractAttachmentDriveFileIds("), true);
-  assert.equal(driveSrc.includes('"drive.google.com"'), true);
-  assert.equal(driveSrc.includes('"docs.google.com"'), true);
+  const driveFilesSrc = readMobileFile("src/services/google-drive/drive-files.ts");
+  const driveBarrelSrc = readMobileFile("src/services/google-drive-service.ts");
+  assert.equal(driveBarrelSrc.includes("./google-drive/drive-files"), true);
+  assert.equal(driveFilesSrc.includes("export function extractGoogleDriveFileId("), true);
+  assert.equal(driveFilesSrc.includes("export function extractGoogleDriveFileIds("), true);
+  assert.equal(driveFilesSrc.includes("export function extractAttachmentDriveFileIds("), true);
+  assert.equal(driveFilesSrc.includes('"drive.google.com"'), true);
+  assert.equal(driveFilesSrc.includes('"docs.google.com"'), true);
 
   for (const relPath of [
     "src/screens/hub-detail/tabs/StreamTab.tsx",
@@ -205,12 +231,12 @@ test("Course Hub Stream, Materials, and Classwork clean up owned Google Drive fi
   );
   assert.equal(streamModalSrc.includes("cleanupUnsavedDriveFiles"), true);
 
-  // Execute the real Drive file ID extraction helpers from google-drive-service.ts.
-  const startIdx = driveSrc.indexOf("const GOOGLE_DRIVE_HOSTS");
-  const endIdx = driveSrc.indexOf("export async function deleteGoogleDriveFile");
+  // Execute the real Drive file ID extraction helpers from drive-files.ts.
+  const startIdx = driveFilesSrc.indexOf("const GOOGLE_DRIVE_HOSTS");
+  const endIdx = driveFilesSrc.indexOf("export async function deleteGoogleDriveFile");
   assert.equal(startIdx !== -1 && endIdx > startIdx, true);
 
-  const transpiled = ts.transpileModule(driveSrc.slice(startIdx, endIdx), {
+  const transpiled = ts.transpileModule(driveFilesSrc.slice(startIdx, endIdx), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2020,

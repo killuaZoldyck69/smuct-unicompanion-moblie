@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
+  ScrollView,
   ActivityIndicator,
   Linking,
 } from "react-native";
@@ -202,7 +203,12 @@ export default function EditClassLinkModal({
             </View>
 
             {/* Modal Body */}
-            <View style={styles.body}>
+            <ScrollView
+              bounces={false}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.body}
+            >
               {/* Info Banner */}
               <View style={styles.infoBanner}>
                 <View style={styles.infoIconBox}>
@@ -221,43 +227,16 @@ export default function EditClassLinkModal({
 
               {onToggleLive && !isArchived ? (
                 <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    backgroundColor: isClassLive
-                      ? colors.semantic.emerald.softTint
-                      : colors.slate50,
-                    borderWidth: 1,
-                    borderColor: isClassLive
-                      ? colors.semantic.emerald.mintBorder
-                      : BENTO.border,
-                    borderRadius: 14,
-                    paddingHorizontal: 12,
-                    paddingVertical: 10,
-                    marginBottom: 14,
-                    gap: 10,
-                  }}
+                  style={[
+                    styles.liveCard,
+                    isClassLive ? styles.liveCardActive : styles.liveCardIdle,
+                  ]}
                 >
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{
-                        fontFamily,
-                        fontSize: 12.5,
-                        fontWeight: "800",
-                        color: BENTO.navy,
-                      }}
-                    >
+                  <View style={styles.liveCardTextCol}>
+                    <Text style={styles.liveCardTitle}>
                       {isClassLive ? "Live Class Active" : "Live Class Offline"}
                     </Text>
-                    <Text
-                      style={{
-                        fontFamily,
-                        fontSize: 11,
-                        color: BENTO.slate,
-                        marginTop: 1,
-                      }}
-                    >
+                    <Text style={styles.liveCardDesc}>
                       {isClassLive
                         ? "Students see the live join indicator."
                         : "Start live class to alert students."}
@@ -267,18 +246,13 @@ export default function EditClassLinkModal({
                     onPress={handleToggleLiveStatus}
                     disabled={busy}
                     activeOpacity={0.8}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 5,
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      borderRadius: 10,
-                      backgroundColor: isClassLive
-                        ? colors.semantic.red.accent
-                        : colors.semantic.emerald.accent,
-                      opacity: busy ? 0.7 : 1,
-                    }}
+                    style={[
+                      styles.liveToggleBtn,
+                      isClassLive
+                        ? styles.liveToggleBtnActive
+                        : styles.liveToggleBtnIdle,
+                      busy && styles.btnBusy,
+                    ]}
                   >
                     {isTogglePending ? (
                       <ActivityIndicator size="small" color={colors.white} />
@@ -289,14 +263,7 @@ export default function EditClassLinkModal({
                           size={13}
                           color={colors.white}
                         />
-                        <Text
-                          style={{
-                            fontFamily,
-                            fontSize: 11.5,
-                            fontWeight: "800",
-                            color: colors.white,
-                          }}
-                        >
+                        <Text style={styles.liveToggleBtnText}>
                           {isClassLive ? "End Live" : "Go Live"}
                         </Text>
                       </>
@@ -306,36 +273,13 @@ export default function EditClassLinkModal({
               ) : null}
 
               {linkError ? (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    paddingHorizontal: 10,
-                    paddingVertical: 8,
-                    borderRadius: 10,
-                    marginBottom: 12,
-                    backgroundColor: colors.semantic.red.tint,
-                    borderWidth: 1,
-                    borderColor: colors.semantic.red.border,
-                  }}
-                >
+                <View style={styles.errorBanner}>
                   <Feather
                     name="alert-circle"
                     size={14}
                     color={colors.semantic.red.accent}
                   />
-                  <Text
-                    style={{
-                      flex: 1,
-                      fontFamily,
-                      fontSize: 11.5,
-                      fontWeight: "600",
-                      color: colors.semantic.red.darkText,
-                    }}
-                  >
-                    {linkError}
-                  </Text>
+                  <Text style={styles.errorBannerText}>{linkError}</Text>
                 </View>
               ) : null}
 
@@ -422,31 +366,28 @@ export default function EditClassLinkModal({
                   <Text style={styles.cancelBtnText}>Cancel</Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[
-                    styles.saveBtn,
-                    busy && { opacity: 0.7 },
-                  ]}
-                  onPress={handleSave}
-                  disabled={busy}
-                  activeOpacity={0.85}
-                >
-                  {isPending ? (
-                    <ActivityIndicator size="small" color={colors.white} />
-                  ) : (
-                    <>
-                      <Feather
-                        name="check"
-                        size={15}
-                        color={colors.white}
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.saveBtnText}>Save Link</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={handleSave}
+                      style={[styles.saveBtn, busy && styles.btnBusy]}
+                      disabled={busy}
+                      activeOpacity={0.85}
+                    >
+                      {isPending ? (
+                        <ActivityIndicator size="small" color={colors.white} />
+                      ) : (
+                        <>
+                          <Feather
+                            name="check"
+                            size={15}
+                            color={colors.white}
+                            style={{ marginRight: 6 }}
+                          />
+                          <Text style={styles.saveBtnText}>Save Link</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
               </View>
-            </View>
+            </ScrollView>
           </View>
         </ModalKeyboardAvoidingView>
       </View>
@@ -457,20 +398,22 @@ export default function EditClassLinkModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    backgroundColor: colors.inkAlpha40,
     justifyContent: "center",
     alignItems: "center",
   },
   keyboardWrap: {
     width: "100%",
     maxWidth: 420,
+    maxHeight: "90%",
   },
   modalContent: {
     backgroundColor: BENTO.card,
     borderRadius: 24,
     width: "100%",
+    maxHeight: "100%",
     overflow: "hidden",
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.15,
     shadowRadius: 24,
@@ -532,9 +475,85 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
+  },
+  liveCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+    gap: 10,
+  },
+  liveCardActive: {
+    backgroundColor: colors.semantic.emerald.softTint,
+    borderColor: colors.semantic.emerald.mintBorder,
+  },
+  liveCardIdle: {
+    backgroundColor: colors.slate50,
+    borderColor: BENTO.border,
+  },
+  liveCardTextCol: {
+    flex: 1,
+  },
+  liveCardTitle: {
+    fontFamily,
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: BENTO.navy,
+  },
+  liveCardDesc: {
+    fontFamily,
+    fontSize: 11,
+    color: BENTO.slate,
+    marginTop: 1,
+  },
+  liveToggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  liveToggleBtnActive: {
+    backgroundColor: colors.semantic.red.accent,
+  },
+  liveToggleBtnIdle: {
+    backgroundColor: colors.semantic.emerald.accent,
+  },
+  liveToggleBtnText: {
+    fontFamily,
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: colors.white,
+  },
+  btnBusy: {
+    opacity: 0.7,
+  },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    marginBottom: 12,
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: colors.semantic.red.darkText,
   },
   infoTextBox: {
     flex: 1,
@@ -657,6 +676,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
 });

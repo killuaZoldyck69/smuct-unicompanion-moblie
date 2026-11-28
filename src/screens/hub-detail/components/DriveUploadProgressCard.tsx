@@ -22,11 +22,13 @@ export const DriveUploadProgressCard: React.FC<DriveUploadProgressCardProps> =
         animatedPercent.setValue(0);
         return;
       }
-      Animated.timing(animatedPercent, {
+      const anim = Animated.timing(animatedPercent, {
         toValue: targetPercent,
         duration: 180,
         useNativeDriver: false,
-      }).start();
+      });
+      anim.start();
+      return () => anim.stop();
     }, [animatedPercent, progress, targetPercent]);
 
     if (!progress) {
@@ -53,6 +55,7 @@ export const DriveUploadProgressCard: React.FC<DriveUploadProgressCardProps> =
         style={styles.card}
         accessible={true}
         accessibilityRole="progressbar"
+        accessibilityLiveRegion="polite"
         accessibilityLabel={`Uploading ${progress.fileName}`}
         accessibilityValue={{ min: 0, max: 100, now: targetPercent }}
       >
@@ -154,6 +157,7 @@ const styles = StyleSheet.create({
   },
   titleCol: {
     flex: 1,
+    minWidth: 0,
   },
   fileHeaderRow: {
     flexDirection: "row",

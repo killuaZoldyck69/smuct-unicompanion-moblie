@@ -286,7 +286,11 @@ test("Course Hub DepartmentPicker, layered Toasts, and Modal StatusBar fixes sta
   }
 
   const hubDetailSrc = readMobileFile("src/screens/hub-detail/index.tsx");
-  assert.equal(hubDetailSrc.includes("resolveHubDetailBackHref"), true);
+  const hubDetailControllerSrc = readMobileFile(
+    "src/screens/hub-detail/useHubDetailController.ts",
+  );
+  assert.equal(hubDetailControllerSrc.includes("resolveHubDetailBackHref"), true);
+  assert.equal(hubDetailControllerSrc.includes("router.back()"), false);
   assert.equal(hubDetailSrc.includes("router.back()"), false);
 
   const statusBarHookSrc = readMobileFile("src/hooks/use-modal-status-bar.ts");

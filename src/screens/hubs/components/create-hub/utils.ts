@@ -1,4 +1,9 @@
 export { resolveCanonicalDepartmentName } from "@/data/programs";
+import {
+  MIN_HUB_CREDIT,
+  MAX_HUB_CREDIT,
+  MAX_HUB_SEMESTER,
+} from "@/features/hubs/hub-core-logic";
 import { CreateHubFormState } from "./types";
 
 export const formatCourseName = (text: string): string =>
@@ -74,11 +79,11 @@ export const validateHubForm = (
     };
   }
 
-  if (isNaN(credit) || credit <= 0 || credit > 15) {
+  if (isNaN(credit) || credit < MIN_HUB_CREDIT || credit > MAX_HUB_CREDIT) {
     return {
       isValid: false,
       errorTitle: "Invalid Credits",
-      errorMessage: "Credits must be a positive number between 0.5 and 15.0.",
+      errorMessage: `Credits must be between ${MIN_HUB_CREDIT} and ${MAX_HUB_CREDIT}.`,
     };
   }
 
@@ -98,11 +103,11 @@ export const validateHubForm = (
     };
   }
 
-  if (isNaN(semesterNumber) || semesterNumber < 1 || semesterNumber > 12) {
+  if (isNaN(semesterNumber) || semesterNumber < 1 || semesterNumber > MAX_HUB_SEMESTER) {
     return {
       isValid: false,
       errorTitle: "Invalid Semester",
-      errorMessage: "Semester number must be an integer between 1 and 12.",
+      errorMessage: `Semester number must be an integer between 1 and ${MAX_HUB_SEMESTER}.`,
     };
   }
 

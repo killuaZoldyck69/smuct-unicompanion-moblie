@@ -5,6 +5,7 @@ import path from "node:path";
 
 import {
   JOIN_CODE_LENGTH,
+  MIN_HUB_CREDIT,
   MAX_HUB_CREDIT,
   MAX_HUB_SEMESTER,
   canUserArchiveHub,
@@ -89,6 +90,7 @@ test("Role capability guards match Course Hub lifecycle & moderation rules", () 
 });
 
 test("resolveLeaveMembershipId and numeric hub edit constants behave accurately", () => {
+  assert.equal(MIN_HUB_CREDIT, 0.5);
   assert.equal(MAX_HUB_CREDIT, 20);
   assert.equal(MAX_HUB_SEMESTER, 12);
 
@@ -185,9 +187,13 @@ test("Sub-cycle 1 source & deletion guards hold across routes, services, hooks, 
   assert.match(adminSrc, /useNetworkStatus/);
 
   const hubDetailSrc = readMobileFile("src/screens/hub-detail/index.tsx");
-  assert.match(hubDetailSrc, /useMyHubsList\(!isAdmin\)/);
+  const hubDetailControllerSrc = readMobileFile(
+    "src/screens/hub-detail/useHubDetailController.ts",
+  );
+  assert.match(hubDetailSrc, /useHubDetailController/);
   assert.match(hubDetailSrc, /classifyHubDetailError/);
   assert.match(hubDetailSrc, /onToggleLive=\{handleToggleLive\}/);
+  assert.match(hubDetailControllerSrc, /useMyHubsList\(!isAdmin\)/);
 
   const hubOptionsSrc = readMobileFile(
     "src/screens/hub-detail/components/hub-options-modal.tsx",
@@ -200,6 +206,66 @@ test("Sub-cycle 1 source & deletion guards hold across routes, services, hooks, 
   );
   assert.match(classLinkSrc, /onToggleLive/);
   assert.match(classLinkSrc, /normalizeSafeMeetUrl/);
+});
+
+test("Batch 2 hardening guards hold across forms, admin guard, skeletons, modals, and modular splits", () => {
+  // B2-5 & B2-7: section clearing sends null and Create/Edit share 0.5..20 credit bounds
+  const editHookSrc = readMobileFile(
+    "src/screens/hub-detail/components/edit-hub/use-edit-hub.ts",
+  );
+  assert.match(editHookSrc, /parsedCredit < MIN_HUB_CREDIT \|\|\s*parsedCredit > MAX_HUB_CREDIT/);
+  assert.match(editHookSrc, /section:\s*form\.section\.trim\(\)\s*\|\|\s*null/);
+
+  const createUtilsSrc = readMobileFile(
+    "src/screens/hubs/components/create-hub/utils.ts",
+  );
+  assert.match(createUtilsSrc, /credit < MIN_HUB_CREDIT \|\|\s*credit > MAX_HUB_CREDIT/);
+  assert.match(createUtilsSrc, /semesterNumber > MAX_HUB_SEMESTER/);
+
+  // B2-8 & B2-15: URL tab sync excludes activeTab feedback loop, JoinHubModal & useHubDetailController extracted
+  const controllerSrc = readMobileFile(
+    "src/screens/hub-detail/useHubDetailController.ts",
+  );
+  assert.match(controllerSrc, /\}, \[searchParams\.tab, searchParams\.assessmentId\]\);/);
+  assert.match(controllerSrc, /actionInFlightRef/);
+  assert.match(controllerSrc, /isExiting/);
+
+  const hubsSrc = readMobileFile("src/screens/hubs/index.tsx");
+  assert.match(hubsSrc, /<JoinHubModal/);
+  assert.equal(fs.existsSync(path.resolve(MOBILE_ROOT, "src/screens/hubs/components/join-hub-modal.tsx")), true);
+
+  // B2-9 & B2-10: hub-confirm-view uses theme tokens cleanly, EditClassLinkModal scrolls, CourseHubSkeleton uses insets
+  const confirmViewSrc = readMobileFile(
+    "src/screens/hub-detail/components/hub-confirm-view.tsx",
+  );
+  assert.match(confirmViewSrc, /from "@\/theme\/colors"/);
+  assert.equal(/#[0-9a-fA-F]{3,8}/.test(confirmViewSrc), false);
+
+  const classLinkSrc = readMobileFile(
+    "src/screens/hub-detail/components/edit-class-link-modal.tsx",
+  );
+  assert.match(classLinkSrc, /<ScrollView/);
+
+  const skeletonSrc = readMobileFile(
+    "src/screens/hub-detail/components/course-hub-skeleton.tsx",
+  );
+  assert.match(skeletonSrc, /useSafeAreaInsets/);
+
+  // B2-12: AdminCourseHubsScreen has defensive screen-level Redirect
+  const adminSrc = readMobileFile("src/screens/admin-course-hubs/index.tsx");
+  assert.match(adminSrc, /<Redirect href="\/\(tabs\)\/hubs" \/>/);
+
+  // B2-13 & B2-14: no any casts on Batch 2 modal/create props and no dead teacher prop plumbing
+  for (const rel of [
+    "src/screens/hub-detail/components/hub-options-modal.tsx",
+    "src/screens/hub-detail/components/hub-confirm-view.tsx",
+    "src/screens/hubs/components/create-hub/types.ts",
+    "src/screens/hubs/components/create-hub/components/InstructorSection.tsx",
+  ]) {
+    const src = readMobileFile(rel);
+    assert.equal(/\bhubDetails\?:\s*any\b/.test(src), false, `Found hubDetails?: any in ${rel}`);
+    assert.equal(/\bteachers\?:\s*any\[\]/.test(src), false, `Found teachers?: any[] in ${rel}`);
+  }
 });
 
 test("resolveHubDetailBackHref returns users to Course Hubs instead of Home on <Slot /> root", () => {

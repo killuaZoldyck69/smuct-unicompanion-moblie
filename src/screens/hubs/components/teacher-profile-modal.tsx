@@ -9,11 +9,15 @@ import {
   Linking,
 } from "react-native";
 import { Image } from "expo-image";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { normalizeSafeHttpUrl } from "@/screens/profile/profile-form-logic";
 import { colors } from "@/theme/colors";
-import { formatConsultationSlots } from "@/utils/consultation-formatter";
+import {
+  formatConsultationSlots,
+  type ConsultationSlotLike,
+} from "@/utils/consultation-formatter";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 export interface Teacher {
@@ -28,7 +32,7 @@ export interface Teacher {
     designation?: string | null;
     faculty?: string | null;
     officeRoom?: string | null;
-    consultationSlots?: Array<{ day: string; startTime: string; endTime: string }> | any | null;
+    consultationSlots?: ConsultationSlotLike[] | null;
     expertiseFields?: string[] | null;
     linkedInUrl?: string | null;
     personalWebsiteUrl?: string | null;
@@ -58,6 +62,7 @@ export default function TeacherProfileModal({
   onClose,
   onAssign,
 }: TeacherProfileModalProps) {
+  const insets = useSafeAreaInsets();
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
@@ -106,7 +111,18 @@ export default function TeacherProfileModal({
       navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.profileModalOverlay}>
+      <View
+        style={[
+          styles.profileModalOverlay,
+          {
+            paddingTop: Math.max(insets.top + 16, 20),
+            paddingBottom: Math.max(insets.bottom + 16, 20),
+            paddingLeft: Math.max(insets.left + 16, 20),
+            paddingRight: Math.max(insets.right + 16, 20),
+          },
+        ]}
+        accessibilityViewIsModal={true}
+      >
         <TouchableOpacity
           style={styles.profileModalBackdrop}
           activeOpacity={1}
@@ -126,6 +142,7 @@ export default function TeacherProfileModal({
             </View>
             <TouchableOpacity
               onPress={onClose}
+              hitSlop={8}
               style={styles.profileCloseBtn}
               accessible={true}
               accessibilityRole="button"
@@ -350,7 +367,7 @@ export default function TeacherProfileModal({
             <Feather
               name="check-circle"
               size={18}
-              color="#ffffff"
+              color={colors.white}
               style={{ marginRight: 8 }}
             />
             <Text style={styles.profileAssignBtnText}>
@@ -366,7 +383,7 @@ export default function TeacherProfileModal({
 const styles = StyleSheet.create({
   profileModalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(19, 27, 46, 0.6)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
@@ -382,10 +399,10 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 440,
     maxHeight: "85%",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 32,
     padding: 24,
-    shadowColor: "#000",
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.15,
     shadowRadius: 28,
@@ -415,7 +432,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "rgba(0,0,0,0.05)",
+    backgroundColor: colors.borderSubtle,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -430,7 +447,7 @@ const styles = StyleSheet.create({
     width: 90,
     height: 90,
     borderRadius: 28,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
     marginBottom: 12,
   },
   profileHeroAvatarFallback: {
@@ -485,9 +502,9 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   sectionMint: {
-    backgroundColor: "#f0fdf4",
+    backgroundColor: colors.semantic.emerald.softTint,
     borderWidth: 1,
-    borderColor: "rgba(6, 95, 70, 0.12)",
+    borderColor: colors.semantic.emerald.mintBorder,
   },
   sectionTitleMint: {
     fontSize: 10,
@@ -498,9 +515,9 @@ const styles = StyleSheet.create({
     fontFamily,
   },
   sectionBlue: {
-    backgroundColor: "#eff6ff",
+    backgroundColor: colors.semantic.blue.tint,
     borderWidth: 1,
-    borderColor: "rgba(30, 58, 138, 0.1)",
+    borderColor: colors.semantic.blue.border,
   },
   sectionTitleBlue: {
     fontSize: 10,
@@ -511,9 +528,9 @@ const styles = StyleSheet.create({
     fontFamily,
   },
   sectionLavender: {
-    backgroundColor: "#faf5ff",
+    backgroundColor: colors.semantic.violet.softTint,
     borderWidth: 1,
-    borderColor: "rgba(88, 28, 135, 0.1)",
+    borderColor: colors.semantic.violet.border,
   },
   sectionTitleLavender: {
     fontSize: 10,
@@ -546,7 +563,7 @@ const styles = StyleSheet.create({
   contactRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     padding: 10,
     borderRadius: 12,
   },
@@ -563,12 +580,12 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   expertisePill: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "rgba(88, 28, 135, 0.1)",
+    borderColor: colors.semantic.violet.border,
   },
   expertisePillText: {
     fontSize: 11,
@@ -586,11 +603,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.06)",
+    borderColor: colors.borderCard,
     gap: 6,
   },
   socialLinkText: {
@@ -611,7 +628,7 @@ const styles = StyleSheet.create({
   profileAssignBtnText: {
     fontSize: 14,
     fontWeight: "800",
-    color: "#ffffff",
+    color: colors.white,
     fontFamily,
   },
 });

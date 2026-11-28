@@ -41,7 +41,7 @@ export interface EditHubPayload {
   credit?: number;
   department: string;
   batch: string;
-  section?: string;
+  section?: string | null;
   semesterNumber?: number;
   termOffer?: string;
   meetUrl: string | null;

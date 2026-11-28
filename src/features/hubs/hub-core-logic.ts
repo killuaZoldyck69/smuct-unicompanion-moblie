@@ -1,4 +1,5 @@
 export const JOIN_CODE_LENGTH = 6;
+export const MIN_HUB_CREDIT = 0.5;
 export const MAX_HUB_CREDIT = 20;
 export const MAX_HUB_SEMESTER = 12;
 

@@ -22,8 +22,6 @@ interface AdminCourseHubsHeaderProps {
   onStatusReset: () => void;
   department: string;
   onDepartmentReset: () => void;
-  totalActive: number;
-  totalArchived: number;
 }
 
 export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({

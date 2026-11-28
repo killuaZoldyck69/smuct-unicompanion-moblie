@@ -138,22 +138,22 @@ const styles = StyleSheet.create({
   taskContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 16,
     paddingVertical: 6.5,
     paddingHorizontal: 10,
     borderWidth: 1,
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.02,
     shadowRadius: 3,
     elevation: 1,
   },
   taskNormalBorder: {
-    borderColor: "rgba(15, 23, 42, 0.04)",
+    borderColor: colors.navyAlpha05,
   },
   taskDueSoonBorder: {
-    borderColor: "rgba(220, 38, 38, 0.25)",
+    borderColor: colors.semantic.red.alpha25,
   },
   taskIconBox: {
     width: 32,
@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "700",
-    color: "#0f172a",
+    color: colors.navyInk,
     marginRight: 8,
   },
   timeBadge: {
@@ -187,7 +187,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11.5,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
 
   // "All Caught Up" Pill

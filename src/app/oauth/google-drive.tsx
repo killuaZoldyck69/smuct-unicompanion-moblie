@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { colors } from "@/theme/colors";
@@ -12,17 +13,24 @@ export default function GoogleDriveOAuthCallbackScreen() {
 
   useEffect(() => {
     WebBrowser.maybeCompleteAuthSession();
+    if (typeof window !== "undefined" && Boolean(window.opener)) {
+      return;
+    }
     const timer = setTimeout(() => {
-      router.replace("/(tabs)/hubs");
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace("/(tabs)/hubs");
+      }
     }, 600);
     return () => clearTimeout(timer);
   }, [router]);
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
       <ActivityIndicator size="large" color={colors.navyDeep} />
       <Text style={styles.label}>Completing Google Drive connection...</Text>
-    </View>
+    </SafeAreaView>
   );
 }
 

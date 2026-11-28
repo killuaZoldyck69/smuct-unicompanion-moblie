@@ -2,8 +2,10 @@ import React, { useCallback, useMemo } from "react";
 import {
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StatusBar,
+  StyleSheet,
   Text,
   View,
 } from "react-native";
@@ -41,8 +43,6 @@ export default function CreateHubModal({
   onSubmit,
   isPending,
   submitError,
-  teachers = [],
-  isLoadingTeachers = false,
   currentUser,
 }: CreateHubModalProps) {
   const insets = useSafeAreaInsets();
@@ -159,33 +159,13 @@ export default function CreateHubModal({
               </Text>
 
               {displayError ? (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    paddingHorizontal: 12,
-                    paddingVertical: 10,
-                    borderRadius: 12,
-                    marginBottom: 14,
-                    backgroundColor: colors.semantic.red.tint,
-                    borderWidth: 1,
-                    borderColor: colors.semantic.red.border,
-                  }}
-                >
+                <View style={localStyles.errorBanner}>
                   <Feather
                     name="alert-circle"
                     size={16}
                     color={colors.semantic.red.accent}
                   />
-                  <Text
-                    style={{
-                      flex: 1,
-                      fontSize: 12.5,
-                      fontWeight: "600",
-                      color: colors.semantic.red.darkText,
-                    }}
-                  >
+                  <Text style={localStyles.errorBannerText}>
                     {displayError}
                   </Text>
                 </View>
@@ -239,8 +219,6 @@ export default function CreateHubModal({
                 isCR={isCR}
                 isTeacher={isTeacher}
                 selectedTeacherId={form.teacherId}
-                teachers={teachers}
-                isLoadingTeachers={isLoadingTeachers}
                 currentUser={currentUser}
                 onSelectTeacher={(id) => updateFormField("teacherId", id)}
               />
@@ -256,7 +234,7 @@ export default function CreateHubModal({
         </SafeAreaView>
 
         {/* Time Picker Dialog */}
-        {activePicker && (
+        {Platform.OS === "android" && activePicker && (
           <DateTimePicker
             value={pickerDateValue}
             mode="time"
@@ -264,7 +242,36 @@ export default function CreateHubModal({
             display="default"
             onValueChange={handleTimeChange}
             onDismiss={() => setActivePicker(null)}
+            onNeutralButtonPress={() => setActivePicker(null)}
           />
+        )}
+
+        {Platform.OS === "ios" && activePicker && (
+          <View
+            style={[
+              localStyles.iosPickerWrap,
+              { paddingBottom: Math.max(insets.bottom, 12) },
+            ]}
+          >
+            <View style={localStyles.iosPickerBar}>
+              <Pressable
+                onPress={() => setActivePicker(null)}
+                style={localStyles.iosPickerDoneBtn}
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Done selecting time"
+              >
+                <Text style={localStyles.iosPickerDoneText}>Done</Text>
+              </Pressable>
+            </View>
+            <DateTimePicker
+              value={pickerDateValue}
+              mode="time"
+              is24Hour={false}
+              display="spinner"
+              onValueChange={handleTimeChange}
+            />
+          </View>
         )}
 
         {/* Day Picker Bottom Sheet */}
@@ -286,3 +293,50 @@ export default function CreateHubModal({
     </>
   );
 }
+
+const localStyles = StyleSheet.create({
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    marginBottom: 14,
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: colors.semantic.red.darkText,
+  },
+  iosPickerWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.white,
+    borderTopWidth: 1,
+    borderTopColor: colors.navyAlpha08,
+  },
+  iosPickerBar: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.slate100,
+  },
+  iosPickerDoneBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  iosPickerDoneText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: colors.semantic.blue.accent,
+  },
+});

@@ -4,6 +4,7 @@ import Toast from "react-native-toast-message";
 import type { DateTimePickerChangeEvent } from "@react-native-community/datetimepicker";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import {
+  MIN_HUB_CREDIT,
   MAX_HUB_CREDIT,
   MAX_HUB_SEMESTER,
 } from "@/features/hubs/hub-core-logic";
@@ -368,13 +369,13 @@ export function useEditHub({
     if (
       parsedCredit !== undefined &&
       (!Number.isFinite(parsedCredit) ||
-        parsedCredit <= 0 ||
+        parsedCredit < MIN_HUB_CREDIT ||
         parsedCredit > MAX_HUB_CREDIT)
     ) {
       Toast.show({
         type: "error",
         text1: "Invalid Credit",
-        text2: `Credit must be a positive number up to ${MAX_HUB_CREDIT} (e.g. 3 or 1.5).`,
+        text2: `Credit must be between ${MIN_HUB_CREDIT} and ${MAX_HUB_CREDIT} (e.g. 3 or 1.5).`,
       });
       return;
     }
@@ -436,7 +437,7 @@ export function useEditHub({
       credit: parsedCredit,
       department: canonicalDepartment,
       batch: trimmedBatch,
-      section: form.section.trim() || undefined,
+      section: form.section.trim() || null,
       semesterNumber: parsedSemester,
       termOffer: form.termOffer.trim() || undefined,
       meetUrl: safeMeetUrl,
