@@ -1,3 +1,6 @@
+import type { ComponentProps } from "react";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { MaterialItem } from "./types";
 import { formatFileSize } from "@/utils/file-format";
 
@@ -14,95 +17,103 @@ export type MaterialFileType =
   | "archive"
   | "generic";
 
-export interface FileTypeTheme {
+interface BaseFileTypeTheme {
   type: MaterialFileType;
   label: string;
   badgeBg: string;
   badgeBorder: string;
   iconColor: string;
-  iconName: string;
-  iconFamily: "MaterialCommunityIcons" | "Feather";
 }
+
+export type FileTypeTheme =
+  | (BaseFileTypeTheme & {
+      iconFamily: "MaterialCommunityIcons";
+      iconName: ComponentProps<typeof MaterialCommunityIcons>["name"];
+    })
+  | (BaseFileTypeTheme & {
+      iconFamily: "Feather";
+      iconName: ComponentProps<typeof Feather>["name"];
+    });
 
 export const FILE_THEMES: Record<MaterialFileType, FileTypeTheme> = {
   ppt: {
     type: "ppt",
     label: "PPTX",
-    badgeBg: "#fff7ed",
-    badgeBorder: "rgba(249, 115, 22, 0.28)",
-    iconColor: "#ea580c",
+    badgeBg: colors.semantic.orange.tint,
+    badgeBorder: colors.semantic.orange.soft,
+    iconColor: colors.semantic.orange.accent,
     iconName: "file-powerpoint-box",
     iconFamily: "MaterialCommunityIcons",
   },
   pdf: {
     type: "pdf",
     label: "PDF",
-    badgeBg: "#fef2f2",
-    badgeBorder: "rgba(239, 68, 68, 0.28)",
-    iconColor: "#dc2626",
+    badgeBg: colors.semantic.red.tint,
+    badgeBorder: colors.semantic.red.border,
+    iconColor: colors.semantic.red.accent,
     iconName: "file-pdf-box",
     iconFamily: "MaterialCommunityIcons",
   },
   docs: {
     type: "docs",
     label: "DOCX",
-    badgeBg: "#eff6ff",
-    badgeBorder: "rgba(37, 99, 235, 0.25)",
-    iconColor: "#2563eb",
+    badgeBg: colors.semantic.blue.tint,
+    badgeBorder: colors.semantic.blue.border,
+    iconColor: colors.semantic.blue.accent,
     iconName: "file-word-box",
     iconFamily: "MaterialCommunityIcons",
   },
   code: {
     type: "code",
     label: "CODE",
-    badgeBg: "#faf5ff",
-    badgeBorder: "rgba(126, 34, 206, 0.25)",
-    iconColor: "#7c3aed",
+    badgeBg: colors.semantic.violet.softTint,
+    badgeBorder: colors.semantic.violet.border,
+    iconColor: colors.semantic.violet.accent,
     iconName: "file-code-outline",
     iconFamily: "MaterialCommunityIcons",
   },
   link: {
     type: "link",
     label: "LINK",
-    badgeBg: "#eff6ff",
-    badgeBorder: "rgba(2, 132, 199, 0.25)",
-    iconColor: "#0284c7",
+    badgeBg: colors.semantic.sky.tint,
+    badgeBorder: colors.semantic.sky.border,
+    iconColor: colors.semantic.sky.accent,
     iconName: "link-variant",
     iconFamily: "MaterialCommunityIcons",
   },
   excel: {
     type: "excel",
     label: "XLSX",
-    badgeBg: "#f0fdf4",
-    badgeBorder: "rgba(22, 163, 74, 0.25)",
-    iconColor: "#16a34a",
+    badgeBg: colors.semantic.emerald.softTint,
+    badgeBorder: colors.semantic.emerald.mintBorder,
+    iconColor: colors.semantic.emerald.accent,
     iconName: "file-excel-box",
     iconFamily: "MaterialCommunityIcons",
   },
   image: {
     type: "image",
     label: "IMAGE",
-    badgeBg: "#f0fdfa",
-    badgeBorder: "rgba(13, 148, 136, 0.25)",
-    iconColor: "#0d9488",
+    badgeBg: colors.semantic.teal.tint,
+    badgeBorder: colors.semantic.teal.alpha18,
+    iconColor: colors.semantic.teal.solid,
     iconName: "file-image-outline",
     iconFamily: "MaterialCommunityIcons",
   },
   archive: {
     type: "archive",
     label: "ZIP",
-    badgeBg: "#fffbeb",
-    badgeBorder: "rgba(217, 119, 6, 0.25)",
-    iconColor: "#d97706",
+    badgeBg: colors.semantic.amber.tint,
+    badgeBorder: colors.semantic.amber.border,
+    iconColor: colors.semantic.amber.accent,
     iconName: "folder-zip-outline",
     iconFamily: "MaterialCommunityIcons",
   },
   generic: {
     type: "generic",
     label: "FILE",
-    badgeBg: "#f8fafc",
-    badgeBorder: "rgba(100, 116, 139, 0.2)",
-    iconColor: "#475569",
+    badgeBg: colors.slate50,
+    badgeBorder: colors.slate200,
+    iconColor: colors.slate600,
     iconName: "file-document-outline",
     iconFamily: "MaterialCommunityIcons",
   },

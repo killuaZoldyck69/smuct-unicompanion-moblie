@@ -6,12 +6,17 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { formatCardDateTime } from "@/utils/date-formatter";
 import type { HubAnnouncementComment } from "@/features/hubs/types";
-import { MAX_COMMENT_LENGTH, resolveCommentPermissions } from "./stream-logic";
+import {
+  isStreamEntryEdited,
+  MAX_COMMENT_LENGTH,
+  resolveCommentPermissions,
+} from "./stream-logic";
 import { announcementCardStyles as styles } from "./announcement-card.styles";
+import { StreamAvatar } from "./StreamAvatar";
 
 interface AnnouncementCommentsSectionProps {
   comments: HubAnnouncementComment[];
@@ -34,12 +39,6 @@ interface AnnouncementCommentsSectionProps {
     allowReply: boolean,
   ) => ReturnType<typeof resolveCommentPermissions>;
 }
-
-const isEntryEdited = (createdAt: string, updatedAt?: string): boolean =>
-  Boolean(
-    updatedAt &&
-      new Date(updatedAt).getTime() - new Date(createdAt).getTime() > 2000,
-  );
 
 export function AnnouncementCommentsSection({
   comments,
@@ -75,7 +74,7 @@ export function AnnouncementCommentsSection({
                 <Feather
                   name="corner-down-right"
                   size={12}
-                  color="#2563eb"
+                  color={colors.semantic.blue.accent}
                   style={{ marginRight: 6 }}
                 />
                 <Text style={styles.replyingText} numberOfLines={1}>
@@ -93,7 +92,7 @@ export function AnnouncementCommentsSection({
                 accessibilityLabel="Cancel reply"
                 style={styles.cancelReplyBtn}
               >
-                <Feather name="x" size={14} color="#64748b" />
+                <Feather name="x" size={14} color={colors.slate500} />
               </TouchableOpacity>
             </View>
           )}
@@ -104,7 +103,7 @@ export function AnnouncementCommentsSection({
                 <Feather
                   name="edit-2"
                   size={12}
-                  color="#d97706"
+                  color={colors.semantic.amber.accent}
                   style={{ marginRight: 6 }}
                 />
                 <Text style={styles.editingText} numberOfLines={1}>
@@ -119,7 +118,7 @@ export function AnnouncementCommentsSection({
                 accessibilityLabel="Cancel editing"
                 style={styles.cancelReplyBtn}
               >
-                <Feather name="x" size={14} color="#64748b" />
+                <Feather name="x" size={14} color={colors.slate500} />
               </TouchableOpacity>
             </View>
           )}
@@ -135,7 +134,7 @@ export function AnnouncementCommentsSection({
                   ? `Reply to @${replyTarget.authorName}...`
                   : "Add a class comment..."
               }
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.slate400}
               value={commentText}
               onChangeText={onChangeCommentText}
               multiline
@@ -165,12 +164,12 @@ export function AnnouncementCommentsSection({
               }
             >
               {isAddingComment ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={colors.white} />
               ) : (
                 <Feather
                   name={editingComment ? "check" : "send"}
                   size={13}
-                  color={commentText.trim() ? "#ffffff" : "#94a3b8"}
+                  color={commentText.trim() ? colors.white : colors.slate400}
                 />
               )}
             </TouchableOpacity>
@@ -181,7 +180,7 @@ export function AnnouncementCommentsSection({
           <Feather
             name={isArchived ? "archive" : "eye"}
             size={12}
-            color="#64748b"
+            color={colors.slate500}
             style={{ marginRight: 6 }}
           />
           <Text style={styles.readOnlyCommentsText}>
@@ -197,11 +196,13 @@ export function AnnouncementCommentsSection({
           <Feather
             name="message-square"
             size={15}
-            color="#94a3b8"
+            color={colors.slate400}
             style={{ marginRight: 6 }}
           />
           <Text style={styles.emptyCommentsText}>
-            No comments yet. Be the first to reply!
+            {canAddComment
+              ? "No comments yet. Be the first to reply!"
+              : "No comments yet."}
           </Text>
         </View>
       ) : (
@@ -215,25 +216,22 @@ export function AnnouncementCommentsSection({
               c.authorId || c.author?.id || null,
               true,
             );
-            const isCommentEdited = isEntryEdited(c.createdAt, c.updatedAt);
+            const isCommentEdited = isStreamEntryEdited(
+              c.createdAt,
+              c.updatedAt,
+            );
 
             return (
               <View key={c.id || index} style={styles.commentContainer}>
                 <View style={styles.commentRow}>
-                  {c.author?.image ? (
-                    <Image
-                      source={{ uri: c.author.image }}
-                      style={styles.commentAvatar}
-                      contentFit="cover"
-                      transition={150}
-                    />
-                  ) : (
-                    <View style={styles.commentAvatarFallback}>
-                      <Text style={styles.commentAvatarText}>
-                        {c.author?.name?.charAt(0)?.toUpperCase() || "U"}
-                      </Text>
-                    </View>
-                  )}
+                  <StreamAvatar
+                    imageUri={c.author?.image}
+                    name={c.author?.name || "U"}
+                    imageStyle={styles.commentAvatar}
+                    placeholderStyle={styles.commentAvatarFallback}
+                    textStyle={styles.commentAvatarText}
+                    accessibilityLabel={`${c.author?.name || "Student"} avatar`}
+                  />
                   <View style={styles.commentBubble}>
                     <View style={styles.commentHeaderRow}>
                       <Text style={styles.commentAuthorName} numberOfLines={1}>
@@ -274,7 +272,7 @@ export function AnnouncementCommentsSection({
                             <Feather
                               name="corner-down-right"
                               size={11}
-                              color="#2563eb"
+                              color={colors.semantic.blue.accent}
                               style={{ marginRight: 4 }}
                             />
                             <Text style={styles.replyActionText}>Reply</Text>
@@ -290,7 +288,11 @@ export function AnnouncementCommentsSection({
                             accessibilityRole="button"
                             accessibilityLabel="Edit comment"
                           >
-                            <Feather name="edit-2" size={12} color="#64748b" />
+                            <Feather
+                              name="edit-2"
+                              size={12}
+                              color={colors.slate500}
+                            />
                           </TouchableOpacity>
                         )}
                         {commentPerms.canDelete && (
@@ -303,7 +305,11 @@ export function AnnouncementCommentsSection({
                             accessibilityRole="button"
                             accessibilityLabel="Delete comment"
                           >
-                            <Feather name="trash-2" size={12} color="#ef4444" />
+                            <Feather
+                              name="trash-2"
+                              size={12}
+                              color={colors.semantic.red.solid}
+                            />
                           </TouchableOpacity>
                         )}
                       </View>
@@ -329,7 +335,7 @@ export function AnnouncementCommentsSection({
                           reply.authorId || reply.author?.id || null,
                           false,
                         );
-                        const isReplyEdited = isEntryEdited(
+                        const isReplyEdited = isStreamEntryEdited(
                           reply.createdAt,
                           reply.updatedAt,
                         );
@@ -356,30 +362,20 @@ export function AnnouncementCommentsSection({
                             >
                               <View style={styles.replyHeaderRow}>
                                 <View style={styles.replyAuthorLeft}>
-                                  {reply.author?.image ? (
-                                    <Image
-                                      source={{ uri: reply.author.image }}
-                                      style={styles.replyAvatar}
-                                      contentFit="cover"
-                                      transition={150}
-                                    />
-                                  ) : (
-                                    <View
-                                      style={[
-                                        styles.replyAvatarFallback,
-                                        isReplyTeacher &&
-                                          styles.replyAvatarFallbackTeacher,
-                                        isReplyCr &&
-                                          styles.replyAvatarFallbackCr,
-                                      ]}
-                                    >
-                                      <Text style={styles.replyAvatarText}>
-                                        {reply.author?.name
-                                          ?.charAt(0)
-                                          ?.toUpperCase() || "U"}
-                                      </Text>
-                                    </View>
-                                  )}
+                                  <StreamAvatar
+                                    imageUri={reply.author?.image}
+                                    name={reply.author?.name || "U"}
+                                    imageStyle={styles.replyAvatar}
+                                    placeholderStyle={[
+                                      styles.replyAvatarFallback,
+                                      isReplyTeacher &&
+                                        styles.replyAvatarFallbackTeacher,
+                                      isReplyCr &&
+                                        styles.replyAvatarFallbackCr,
+                                    ]}
+                                    textStyle={styles.replyAvatarText}
+                                    accessibilityLabel={`${reply.author?.name || "Faculty / CR"} avatar`}
+                                  />
                                   <Text
                                     style={styles.replyAuthorName}
                                     numberOfLines={1}
@@ -443,7 +439,7 @@ export function AnnouncementCommentsSection({
                                       <Feather
                                         name="edit-2"
                                         size={11}
-                                        color="#64748b"
+                                        color={colors.slate500}
                                       />
                                     </TouchableOpacity>
                                   )}
@@ -467,7 +463,7 @@ export function AnnouncementCommentsSection({
                                       <Feather
                                         name="trash-2"
                                         size={11}
-                                        color="#ef4444"
+                                        color={colors.semantic.red.solid}
                                       />
                                     </TouchableOpacity>
                                   )}

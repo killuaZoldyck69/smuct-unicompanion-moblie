@@ -1,41 +1,28 @@
-import React, { useState, useMemo, useCallback, useRef } from "react";
+import React, { useCallback } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
   FlatList,
+  Platform,
   RefreshControl,
+  StyleSheet,
+  Text,
   TouchableOpacity,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  extractAttachmentDriveFileIds,
-  extractGoogleDriveFileIds,
-  formatCourseFolderName,
-} from "@/services/google-drive-service";
-import Toast from "react-native-toast-message";
-import CourseHubSkeleton from "../components/course-hub-skeleton";
 import { colors } from "@/theme/colors";
-
-import { useResources, useCreateResource, useDeleteResource } from "@/features/hubs/useHubs";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { useGoogleDrive } from "@/hooks/use-google-drive";
-import { useNetworkStatus } from "@/hooks/use-network-status";
-import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
+import type { CourseHubDetails } from "@/features/hubs/types";
+import CourseHubSkeleton from "../components/course-hub-skeleton";
 import {
-  MaterialSectionTab,
-  MaterialItem,
-  CreateMaterialPayload,
-  MaterialsHeaderAction,
-  MaterialsFilterTabs,
-  MaterialCard,
-  MaterialsEmptyState,
-  UploadMaterialModal,
   DeleteMaterialModal,
-  classifyMaterialsError,
-  resolveMaterialPermissions,
+  MaterialCard,
+  MaterialItem,
+  MaterialsEmptyState,
+  MaterialsFilterTabs,
+  MaterialsHeaderAction,
+  UploadMaterialModal,
+  useMaterialsActions,
 } from "../components/materials";
 
 interface MaterialsTabProps {
@@ -48,22 +35,7 @@ interface MaterialsTabProps {
   isCR?: boolean;
   isArchived?: boolean;
   isAdmin?: boolean;
-  hubDetails?: any;
-}
-
-function getMaterialDriveFileIds(item: MaterialItem): string[] {
-  const fromAttachments = extractAttachmentDriveFileIds(item.attachments);
-  if (fromAttachments.length > 0) {
-    return fromAttachments;
-  }
-  const linkUrls = new Set(
-    (item.links ?? []).map((l) => l.url?.trim()).filter(Boolean),
-  );
-  const candidate = item.driveUrl?.trim();
-  if (!candidate || linkUrls.has(candidate)) {
-    return [];
-  }
-  return extractGoogleDriveFileIds([candidate]);
+  hubDetails?: CourseHubDetails | null;
 }
 
 export default function MaterialsTab({
@@ -79,261 +51,66 @@ export default function MaterialsTab({
   hubDetails,
 }: MaterialsTabProps) {
   const insets = useSafeAreaInsets();
-  const { isOffline } = useNetworkStatus();
-  const { user: authUser } = useCurrentUser();
-  const effectiveUserId = currentUserId || authUser?.id;
-  const { deleteFiles } = useGoogleDrive();
-  const courseTitle = useMemo(() => formatCourseFolderName(hubDetails), [hubDetails]);
-
-  const effectiveArchived = Boolean(isArchived || hubDetails?.isArchived);
-  const permissions = useMemo(
-    () =>
-      resolveMaterialPermissions({
-        myRole,
-        isTeacher,
-        isCR,
-        isAdmin: isAdmin || (readOnly && !effectiveArchived),
-        isArchived: effectiveArchived,
-      }),
-    [myRole, isTeacher, isCR, isAdmin, readOnly, effectiveArchived],
-  );
-  const effectiveReadOnly = Boolean(readOnly || permissions.isReadOnly);
-  const effectiveCanManage =
-    !effectiveReadOnly && (canManage || permissions.canUploadOfficial);
-
-  const {
-    data: resources,
-    isLoading,
-    isError,
-    error,
-    refetch,
-    isRefetching,
-  } = useResources(hubId);
-  const createMutation = useCreateResource(hubId);
-  const deleteMutation = useDeleteResource(hubId);
-
-  // Filter state: strictly "Course Material" (OFFICIAL) vs "Student Resources" (STUDENT_NOTES)
-  const [activeSection, setActiveSection] = useState<MaterialSectionTab>("OFFICIAL");
-  const [isUploadModalVisible, setIsUploadModalVisible] = useState(false);
-  const [materialToDelete, setMaterialToDelete] = useState<MaterialItem | null>(null);
-  const [isDeletingDriveFiles, setIsDeletingDriveFiles] = useState(false);
-  const mutationInFlightRef = useRef(false);
-
-  const resourceList: MaterialItem[] = useMemo(() => {
-    return Array.isArray(resources) ? (resources as MaterialItem[]) : [];
-  }, [resources]);
-
-  // Filtered resources for the active tab
-  const displayedResources = useMemo(() => {
-    if (activeSection === "OFFICIAL") {
-      return resourceList.filter((r) => !r.isStudentNote);
-    }
-    return resourceList.filter((r) => r.isStudentNote);
-  }, [resourceList, activeSection]);
-
-  const handleRefresh = useCallback(() => {
-    refetch();
-  }, [refetch]);
-
-  const handleUploadSubmit = useCallback(
-    async (payload: CreateMaterialPayload) => {
-      if (mutationInFlightRef.current) return;
-      if (effectiveReadOnly) {
-        Toast.show({
-          type: "error",
-          text1: "Read-Only Course Hub",
-          text2: effectiveArchived
-            ? "Archived Course Hubs cannot receive new materials."
-            : "Administrators have read-only access.",
-        });
-        throw new Error("Course Hub is read-only");
-      }
-      if (isOffline) {
-        Toast.show({
-          type: "error",
-          text1: "You are offline",
-          text2: "Check your internet connection and try again.",
-        });
-        throw new Error("Offline");
-      }
-
-      mutationInFlightRef.current = true;
-      try {
-        await createMutation.mutateAsync(payload as any);
-        setIsUploadModalVisible(false);
-        const isStudentResource = payload.isStudentNote;
-        Toast.show({
-          type: "success",
-          text1: isStudentResource
-            ? "Student Resource Shared"
-            : "Course Material Published",
-          text2: `"${payload.title}" is now available in this hub.`,
-          visibilityTime: 3500,
-        });
-      } catch (err: unknown) {
-        Toast.show({
-          type: "error",
-          text1: "Publish Failed",
-          text2: extractApiErrorMessage(
-            err,
-            "Unable to publish material. Please check your network and try again.",
-          ),
-          visibilityTime: 4000,
-        });
-        throw err;
-      } finally {
-        mutationInFlightRef.current = false;
-      }
-    },
-    [createMutation, effectiveArchived, effectiveReadOnly, isOffline],
-  );
-
-  const handleDeletePress = useCallback(
-    (resourceId: string, itemTitle: string, item?: MaterialItem) => {
-      if (effectiveReadOnly) return;
-      setMaterialToDelete(
-        item || ({ id: resourceId, title: itemTitle } as MaterialItem),
-      );
-    },
-    [effectiveReadOnly],
-  );
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!materialToDelete || mutationInFlightRef.current) return;
-    if (effectiveReadOnly) {
-      Toast.show({
-        type: "error",
-        text1: "Read-Only Course Hub",
-        text2: "Archived or audited Course Hubs cannot delete materials.",
-      });
-      return;
-    }
-    if (isOffline) {
-      Toast.show({
-        type: "error",
-        text1: "You are offline",
-        text2: "Check your internet connection and try again.",
-      });
-      return;
-    }
-
-    const target = materialToDelete;
-    const targetTitle = target.title;
-    const ownerId = target.uploaderId || target.uploader?.id;
-    const canCleanupDrive =
-      !ownerId || !effectiveUserId || ownerId === effectiveUserId;
-    mutationInFlightRef.current = true;
-    try {
-      await deleteMutation.mutateAsync(target.id);
-      const driveIds = canCleanupDrive ? getMaterialDriveFileIds(target) : [];
-      let driveCleanupFailed = false;
-      if (driveIds.length > 0) {
-        setIsDeletingDriveFiles(true);
-        try {
-          await deleteFiles(driveIds);
-        } catch {
-          driveCleanupFailed = true;
-        } finally {
-          setIsDeletingDriveFiles(false);
-        }
-      }
-      setMaterialToDelete(null);
-      if (driveIds.length === 0) {
-        Toast.show({
-          type: "success",
-          text1: "Material Deleted",
-          text2: `"${targetTitle}" was permanently removed from this hub.`,
-          visibilityTime: 3500,
-        });
-      } else if (driveCleanupFailed) {
-        Toast.show({
-          type: "info",
-          text1: "Material Deleted",
-          text2: `"${targetTitle}" was removed from this hub, but its Google Drive file(s) could not be deleted.`,
-          visibilityTime: 4000,
-        });
-      } else {
-        Toast.show({
-          type: "success",
-          text1: "Material Deleted",
-          text2: `"${targetTitle}" and its Google Drive file(s) were permanently removed.`,
-          visibilityTime: 3500,
-        });
-      }
-    } catch (err: unknown) {
-      Toast.show({
-        type: "error",
-        text1: "Delete Failed",
-        text2: extractApiErrorMessage(
-          err,
-          "Could not remove this material. Please try again.",
-        ),
-        visibilityTime: 4000,
-      });
-    } finally {
-      mutationInFlightRef.current = false;
-    }
-  }, [
-    deleteFiles,
-    deleteMutation,
-    effectiveReadOnly,
-    effectiveUserId,
-    isOffline,
-    materialToDelete,
-  ]);
+  const materials = useMaterialsActions({
+    hubId,
+    canManage,
+    currentUserId,
+    readOnly,
+    myRole,
+    isTeacher,
+    isCR,
+    isArchived,
+    isAdmin,
+    hubDetails,
+  });
 
   const renderItem = useCallback(
     ({ item, index }: { item: MaterialItem; index: number }) => (
       <MaterialCard
         item={item}
-        canManage={effectiveCanManage}
+        canManage={materials.effectiveCanManage}
         currentUserId={currentUserId}
-        isReadOnly={effectiveReadOnly}
-        isTeacher={permissions.effectiveIsTeacher}
-        isCR={permissions.effectiveIsCR}
-        onDelete={handleDeletePress}
-        isFirst={index === 0}
-        isLast={index === displayedResources.length - 1}
+        isReadOnly={materials.effectiveReadOnly}
+        isTeacher={materials.permissions.effectiveIsTeacher}
+        isCR={materials.permissions.effectiveIsCR}
+        onDelete={materials.handleDeletePress}
+        isLast={index === materials.displayedResources.length - 1}
       />
     ),
     [
-      effectiveCanManage,
+      materials.effectiveCanManage,
       currentUserId,
-      effectiveReadOnly,
-      permissions.effectiveIsTeacher,
-      permissions.effectiveIsCR,
-      handleDeletePress,
-      displayedResources.length,
+      materials.effectiveReadOnly,
+      materials.permissions.effectiveIsTeacher,
+      materials.permissions.effectiveIsCR,
+      materials.handleDeletePress,
+      materials.displayedResources.length,
     ],
   );
 
-  const errorInfo = isError ? classifyMaterialsError(error, isOffline) : null;
-
   return (
     <View style={styles.container}>
-      {/* 1. Dual Filter Tabs: "Course Material" and "Student Resources" */}
       <MaterialsFilterTabs
-        activeTab={activeSection}
-        onTabChange={setActiveSection}
+        activeTab={materials.activeSection}
+        onTabChange={materials.setActiveSection}
       />
 
-      {/* 2. Materials List with Section Header */}
-      {isLoading ? (
+      {materials.isLoading ? (
         <CourseHubSkeleton variant="materials" />
-      ) : errorInfo && resourceList.length === 0 ? (
+      ) : materials.errorInfo && materials.resourceList.length === 0 ? (
         <View style={styles.errorContainer}>
           <View style={styles.errorIconCircle}>
             <Feather
-              name={isOffline ? "wifi-off" : "alert-circle"}
+              name={materials.isOffline ? "wifi-off" : "alert-circle"}
               size={28}
-              color="#dc2626"
+              color={colors.semantic.red.accent}
             />
           </View>
-          <Text style={styles.errorTitle}>{errorInfo.title}</Text>
-          <Text style={styles.errorSubtitle}>{errorInfo.message}</Text>
+          <Text style={styles.errorTitle}>{materials.errorInfo.title}</Text>
+          <Text style={styles.errorSubtitle}>{materials.errorInfo.message}</Text>
           <TouchableOpacity
             style={styles.retryBtn}
-            onPress={handleRefresh}
+            onPress={materials.handleRefresh}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Retry loading materials"
@@ -341,7 +118,7 @@ export default function MaterialsTab({
             <Feather
               name="refresh-cw"
               size={14}
-              color="#ffffff"
+              color={colors.white}
               style={{ marginRight: 6 }}
             />
             <Text style={styles.retryBtnText}>Retry</Text>
@@ -349,11 +126,12 @@ export default function MaterialsTab({
         </View>
       ) : (
         <FlatList
-          data={displayedResources}
+          data={materials.displayedResources}
           keyExtractor={(item) => item.id}
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
+          removeClippedSubviews={Platform.OS === "android"}
           renderItem={renderItem}
           contentContainerStyle={[
             styles.listContent,
@@ -361,29 +139,50 @@ export default function MaterialsTab({
           ]}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <MaterialsHeaderAction
-              canManage={effectiveCanManage}
-              activeTab={activeSection}
-              onUploadPress={() => setIsUploadModalVisible(true)}
-              readOnly={effectiveReadOnly}
-            />
+            <>
+              {materials.errorInfo ? (
+                <View style={styles.refreshErrorBanner}>
+                  <Feather
+                    name={materials.isOffline ? "wifi-off" : "alert-circle"}
+                    size={14}
+                    color={colors.semantic.red.deep}
+                    style={{ marginRight: 8 }}
+                  />
+                  <Text style={styles.refreshErrorText} numberOfLines={2}>
+                    {materials.errorInfo.message}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.refreshRetryBtn}
+                    onPress={materials.handleRefresh}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel="Retry refreshing materials"
+                  >
+                    <Text style={styles.refreshRetryText}>Retry</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+              <MaterialsHeaderAction
+                canManage={materials.effectiveCanManage}
+                activeTab={materials.activeSection}
+                onUploadPress={materials.openUploadModal}
+                readOnly={materials.effectiveReadOnly}
+              />
+            </>
           }
           ListEmptyComponent={
             <MaterialsEmptyState
-              activeTab={activeSection}
-              canManage={effectiveCanManage}
-              onUploadPress={() => setIsUploadModalVisible(true)}
-              readOnly={effectiveReadOnly}
-              onSwitchToStudentNotes={() => {
-                setActiveSection("STUDENT_NOTES");
-                setIsUploadModalVisible(true);
-              }}
+              activeTab={materials.activeSection}
+              canManage={materials.effectiveCanManage}
+              onUploadPress={materials.openUploadModal}
+              readOnly={materials.effectiveReadOnly}
+              onSwitchToStudentNotes={materials.switchToStudentUpload}
             />
           }
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={handleRefresh}
+              refreshing={materials.isRefetching}
+              onRefresh={materials.handleRefresh}
               colors={[colors.navyDeep]}
               progressBackgroundColor={colors.white}
               tintColor={colors.navyDeep}
@@ -392,32 +191,27 @@ export default function MaterialsTab({
         />
       )}
 
-      {/* 4. Upload Material Modal */}
       <UploadMaterialModal
-        isVisible={isUploadModalVisible && !effectiveReadOnly}
-        onClose={() => setIsUploadModalVisible(false)}
-        onSubmit={handleUploadSubmit}
-        isPending={createMutation.isPending}
-        canManage={effectiveCanManage}
-        initialTab={activeSection}
-        courseTitle={courseTitle}
+        isVisible={
+          materials.isUploadModalVisible && !materials.effectiveReadOnly
+        }
+        onClose={materials.closeUploadModal}
+        onSubmit={materials.handleUploadSubmit}
+        isPending={materials.isUploadingPending}
+        canManage={materials.effectiveCanManage}
+        initialTab={materials.activeSection}
+        courseTitle={materials.courseTitle}
       />
 
-      {/* 5. Delete Material Modal */}
       <DeleteMaterialModal
-        isVisible={Boolean(materialToDelete) && !effectiveReadOnly}
-        item={materialToDelete}
-        isDeleting={deleteMutation.isPending || isDeletingDriveFiles}
-        willDeleteFromDrive={Boolean(
-          materialToDelete &&
-            (!(materialToDelete.uploaderId || materialToDelete.uploader?.id) ||
-              !effectiveUserId ||
-              (materialToDelete.uploaderId || materialToDelete.uploader?.id) ===
-                effectiveUserId) &&
-            getMaterialDriveFileIds(materialToDelete).length > 0,
-        )}
-        onClose={() => setMaterialToDelete(null)}
-        onConfirm={handleConfirmDelete}
+        isVisible={
+          Boolean(materials.materialToDelete) && !materials.effectiveReadOnly
+        }
+        item={materials.materialToDelete}
+        isDeleting={materials.isDeletingMaterial}
+        willDeleteFromDrive={materials.willDeleteFromDrive}
+        onClose={materials.closeDeleteModal}
+        onConfirm={materials.handleConfirmDelete}
       />
     </View>
   );
@@ -435,6 +229,37 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     paddingHorizontal: 16,
   },
+  refreshErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 8,
+    marginTop: 4,
+  },
+  refreshErrorText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    color: colors.semantic.red.darkText,
+    marginRight: 8,
+  },
+  refreshRetryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.semantic.red.softBorder,
+  },
+  refreshRetryText: {
+    fontFamily,
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: colors.semantic.red.deep,
+  },
   errorContainer: {
     flex: 1,
     alignItems: "center",
@@ -446,7 +271,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 18,
-    backgroundColor: "#fee2e2",
+    backgroundColor: colors.semantic.red.softBorder,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -455,14 +280,14 @@ const styles = StyleSheet.create({
     fontFamily: titleFontFamily,
     fontSize: 17,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     marginBottom: 8,
     textAlign: "center",
   },
   errorSubtitle: {
     fontFamily,
     fontSize: 13,
-    color: "#64748b",
+    color: colors.slate500,
     textAlign: "center",
     lineHeight: 19,
     marginBottom: 20,
@@ -470,7 +295,7 @@ const styles = StyleSheet.create({
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.navyInk,
     paddingHorizontal: 18,
     paddingVertical: 11,
     borderRadius: 12,
@@ -479,6 +304,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
 });

@@ -180,8 +180,8 @@ test("Course Hub Stream, Materials, and Classwork clean up owned Google Drive fi
   assert.equal(driveFilesSrc.includes('"docs.google.com"'), true);
 
   for (const relPath of [
-    "src/screens/hub-detail/tabs/StreamTab.tsx",
-    "src/screens/hub-detail/tabs/MaterialsTab.tsx",
+    "src/screens/hub-detail/components/stream/useStreamActions.ts",
+    "src/screens/hub-detail/components/materials/useMaterialsActions.ts",
     "src/screens/hub-detail/tabs/ClassworkTab.tsx",
   ]) {
     const src = readMobileFile(relPath);
@@ -205,12 +205,20 @@ test("Course Hub Stream, Materials, and Classwork clean up owned Google Drive fi
   }
 
   const materialTabSrc = readMobileFile("src/screens/hub-detail/tabs/MaterialsTab.tsx");
-  assert.equal(materialTabSrc.includes("uploaderId"), true);
-  assert.equal(materialTabSrc.includes("linkUrls.has(candidate)"), true);
+  const materialActionsSrc = readMobileFile(
+    "src/screens/hub-detail/components/materials/useMaterialsActions.ts",
+  );
+  assert.equal(materialTabSrc.includes("useMaterialsActions"), true);
+  assert.equal(materialActionsSrc.includes("uploaderId"), true);
+  assert.equal(materialActionsSrc.includes("linkUrls.has(candidate)"), true);
 
   const streamTabSrc = readMobileFile("src/screens/hub-detail/tabs/StreamTab.tsx");
-  assert.equal(streamTabSrc.includes("creatorId"), true);
-  assert.equal(streamTabSrc.includes("removedDriveIds"), true);
+  const streamActionsSrc = readMobileFile(
+    "src/screens/hub-detail/components/stream/useStreamActions.ts",
+  );
+  assert.equal(streamTabSrc.includes("useStreamActions"), true);
+  assert.equal(streamActionsSrc.includes("creatorId"), true);
+  assert.equal(streamActionsSrc.includes("removedDriveIds"), true);
 
   const classworkTabSrc = readMobileFile("src/screens/hub-detail/tabs/ClassworkTab.tsx");
   assert.equal(classworkTabSrc.includes("creatorId"), true);

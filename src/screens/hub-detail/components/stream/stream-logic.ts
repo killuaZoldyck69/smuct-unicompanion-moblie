@@ -56,19 +56,62 @@ export function normalizeSafeStreamUrl(raw?: string | null): string | null {
   }
 }
 
+const ANNOUNCEMENT_HTML_TAGS = new Set([
+  "b",
+  "strong",
+  "i",
+  "em",
+  "u",
+  "ul",
+  "ol",
+  "li",
+  "p",
+  "div",
+  "br",
+]);
+
+const ALIGNABLE_HTML_TAGS = new Set(["p", "div", "li"]);
+
 /**
- * Safely converts rich announcement HTML into a single-line plain preview snippet.
+ * Sanitizes rich-text announcement HTML before previewing or submitting,
+ * allowing only safe formatting tags and safe `text-align` styles on blocks.
  */
-export function stripHtmlToPlainPreview(
+export function sanitizeAnnouncementHtml(value: string): string {
+  return value
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(script|style|iframe|object|embed|svg)[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<\/?([a-z][a-z0-9]*)\b([^>]*)>/gi, (tag, name: string, attrs: string) => {
+      const normalizedName = name.toLowerCase();
+      if (!ANNOUNCEMENT_HTML_TAGS.has(normalizedName)) return "";
+      if (tag.startsWith("</")) {
+        return `</${normalizedName}>`;
+      }
+      if (ALIGNABLE_HTML_TAGS.has(normalizedName) && attrs) {
+        const alignMatch = attrs.match(
+          /\bstyle\s*=\s*["'][^"']*?\btext-align\s*:\s*(left|center|right|justify)\b[^"']*["']/i,
+        );
+        if (alignMatch) {
+          return `<${normalizedName} style="text-align: ${alignMatch[1].toLowerCase()}">`;
+        }
+      }
+      return `<${normalizedName}>`;
+    });
+}
+
+/**
+ * Decodes rich announcement HTML into plain text, optionally preserving block line breaks.
+ */
+export function extractPlainTextFromHtml(
   raw?: string | null,
-  maxLength: number = 120,
+  options: { preserveLineBreaks?: boolean } = {},
 ): string {
   if (!raw || typeof raw !== "string") return "";
 
+  const lineSeparator = options.preserveLineBreaks ? "\n" : " ";
   const withoutDangerousBlocks = raw
     .replace(/<(script|style|iframe|object|embed|svg)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<\/(p|div|li|h[1-6])>/gi, " ")
-    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<\/(p|div|li|h[1-6])>/gi, lineSeparator)
+    .replace(/<br\s*\/?>/gi, lineSeparator)
     .replace(/<[^>]*>/g, " ");
 
   const decoded = withoutDangerousBlocks
@@ -83,13 +126,47 @@ export function stripHtmlToPlainPreview(
     .replace(/&([a-zA-Z0-9]+);/g, (match, name: string) => {
       const key = name.toLowerCase();
       return key in HTML_ENTITY_MAP ? HTML_ENTITY_MAP[key] : match;
-    })
-    .replace(/\s+/g, " ")
-    .trim();
+    });
 
+  if (options.preserveLineBreaks) {
+    return decoded
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n[ \t]+/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  return decoded.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Safely converts rich announcement HTML into a single-line plain preview snippet.
+ */
+export function stripHtmlToPlainPreview(
+  raw?: string | null,
+  maxLength: number = 120,
+): string {
+  const decoded = extractPlainTextFromHtml(raw, { preserveLineBreaks: false });
   if (!decoded) return "";
   if (decoded.length <= maxLength) return decoded;
   return `${decoded.slice(0, maxLength).trimEnd()}...`;
+}
+
+/**
+ * Returns true when an announcement or comment has been updated more than 2 seconds after creation.
+ */
+export function isStreamEntryEdited(
+  createdAt?: string | null,
+  updatedAt?: string | null,
+): boolean {
+  if (!createdAt || !updatedAt) return false;
+  const createdMs = new Date(createdAt).getTime();
+  const updatedMs = new Date(updatedAt).getTime();
+  return (
+    Number.isFinite(createdMs) &&
+    Number.isFinite(updatedMs) &&
+    updatedMs - createdMs > 2000
+  );
 }
 
 export interface StreamPermissionsInput {

@@ -15,7 +15,7 @@ export interface AttachmentItem {
 }
 
 export interface LinkItem {
-  title: string;
+  title?: string | null;
   url: string;
 }
 
@@ -194,7 +194,6 @@ export interface UnsubmitAssessmentInput {
 
 export interface CreateResourceInput {
   title: string;
-  fileUrl?: string;
   driveUrl?: string;
   description?: string;
   category?: string;

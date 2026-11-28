@@ -7,3 +7,4 @@ export * from "./MaterialsEmptyState";
 export * from "./UploadMaterialModal";
 export * from "./DeleteMaterialModal";
 export * from "./file-actions";
+export * from "./useMaterialsActions";

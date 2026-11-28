@@ -1,3 +1,7 @@
+import { colors } from "@/theme/colors";
+
+export { sanitizeAnnouncementHtml } from "./stream-logic";
+
 export interface StagedAnnouncementAttachment {
   id: string;
   name: string;
@@ -10,14 +14,14 @@ export interface StagedAnnouncementAttachment {
 }
 
 export const BENTO_THEME = {
-  canvas: "#f7f9fb",
-  card: "#ffffff",
-  deepNavy: "#131b2e",
-  border: "rgba(19, 27, 46, 0.07)",
-  subtleText: "#64748b",
-  mintBanner: "#d6f5e3",
-  mintText: "#064e3b",
-  mintSubtext: "#047857",
+  canvas: colors.homeBackground,
+  card: colors.white,
+  deepNavy: colors.navyDeep,
+  border: colors.navyAlpha08,
+  subtleText: colors.slate500,
+  mintBanner: colors.semantic.emerald.soft,
+  mintText: colors.semantic.emerald.darkText,
+  mintSubtext: colors.semantic.emerald.darker,
 };
 
 export const CAMPUS_TAGS = [
@@ -25,66 +29,40 @@ export const CAMPUS_TAGS = [
     label: "General Notice",
     prefix: "[General Notice]\n",
     icon: "info" as const,
-    bg: "#e0f2fe",
-    border: "#bae6fd",
-    text: "#0369a1",
+    bg: colors.semantic.sky.soft,
+    border: colors.semantic.sky.border,
+    text: colors.semantic.sky.deep,
   },
   {
     label: "Class Rescheduled",
     prefix: "[Class Rescheduled]\n",
     icon: "clock" as const,
-    bg: "#fef3c7",
-    border: "#fde68a",
-    text: "#92400e",
+    bg: colors.semantic.amber.soft,
+    border: colors.semantic.amber.border,
+    text: colors.semantic.amber.darkText,
   },
   {
     label: "Room / Lab Change",
     prefix: "[Room Change]\n",
     icon: "map-pin" as const,
-    bg: "#f3e8ff",
-    border: "#e9d5ff",
-    text: "#6b21a8",
+    bg: colors.semantic.violet.soft,
+    border: colors.semantic.violet.halo,
+    text: colors.semantic.violet.deepest,
   },
   {
     label: "Urgent",
     prefix: "[URGENT]\n",
     icon: "alert-triangle" as const,
-    bg: "#ffe4e6",
-    border: "#fecdd3",
-    text: "#be123c",
+    bg: colors.semantic.rose.softBorder,
+    border: colors.semantic.rose.border,
+    text: colors.semantic.rose.deep,
   },
   {
     label: "Exam Routine",
     prefix: "[Exam Routine]\n",
     icon: "calendar" as const,
-    bg: "#dcfce7",
-    border: "#bbf7d0",
-    text: "#15803d",
+    bg: colors.semantic.emerald.soft,
+    border: colors.semantic.emerald.mintBorder,
+    text: colors.semantic.emerald.darkText,
   },
 ];
-
-const ANNOUNCEMENT_HTML_TAGS = new Set([
-  "b",
-  "strong",
-  "i",
-  "em",
-  "u",
-  "ul",
-  "ol",
-  "li",
-  "p",
-  "div",
-  "br",
-]);
-
-export function sanitizeAnnouncementHtml(value: string): string {
-  return value
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<\/?([a-z][a-z0-9]*)\b[^>]*>/gi, (tag, name: string) => {
-      const normalizedName = name.toLowerCase();
-      if (!ANNOUNCEMENT_HTML_TAGS.has(normalizedName)) return "";
-      return tag.startsWith("</")
-        ? `</${normalizedName}>`
-        : `<${normalizedName}>`;
-    });
-}

@@ -8,8 +8,6 @@ import { fontFamily } from "@/theme/typography";
 interface MaterialsFilterTabsProps {
   activeTab: MaterialSectionTab;
   onTabChange: (tab: MaterialSectionTab) => void;
-  officialCount?: number;
-  studentNotesCount?: number;
 }
 
 export const MaterialsFilterTabs: React.FC<MaterialsFilterTabsProps> = React.memo(

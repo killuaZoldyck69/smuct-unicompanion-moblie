@@ -1,26 +1,21 @@
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-} from "react-native";
+import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
-import { MaterialItem } from "./types";
-import { canDeleteMaterialItem } from "./materials-logic";
-import {
-  getMaterialTheme,
-  getMaterialSubtitle,
-  getFileTheme,
-  formatFileSize,
-} from "./utils";
-import {
-  openDocumentOrLink,
-  downloadAndSaveDocument,
-} from "./file-actions";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { colors } from "@/theme/colors";
 import { formatCardDateTime } from "@/utils/date-formatter";
+import {
+  downloadAndSaveDocument,
+  openDocumentOrLink,
+} from "./file-actions";
+import { materialCardStyles as styles } from "./material-card.styles";
+import { canDeleteMaterialItem } from "./materials-logic";
+import type { MaterialItem } from "./types";
+import {
+  formatFileSize,
+  getFileTheme,
+  getMaterialSubtitle,
+  getMaterialTheme,
+} from "./utils";
 
 interface MaterialCardProps {
   item: MaterialItem;
@@ -30,7 +25,6 @@ interface MaterialCardProps {
   isTeacher?: boolean;
   isCR?: boolean;
   onDelete: (id: string, title: string, item?: MaterialItem) => void;
-  isFirst?: boolean;
   isLast?: boolean;
 }
 
@@ -43,7 +37,6 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
     isTeacher,
     isCR,
     onDelete,
-    isFirst = true,
     isLast = true,
   }) => {
     const [isExpanded, setIsExpanded] = useState(false);
@@ -66,7 +59,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
       item.driveUrl &&
         item.driveUrl !== "https://drive.google.com" &&
         !attachments.some((a) => a.url === item.driveUrl) &&
-        !links.some((l) => l.url === item.driveUrl)
+        !links.some((l) => l.url === item.driveUrl),
     );
     const totalResources =
       attachments.length + links.length + (isStandaloneDriveUrl ? 1 : 0);
@@ -74,13 +67,15 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
     const hasMultipleResources = totalResources > 1;
     const hasDescription = Boolean(item.description && item.description.trim());
 
-    // Only expandable if there is a description or multiple resources to choose from
     const isExpandable = hasDescription || hasMultipleResources;
-
     const primaryAttachment = attachments.length > 0 ? attachments[0] : null;
     const primaryLink = links.length > 0 ? links[0] : null;
 
-    const handleDownload = async (url: string, name?: string, type?: string) => {
+    const handleDownload = async (
+      url: string,
+      name?: string,
+      type?: string,
+    ) => {
       if (!url || downloadingUrl) return;
       try {
         setDownloadingUrl(url);
@@ -93,7 +88,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
     const handleOpen = async (
       url: string,
       name?: string,
-      isExplicitLink?: boolean
+      isExplicitLink?: boolean,
     ) => {
       if (!url) return;
       await openDocumentOrLink(url, name, isExplicitLink);
@@ -105,29 +100,21 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
         return;
       }
 
-      // Single item: open directly
       if (primaryAttachment?.url) {
-        handleOpen(primaryAttachment.url, primaryAttachment.name);
+        void handleOpen(primaryAttachment.url, primaryAttachment.name);
         return;
       }
       if (primaryLink?.url) {
-        handleOpen(primaryLink.url, primaryLink.title || undefined, true);
+        void handleOpen(primaryLink.url, primaryLink.title || undefined, true);
         return;
       }
       if (item.driveUrl && item.driveUrl !== "https://drive.google.com") {
-        handleOpen(item.driveUrl, undefined, true);
-        return;
+        void handleOpen(item.driveUrl, undefined, true);
       }
     };
 
     return (
-      <View
-        style={[
-          styles.cardRow,
-          isFirst && styles.cardRowFirst,
-          isLast && styles.cardRowLast,
-        ]}
-      >
+      <View style={[styles.cardRow, isLast && styles.cardRowLast]}>
         <View style={styles.rowMain}>
           <TouchableOpacity
             style={styles.rowContent}
@@ -137,69 +124,64 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
             accessibilityRole="button"
             accessibilityLabel={`${item.title}, ${subtitle}, published ${formatCardDateTime(item.createdAt)}`}
           >
-          {/* File Icon Badge */}
-          <View
-            style={[
-              styles.badgeContainer,
-              {
-                backgroundColor: theme.badgeBg,
-                borderColor: theme.badgeBorder,
-              },
-            ]}
-          >
-            {hasMultipleResources || hasDescription ? (
-              <Feather name="folder" size={20} color="#475569" />
-            ) : theme.iconFamily === "MaterialCommunityIcons" ? (
-              <MaterialCommunityIcons
-                name={theme.iconName as any}
-                size={23}
-                color={theme.iconColor}
-              />
-            ) : (
-              <Feather
-                name={theme.iconName as any}
-                size={20}
-                color={theme.iconColor}
-              />
-            )}
-          </View>
-
-          {/* Title & Metadata Column */}
-          <View style={styles.textCol}>
-            <Text style={styles.title} numberOfLines={1}>
-              {item.title}
-            </Text>
-            <View style={styles.subtitleRow}>
-              <Text style={styles.subtitle} numberOfLines={1}>
-                {subtitle}
-              </Text>
-              {isExpandable && (
+            <View
+              style={[
+                styles.badgeContainer,
+                {
+                  backgroundColor: theme.badgeBg,
+                  borderColor: theme.badgeBorder,
+                },
+              ]}
+            >
+              {hasMultipleResources ? (
+                <Feather name="folder" size={20} color={colors.slate600} />
+              ) : theme.iconFamily === "MaterialCommunityIcons" ? (
+                <MaterialCommunityIcons
+                  name={theme.iconName}
+                  size={23}
+                  color={theme.iconColor}
+                />
+              ) : (
                 <Feather
-                  name={isExpanded ? "chevron-up" : "chevron-down"}
-                  size={12}
-                  color="#94a3b8"
-                  style={{ marginLeft: 4 }}
+                  name={theme.iconName}
+                  size={20}
+                  color={theme.iconColor}
                 />
               )}
             </View>
-          </View>
 
+            <View style={styles.textCol}>
+              <Text style={styles.title} numberOfLines={1}>
+                {item.title}
+              </Text>
+              <View style={styles.subtitleRow}>
+                <Text style={styles.subtitle} numberOfLines={1}>
+                  {subtitle}
+                </Text>
+                {isExpandable && (
+                  <Feather
+                    name={isExpanded ? "chevron-up" : "chevron-down"}
+                    size={12}
+                    color={colors.slate400}
+                    style={{ marginLeft: 4 }}
+                  />
+                )}
+              </View>
+            </View>
           </TouchableOpacity>
 
-          {/* Actions and publication time */}
           <View style={styles.rightCol}>
             <View style={styles.actionsRow}>
               {primaryAttachment ? (
                 <TouchableOpacity
                   style={styles.downloadIconBtn}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    handleDownload(
+                  onPress={() =>
+                    void handleDownload(
                       primaryAttachment.url,
                       primaryAttachment.name,
-                      primaryAttachment.type
-                    );
-                  }}
+                      primaryAttachment.type,
+                    )
+                  }
                   disabled={downloadingUrl === primaryAttachment.url}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   accessible={true}
@@ -207,44 +189,55 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                   accessibilityLabel={`Download ${primaryAttachment.name || "file"}`}
                 >
                   {downloadingUrl === primaryAttachment.url ? (
-                    <ActivityIndicator size="small" color="#0284c7" />
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.semantic.sky.accent}
+                    />
                   ) : (
-                    <Feather name="download" size={13} color="#0284c7" />
+                    <Feather
+                      name="download"
+                      size={13}
+                      color={colors.semantic.sky.accent}
+                    />
                   )}
                 </TouchableOpacity>
               ) : primaryLink ? (
                 <TouchableOpacity
                   style={styles.linkIconBtn}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    handleOpen(
+                  onPress={() =>
+                    void handleOpen(
                       primaryLink.url,
                       primaryLink.title || undefined,
-                      true
-                    );
-                  }}
+                      true,
+                    )
+                  }
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel={`Open link ${primaryLink.title || primaryLink.url}`}
                 >
-                  <Feather name="external-link" size={13} color="#0284c7" />
+                  <Feather
+                    name="external-link"
+                    size={13}
+                    color={colors.semantic.sky.accent}
+                  />
                 </TouchableOpacity>
               ) : null}
 
               {canDelete && (
                 <TouchableOpacity
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    onDelete(item.id, item.title, item);
-                  }}
+                  onPress={() => onDelete(item.id, item.title, item)}
                   style={styles.deleteBtn}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel={`Delete material ${item.title}`}
                 >
-                  <Feather name="trash-2" size={13} color="#ef4444" />
+                  <Feather
+                    name="trash-2"
+                    size={13}
+                    color={colors.semantic.red.solid}
+                  />
                 </TouchableOpacity>
               )}
             </View>
@@ -254,14 +247,12 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
           </View>
         </View>
 
-        {/* Expandable Details for items with multiple attachments/links or description */}
         {isExpanded && (
           <View style={styles.expandedContent}>
             {item.description ? (
               <Text style={styles.descriptionText}>{item.description}</Text>
             ) : null}
 
-            {/* Unified Resources Card for attachments, links, and drive URLs */}
             {hasAnyResource && (
               <View style={styles.unifiedCard}>
                 {attachments.map((att, idx) => {
@@ -274,7 +265,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
 
                   return (
                     <View
-                      key={`sub-att-${idx}`}
+                      key={`${att.url}-${idx}`}
                       style={[
                         styles.resourceRow,
                         isLastItem && styles.resourceRowLast,
@@ -283,7 +274,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                       <TouchableOpacity
                         style={styles.resourceRowMain}
                         activeOpacity={0.7}
-                        onPress={() => handleOpen(att.url, att.name)}
+                        onPress={() => void handleOpen(att.url, att.name)}
                         accessible={true}
                         accessibilityRole="button"
                         accessibilityLabel={`Open attachment ${att.name || `File ${idx + 1}`}`}
@@ -294,15 +285,16 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                             { backgroundColor: subTheme.badgeBg },
                           ]}
                         >
-                          {subTheme.iconFamily === "MaterialCommunityIcons" ? (
+                          {subTheme.iconFamily ===
+                          "MaterialCommunityIcons" ? (
                             <MaterialCommunityIcons
-                              name={subTheme.iconName as any}
+                              name={subTheme.iconName}
                               size={16}
                               color={subTheme.iconColor}
                             />
                           ) : (
                             <Feather
-                              name={subTheme.iconName as any}
+                              name={subTheme.iconName}
                               size={14}
                               color={subTheme.iconColor}
                             />
@@ -325,7 +317,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                         style={styles.subDownloadIconBtn}
                         activeOpacity={0.7}
                         onPress={() =>
-                          handleDownload(att.url, att.name, att.type)
+                          void handleDownload(att.url, att.name, att.type)
                         }
                         disabled={isDownloadingThis}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -334,12 +326,15 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                         accessibilityLabel={`Download attachment ${att.name || `File ${idx + 1}`}`}
                       >
                         {isDownloadingThis ? (
-                          <ActivityIndicator size="small" color="#0284c7" />
+                          <ActivityIndicator
+                            size="small"
+                            color={colors.semantic.sky.accent}
+                          />
                         ) : (
                           <Feather
                             name="download"
                             size={16}
-                            color="#0284c7"
+                            color={colors.semantic.sky.accent}
                           />
                         )}
                       </TouchableOpacity>
@@ -352,21 +347,25 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                     idx === links.length - 1 && !isStandaloneDriveUrl;
                   return (
                     <TouchableOpacity
-                      key={`sub-lnk-${idx}`}
+                      key={`${lnk.url}-${idx}`}
                       style={[
                         styles.resourceRow,
                         isLastItem && styles.resourceRowLast,
                       ]}
                       activeOpacity={0.7}
                       onPress={() =>
-                        handleOpen(lnk.url, lnk.title || undefined, true)
+                        void handleOpen(lnk.url, lnk.title || undefined, true)
                       }
                       accessible={true}
                       accessibilityRole="link"
                       accessibilityLabel={`Open link ${lnk.title || lnk.url}`}
                     >
                       <View style={styles.subLinkIconDot}>
-                        <Feather name="link-2" size={13} color="#0284c7" />
+                        <Feather
+                          name="link-2"
+                          size={13}
+                          color={colors.semantic.sky.accent}
+                        />
                       </View>
                       <Text style={styles.subLinkText} numberOfLines={1}>
                         {lnk.title || lnk.url}
@@ -374,7 +373,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                       <Feather
                         name="external-link"
                         size={13}
-                        color="#0284c7"
+                        color={colors.semantic.sky.accent}
                         style={{ marginLeft: "auto" }}
                       />
                     </TouchableOpacity>
@@ -385,10 +384,16 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                   <TouchableOpacity
                     style={[styles.resourceRow, styles.resourceRowLast]}
                     activeOpacity={0.75}
-                    onPress={() => handleOpen(item.driveUrl, undefined, true)}
+                    onPress={() =>
+                      void handleOpen(item.driveUrl, undefined, true)
+                    }
                   >
                     <View style={styles.subLinkIconDot}>
-                      <Feather name="link-2" size={13} color="#0284c7" />
+                      <Feather
+                        name="link-2"
+                        size={13}
+                        color={colors.semantic.sky.accent}
+                      />
                     </View>
                     <Text style={styles.subLinkText} numberOfLines={1}>
                       Open Primary Resource Link
@@ -396,7 +401,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                     <Feather
                       name="arrow-up-right"
                       size={13}
-                      color="#0284c7"
+                      color={colors.semantic.sky.accent}
                       style={{ marginLeft: "auto" }}
                     />
                   </TouchableOpacity>
@@ -404,7 +409,6 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
               </View>
             )}
 
-            {/* Uploader Attribution */}
             <View style={styles.uploaderRow}>
               <Text style={styles.uploaderText}>
                 Uploaded by {item.uploader?.name || "Member"}
@@ -414,216 +418,5 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
         )}
       </View>
     );
-  }
+  },
 );
-
-const styles = StyleSheet.create({
-  cardRow: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
-    marginBottom: 10,
-    overflow: "hidden",
-    shadowColor: "#0f172a",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.02,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  cardRowFirst: {},
-  cardRowLast: {
-    marginBottom: 16,
-  },
-  rowMain: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  rowContent: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  badgeContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 14,
-  },
-  textCol: {
-    flex: 1,
-    justifyContent: "center",
-    paddingRight: 10,
-  },
-  title: {
-    fontFamily: titleFontFamily,
-    fontSize: 14.5,
-    fontWeight: "700",
-    color: "#0f172a",
-    lineHeight: 20,
-    marginBottom: 2,
-  },
-  subtitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  subtitle: {
-    fontFamily,
-    fontSize: 11.5,
-    fontWeight: "500",
-    color: "#64748b",
-  },
-  rightCol: {
-    minHeight: 44,
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    marginLeft: 8,
-    paddingVertical: 1,
-  },
-  dateText: {
-    fontFamily,
-    fontSize: 10,
-    fontWeight: "600",
-    color: "#64748b",
-    marginTop: 6,
-  },
-  actionsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  downloadIconBtn: {
-    width: 27,
-    height: 27,
-    borderRadius: 7,
-    backgroundColor: "#f0f9ff",
-    borderWidth: 1,
-    borderColor: "rgba(2, 132, 199, 0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  linkIconBtn: {
-    width: 27,
-    height: 27,
-    borderRadius: 7,
-    backgroundColor: "#f0f9ff",
-    borderWidth: 1,
-    borderColor: "rgba(2, 132, 199, 0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  deleteBtn: {
-    width: 27,
-    height: 27,
-    borderRadius: 7,
-    backgroundColor: "#fef2f2",
-    borderWidth: 1,
-    borderColor: "rgba(239, 68, 68, 0.15)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  expandedContent: {
-    backgroundColor: "#f8fafc",
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 14,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(15, 23, 42, 0.05)",
-  },
-  descriptionText: {
-    fontFamily,
-    fontSize: 12.5,
-    color: "#334155",
-    lineHeight: 18,
-    marginBottom: 10,
-    paddingHorizontal: 2,
-  },
-  unifiedCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.08)",
-    overflow: "hidden",
-    marginBottom: 8,
-  },
-  resourceRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(15, 23, 42, 0.06)",
-  },
-  resourceRowLast: {
-    borderBottomWidth: 0,
-  },
-  resourceRowMain: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    marginRight: 8,
-  },
-  subFileIconDot: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 9,
-  },
-  subFileInfo: {
-    flex: 1,
-    justifyContent: "center",
-  },
-  subFileName: {
-    fontFamily,
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#0f172a",
-  },
-  subFileSize: {
-    fontFamily,
-    fontSize: 10.5,
-    color: "#64748b",
-    marginTop: 1,
-  },
-  subDownloadIconBtn: {
-    padding: 6,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  subLinkIconDot: {
-    width: 26,
-    height: 26,
-    borderRadius: 6,
-    backgroundColor: "#f0f9ff",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 9,
-  },
-  subLinkText: {
-    fontFamily,
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#0369a1",
-    flex: 1,
-    marginRight: 8,
-  },
-  uploaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 4,
-  },
-  uploaderText: {
-    fontFamily,
-    fontSize: 10.5,
-    fontWeight: "500",
-    color: "#94a3b8",
-  },
-});

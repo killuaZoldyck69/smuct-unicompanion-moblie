@@ -8,9 +8,12 @@ import {
   MAX_ANNOUNCEMENT_PLAIN_LENGTH,
   MAX_COMMENT_LENGTH,
   classifyStreamError,
+  extractPlainTextFromHtml,
+  isStreamEntryEdited,
   normalizeSafeStreamUrl,
   resolveCommentPermissions,
   resolveStreamPermissions,
+  sanitizeAnnouncementHtml,
   stripHtmlToPlainPreview,
 } from "../src/screens/hub-detail/components/stream/stream-logic.ts";
 
@@ -174,9 +177,33 @@ test("Stream domain: classifyStreamError classifies offline, 403, 404, and serve
   assert.equal(MAX_ANNOUNCEMENT_PLAIN_LENGTH, 2000);
   assert.equal(MAX_COMMENT_LENGTH, 500);
   assert.equal(MAX_ANNOUNCEMENT_ATTACHMENTS, 5);
+
+  const sanitizedHtml = sanitizeAnnouncementHtml(
+    '<p style="text-align: center; color: red" onclick="bad()"><strong>Update</strong></p><script>alert(1)</script>',
+  );
+  assert.equal(
+    sanitizedHtml,
+    '<p style="text-align: center"><strong>Update</strong></p>',
+  );
+
+  const multilinePlain = extractPlainTextFromHtml(
+    "<p>Line 1</p><p>It&#39;s &amp; ready<br/>Line 2</p>",
+    { preserveLineBreaks: true },
+  );
+  assert.equal(multilinePlain, "Line 1\nIt's & ready\nLine 2");
+
+  assert.equal(
+    isStreamEntryEdited("2026-10-01T10:00:00.000Z", "2026-10-01T10:00:01.000Z"),
+    false,
+  );
+  assert.equal(
+    isStreamEntryEdited("2026-10-01T10:00:00.000Z", "2026-10-01T10:00:05.000Z"),
+    true,
+  );
+  assert.equal(isStreamEntryEdited("2026-10-01T10:00:00.000Z", null), false);
 });
 
-test("Stream Mobile contract: dead discussion files deleted, timeouts/auth/error/offline guards active", () => {
+test("Stream Mobile contract: dead discussion files deleted, timeouts/auth/error/offline/pagination/cleanliness guards active", () => {
   // Dead files removed
   assert.equal(
     existsMobileFile("src/screens/hub-detail/components/announcement-comments-modal.tsx"),
@@ -199,6 +226,18 @@ test("Stream Mobile contract: dead discussion files deleted, timeouts/auth/error
   const hooksSrc = readMobileFile("src/features/hubs/useHubs.ts");
   const hubDetailSrc = readMobileFile("src/screens/hub-detail/index.tsx");
   const streamTabSrc = readMobileFile("src/screens/hub-detail/tabs/StreamTab.tsx");
+  const streamActionsSrc = readMobileFile(
+    "src/screens/hub-detail/components/stream/useStreamActions.ts",
+  );
+  const streamAvatarSrc = readMobileFile(
+    "src/screens/hub-detail/components/stream/StreamAvatar.tsx",
+  );
+  const composerHookSrc = readMobileFile(
+    "src/screens/hub-detail/components/stream/useAnnouncementComposer.ts",
+  );
+  const attachmentsCardSrc = readMobileFile(
+    "src/screens/hub-detail/components/stream/AnnouncementAttachmentsCard.tsx",
+  );
   const cardSrc = readMobileFile("src/screens/hub-detail/components/announcement-card.tsx");
   const composerSrc = readMobileFile("src/screens/hub-detail/components/create-announcement-modal.tsx");
   const deleteModalSrc = readMobileFile("src/screens/hub-detail/components/delete-announcement-modal.tsx");
@@ -208,31 +247,61 @@ test("Stream Mobile contract: dead discussion files deleted, timeouts/auth/error
   assert.equal(serviceSrc.includes("getDiscussions"), false);
   assert.equal(hooksSrc.includes("useDiscussions"), false);
 
-  // Service timeouts & abort signal + HUB_SCHEDULE_TIMEOUT_MS preserved
+  // Service paginated endpoint timeouts & abort signal + HUB_SCHEDULE_TIMEOUT_MS preserved
   assert.match(serviceSrc, /const HUB_SCHEDULE_TIMEOUT_MS = 45_000/);
-  assert.match(serviceSrc, /getAnnouncements[\s\S]*?timeout: HUB_API_TIMEOUT_MS,\s*signal/);
-  assert.match(hooksSrc, /useAnnouncements[\s\S]*?enabled:\s*isAuthenticated && !!hubId/);
+  assert.match(
+    serviceSrc,
+    /getAnnouncementsPaginated[\s\S]*?timeout: HUB_API_TIMEOUT_MS,\s*signal/,
+  );
+  assert.match(
+    hooksSrc,
+    /useAnnouncementsInfinite[\s\S]*?useInfiniteQuery[\s\S]*?enabled:\s*isAuthenticated && !!hubId/,
+  );
 
-  // StreamTab resilience
+  // StreamTab + useStreamActions pagination & resilience
   assert.match(hubDetailSrc, /<StreamTab[\s\S]*?isArchived=\{isArchived\}[\s\S]*?isAdmin=\{isAdmin\}/);
-  assert.match(streamTabSrc, /useNetworkStatus/);
-  assert.match(streamTabSrc, /extractApiErrorMessage/);
+  assert.match(streamActionsSrc, /useAnnouncementsInfinite/);
+  assert.match(streamActionsSrc, /fetchNextPage/);
+  assert.match(streamActionsSrc, /useNetworkStatus/);
+  assert.match(streamActionsSrc, /extractApiErrorMessage/);
+  assert.match(streamActionsSrc, /mutateAsync/);
+  assert.match(streamTabSrc, /useStreamActions/);
   assert.match(streamTabSrc, /streamErrorInfo/);
-  assert.match(streamTabSrc, /mutateAsync/);
+  assert.match(streamTabSrc, /refreshErrorBanner/);
+  assert.match(streamTabSrc, /onEndReached/);
+  assert.match(streamTabSrc, /ListFooterComponent/);
+  assert.match(streamTabSrc, /removeClippedSubviews/);
+  assert.equal(/(#[0-9a-fA-F]{3,8}|rgba?\()/.test(streamTabSrc), false);
 
-  // Card, composer, delete modal, file-actions hardening
+  // Card, StreamAvatar, composer, attachments, modals hardening
   assert.equal(cardSrc.includes("Alert.alert"), false);
-  assert.match(cardSrc, /from "expo-image"/);
+  assert.equal(cardSrc.includes("onCommentPress"), false);
+  assert.match(cardSrc, /StreamAvatar/);
+  assert.match(cardSrc, /useWindowDimensions/);
+  assert.match(cardSrc, /isStreamEntryEdited/);
+  assert.match(cardSrc, /userTextCol/);
   assert.match(cardSrc, /clearTimeout\(focusTimerRef\.current\)/);
   assert.match(cardSrc, /resolveStreamPermissions/);
   assert.match(cardSrc, /resolveCommentPermissions/);
 
+  assert.match(streamAvatarSrc, /from "expo-image"/);
+  assert.match(streamAvatarSrc, /cachePolicy="memory-disk"/);
+
+  assert.match(composerHookSrc, /unsavedDriveIdsRef/);
+  assert.match(composerHookSrc, /extractPlainTextFromHtml/);
+  assert.match(attachmentsCardSrc, /key=\{file\.id\}/);
+  assert.match(attachmentsCardSrc, /disabled=\{isUploadingFiles \|\| isPending\}/);
+
   assert.match(composerSrc, /normalizeSafeStreamUrl/);
   assert.match(composerSrc, /from "expo-status-bar"/);
+  assert.match(composerSrc, /useModalStatusBar/);
+  assert.match(composerSrc, /statusBarTranslucent/);
   assert.match(composerSrc, /navigationBarTranslucent=\{true\}/);
+  assert.match(composerSrc, /disabled=\{isPending \|\| composer\.isUploadingFiles\}/);
 
   assert.match(deleteModalSrc, /stripHtmlToPlainPreview/);
   assert.match(deleteModalSrc, /from "expo-status-bar"/);
+  assert.match(deleteModalSrc, /useModalStatusBar/);
   assert.match(deleteModalSrc, /navigationBarTranslucent=\{true\}/);
 
   assert.match(fileActionsSrc, /if \(!\/\^https\?:\\\/\\\/\/i\.test\(trimmed\)\)/);

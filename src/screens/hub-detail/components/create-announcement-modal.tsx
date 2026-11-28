@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
 
 import type { AttachmentItem, HubAnnouncementItem } from "@/features/hubs/types";
 import { RichTextEditor } from "@/components/rich-text-editor";
@@ -55,6 +57,7 @@ export default function CreateAnnouncementModal({
 }: Props) {
   const insets = useSafeAreaInsets();
   const isKeyboardOpen = useSoftKeyboardOpen(isVisible);
+  useModalStatusBar(isVisible, "dark-content", "dark-content");
   const composer = useAnnouncementComposer({
     isVisible,
     isPending,
@@ -92,7 +95,7 @@ export default function CreateAnnouncementModal({
       navigationBarTranslucent={true}
       onRequestClose={handleClose}
     >
-      <ExpoStatusBar style="dark" />
+      {isVisible ? <ExpoStatusBar style="dark" /> : null}
 
       <View
         style={[
@@ -102,12 +105,17 @@ export default function CreateAnnouncementModal({
             paddingBottom: 0,
           },
         ]}
+        accessibilityViewIsModal={true}
       >
-        <ModalKeyboardAvoidingView enabled={isVisible} style={{ flex: 1 }}>
+        <ModalKeyboardAvoidingView
+          enabled={isVisible}
+          statusBarTranslucent
+          style={{ flex: 1 }}
+        >
           <View style={styles.header}>
             <TouchableOpacity
               onPress={handleClose}
-              disabled={isPending}
+              disabled={isPending || composer.isUploadingFiles}
               style={styles.closeBtn}
               activeOpacity={0.75}
               accessible={true}
@@ -222,7 +230,7 @@ export default function CreateAnnouncementModal({
                     <Feather
                       name="trash-2"
                       size={12}
-                      color="#94a3b8"
+                      color={colors.slate400}
                       style={{ marginRight: 4 }}
                     />
                     <Text style={styles.clearBtnText}>Clear text</Text>
@@ -289,7 +297,7 @@ export default function CreateAnnouncementModal({
                 <View
                   style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
                 >
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={colors.white} />
                   <Text style={styles.publishBtnText}>
                     {composer.isUploadingFiles
                       ? composer.uploadProgress
@@ -305,7 +313,7 @@ export default function CreateAnnouncementModal({
                   <Feather
                     name="send"
                     size={16}
-                    color={composer.canSubmit ? "#ffffff" : "#94a3b8"}
+                    color={composer.canSubmit ? colors.white : colors.slate400}
                     style={{ marginRight: 8 }}
                   />
                   <Text
@@ -324,7 +332,9 @@ export default function CreateAnnouncementModal({
           </View>
         </ModalKeyboardAvoidingView>
       </View>
-      <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+      {isVisible ? (
+        <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+      ) : null}
     </Modal>
   );
 }

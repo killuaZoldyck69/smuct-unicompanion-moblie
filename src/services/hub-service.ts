@@ -14,6 +14,7 @@ import type {
   CreateResourceInput,
   EditReviewInput,
   ExamHubMembership,
+  HubAnnouncementItem,
   HubListMembership,
   LinkItem,
   SubmitAssessmentInput,
@@ -39,6 +40,7 @@ export type {
   CreateResourceInput,
   EditReviewInput,
   ExamHubMembership,
+  HubAnnouncementItem,
   HubListMembership,
   LinkItem,
   SubmitAssessmentInput,
@@ -388,15 +390,46 @@ export const deleteResource = async (hubId: string, resourceId: string) => {
   return res.data?.data;
 };
 
-export const getAnnouncements = async (
+export interface AnnouncementsPaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface AnnouncementsPaginatedResponse {
+  data: HubAnnouncementItem[];
+  meta: AnnouncementsPaginationMeta;
+}
+
+export const getAnnouncementsPaginated = async (
   hubId: string,
+  params: { page?: number; limit?: number } = {},
   signal?: AbortSignal,
-) => {
+): Promise<AnnouncementsPaginatedResponse> => {
   const res = await api.get(`/hubs/${hubId}/announcements`, {
+    params: {
+      page: params.page ?? 1,
+      limit: params.limit ?? 20,
+    },
     timeout: HUB_API_TIMEOUT_MS,
     signal,
   });
-  return res.data?.data || [];
+  const list: HubAnnouncementItem[] = Array.isArray(res.data?.data)
+    ? res.data.data
+    : [];
+  const rawMeta = res.data?.meta;
+  const page = Number(rawMeta?.page ?? params.page ?? 1);
+  const limit = Number(rawMeta?.limit ?? params.limit ?? 20);
+  const total = Number(rawMeta?.total ?? list.length);
+  const totalPages = Math.max(
+    1,
+    Number(rawMeta?.totalPages ?? Math.ceil(total / Math.max(1, limit))),
+  );
+  return {
+    data: list,
+    meta: { page, limit, total, totalPages },
+  };
 };
 
 export const createAnnouncement = async (

@@ -10,20 +10,20 @@ import {
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 import { stripHtmlToPlainPreview } from "./stream/stream-logic";
 
 const BENTO = {
-  card: "#ffffff",
-  navy: "#0f172a",
-  slate: "#64748b",
-  slateLight: "#94a3b8",
-  border: "rgba(15, 23, 42, 0.08)",
-  redSoft: "#fef2f2",
-  redBorder: "#fee2e2",
-  redPrimary: "#dc2626",
-  redHover: "#b91c1c",
-  canvas: "#f8fafc",
+  card: colors.white,
+  navy: colors.navyInk,
+  slate: colors.slate500,
+  border: colors.inkAlpha08,
+  redSoft: colors.semantic.red.tint,
+  redBorder: colors.semantic.red.softBorder,
+  redPrimary: colors.semantic.red.accent,
+  canvas: colors.slate50,
 };
 
 interface Props {
@@ -44,6 +44,7 @@ export default function DeleteAnnouncementModal({
   willDeleteFromDrive = false,
 }: Props) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(isVisible, "light-content", "dark-content");
 
   const previewSnippet =
     stripHtmlToPlainPreview(announcementContent, 120) || null;
@@ -59,7 +60,7 @@ export default function DeleteAnnouncementModal({
       statusBarTranslucent={true}
       navigationBarTranslucent={true}
     >
-      <ExpoStatusBar style="light" />
+      {isVisible ? <ExpoStatusBar style="light" /> : null}
       <View
         style={[
           styles.overlay,
@@ -139,13 +140,13 @@ export default function DeleteAnnouncementModal({
               accessibilityLabel="Confirm delete announcement"
             >
               {isPending ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={colors.white} />
               ) : (
                 <>
                   <Feather
                     name="trash-2"
                     size={14}
-                    color="#ffffff"
+                    color={colors.white}
                     style={{ marginRight: 6 }}
                   />
                   <Text style={styles.deleteBtnText}>Delete</Text>
@@ -162,7 +163,7 @@ export default function DeleteAnnouncementModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -175,13 +176,13 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 20,
     alignItems: "center",
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.2,
     shadowRadius: 28,
     elevation: 6,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
   },
   iconCircle: {
     width: 60,
@@ -198,7 +199,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
     shadowColor: BENTO.redPrimary,
@@ -251,7 +252,7 @@ const styles = StyleSheet.create({
   previewContent: {
     fontFamily,
     fontSize: 12,
-    color: "#334155",
+    color: colors.slate700,
     lineHeight: 17,
     fontStyle: "italic",
   },
@@ -295,6 +296,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
 });

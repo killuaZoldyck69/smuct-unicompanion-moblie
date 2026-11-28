@@ -154,6 +154,24 @@ export function isPdf(fileName?: string, url?: string): boolean {
   return ext === "pdf";
 }
 
+export function hashUrlForCacheKey(url: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < url.length; i += 1) {
+    hash ^= url.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+export function isGoogleDriveOrDocsUrl(url: string): boolean {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    return hostname === "drive.google.com" || hostname === "docs.google.com";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Downloads a file to device cache and presents the native Save / Share dialog.
  * This works on both Android and iOS, allowing users to save to Downloads, Drive, or open in apps.
@@ -161,7 +179,8 @@ export function isPdf(fileName?: string, url?: string): boolean {
 export async function downloadAndSaveDocument(
   url: string,
   fileName?: string,
-  fallbackType?: string
+  fallbackType?: string,
+  allowFallback: boolean = true,
 ): Promise<boolean> {
   const safeUrl = sanitizeUrl(url);
   if (!safeUrl) {
@@ -203,16 +222,13 @@ export async function downloadAndSaveDocument(
 
   try {
     const baseDir =
-      (FileSystem as any).documentDirectory ||
-      (FileSystem as any).cacheDirectory ||
-      "";
-
-    const localUri = `${baseDir}${safeName}`;
+      FileSystem.documentDirectory ?? FileSystem.cacheDirectory ?? "";
+    const localUri = `${baseDir}${hashUrlForCacheKey(safeUrl)}_${safeName}`;
 
     // Check if already downloaded and valid
     try {
-      const info = await (FileSystem as any).getInfoAsync(localUri);
-      if (info && info.exists && info.size && info.size > 0) {
+      const info = await FileSystem.getInfoAsync(localUri);
+      if (info.exists && "size" in info && typeof info.size === "number" && info.size > 0) {
         const canShare = await Sharing.isAvailableAsync();
         if (canShare) {
           const ext = getFileExtension(safeName);
@@ -241,12 +257,14 @@ export async function downloadAndSaveDocument(
       visibilityTime: 3000,
     });
 
-    const downloadRes = await (FileSystem as any).downloadAsync(
-      safeUrl,
-      localUri
-    );
+    const downloadRes = await FileSystem.downloadAsync(safeUrl, localUri);
 
-    if (downloadRes && (downloadRes.status === 200 || downloadRes.uri)) {
+    if (
+      downloadRes &&
+      downloadRes.status >= 200 &&
+      downloadRes.status < 300 &&
+      downloadRes.uri
+    ) {
       const canShare = await Sharing.isAvailableAsync();
       if (canShare) {
         const ext = getFileExtension(safeName);
@@ -263,32 +281,41 @@ export async function downloadAndSaveDocument(
         visibilityTime: 3500,
       });
       return true;
-    } else {
-      throw new Error(`Download responded with status ${downloadRes?.status}`);
     }
-  } catch (error: any) {
-    console.warn("Document download error:", error);
+
+    await FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
+    throw new Error(`Download responded with status ${downloadRes?.status}`);
+  } catch {
+    if (!allowFallback) {
+      Toast.show({
+        type: "error",
+        text1: "Download Failed",
+        text2: "Could not download or open this document.",
+        visibilityTime: 3500,
+      });
+      return false;
+    }
     Toast.show({
       type: "error",
       text1: "Direct Download Failed",
       text2: "Opening document preview in browser instead...",
       visibilityTime: 3500,
     });
-    // Fallback to opening in browser
-    return openDocumentOrLink(safeUrl, safeName);
+    return openDocumentOrLink(safeUrl, safeName, false, false);
   }
 }
 
 /**
  * Smart file / link opener that prevents "link not reachable" errors:
- * - Uses in-app Chrome Custom Tabs / Safari View Controller via WebBrowser
- * - Uses Google Docs Viewer for Office documents (.ppt, .doc, .xls) and raw Cloudinary streams
- * - Falls back to downloadAndSaveDocument or Linking.openURL
+ * - Opens Drive/Docs and explicit links directly in in-app browser
+ * - Uses Google Docs Viewer only for non-Drive Office documents (.ppt, .doc, .xls)
+ * - Falls back to downloadAndSaveDocument without mutual recursion
  */
 export async function openDocumentOrLink(
   url: string,
   fileName?: string,
-  isExplicitLink?: boolean
+  isExplicitLink?: boolean,
+  allowFallback: boolean = true,
 ): Promise<boolean> {
   const safeUrl = sanitizeUrl(url);
   if (!safeUrl) {
@@ -301,8 +328,8 @@ export async function openDocumentOrLink(
     return false;
   }
 
-  // If it's a generic web link (not a file download), open via WebBrowser
-  if (isExplicitLink) {
+  // Google Drive / Docs links and explicit links render natively in in-app browser
+  if (isExplicitLink || isGoogleDriveOrDocsUrl(safeUrl)) {
     try {
       await WebBrowser.openBrowserAsync(safeUrl);
       return true;
@@ -312,23 +339,18 @@ export async function openDocumentOrLink(
     }
   }
 
-  const office = isOfficeDocument(fileName, safeUrl);
-  const isCloudinaryRaw =
-    safeUrl.includes("res.cloudinary.com") && safeUrl.includes("/raw/upload/");
-
-  // Office documents cannot be rendered directly in mobile browsers.
-  // Google Docs Viewer renders PPT, DOC, XLS and raw Cloudinary files cleanly.
-  if (office || isCloudinaryRaw) {
+  // Office documents from non-Drive hosts use Google Docs Viewer
+  if (isOfficeDocument(fileName, safeUrl)) {
     const googleDocsViewerUrl = `https://docs.google.com/viewer?url=${encodeURIComponent(
-      safeUrl
+      safeUrl,
     )}&embedded=true`;
 
     try {
       await WebBrowser.openBrowserAsync(googleDocsViewerUrl);
       return true;
     } catch {
-      // Fallback: download and share directly
-      return downloadAndSaveDocument(safeUrl, fileName);
+      if (!allowFallback) return false;
+      return downloadAndSaveDocument(safeUrl, fileName, undefined, false);
     }
   }
 
@@ -337,17 +359,16 @@ export async function openDocumentOrLink(
     await WebBrowser.openBrowserAsync(safeUrl);
     return true;
   } catch {
-    // If WebBrowser fails, try Google Docs Viewer fallback for PDF
     if (isPdf(fileName, safeUrl)) {
       try {
         const googleDocsViewerUrl = `https://docs.google.com/viewer?url=${encodeURIComponent(
-          safeUrl
+          safeUrl,
         )}&embedded=true`;
         await WebBrowser.openBrowserAsync(googleDocsViewerUrl);
         return true;
       } catch {
-        // Fallback to download
-        return downloadAndSaveDocument(safeUrl, fileName);
+        if (!allowFallback) return false;
+        return downloadAndSaveDocument(safeUrl, fileName, undefined, false);
       }
     }
 
@@ -355,7 +376,8 @@ export async function openDocumentOrLink(
       await Linking.openURL(safeUrl);
       return true;
     } catch {
-      return downloadAndSaveDocument(safeUrl, fileName);
+      if (!allowFallback) return false;
+      return downloadAndSaveDocument(safeUrl, fileName, undefined, false);
     }
   }
 }

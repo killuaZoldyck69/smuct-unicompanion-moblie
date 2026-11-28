@@ -8,7 +8,10 @@ import {
   View,
 } from "react-native";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
 import { announcementCardStyles as styles } from "./announcement-card.styles";
 
 interface AnnouncementActionModalsProps {
@@ -38,6 +41,9 @@ export function AnnouncementActionModals({
   onCancelDeleteComment,
   onConfirmDeleteComment,
 }: AnnouncementActionModalsProps) {
+  const insets = useSafeAreaInsets();
+  useModalStatusBar(isDeleteCommentOpen, "light-content", "dark-content");
+
   return (
     <>
       <Modal
@@ -79,7 +85,11 @@ export function AnnouncementActionModals({
                 <View
                   style={[styles.dropdownIconBox, styles.dropdownIconBoxEdit]}
                 >
-                  <Feather name="edit-2" size={14} color="#2563eb" />
+                  <Feather
+                    name="edit-2"
+                    size={14}
+                    color={colors.semantic.blue.accent}
+                  />
                 </View>
                 <Text style={styles.dropdownItemText}>Edit Announcement</Text>
               </TouchableOpacity>
@@ -92,7 +102,7 @@ export function AnnouncementActionModals({
 
             {canDeleteAnnouncement && onDelete && (
               <TouchableOpacity
-                style={[styles.dropdownItem, styles.dropdownItemDelete]}
+                style={styles.dropdownItem}
                 activeOpacity={0.7}
                 onPress={() => {
                   onCloseMenu();
@@ -105,7 +115,11 @@ export function AnnouncementActionModals({
                 <View
                   style={[styles.dropdownIconBox, styles.dropdownIconBoxDelete]}
                 >
-                  <Feather name="trash-2" size={14} color="#e11d48" />
+                  <Feather
+                    name="trash-2"
+                    size={14}
+                    color={colors.semantic.rose.solid}
+                  />
                 </View>
                 <Text
                   style={[
@@ -131,8 +145,19 @@ export function AnnouncementActionModals({
           if (!isDeletingComment) onCancelDeleteComment();
         }}
       >
-        <ExpoStatusBar style="light" />
-        <View style={styles.confirmOverlay} accessibilityViewIsModal={true}>
+        {isDeleteCommentOpen ? <ExpoStatusBar style="light" /> : null}
+        <View
+          style={[
+            styles.confirmOverlay,
+            {
+              paddingTop: Math.max(insets.top + 16, 24),
+              paddingBottom: Math.max(insets.bottom + 16, 24),
+              paddingLeft: Math.max(insets.left + 16, 16),
+              paddingRight: Math.max(insets.right + 16, 16),
+            },
+          ]}
+          accessibilityViewIsModal={true}
+        >
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
@@ -143,7 +168,11 @@ export function AnnouncementActionModals({
           />
           <View style={styles.confirmCard}>
             <View style={styles.confirmIconWrap}>
-              <Feather name="trash-2" size={20} color="#dc2626" />
+              <Feather
+                name="trash-2"
+                size={20}
+                color={colors.semantic.red.accent}
+              />
             </View>
             <Text style={styles.confirmTitle}>Delete Comment?</Text>
             <Text style={styles.confirmSubtitle}>
@@ -173,7 +202,7 @@ export function AnnouncementActionModals({
                 accessibilityLabel="Confirm delete comment"
               >
                 {isDeletingComment ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={colors.white} />
                 ) : (
                   <Text style={styles.confirmDeleteText}>Delete</Text>
                 )}

@@ -22,7 +22,7 @@ import {
   deleteResource,
   deleteReview,
   editReview,
-  getAnnouncements,
+  getAnnouncementsPaginated,
   getAssessments,
   getAssessmentSubmissions,
   getAvailableTeachersPaginated,
@@ -400,11 +400,17 @@ export const useDeleteResource = (hubId: string) => {
   });
 };
 
-export const useAnnouncements = (hubId: string) => {
+export const useAnnouncementsInfinite = (hubId: string, limit: number = 20) => {
   const { isAuthenticated } = useCurrentUser();
-  return useQuery({
-    queryKey: ["announcements", hubId],
-    queryFn: ({ signal }) => getAnnouncements(hubId, signal),
+  return useInfiniteQuery({
+    queryKey: ["announcements", hubId, limit],
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) =>
+      getAnnouncementsPaginated(hubId, { page: pageParam, limit }, signal),
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.page < lastPage.meta.totalPages
+        ? lastPage.meta.page + 1
+        : undefined,
     enabled: isAuthenticated && !!hubId,
   });
 };

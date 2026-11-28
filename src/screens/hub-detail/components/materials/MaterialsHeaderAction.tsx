@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
+import { colors } from "@/theme/colors";
 import { MaterialSectionTab } from "./types";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
@@ -54,7 +55,7 @@ export const MaterialsHeaderAction: React.FC<MaterialsHeaderActionProps> = React
             accessibilityRole="button"
             accessibilityLabel={`Upload to ${sectionTitle}`}
           >
-            <Feather name="plus" size={18} color="#0f172a" />
+            <Feather name="plus" size={18} color={colors.navyInk} />
           </TouchableOpacity>
         ) : !readOnly ? (
           <TouchableOpacity
@@ -65,7 +66,7 @@ export const MaterialsHeaderAction: React.FC<MaterialsHeaderActionProps> = React
             accessibilityRole="button"
             accessibilityLabel="Only teachers and CRs can upload course materials"
           >
-            <Feather name="lock" size={13} color="#94a3b8" />
+            <Feather name="lock" size={13} color={colors.slate400} />
           </TouchableOpacity>
         ) : null}
       </View>
@@ -90,7 +91,7 @@ const styles = StyleSheet.create({
     fontFamily: titleFontFamily,
     fontSize: 16.5,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: -0.2,
     marginBottom: 2,
   },
@@ -98,18 +99,18 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "500",
-    color: "#64748b",
+    color: colors.slate500,
   },
   actionBtn: {
     width: 36,
     height: 36,
     borderRadius: 11,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.08)",
-    shadowColor: "#0f172a",
+    borderColor: colors.inkAlpha08,
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
     shadowRadius: 3,
@@ -119,7 +120,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
   },

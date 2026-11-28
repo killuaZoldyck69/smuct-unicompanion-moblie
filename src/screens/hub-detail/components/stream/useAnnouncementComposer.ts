@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as DocumentPicker from "expo-document-picker";
 import Toast from "react-native-toast-message";
 import { useGoogleDrive } from "@/hooks/use-google-drive";
@@ -6,6 +6,7 @@ import { useNetworkStatus } from "@/hooks/use-network-status";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import type { AttachmentItem, HubAnnouncementItem } from "@/features/hubs/types";
 import {
+  extractPlainTextFromHtml,
   MAX_ANNOUNCEMENT_ATTACHMENTS,
   MAX_ANNOUNCEMENT_PLAIN_LENGTH,
   normalizeSafeStreamUrl,
@@ -40,6 +41,9 @@ export function useAnnouncementComposer({
     useGoogleDrive();
   const { isOffline } = useNetworkStatus();
   const submitInFlightRef = useRef(false);
+  const unsavedDriveIdsRef = useRef<Set<string>>(new Set());
+  const deleteFilesRef = useRef(deleteFiles);
+  deleteFilesRef.current = deleteFiles;
   const [content, setContent] = useState("");
   const [plainTextContent, setPlainTextContent] = useState("");
   const [contentLength, setContentLength] = useState(0);
@@ -62,11 +66,10 @@ export function useAnnouncementComposer({
         String(initialData.content || ""),
       );
       setContent(initialContent);
-      const initialPlainText = String(initialData.content || "")
-        .replace(/<[^>]*>/g, " ")
-        .replace(/&nbsp;/gi, " ")
-        .replace(/&amp;/gi, "&")
-        .trim();
+      const initialPlainText = extractPlainTextFromHtml(
+        String(initialData.content || ""),
+        { preserveLineBreaks: true },
+      );
       setPlainTextContent(initialPlainText);
       setContentLength(initialPlainText.length);
       const u = initialData.attachedLinkUrl || "";
@@ -186,6 +189,7 @@ export function useAnnouncementComposer({
   const handleRemoveAttachment = (idx: number) => {
     const item = attachments[idx];
     if (item?.driveFileId) {
+      unsavedDriveIdsRef.current.delete(item.driveFileId);
       deleteFiles([item.driveFileId]).catch((err) => {
         Toast.show({
           type: "error",
@@ -198,14 +202,25 @@ export function useAnnouncementComposer({
     setAttachments((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const cleanupUnsavedDriveFiles = () => {
-    const orphanIds = attachments
-      .map((item) => item.driveFileId)
-      .filter((id): id is string => Boolean(id));
+  const cleanupUnsavedDriveFiles = useCallback(() => {
+    const orphanIds = Array.from(unsavedDriveIdsRef.current);
+    unsavedDriveIdsRef.current.clear();
     if (orphanIds.length > 0) {
-      void deleteFiles(orphanIds).catch(() => {});
+      void deleteFilesRef.current(orphanIds).catch(() => {});
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!isVisible) {
+      cleanupUnsavedDriveFiles();
+    }
+  }, [isVisible, cleanupUnsavedDriveFiles]);
+
+  useEffect(() => {
+    return () => {
+      cleanupUnsavedDriveFiles();
+    };
+  }, [cleanupUnsavedDriveFiles]);
 
   const handleSubmit = async () => {
     if (
@@ -271,6 +286,12 @@ export function useAnnouncementComposer({
             { folderPath },
           );
 
+          for (const uploadedItem of uploaded) {
+            if (uploadedItem.id) {
+              unsavedDriveIdsRef.current.add(uploadedItem.id);
+            }
+          }
+
           setAttachments((prev) =>
             prev.map((item) => {
               const idx = filesNeedingUpload.findIndex(
@@ -319,6 +340,7 @@ export function useAnnouncementComposer({
             ? finalAttachments
             : undefined,
       });
+      unsavedDriveIdsRef.current.clear();
     } catch (err: unknown) {
       // StreamTab shows API mutation toasts when mutateAsync rejects; only toast Drive failures here.
       if (!driveUploadedSuccessfully) {

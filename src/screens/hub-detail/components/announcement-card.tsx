@@ -1,7 +1,13 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
-import { Dimensions, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { Image } from "expo-image";
+import {
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { formatDateTime12h } from "@/utils/date-formatter";
 import { RichNoticeText } from "@/screens/notices/components/rich-notice-text";
 import type {
@@ -12,6 +18,7 @@ import type {
 } from "@/features/hubs/types";
 import { openDocumentOrLink } from "./materials/file-actions";
 import {
+  isStreamEntryEdited,
   resolveCommentPermissions,
   resolveStreamPermissions,
 } from "./stream/stream-logic";
@@ -21,6 +28,7 @@ import {
 } from "./stream/announcement-card.styles";
 import { AnnouncementCommentsSection } from "./stream/AnnouncementCommentsSection";
 import { AnnouncementActionModals } from "./stream/AnnouncementActionModals";
+import { StreamAvatar } from "./stream/StreamAvatar";
 
 interface Props {
   item: HubAnnouncementItem;
@@ -30,7 +38,6 @@ interface Props {
   isCR?: boolean;
   isArchived?: boolean;
   isAdmin?: boolean;
-  onCommentPress?: (item: HubAnnouncementItem) => void;
   onAddComment?: (
     announcementId: string,
     content: string,
@@ -58,7 +65,6 @@ const AnnouncementCard = ({
   isCR,
   isArchived = false,
   isAdmin = false,
-  onCommentPress,
   onAddComment,
   onEditComment,
   onDeleteComment,
@@ -66,6 +72,7 @@ const AnnouncementCard = ({
   onEditPress,
   onDeletePress,
 }: Props) => {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [isCommentsExpanded, setIsCommentsExpanded] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [replyTarget, setReplyTarget] = useState<{
@@ -177,17 +184,14 @@ const AnnouncementCard = ({
   const canEditAnnouncement = permissions.canEditAnnouncement;
   const canDeleteAnnouncement = permissions.canDeleteAnnouncement;
 
-  const isAnnouncementEdited = Boolean(
-    item.updatedAt &&
-      new Date(item.updatedAt).getTime() - new Date(item.createdAt).getTime() >
-        2000,
+  const isAnnouncementEdited = isStreamEntryEdited(
+    item.createdAt,
+    item.updatedAt,
   );
 
   const handleOpenMenu = () => {
     if (moreBtnRef.current) {
       moreBtnRef.current.measureInWindow((x, y, width, height) => {
-        const windowWidth = Dimensions.get("window").width;
-        const windowHeight = Dimensions.get("window").height;
         const menuHeight = 110;
 
         if (typeof y === "number" && !isNaN(y) && y > 0) {
@@ -243,8 +247,6 @@ const AnnouncementCard = ({
       if (ok === false) return;
       setCommentText("");
       setReplyTarget(null);
-    } else if (onCommentPress) {
-      onCommentPress(item);
     }
   };
 
@@ -252,22 +254,16 @@ const AnnouncementCard = ({
     <View style={styles.card}>
       <View style={styles.cardHeaderRow}>
         <View style={styles.userInfoRow}>
-          {item.creator?.image ? (
-            <Image
-              source={{ uri: item.creator.image }}
-              style={styles.avatarImage}
-              contentFit="cover"
-              transition={150}
-            />
-          ) : (
-            <View style={styles.avatarFallbackSmall}>
-              <Text style={styles.avatarTextSmall}>
-                {item.creator?.name?.charAt(0)?.toUpperCase() || "U"}
-              </Text>
-            </View>
-          )}
-          <View>
-            <Text style={styles.userName}>
+          <StreamAvatar
+            imageUri={item.creator?.image}
+            name={item.creator?.name || "U"}
+            imageStyle={styles.avatarImage}
+            placeholderStyle={styles.avatarFallbackSmall}
+            textStyle={styles.avatarTextSmall}
+            accessibilityLabel={`${item.creator?.name || "Faculty"} avatar`}
+          />
+          <View style={styles.userTextCol}>
+            <Text style={styles.userName} numberOfLines={1}>
               {item.creator?.name || "Faculty"}
             </Text>
             <View style={styles.dateRow}>
@@ -298,7 +294,7 @@ const AnnouncementCard = ({
               accessibilityRole="button"
               accessibilityLabel="Announcement options"
             >
-              <Feather name="more-vertical" size={18} color="#64748b" />
+              <Feather name="more-vertical" size={18} color={colors.slate500} />
             </TouchableOpacity>
           </View>
         )}
@@ -316,7 +312,7 @@ const AnnouncementCard = ({
 
             return (
               <TouchableOpacity
-                key={idx}
+                key={`${att.url || att.name || "att"}-${idx}`}
                 style={styles.attachmentFilePill}
                 onPress={() => openDocumentOrLink(att.url, att.name)}
                 activeOpacity={0.75}
@@ -324,7 +320,11 @@ const AnnouncementCard = ({
                 <Feather
                   name={isImg ? "image" : isPdf ? "file-text" : "paperclip"}
                   size={15}
-                  color={isPdf ? "#ef4444" : "#0284c7"}
+                  color={
+                    isPdf
+                      ? colors.semantic.red.solid
+                      : colors.semantic.sky.accent
+                  }
                   style={{ marginRight: 8 }}
                 />
                 <Text style={styles.attachmentFileName} numberOfLines={1}>
@@ -333,7 +333,7 @@ const AnnouncementCard = ({
                 <Feather
                   name="external-link"
                   size={12}
-                  color="#94a3b8"
+                  color={colors.slate400}
                   style={{ marginLeft: 6 }}
                 />
               </TouchableOpacity>
@@ -361,7 +361,7 @@ const AnnouncementCard = ({
               <Feather
                 name="link-2"
                 size={14}
-                color="#2563eb"
+                color={colors.semantic.blue.accent}
                 style={{ marginRight: 8 }}
               />
               <Text style={styles.linkText} numberOfLines={1}>
@@ -371,7 +371,7 @@ const AnnouncementCard = ({
           )}
           {links.map((link: LinkItem, idx: number) => (
             <TouchableOpacity
-              key={idx}
+              key={`${link.url || link.title || "link"}-${idx}`}
               style={styles.linkPill}
               onPress={() =>
                 openDocumentOrLink(link.url, link.title || undefined, true)
@@ -381,7 +381,7 @@ const AnnouncementCard = ({
               <Feather
                 name="link-2"
                 size={14}
-                color="#2563eb"
+                color={colors.semantic.blue.accent}
                 style={{ marginRight: 8 }}
               />
               <Text style={styles.linkText} numberOfLines={1}>
@@ -417,7 +417,7 @@ const AnnouncementCard = ({
             <Feather
               name={isCommentsExpanded ? "chevron-up" : "chevron-down"}
               size={16}
-              color="#64748b"
+              color={colors.slate500}
             />
           </TouchableOpacity>
           {permissions.canAddComment && (
@@ -429,7 +429,7 @@ const AnnouncementCard = ({
               accessibilityRole="button"
               accessibilityLabel="Add a comment"
             >
-              <Feather name="edit-3" size={15} color="#64748b" />
+              <Feather name="edit-3" size={15} color={colors.slate500} />
             </TouchableOpacity>
           )}
         </View>

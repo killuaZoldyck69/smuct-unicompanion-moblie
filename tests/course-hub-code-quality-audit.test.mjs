@@ -79,6 +79,9 @@ test("Tightened Course Hub UI/theme modules avoid any / as unknown casts", () =>
     "src/screens/hubs/components/course-decorative-backdrop.tsx",
     "src/screens/hub-detail/components/hub-header.tsx",
     "src/screens/hub-detail/tabs/StreamTab.tsx",
+    "src/screens/hub-detail/tabs/MaterialsTab.tsx",
+    "src/screens/hub-detail/components/materials/useMaterialsActions.ts",
+    "src/screens/hub-detail/components/materials/file-actions.ts",
     "src/screens/hub-detail/components/assessment-details-modal.tsx",
   ]) {
     const src = readMobileFile(relPath);
@@ -97,6 +100,7 @@ test("Option B decomposed Course Hub monoliths stay under 500 lines with zero an
     "src/screens/hub-detail/components/announcement-card.tsx",
     "src/screens/hub-detail/components/create-announcement-modal.tsx",
     "src/screens/hub-detail/components/assessment-details/BulkGradingModal.tsx",
+    "src/screens/hub-detail/components/materials/MaterialCard.tsx",
     "src/screens/hub-detail/components/materials/UploadMaterialModal.tsx",
   ];
 
@@ -108,6 +112,8 @@ test("Option B decomposed Course Hub monoliths stay under 500 lines with zero an
     "src/screens/hub-detail/components/stream/create-announcement.styles.ts",
     "src/screens/hub-detail/components/stream/AnnouncementAttachmentsCard.tsx",
     "src/screens/hub-detail/components/stream/useAnnouncementComposer.ts",
+    "src/screens/hub-detail/components/stream/useStreamActions.ts",
+    "src/screens/hub-detail/components/stream/StreamAvatar.tsx",
     "src/screens/hub-detail/components/assessment-details/bulk-grading/types.ts",
     "src/screens/hub-detail/components/assessment-details/bulk-grading/styles.ts",
     "src/screens/hub-detail/components/assessment-details/bulk-grading/BulkQuickActionsMenu.tsx",
@@ -117,6 +123,7 @@ test("Option B decomposed Course Hub monoliths stay under 500 lines with zero an
     "src/screens/hub-detail/components/materials/upload-modal/styles.ts",
     "src/screens/hub-detail/components/materials/upload-modal/MaterialAttachmentsSection.tsx",
     "src/screens/hub-detail/components/materials/upload-modal/useMaterialUpload.ts",
+    "src/screens/hub-detail/components/materials/material-card.styles.ts",
   ];
 
   for (const relPath of rootFiles) {

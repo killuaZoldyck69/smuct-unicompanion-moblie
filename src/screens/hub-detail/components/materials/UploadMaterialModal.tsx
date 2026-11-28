@@ -13,6 +13,8 @@ import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
 
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { GoogleDriveConnectPrompt } from "./GoogleDriveConnectPrompt";
@@ -40,6 +42,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
       courseTitle,
     }) => {
       const insets = useSafeAreaInsets();
+      useModalStatusBar(isVisible, "dark-content", "dark-content");
       const upload = useMaterialUpload({
         isVisible,
         isPending,
@@ -97,13 +100,14 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
           navigationBarTranslucent={true}
           onRequestClose={upload.handleClose}
         >
-          <ExpoStatusBar style="dark" />
+          {isVisible ? <ExpoStatusBar style="dark" /> : null}
 
           <View
             style={[
               styles.modalOverlay,
               { paddingTop: Math.max(insets.top, 24) },
             ]}
+            accessibilityViewIsModal={true}
           >
             <TouchableOpacity
               style={styles.backdrop}
@@ -118,6 +122,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
 
             <ModalKeyboardAvoidingView
               enabled={isVisible}
+              statusBarTranslucent
               style={styles.sheetWrap}
             >
               <View
@@ -136,7 +141,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                       <Feather
                         name={upload.isStudentNote ? "file-text" : "book-open"}
                         size={16}
-                        color="#0f172a"
+                        color={colors.navyInk}
                       />
                     </View>
                     <View style={styles.headerTitleWrap}>
@@ -155,13 +160,14 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
 
                   <TouchableOpacity
                     onPress={upload.handleClose}
+                    disabled={isPending || upload.isUploadingFiles}
                     style={styles.closeBtn}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     accessible={true}
                     accessibilityRole="button"
                     accessibilityLabel="Close upload modal"
                   >
-                    <Feather name="x" size={20} color="#0f172a" />
+                    <Feather name="x" size={20} color={colors.navyInk} />
                   </TouchableOpacity>
                 </View>
 
@@ -187,7 +193,11 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                           <Feather
                             name="book-open"
                             size={13}
-                            color={!upload.isStudentNote ? "#0f172a" : "#64748b"}
+                            color={
+                              !upload.isStudentNote
+                                ? colors.navyInk
+                                : colors.slate500
+                            }
                             style={{ marginRight: 6 }}
                           />
                           <Text
@@ -212,7 +222,11 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                           <Feather
                             name="users"
                             size={13}
-                            color={upload.isStudentNote ? "#0f172a" : "#64748b"}
+                            color={
+                              upload.isStudentNote
+                                ? colors.navyInk
+                                : colors.slate500
+                            }
                             style={{ marginRight: 6 }}
                           />
                           <Text
@@ -245,7 +259,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                     <TextInput
                       style={styles.textInput}
                       placeholder="e.g. Chapter 4 Lecture Slides / Past Midterm Papers"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor={colors.slate400}
                       value={upload.title}
                       onChangeText={upload.setTitle}
                       maxLength={MAX_MATERIAL_TITLE_LENGTH}
@@ -259,7 +273,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                     <TextInput
                       style={[styles.textInput, styles.textAreaInput]}
                       placeholder="Add brief notes, topics covered, or syllabus context..."
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor={colors.slate400}
                       value={upload.description}
                       onChangeText={upload.setDescription}
                       maxLength={MAX_MATERIAL_DESCRIPTION_LENGTH}
@@ -337,7 +351,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                           paddingHorizontal: 8,
                         }}
                       >
-                        <ActivityIndicator size="small" color="#ffffff" />
+                        <ActivityIndicator size="small" color={colors.white} />
                         <Text
                           style={[styles.submitBtnText, { flexShrink: 1 }]}
                           numberOfLines={1}
@@ -355,7 +369,9 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
               </View>
             </ModalKeyboardAvoidingView>
           </View>
-          <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+          {isVisible ? (
+            <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+          ) : null}
         </Modal>
       );
     },

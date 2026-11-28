@@ -204,10 +204,27 @@ test("Materials Mobile contract: legacy files deleted, Drive vault scoped, timeo
   const driveHookSrc = readMobileFile("src/hooks/use-google-drive.ts");
   const hubDetailSrc = readMobileFile("src/screens/hub-detail/index.tsx");
   const tabSrc = readMobileFile("src/screens/hub-detail/tabs/MaterialsTab.tsx");
+  const actionsSrc = readMobileFile(
+    "src/screens/hub-detail/components/materials/useMaterialsActions.ts",
+  );
   const cardSrc = readMobileFile("src/screens/hub-detail/components/materials/MaterialCard.tsx");
+  const cardStylesSrc = readMobileFile(
+    "src/screens/hub-detail/components/materials/material-card.styles.ts",
+  );
+  const fileActionsSrc = readMobileFile(
+    "src/screens/hub-detail/components/materials/file-actions.ts",
+  );
+  const uploadHookSrc = readMobileFile(
+    "src/screens/hub-detail/components/materials/upload-modal/useMaterialUpload.ts",
+  );
+  const attachmentsSrc = readMobileFile(
+    "src/screens/hub-detail/components/materials/upload-modal/MaterialAttachmentsSection.tsx",
+  );
   const emptySrc = readMobileFile("src/screens/hub-detail/components/materials/MaterialsEmptyState.tsx");
   const uploadModalSrc = readMobileFile("src/screens/hub-detail/components/materials/UploadMaterialModal.tsx");
   const deleteModalSrc = readMobileFile("src/screens/hub-detail/components/materials/DeleteMaterialModal.tsx");
+  const filterTabsSrc = readMobileFile("src/screens/hub-detail/components/materials/MaterialsFilterTabs.tsx");
+  const typesSrc = readMobileFile("src/features/hubs/types.ts");
 
   assert.match(hubServiceSrc, /const HUB_SCHEDULE_TIMEOUT_MS = 45_000/);
   assert.match(hubServiceSrc, /getResources[\s\S]*?timeout: HUB_API_TIMEOUT_MS,\s*signal/);
@@ -223,16 +240,44 @@ test("Materials Mobile contract: legacy files deleted, Drive vault scoped, timeo
   assert.match(driveHookSrc, /getMemoryDriveTokens/);
 
   assert.match(hubDetailSrc, /<MaterialsTab[\s\S]*?readOnly=\{isAdmin \|\| isArchived\}/);
-  assert.match(tabSrc, /useNetworkStatus/);
-  assert.match(tabSrc, /extractApiErrorMessage/);
-  assert.match(tabSrc, /classifyMaterialsError/);
-  assert.match(tabSrc, /refetch\(\)/);
+  assert.match(actionsSrc, /useNetworkStatus/);
+  assert.match(actionsSrc, /extractApiErrorMessage/);
+  assert.match(actionsSrc, /classifyMaterialsError/);
+  assert.match(actionsSrc, /refetch\(\)/);
+  assert.equal(actionsSrc.includes("as any"), false);
+
+  assert.match(tabSrc, /useMaterialsActions/);
+  assert.match(tabSrc, /refreshErrorBanner/);
+  assert.match(tabSrc, /removeClippedSubviews/);
+  assert.equal(/(#[0-9a-fA-F]{3,8}|rgba?\()/.test(tabSrc), false);
+  assert.equal(typesSrc.includes("fileUrl?: string"), false);
 
   assert.match(cardSrc, /canDeleteMaterialItem/);
+  assert.match(cardSrc, /material-card\.styles/);
+  assert.equal(cardSrc.includes("as any"), false);
+  assert.equal(cardSrc.split(/\r?\n/).length < 500, true);
+  assert.equal(/(#[0-9a-fA-F]{3,8}|rgba?\()/.test(cardStylesSrc), false);
+
+  assert.equal(fileActionsSrc.includes("as any"), false);
+  assert.equal(fileActionsSrc.includes("console.warn"), false);
+  assert.match(fileActionsSrc, /hashUrlForCacheKey/);
+  assert.match(fileActionsSrc, /isGoogleDriveOrDocsUrl/);
+  assert.match(fileActionsSrc, /allowFallback/);
+  assert.match(fileActionsSrc, /downloadRes\.status >= 200 &&[\s\S]*?downloadRes\.status < 300/);
+
+  assert.match(uploadHookSrc, /unsavedDriveIdsRef/);
+  assert.match(attachmentsSrc, /key=\{file\.id\}/);
+  assert.match(attachmentsSrc, /disabled=\{isBusy/);
+
+  assert.equal(filterTabsSrc.includes("officialCount"), false);
   assert.match(emptySrc, /!readOnly &&\s*onSwitchToStudentNotes/);
   assert.match(uploadModalSrc, /ModalKeyboardAvoidingView/);
+  assert.match(uploadModalSrc, /useModalStatusBar/);
+  assert.match(uploadModalSrc, /statusBarTranslucent/);
   assert.match(uploadModalSrc, /normalizeSafeMaterialUrl/);
   assert.match(uploadModalSrc, /navigationBarTranslucent=\{true\}/);
+  assert.match(uploadModalSrc, /\{isVisible \?[\s\S]*?<Toast/);
   assert.match(deleteModalSrc, /from "expo-status-bar"/);
+  assert.match(deleteModalSrc, /useModalStatusBar/);
   assert.match(deleteModalSrc, /navigationBarTranslucent=\{true\}/);
 });

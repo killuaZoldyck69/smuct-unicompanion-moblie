@@ -35,6 +35,9 @@ export function useMaterialUpload({
   const googleDrive = useGoogleDrive();
   const { isOffline } = useNetworkStatus();
   const submitInFlightRef = useRef(false);
+  const unsavedDriveIdsRef = useRef<Set<string>>(new Set());
+  const deleteFilesRef = useRef(googleDrive.deleteFiles);
+  deleteFilesRef.current = googleDrive.deleteFiles;
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -54,6 +57,14 @@ export function useMaterialUpload({
   const [tempLinkTitle, setTempLinkTitle] = useState("");
   const [linkUrlError, setLinkUrlError] = useState<string | null>(null);
 
+  const cleanupUnsavedDriveFiles = useCallback(() => {
+    const orphanIds = Array.from(unsavedDriveIdsRef.current);
+    unsavedDriveIdsRef.current.clear();
+    if (orphanIds.length > 0) {
+      void deleteFilesRef.current(orphanIds).catch(() => {});
+    }
+  }, []);
+
   useEffect(() => {
     if (isVisible) {
       setIsStudentNote(!canManage || initialTab === "STUDENT_NOTES");
@@ -66,19 +77,22 @@ export function useMaterialUpload({
       setTempLinkTitle("");
       setLinkUrlError(null);
       setUploadProgressText(null);
+    } else {
+      cleanupUnsavedDriveFiles();
     }
-  }, [isVisible, canManage, initialTab]);
+  }, [isVisible, canManage, initialTab, cleanupUnsavedDriveFiles]);
+
+  useEffect(() => {
+    return () => {
+      cleanupUnsavedDriveFiles();
+    };
+  }, [cleanupUnsavedDriveFiles]);
 
   const handleClose = useCallback(() => {
     if (isPending || isUploadingFiles) return;
-    const orphanIds = attachedFiles
-      .map((file) => file.driveFileId)
-      .filter((id): id is string => Boolean(id));
-    if (orphanIds.length > 0) {
-      void googleDrive.deleteFiles(orphanIds).catch(() => {});
-    }
+    cleanupUnsavedDriveFiles();
     onClose();
-  }, [attachedFiles, googleDrive, isPending, isUploadingFiles, onClose]);
+  }, [cleanupUnsavedDriveFiles, isPending, isUploadingFiles, onClose]);
 
   // Keep files local until the material is submitted.
   const handlePickFiles = async () => {
@@ -138,6 +152,7 @@ export function useMaterialUpload({
   const handleRemoveFile = (idx: number) => {
     const file = attachedFiles[idx];
     if (file?.driveFileId) {
+      unsavedDriveIdsRef.current.delete(file.driveFileId);
       googleDrive.deleteFiles([file.driveFileId]).catch((err) => {
         Toast.show({
           type: "error",
@@ -222,6 +237,12 @@ export function useMaterialUpload({
             },
           );
 
+          for (const uploadedItem of uploadedDrive) {
+            if (uploadedItem.id) {
+              unsavedDriveIdsRef.current.add(uploadedItem.id);
+            }
+          }
+
           const driveFilesById = new Map(
             filesNeedingUpload.map((file, idx) => [file.id, uploadedDrive[idx]]),
           );
@@ -287,6 +308,7 @@ export function useMaterialUpload({
         attachments: finalAttachments.length > 0 ? finalAttachments : undefined,
         links: links.length > 0 ? links : undefined,
       });
+      unsavedDriveIdsRef.current.clear();
     } catch (err: unknown) {
       if (!driveUploadCompleted) {
         Toast.show({

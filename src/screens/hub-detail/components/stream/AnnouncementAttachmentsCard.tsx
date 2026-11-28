@@ -2,6 +2,7 @@ import React from "react";
 import { Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { formatFileSize } from "@/utils/file-format";
+import { colors } from "@/theme/colors";
 import {
   BENTO_THEME,
   type StagedAnnouncementAttachment,
@@ -73,7 +74,10 @@ export function AnnouncementAttachmentsCard({
         <TouchableOpacity
           style={[
             styles.attachmentActionBtn,
-            { backgroundColor: "#f0fdf4", borderColor: "#bbf7d0" },
+            {
+              backgroundColor: colors.semantic.emerald.softTint,
+              borderColor: colors.semantic.emerald.mintBorder,
+            },
           ]}
           onPress={onPickFiles}
           disabled={
@@ -84,15 +88,32 @@ export function AnnouncementAttachmentsCard({
           activeOpacity={0.8}
         >
           <View
-            style={[styles.actionIconCircle, { backgroundColor: "#dcfce7" }]}
+            style={[
+              styles.actionIconCircle,
+              { backgroundColor: colors.semantic.emerald.soft },
+            ]}
           >
-            <Feather name="file-plus" size={15} color="#15803d" />
+            <Feather
+              name="file-plus"
+              size={15}
+              color={colors.semantic.emerald.darker}
+            />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.actionBtnTitle, { color: "#15803d" }]}>
+            <Text
+              style={[
+                styles.actionBtnTitle,
+                { color: colors.semantic.emerald.darker },
+              ]}
+            >
               Attach Files
             </Text>
-            <Text style={[styles.actionBtnSubtitle, { color: "#166534" }]}>
+            <Text
+              style={[
+                styles.actionBtnSubtitle,
+                { color: colors.semantic.emerald.darkText },
+              ]}
+            >
               PDF, PPT, Word, Images
             </Text>
           </View>
@@ -101,22 +122,43 @@ export function AnnouncementAttachmentsCard({
         <TouchableOpacity
           style={[
             styles.attachmentActionBtn,
-            { backgroundColor: "#eff6ff", borderColor: "#bfdbfe" },
-            linkUrl ? { borderColor: "#0284c7" } : null,
+            {
+              backgroundColor: colors.semantic.blue.tint,
+              borderColor: colors.semantic.blue.border,
+            },
+            linkUrl ? { borderColor: colors.semantic.sky.accent } : null,
           ]}
           onPress={onOpenLinkDrawer}
+          disabled={isUploadingFiles || isPending}
           activeOpacity={0.8}
         >
           <View
-            style={[styles.actionIconCircle, { backgroundColor: "#dbeafe" }]}
+            style={[
+              styles.actionIconCircle,
+              { backgroundColor: colors.semantic.blue.soft },
+            ]}
           >
-            <Feather name="link-2" size={15} color="#1d4ed8" />
+            <Feather
+              name="link-2"
+              size={15}
+              color={colors.semantic.blue.darker}
+            />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.actionBtnTitle, { color: "#1d4ed8" }]}>
+            <Text
+              style={[
+                styles.actionBtnTitle,
+                { color: colors.semantic.blue.darker },
+              ]}
+            >
               {linkUrl ? "Edit Link" : "Add Link"}
             </Text>
-            <Text style={[styles.actionBtnSubtitle, { color: "#1e40af" }]}>
+            <Text
+              style={[
+                styles.actionBtnSubtitle,
+                { color: colors.semantic.blue.deep },
+              ]}
+            >
               Drive, Slides, Web
             </Text>
           </View>
@@ -131,7 +173,7 @@ export function AnnouncementAttachmentsCard({
               onPress={onCancelLink}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Feather name="x" size={15} color="#64748b" />
+              <Feather name="x" size={15} color={colors.slate500} />
             </TouchableOpacity>
           </View>
 
@@ -139,13 +181,13 @@ export function AnnouncementAttachmentsCard({
             <Feather
               name="globe"
               size={13}
-              color="#64748b"
+              color={colors.slate500}
               style={{ marginRight: 8 }}
             />
             <TextInput
               style={styles.linkTextInput}
               placeholder="https://drive.google.com/... or web URL"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.slate400}
               value={tempLinkUrl}
               onChangeText={onChangeTempLinkUrl}
               autoCapitalize="none"
@@ -161,13 +203,13 @@ export function AnnouncementAttachmentsCard({
             <Feather
               name="type"
               size={13}
-              color="#64748b"
+              color={colors.slate500}
               style={{ marginRight: 8 }}
             />
             <TextInput
               style={styles.linkTextInput}
               placeholder="Title (e.g. Chapter 4 Slides, Syllabus)"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.slate400}
               value={tempLinkTitle}
               onChangeText={onChangeTempLinkTitle}
               returnKeyType="done"
@@ -198,11 +240,16 @@ export function AnnouncementAttachmentsCard({
       {linkUrl && !isLinkDrawerOpen ? (
         <View style={styles.attachedLinkPill}>
           <View style={styles.attachedLinkIconBox}>
-            <Feather name="link-2" size={14} color="#0284c7" />
+            <Feather
+              name="link-2"
+              size={14}
+              color={colors.semantic.sky.accent}
+            />
           </View>
           <TouchableOpacity
             style={{ flex: 1, marginRight: 8 }}
             onPress={onOpenLinkDrawer}
+            disabled={isUploadingFiles || isPending}
             activeOpacity={0.7}
           >
             <Text style={styles.attachedLinkTitle} numberOfLines={1}>
@@ -216,10 +263,11 @@ export function AnnouncementAttachmentsCard({
           </TouchableOpacity>
           <TouchableOpacity
             onPress={onRemoveLink}
+            disabled={isUploadingFiles || isPending}
             style={styles.removeChipBtn}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           >
-            <Feather name="x" size={13} color="#64748b" />
+            <Feather name="x" size={13} color={colors.slate500} />
           </TouchableOpacity>
         </View>
       ) : null}
@@ -227,12 +275,12 @@ export function AnnouncementAttachmentsCard({
       {attachments.length > 0 && (
         <View style={styles.filesGrid}>
           {attachments.map((file, idx) => (
-            <View key={idx} style={styles.fileCard}>
+            <View key={file.id} style={styles.fileCard}>
               <View style={styles.fileCardIcon}>
                 <Feather
                   name={file.type?.includes("image") ? "image" : "file-text"}
                   size={14}
-                  color="#0284c7"
+                  color={colors.semantic.sky.accent}
                 />
               </View>
               <View style={{ flex: 1, marginRight: 6 }}>
@@ -247,10 +295,11 @@ export function AnnouncementAttachmentsCard({
               </View>
               <TouchableOpacity
                 onPress={() => onRemoveAttachment(idx)}
+                disabled={isUploadingFiles || isPending}
                 style={styles.removeChipBtn}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
-                <Feather name="x" size={13} color="#64748b" />
+                <Feather name="x" size={13} color={colors.slate500} />
               </TouchableOpacity>
             </View>
           ))}
