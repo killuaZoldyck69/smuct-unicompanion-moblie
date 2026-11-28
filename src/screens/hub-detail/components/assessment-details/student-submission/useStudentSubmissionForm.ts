@@ -10,6 +10,7 @@ import {
 import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import type { UnsubmitAssessmentInput } from "@/services/hub-service";
 import {
   MAX_SUBMISSION_ATTACHMENTS,
   MAX_SUBMISSION_LINKS,
@@ -29,10 +30,11 @@ interface UseStudentSubmissionFormProps {
   isSubmitting: boolean;
   readOnly?: boolean;
   onSubmit: (payload: StudentSubmissionPayload) => void;
+  onSyncDraft?: (payload: UnsubmitAssessmentInput) => Promise<void>;
   courseTitle?: string;
 }
 
-function getGoogleDriveFileId(url: string): string | undefined {
+export function getGoogleDriveFileId(url: string): string | undefined {
   const pathMatch = url.match(/\/(?:file|document|spreadsheets|presentation)\/d\/([^/]+)/);
   if (pathMatch?.[1]) return pathMatch[1];
   try {
@@ -48,11 +50,13 @@ export function useStudentSubmissionForm({
   isSubmitting,
   readOnly = false,
   onSubmit,
+  onSyncDraft,
   courseTitle,
 }: UseStudentSubmissionFormProps) {
   const { isOffline } = useNetworkStatus();
-  const { ensureConnected, uploadFiles } = useGoogleDrive();
+  const { ensureConnected, uploadFiles, deleteFiles } = useGoogleDrive();
   const inFlightRef = useRef(false);
+  const removeLockRef = useRef(false);
 
   const isOfflineAssessment =
     assessment.submissionType === "HAND" ||
@@ -91,6 +95,7 @@ export function useStudentSubmissionForm({
   const [tempLinkTitle, setTempLinkTitle] = useState("");
   const [tempNoteText, setTempNoteText] = useState("");
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
+  const [removingFileIndex, setRemovingFileIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (mySub) {
@@ -174,17 +179,174 @@ export function useStudentSubmissionForm({
     }
   }, [files.length, readOnly]);
 
-  const handleRemoveFile = useCallback((idx: number) => {
-    setFiles((prev) => prev.filter((_, i) => i !== idx));
-  }, []);
+  const syncDraftChanges = useCallback(
+    async (
+      nextFiles: StagedSubmissionAttachment[],
+      nextLinks: SubmissionLink[],
+      nextNote: string,
+    ) => {
+      if (mySub?.status !== "UNSUBMITTED" || !onSyncDraft) return;
+      const remainingUploaded = nextFiles
+        .filter((file) => Boolean(file.url))
+        .map((file) => ({
+          name: file.name,
+          url: file.url!,
+          size: file.size,
+          type: file.type,
+        }));
+      const hasRemainingUploaded = remainingUploaded.length > 0;
+      const hasRemainingLinks = nextLinks.length > 0;
+      const trimmedNote = nextNote.trim();
+      const hasRemainingNote = Boolean(trimmedNote);
 
-  const handleRemoveLink = useCallback((idx: number) => {
-    setLinks((prev) => prev.filter((_, i) => i !== idx));
-  }, []);
+      if (!hasRemainingUploaded && !hasRemainingLinks && !hasRemainingNote) {
+        await onSyncDraft({ clearWork: true });
+        return;
+      }
 
-  const handleRemoveNote = useCallback(() => {
+      await onSyncDraft({
+        attachments: remainingUploaded,
+        links: nextLinks,
+        submittedUrl: hasRemainingLinks ? nextLinks[0].url : "",
+        content: hasRemainingNote ? trimmedNote : null,
+      });
+    },
+    [mySub?.status, onSyncDraft],
+  );
+
+  const handleRemoveFile = useCallback(
+    async (idx: number) => {
+      if (
+        readOnly ||
+        removeLockRef.current ||
+        isUploadingFiles ||
+        isSubmitting
+      ) {
+        return;
+      }
+
+      const target = files[idx];
+      if (!target) return;
+
+      const driveId =
+        target.driveFileId ||
+        (target.url ? getGoogleDriveFileId(target.url) : undefined);
+
+      if (driveId && isOffline) {
+        Toast.show({
+          type: "error",
+          text1: "No Internet Connection",
+          text2: "Reconnect to delete uploaded files from Google Drive.",
+        });
+        return;
+      }
+
+      removeLockRef.current = true;
+      setRemovingFileIndex(idx);
+      let driveDeleteError: string | null = null;
+      try {
+        if (driveId) {
+          try {
+            await deleteFiles([driveId]);
+          } catch (err: unknown) {
+            driveDeleteError = extractApiErrorMessage(
+              err,
+              "Could not delete file from Google Drive.",
+            );
+          }
+        }
+
+        const nextFiles = files.filter((_, i) => i !== idx);
+        setFiles(nextFiles);
+
+        if (mySub?.status === "UNSUBMITTED" && onSyncDraft) {
+          try {
+            await syncDraftChanges(nextFiles, links, noteContent);
+          } catch (syncErr: unknown) {
+            Toast.show({
+              type: "error",
+              text1: "Draft Sync Warning",
+              text2: extractApiErrorMessage(
+                syncErr,
+                "Removed locally, but could not sync submission draft.",
+              ),
+            });
+            return;
+          }
+        }
+
+        if (driveDeleteError) {
+          Toast.show({
+            type: "info",
+            text1: "Removed from submission",
+            text2: `${driveDeleteError} Please check your Google Drive if needed.`,
+          });
+        } else if (driveId) {
+          Toast.show({
+            type: "success",
+            text1: "File deleted from Google Drive",
+          });
+        } else {
+          Toast.show({
+            type: "info",
+            text1: "Attachment removed",
+          });
+        }
+      } finally {
+        removeLockRef.current = false;
+        setRemovingFileIndex(null);
+      }
+    },
+    [
+      readOnly,
+      isUploadingFiles,
+      isSubmitting,
+      files,
+      isOffline,
+      deleteFiles,
+      mySub?.status,
+      onSyncDraft,
+      syncDraftChanges,
+      links,
+      noteContent,
+    ],
+  );
+
+  const handleRemoveLink = useCallback(
+    async (idx: number) => {
+      if (readOnly) return;
+      const nextLinks = links.filter((_, i) => i !== idx);
+      setLinks(nextLinks);
+      if (mySub?.status === "UNSUBMITTED" && onSyncDraft) {
+        try {
+          await syncDraftChanges(files, nextLinks, noteContent);
+        } catch (err: unknown) {
+          Toast.show({
+            type: "error",
+            text1: "Draft Sync Warning",
+            text2: extractApiErrorMessage(err, "Could not update submission draft."),
+          });
+        }
+      }
+    },
+    [readOnly, links, mySub?.status, onSyncDraft, syncDraftChanges, files, noteContent],
+  );
+
+  const handleRemoveNote = useCallback(async () => {
+    if (readOnly) return;
     setNoteContent("");
-  }, []);
+    if (mySub?.status === "UNSUBMITTED" && onSyncDraft) {
+      try {
+        await syncDraftChanges(files, links, "");
+      } catch (err: unknown) {
+        Toast.show({
+          type: "error",
+          text1: "Draft Sync Warning",
+          text2: extractApiErrorMessage(err, "Could not update submission draft."),
+        });
+      }
+    }
+  }, [readOnly, mySub?.status, onSyncDraft, syncDraftChanges, files, links]);
 
   const handleSaveLink = useCallback(() => {
     if (links.length >= MAX_SUBMISSION_LINKS) {
@@ -442,6 +604,7 @@ export function useStudentSubmissionForm({
     tempNoteText,
     setTempNoteText,
     isUploadingFiles,
+    removingFileIndex,
     isOverdue,
     allowLate,
     isClosed,

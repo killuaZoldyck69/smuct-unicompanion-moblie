@@ -184,6 +184,14 @@ export interface SubmitAssessmentInput {
   isLate?: boolean;
 }
 
+export interface UnsubmitAssessmentInput {
+  clearWork?: boolean;
+  attachments?: AttachmentItem[] | null;
+  links?: { title?: string | null; url: string }[] | null;
+  submittedUrl?: string | null;
+  content?: string | null;
+}
+
 export interface CreateResourceInput {
   title: string;
   fileUrl?: string;

@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useMemo, useState, useCallback } from "react";
 import { View, ScrollView } from "react-native";
 
+import type { UnsubmitAssessmentInput } from "@/services/hub-service";
 import {
   AssessmentData,
   AssessmentTypeConfig,
@@ -10,6 +11,7 @@ import {
 import {
   SubmissionLink,
   useStudentSubmissionForm,
+  getGoogleDriveFileId,
   StudentHeroSummary,
   SubmissionStatusBanner,
   SubmissionClosedCard,
@@ -17,6 +19,7 @@ import {
   SubmissionOnlineContent,
   SubmissionOfflineCard,
   SubmissionBottomBar,
+  UnsubmitConfirmModal,
   styles,
 } from "./student-submission";
 
@@ -27,7 +30,11 @@ interface StudentSubmissionViewProps {
   isSubmitting: boolean;
   isUnsubmitting?: boolean;
   readOnly?: boolean;
-  onUnsubmit?: () => void;
+  onUnsubmit?: (options?: {
+    clearWork?: boolean;
+    deleteDriveFileIds?: string[];
+  }) => Promise<void> | void;
+  onSyncDraft?: (payload: UnsubmitAssessmentInput) => Promise<void>;
   onSubmit: (payload: {
     submittedUrl?: string;
     content?: string;
@@ -49,8 +56,12 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
     readOnly = false,
     onSubmit,
     onUnsubmit,
+    onSyncDraft,
     courseTitle,
   }) => {
+    const [confirmMode, setConfirmMode] = useState<"unsubmit" | "discard" | null>(
+      null,
+    );
     const isOfflineAssessment =
       assessment.submissionType === "HAND" || assessment.submissionType === "OFFLINE";
     const {
@@ -70,6 +81,7 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
       tempNoteText,
       setTempNoteText,
       isUploadingFiles,
+      removingFileIndex,
       isOverdue,
       isClosed,
       isLateActive,
@@ -88,11 +100,15 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
       isSubmitting,
       readOnly,
       onSubmit,
+      onSyncDraft,
       courseTitle,
     });
     const isUnsubmitted = mySub?.status === "UNSUBMITTED";
     const isGraded = Boolean(
       mySub && ((mySub.marks !== null && mySub.marks !== undefined) || mySub.status === "GRADED")
+    );
+    const isEditingLocked = Boolean(
+      readOnly || isGraded || isClosed || (mySub && !isUnsubmitted),
     );
     const canUnsubmit = Boolean(
       !readOnly &&
@@ -105,6 +121,45 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
       assessment.submissionType !== "OFFLINE" &&
       ["SUBMITTED", "LATE"].includes(mySub.status || ""),
     );
+    const canDiscardDraft = Boolean(
+      !readOnly && !isClosed && !isGraded && mySub && isUnsubmitted,
+    );
+
+    const uploadedDriveFileIds = useMemo(() => {
+      const ids = new Set<string>();
+      for (const file of files) {
+        const id =
+          file.driveFileId ||
+          (file.url ? getGoogleDriveFileId(file.url) : undefined);
+        if (id) ids.add(id);
+      }
+      if (Array.isArray(mySub?.attachments)) {
+        for (const att of mySub.attachments) {
+          const id = att?.url ? getGoogleDriveFileId(att.url) : undefined;
+          if (id) ids.add(id);
+        }
+      }
+      return Array.from(ids);
+    }, [files, mySub?.attachments]);
+
+    const handleUnsubmitToEdit = useCallback(async () => {
+      try {
+        await onUnsubmit?.({ clearWork: false });
+      } finally {
+        setConfirmMode(null);
+      }
+    }, [onUnsubmit]);
+
+    const handleUnsubmitAndDeleteAll = useCallback(async () => {
+      try {
+        await onUnsubmit?.({
+          clearWork: true,
+          deleteDriveFileIds: uploadedDriveFileIds,
+        });
+      } finally {
+        setConfirmMode(null);
+      }
+    }, [onUnsubmit, uploadedDriveFileIds]);
 
     return (
       <View style={styles.container}>
@@ -124,23 +179,21 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
             mySub={mySub}
             isClosed={isClosed}
             isLateActive={isLateActive}
+            isUnsubmitting={isUnsubmitting}
+            onDiscardDraft={
+              canDiscardDraft ? () => setConfirmMode("discard") : undefined
+            }
           />
 
           {isClosed && !mySub ? (
             <SubmissionClosedCard deadline={assessment.deadline} />
           ) : (
             <>
-              <View
-                pointerEvents={
-                  readOnly || isGraded || (mySub && (!isUnsubmitted || isClosed))
-                    ? "none"
-                    : "auto"
-                }
-              >
+              <View>
                 {!isOfflineAssessment && (
                   <SubmissionMethodRadio
                     method={submissionMethod}
-                    disabled={readOnly || isGraded || isClosed}
+                    disabled={isEditingLocked}
                     allowOnline={allowOnline}
                     allowOffline={allowOffline}
                     onSelect={setSubmissionMethod}
@@ -157,6 +210,8 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
                     tempLinkTitle={tempLinkTitle}
                     tempNoteText={tempNoteText}
                     isUploadingFiles={isUploadingFiles}
+                    isLocked={isEditingLocked}
+                    removingFileIndex={removingFileIndex}
                     onPickFiles={handlePickFiles}
                     onOpenDrawer={setActiveDrawer}
                     onOpenTextDrawer={handleOpenTextDrawer}
@@ -184,14 +239,28 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
             isClosed={isClosed}
             isLateActive={isLateActive}
             isSubmitDisabled={isSubmitDisabled}
-            isSubmitting={isSubmitting}
-            hasPreviousSubmission={Boolean(mySub && !isUnsubmitted)}
+            isSubmitting={isSubmitting || isUploadingFiles}
+            hasPreviousSubmission={Boolean(mySub)}
             canUnsubmit={canUnsubmit}
             isUnsubmitting={isUnsubmitting}
             onSubmit={handleFormSubmit}
-            onUnsubmit={onUnsubmit}
+            onUnsubmit={
+              onUnsubmit ? () => setConfirmMode("unsubmit") : undefined
+            }
           />
         )}
+
+        <UnsubmitConfirmModal
+          visible={confirmMode !== null}
+          mode={confirmMode ?? "unsubmit"}
+          driveFileCount={uploadedDriveFileIds.length}
+          isPending={isUnsubmitting}
+          onCancel={() => {
+            if (!isUnsubmitting) setConfirmMode(null);
+          }}
+          onUnsubmitToEdit={handleUnsubmitToEdit}
+          onUnsubmitAndDeleteAll={handleUnsubmitAndDeleteAll}
+        />
       </View>
     );
   }

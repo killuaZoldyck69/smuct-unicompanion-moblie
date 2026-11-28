@@ -22,7 +22,9 @@ import {
   useBulkGrade,
 } from "@/features/hubs/useHubs";
 import { useNetworkStatus } from "@/hooks/use-network-status";
+import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import type { UnsubmitAssessmentInput } from "@/services/hub-service";
 
 import {
   AssessmentDetailsModalProps,
@@ -77,7 +79,9 @@ function AssessmentDetailsContent({
   courseTitle,
 }: AssessmentDetailsContentProps) {
   const { isOffline } = useNetworkStatus();
+  const { deleteFiles } = useGoogleDrive();
   const actionInFlightRef = useRef(false);
+  const [isDeletingDriveFiles, setIsDeletingDriveFiles] = useState(false);
 
   const permissions = useMemo(
     () =>
@@ -147,19 +151,24 @@ function AssessmentDetailsContent({
     );
   }, [submissionsList, currentUserId]);
 
+  const activeSubmissions = useMemo(
+    () => submissionsList.filter((s) => s.status !== "UNSUBMITTED"),
+    [submissionsList],
+  );
+
   const eligibleStudentCount = useMemo(() => {
     const students = hubMembers.filter((m: { role?: string }) =>
       ["STUDENT", "CR"].includes(m.role || "")
     );
-    return students.length > 0 ? students.length : Math.max(submissionsList.length, 12);
-  }, [hubMembers, submissionsList.length]);
+    return students.length > 0 ? students.length : Math.max(activeSubmissions.length, 12);
+  }, [hubMembers, activeSubmissions.length]);
 
-  const totalSubmitted = submissionsList.length;
+  const totalSubmitted = activeSubmissions.length;
   const gradedCount = useMemo(() => {
-    return submissionsList.filter(
+    return activeSubmissions.filter(
       (s) => s.marks !== null && s.marks !== undefined
     ).length;
-  }, [submissionsList]);
+  }, [activeSubmissions]);
   const pendingCount = Math.max(0, eligibleStudentCount - totalSubmitted);
 
   const typeConfig = useMemo(() => {
@@ -310,29 +319,85 @@ function AssessmentDetailsContent({
     [effectiveCanSubmit, isOffline, submitMutation]
   );
 
-  const handleStudentUnsubmit = useCallback(() => {
-    if (!effectiveCanSubmit || actionInFlightRef.current) return;
-    if (isOffline) {
-      Toast.show({
-        type: "error",
-        text1: "No Internet Connection",
-        text2: "Reconnect before modifying your submission.",
-      });
-      return;
-    }
-    actionInFlightRef.current = true;
-    unsubmitMutation.mutate(undefined, {
-      onSuccess: () => Toast.show({ type: "success", text1: "Coursework unsubmitted" }),
-      onError: (err: unknown) => Toast.show({
-        type: "error",
-        text1: "Could not unsubmit coursework",
-        text2: extractApiErrorMessage(err, "Failed to unsubmit coursework."),
-      }),
-      onSettled: () => {
+  const handleStudentUnsubmit = useCallback(
+    async (options?: { clearWork?: boolean; deleteDriveFileIds?: string[] }) => {
+      if (!effectiveCanSubmit || actionInFlightRef.current) return;
+      if (isOffline) {
+        Toast.show({
+          type: "error",
+          text1: "No Internet Connection",
+          text2: "Reconnect before modifying your submission.",
+        });
+        return;
+      }
+
+      actionInFlightRef.current = true;
+      let driveDeleteError: string | null = null;
+      const shouldClearWork = Boolean(options?.clearWork);
+      const fileIdsToDelete = shouldClearWork
+        ? options?.deleteDriveFileIds ?? []
+        : [];
+
+      try {
+        if (fileIdsToDelete.length > 0) {
+          setIsDeletingDriveFiles(true);
+          try {
+            await deleteFiles(fileIdsToDelete);
+          } catch (err: unknown) {
+            driveDeleteError = extractApiErrorMessage(
+              err,
+              "Could not delete uploaded files from Google Drive.",
+            );
+          } finally {
+            setIsDeletingDriveFiles(false);
+          }
+        }
+
+        await unsubmitMutation.mutateAsync({ clearWork: shouldClearWork });
+
+        if (!shouldClearWork) {
+          Toast.show({
+            type: "success",
+            text1: "Coursework unsubmitted",
+            text2: "You can now edit or replace your work and resubmit.",
+          });
+        } else if (driveDeleteError) {
+          Toast.show({
+            type: "info",
+            text1: "Submission cleared",
+            text2: driveDeleteError,
+          });
+        } else if (fileIdsToDelete.length > 0) {
+          Toast.show({
+            type: "success",
+            text1: "Submission & Drive files deleted",
+          });
+        } else {
+          Toast.show({
+            type: "success",
+            text1: "Submission cleared",
+          });
+        }
+      } catch (err: unknown) {
+        Toast.show({
+          type: "error",
+          text1: "Could not unsubmit coursework",
+          text2: extractApiErrorMessage(err, "Failed to unsubmit coursework."),
+        });
+      } finally {
         actionInFlightRef.current = false;
-      },
-    });
-  }, [effectiveCanSubmit, isOffline, unsubmitMutation]);
+      }
+    },
+    [effectiveCanSubmit, isOffline, deleteFiles, unsubmitMutation],
+  );
+
+  const handleSyncSubmissionDraft = useCallback(
+    async (payload: UnsubmitAssessmentInput) => {
+      if (!effectiveCanSubmit || isOffline) return;
+      await unsubmitMutation.mutateAsync(payload);
+    },
+    [effectiveCanSubmit, isOffline, unsubmitMutation],
+  );
 
   return (
     <SafeAreaView style={styles.modalRoot} edges={["top", "bottom"]}>
@@ -439,7 +504,7 @@ function AssessmentDetailsContent({
             {/* ALL SUBMISSIONS UNDER STATS */}
             <View style={styles.submissionsSectionContainer}>
               <TeacherSubmissionsList
-                submissions={submissionsList}
+                submissions={activeSubmissions}
                 totalMarks={assessment.totalMarks}
                 isLoading={isLoadingSubmissions}
                 hubMembers={hubMembers}
@@ -474,7 +539,7 @@ function AssessmentDetailsContent({
               isVisible={isBulkGradingOpen}
               onClose={() => setIsBulkGradingOpen(false)}
               assessment={assessment}
-              submissions={submissionsList}
+              submissions={activeSubmissions}
               hubMembers={hubMembers}
               isOffline={isOfflineAssessment}
               isPending={bulkGradeMutation.isPending}
@@ -493,9 +558,10 @@ function AssessmentDetailsContent({
             mySub={mySub}
             readOnly={!effectiveCanSubmit}
             isSubmitting={submitMutation.isPending}
-            isUnsubmitting={unsubmitMutation.isPending}
+            isUnsubmitting={unsubmitMutation.isPending || isDeletingDriveFiles}
             onSubmit={handleStudentSubmit}
             onUnsubmit={handleStudentUnsubmit}
+            onSyncDraft={handleSyncSubmissionDraft}
             courseTitle={courseTitle}
           />
         </View>

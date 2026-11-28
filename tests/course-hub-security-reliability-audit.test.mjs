@@ -74,3 +74,32 @@ test("Google Drive backend OAuth relay, deep-link callback route, and persistent
   const callbackRouteSrc = readMobileFile("src/app/oauth/google-drive.tsx");
   assert.equal(callbackRouteSrc.includes("maybeCompleteAuthSession"), true);
 });
+
+test("Google Classroom coursework unsubmit, Google Drive deletion, and submitted file viewing stay wired", () => {
+  const onlineSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/student-submission/SubmissionOnlineContent.tsx",
+  );
+  assert.equal(onlineSrc.includes("openSafeUrl("), true);
+
+  const viewSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/StudentSubmissionView.tsx",
+  );
+  assert.equal(viewSrc.includes('pointerEvents='), false);
+  assert.equal(viewSrc.includes("UnsubmitConfirmModal"), true);
+
+  const formSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details/student-submission/useStudentSubmissionForm.ts",
+  );
+  assert.equal(formSrc.includes("deleteFiles(["), true);
+
+  const modalSrc = readMobileFile(
+    "src/screens/hub-detail/components/assessment-details-modal.tsx",
+  );
+  assert.equal(modalSrc.includes('s.status !== "UNSUBMITTED"'), true);
+  assert.equal(modalSrc.includes("deleteFiles("), true);
+
+  const cardSrc = readMobileFile(
+    "src/screens/hub-detail/components/classwork/ClassworkCard.tsx",
+  );
+  assert.equal(cardSrc.includes('mySub?.status === "UNSUBMITTED"'), true);
+});

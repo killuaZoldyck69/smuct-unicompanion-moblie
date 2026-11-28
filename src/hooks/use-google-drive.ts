@@ -355,13 +355,19 @@ export function useGoogleDrive() {
         );
       }
       if (fileIds.length === 0) return;
-      try {
-        const accessToken = await ensureValidAccessToken(appUserId);
-        await Promise.all(
-          fileIds.map((id) => deleteGoogleDriveFile(id, accessToken)),
-        );
-      } catch (err) {
-        console.warn("[GoogleDrive] Failed to delete files:", err);
+
+      const accessToken = await ensureValidAccessToken(appUserId);
+      const outcomes = await Promise.allSettled(
+        fileIds.map((id) => deleteGoogleDriveFile(id, accessToken)),
+      );
+      const firstRejected = outcomes.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      );
+      if (firstRejected) {
+        const reason = firstRejected.reason;
+        throw reason instanceof Error
+          ? reason
+          : new Error("Could not delete one or more Google Drive files.");
       }
     },
     [appUserId],

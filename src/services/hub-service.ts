@@ -19,6 +19,7 @@ import type {
   SubmitAssessmentInput,
   SubmitReviewInput,
   TermExamItem,
+  UnsubmitAssessmentInput,
   UpdateAssessmentInput,
   UpdateHubInput,
   WeeklyClassScheduleItem,
@@ -43,6 +44,7 @@ export type {
   SubmitAssessmentInput,
   SubmitReviewInput,
   TermExamItem,
+  UnsubmitAssessmentInput,
   UpdateAssessmentInput,
   UpdateHubInput,
   WeeklyClassScheduleItem,
@@ -305,10 +307,11 @@ export const submitAssessment = async (
 export const unsubmitAssessment = async (
   hubId: string,
   assessmentId: string,
+  payload?: UnsubmitAssessmentInput,
 ) => {
   const res = await api.patch(
     `/hubs/${hubId}/assessments/${assessmentId}/unsubmit`,
-    undefined,
+    payload ?? {},
     { timeout: HUB_API_TIMEOUT_MS },
   );
   return res.data?.data;

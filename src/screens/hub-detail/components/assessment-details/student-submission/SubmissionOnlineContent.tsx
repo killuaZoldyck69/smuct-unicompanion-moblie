@@ -7,9 +7,10 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
 
 import { AssessmentAttachment } from "../types";
-import { formatFileSize } from "../utils";
+import { formatFileSize, openSafeUrl } from "../utils";
 import { SubmissionLink, ActiveDrawerType, StagedSubmissionAttachment } from "./types";
 import { styles } from "./styles";
 
@@ -23,6 +24,8 @@ interface SubmissionOnlineContentProps {
   tempLinkTitle: string;
   tempNoteText: string;
   isUploadingFiles: boolean;
+  isLocked?: boolean;
+  removingFileIndex?: number | null;
   onPickFiles: () => void;
   onOpenDrawer: (type: ActiveDrawerType) => void;
   onOpenTextDrawer: () => void;
@@ -46,6 +49,8 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
     tempLinkTitle,
     tempNoteText,
     isUploadingFiles,
+    isLocked = false,
+    removingFileIndex = null,
     onPickFiles,
     onOpenDrawer,
     onOpenTextDrawer,
@@ -58,67 +63,83 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
     onRemoveLink,
     onRemoveNote,
   }) => {
+    const handleOpenSubmittedFile = (file: AssessmentAttachment | StagedSubmissionAttachment) => {
+      if (file.url) {
+        openSafeUrl(file.url);
+        return;
+      }
+      Toast.show({
+        type: "info",
+        text1: "Pending Upload",
+        text2: "Tap Submit to upload this file to Google Drive first.",
+      });
+    };
+
     return (
       <View style={styles.addSubmissionSection}>
-        <Text style={styles.sectionHeading}>Add your submission</Text>
+        <Text style={styles.sectionHeading}>
+          {isLocked ? "Your Submitted Work" : "Add your submission"}
+        </Text>
 
-        {/* 3 Action Tab Buttons */}
-        <View style={styles.actionButtonsRow}>
-          {/* Button 1: Upload Files */}
-          <TouchableOpacity
-            style={styles.actionTabBtn}
-            activeOpacity={0.8}
-            onPress={onPickFiles}
-            disabled={isUploadingFiles}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel="Upload Files"
-          >
-            {isUploadingFiles ? (
-              <ActivityIndicator size="small" color="#2563eb" style={{ marginRight: 6 }} />
-            ) : (
-              <Feather name="upload-cloud" size={16} color="#2563eb" style={{ marginRight: 6 }} />
-            )}
-            <Text style={styles.actionTabBtnText}>
-              {isUploadingFiles ? "Uploading..." : "Upload Files"}
-            </Text>
-          </TouchableOpacity>
+        {/* 3 Action Tab Buttons (editable Draft mode only) */}
+        {!isLocked && (
+          <View style={styles.actionButtonsRow}>
+            {/* Button 1: Upload Files */}
+            <TouchableOpacity
+              style={styles.actionTabBtn}
+              activeOpacity={0.8}
+              onPress={onPickFiles}
+              disabled={isUploadingFiles || removingFileIndex !== null}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Upload Files"
+            >
+              {isUploadingFiles ? (
+                <ActivityIndicator size="small" color="#2563eb" style={{ marginRight: 6 }} />
+              ) : (
+                <Feather name="upload-cloud" size={16} color="#2563eb" style={{ marginRight: 6 }} />
+              )}
+              <Text style={styles.actionTabBtnText}>
+                {isUploadingFiles ? "Uploading..." : "Upload Files"}
+              </Text>
+            </TouchableOpacity>
 
-          {/* Button 2: Add Link */}
-          <TouchableOpacity
-            style={[
-              styles.actionTabBtn,
-              activeDrawer === "LINK" && styles.actionTabBtnActive,
-            ]}
-            activeOpacity={0.8}
-            onPress={() => onOpenDrawer(activeDrawer === "LINK" ? null : "LINK")}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel="Add Link"
-          >
-            <Feather name="link-2" size={16} color="#2563eb" style={{ marginRight: 6 }} />
-            <Text style={styles.actionTabBtnText}>Add Link</Text>
-          </TouchableOpacity>
+            {/* Button 2: Add Link */}
+            <TouchableOpacity
+              style={[
+                styles.actionTabBtn,
+                activeDrawer === "LINK" && styles.actionTabBtnActive,
+              ]}
+              activeOpacity={0.8}
+              onPress={() => onOpenDrawer(activeDrawer === "LINK" ? null : "LINK")}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Add Link"
+            >
+              <Feather name="link-2" size={16} color="#2563eb" style={{ marginRight: 6 }} />
+              <Text style={styles.actionTabBtnText}>Add Link</Text>
+            </TouchableOpacity>
 
-          {/* Button 3: Add Text */}
-          <TouchableOpacity
-            style={[
-              styles.actionTabBtn,
-              activeDrawer === "TEXT" && styles.actionTabBtnActive,
-            ]}
-            activeOpacity={0.8}
-            onPress={onOpenTextDrawer}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel="Add Text Note"
-          >
-            <Feather name="file-text" size={16} color="#2563eb" style={{ marginRight: 6 }} />
-            <Text style={styles.actionTabBtnText}>Add Text</Text>
-          </TouchableOpacity>
-        </View>
+            {/* Button 3: Add Text */}
+            <TouchableOpacity
+              style={[
+                styles.actionTabBtn,
+                activeDrawer === "TEXT" && styles.actionTabBtnActive,
+              ]}
+              activeOpacity={0.8}
+              onPress={onOpenTextDrawer}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Add Text Note"
+            >
+              <Feather name="file-text" size={16} color="#2563eb" style={{ marginRight: 6 }} />
+              <Text style={styles.actionTabBtnText}>Add Text</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Inline Link Drawer */}
-        {activeDrawer === "LINK" && (
+        {!isLocked && activeDrawer === "LINK" && (
           <View style={styles.drawerCard}>
             <Text style={styles.drawerTitle}>Attach Web / Drive Link</Text>
             <TextInput
@@ -160,7 +181,7 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
         )}
 
         {/* Inline Text Drawer */}
-        {activeDrawer === "TEXT" && (
+        {!isLocked && activeDrawer === "TEXT" && (
           <View style={styles.drawerCard}>
             <Text style={styles.drawerTitle}>Submission Notes / Text</Text>
             <TextInput
@@ -189,85 +210,191 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
         )}
 
         {/* Uploaded Files List */}
-        {files.map((file, idx) => (
-          <View key={`file-${idx}-${file.name}`} style={styles.itemCard}>
-            <View style={styles.fileIconBox}>
-              <Feather name="file-text" size={18} color="#2563eb" />
+        {files.map((file, idx) => {
+          const isRemovingThis = removingFileIndex === idx;
+          const metaParts: string[] = [];
+          if (file.size) metaParts.push(formatFileSize(file.size));
+          metaParts.push(file.url ? "Tap to open" : "Pending upload");
+
+          return (
+            <View key={`file-${idx}-${file.name}`} style={styles.itemCard}>
+              <TouchableOpacity
+                style={styles.itemMainTapArea}
+                activeOpacity={0.7}
+                onPress={() => handleOpenSubmittedFile(file)}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  file.url ? `Open submitted file ${file.name}` : `Pending file ${file.name}`
+                }
+              >
+                <View style={styles.fileIconBox}>
+                  <Feather name="file-text" size={18} color="#2563eb" />
+                </View>
+                <View style={styles.fileInfoCol}>
+                  <Text style={styles.fileNameText} numberOfLines={1}>
+                    {file.name}
+                  </Text>
+                  <Text style={styles.fileSizeText} numberOfLines={1}>
+                    {metaParts.join(" • ")}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              {isLocked ? (
+                file.url ? (
+                  <TouchableOpacity
+                    style={styles.viewWorkPill}
+                    onPress={() => openSafeUrl(file.url)}
+                    activeOpacity={0.75}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${file.name}`}
+                  >
+                    <Text style={styles.viewWorkPillText}>View</Text>
+                    <Feather name="external-link" size={12} color="#2563eb" />
+                  </TouchableOpacity>
+                ) : null
+              ) : (
+                <View style={styles.itemActionsRow}>
+                  {file.url ? (
+                    <TouchableOpacity
+                      style={styles.viewIconBtn}
+                      onPress={() => openSafeUrl(file.url)}
+                      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open file ${file.name}`}
+                    >
+                      <Feather name="external-link" size={15} color="#2563eb" />
+                    </TouchableOpacity>
+                  ) : null}
+
+                  <TouchableOpacity
+                    style={styles.removeBtn}
+                    onPress={() => onRemoveFile(idx)}
+                    disabled={removingFileIndex !== null || isUploadingFiles}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove file ${file.name}`}
+                  >
+                    {isRemovingThis ? (
+                      <ActivityIndicator size="small" color="#64748b" />
+                    ) : (
+                      <Feather name="x" size={16} color="#64748b" />
+                    )}
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
-            <View style={styles.fileInfoCol}>
-              <Text style={styles.fileNameText} numberOfLines={1}>
-                {file.name}
-              </Text>
-              {file.size ? (
-                <Text style={styles.fileSizeText}>
-                  {formatFileSize(file.size)}
-                </Text>
-              ) : null}
-            </View>
-            <TouchableOpacity
-              style={styles.removeBtn}
-              onPress={() => onRemoveFile(idx)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel={`Remove file ${file.name}`}
-            >
-              <Feather name="x" size={16} color="#64748b" />
-            </TouchableOpacity>
-          </View>
-        ))}
+          );
+        })}
 
         {/* Attached Links List */}
         {links.map((link, idx) => (
           <View key={`link-${idx}-${link.url}`} style={styles.itemCard}>
-            <View style={styles.fileIconBox}>
-              <Feather name="link-2" size={18} color="#2563eb" />
-            </View>
-            <View style={styles.fileInfoCol}>
-              <Text style={styles.fileNameText} numberOfLines={1}>
-                {link.title || link.url}
-              </Text>
-              <Text style={styles.fileSizeText} numberOfLines={1}>
-                {link.url}
-              </Text>
-            </View>
             <TouchableOpacity
-              style={styles.removeBtn}
-              onPress={() => onRemoveLink(idx)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={styles.itemMainTapArea}
+              activeOpacity={0.7}
+              onPress={() => openSafeUrl(link.url)}
               accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Remove link"
+              accessibilityRole="link"
+              accessibilityLabel={`Open link ${link.title || link.url}`}
             >
-              <Feather name="x" size={16} color="#64748b" />
+              <View style={styles.fileIconBox}>
+                <Feather name="link-2" size={18} color="#2563eb" />
+              </View>
+              <View style={styles.fileInfoCol}>
+                <Text style={styles.fileNameText} numberOfLines={1}>
+                  {link.title || link.url}
+                </Text>
+                <Text style={styles.fileSizeText} numberOfLines={1}>
+                  {link.url}
+                </Text>
+              </View>
             </TouchableOpacity>
+
+            {isLocked ? (
+              <TouchableOpacity
+                style={styles.viewWorkPill}
+                onPress={() => openSafeUrl(link.url)}
+                activeOpacity={0.75}
+                accessible={true}
+                accessibilityRole="link"
+                accessibilityLabel={`Open ${link.title || link.url}`}
+              >
+                <Text style={styles.viewWorkPillText}>Open</Text>
+                <Feather name="external-link" size={12} color="#2563eb" />
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.itemActionsRow}>
+                <TouchableOpacity
+                  style={styles.viewIconBtn}
+                  onPress={() => openSafeUrl(link.url)}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                  accessible={true}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Open link ${link.title || link.url}`}
+                >
+                  <Feather name="external-link" size={15} color="#2563eb" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.removeBtn}
+                  onPress={() => onRemoveLink(idx)}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove link"
+                >
+                  <Feather name="x" size={16} color="#64748b" />
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         ))}
 
         {/* Attached Note Preview */}
         {noteContent ? (
           <View style={styles.itemCard}>
-            <View style={styles.fileIconBox}>
-              <Feather name="edit-3" size={18} color="#2563eb" />
-            </View>
-            <View style={styles.fileInfoCol}>
-              <Text style={styles.fileNameText} numberOfLines={1}>
-                Text Submission Note
-              </Text>
-              <Text style={styles.fileSizeText} numberOfLines={2}>
-                {noteContent}
-              </Text>
-            </View>
             <TouchableOpacity
-              style={styles.removeBtn}
-              onPress={onRemoveNote}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Remove submission note"
+              style={styles.itemMainTapArea}
+              activeOpacity={isLocked ? 1 : 0.7}
+              disabled={isLocked}
+              onPress={onOpenTextDrawer}
+              accessible={!isLocked}
+              accessibilityRole={isLocked ? "none" : "button"}
+              accessibilityLabel="Edit submission note"
             >
-              <Feather name="x" size={16} color="#64748b" />
+              <View style={styles.fileIconBox}>
+                <Feather name="edit-3" size={18} color="#2563eb" />
+              </View>
+              <View style={styles.fileInfoCol}>
+                <Text style={styles.fileNameText} numberOfLines={1}>
+                  Text Submission Note
+                </Text>
+                <Text
+                  style={styles.fileSizeText}
+                  numberOfLines={isLocked ? undefined : 2}
+                >
+                  {noteContent}
+                </Text>
+              </View>
             </TouchableOpacity>
+
+            {!isLocked && (
+              <TouchableOpacity
+                style={styles.removeBtn}
+                onPress={onRemoveNote}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Remove submission note"
+              >
+                <Feather name="x" size={16} color="#64748b" />
+              </TouchableOpacity>
+            )}
           </View>
         ) : null}
 

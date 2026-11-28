@@ -104,19 +104,25 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
       );
     }, [item.mySubmission, item.submissions, currentUserId]);
 
-    const isSubmitted = !!mySub;
+    const isUnsubmitted = mySub?.status === "UNSUBMITTED";
+    const isSubmitted = Boolean(mySub && !isUnsubmitted);
     const isGraded = mySub?.marks !== null && mySub?.marks !== undefined;
 
     const submittedCount = useMemo(() => {
       if (item.submissionStats?.total !== undefined) return item.submissionStats.total;
-      return Array.isArray(item.submissions) ? item.submissions.length : 0;
+      return Array.isArray(item.submissions)
+        ? item.submissions.filter((s: any) => s.status !== "UNSUBMITTED").length
+        : 0;
     }, [item.submissionStats, item.submissions]);
 
     const gradedCount = useMemo(() => {
       if (item.submissionStats?.graded !== undefined) return item.submissionStats.graded;
       if (Array.isArray(item.submissions)) {
         return item.submissions.filter(
-          (s: any) => s.marks !== null && s.marks !== undefined
+          (s: any) =>
+            s.status !== "UNSUBMITTED" &&
+            s.marks !== null &&
+            s.marks !== undefined
         ).length;
       }
       return 0;
@@ -276,6 +282,21 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
                     ]}
                   >
                     {mySub?.isLate ? "Submitted (Late)" : "Submitted"}
+                  </Text>
+                </View>
+              )}
+              {isUnsubmitted && !isGraded && (
+                <View style={[styles.statusBadge, styles.statusBadgeLate]}>
+                  <Feather
+                    name="edit-3"
+                    size={10}
+                    color={colors.semantic.amber.darkText}
+                    style={{ marginRight: 3.5 }}
+                  />
+                  <Text
+                    style={[styles.statusBadgeText, styles.statusBadgeLateText]}
+                  >
+                    Draft
                   </Text>
                 </View>
               )}

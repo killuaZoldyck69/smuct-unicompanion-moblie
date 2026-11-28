@@ -25,7 +25,9 @@ const buildRowFromSubmission = (
   isOffline: boolean,
 ): BulkStudentRowItem => {
   const hasSubmitted = Boolean(
-    sub && (sub.submittedUrl || sub.attachments?.length || sub.content),
+    sub &&
+      sub.status !== "UNSUBMITTED" &&
+      (sub.submittedUrl || sub.attachments?.length || sub.content),
   );
   return {
     studentId,

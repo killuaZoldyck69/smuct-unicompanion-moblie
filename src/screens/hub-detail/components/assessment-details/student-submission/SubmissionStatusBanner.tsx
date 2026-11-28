@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text } from "react-native";
+import { View, Text, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
 import { AssessmentData, AssessmentSubmission } from "../types";
@@ -11,10 +11,19 @@ interface SubmissionStatusBannerProps {
   mySub?: AssessmentSubmission;
   isClosed: boolean;
   isLateActive: boolean;
+  isUnsubmitting?: boolean;
+  onDiscardDraft?: () => void;
 }
 
 export const SubmissionStatusBanner: React.FC<SubmissionStatusBannerProps> = React.memo(
-  ({ assessment, mySub, isClosed, isLateActive }) => {
+  ({
+    assessment,
+    mySub,
+    isClosed,
+    isLateActive,
+    isUnsubmitting = false,
+    onDiscardDraft,
+  }) => {
     const isGraded = mySub?.marks !== null && mySub?.marks !== undefined;
     const isOffline = assessment.submissionType === "HAND" || assessment.submissionType === "OFFLINE";
 
@@ -35,9 +44,27 @@ export const SubmissionStatusBanner: React.FC<SubmissionStatusBannerProps> = Rea
         {/* SUBMISSION RECEIPT STATUS (IF PENDING GRADE) */}
         {mySub && mySub.status === "UNSUBMITTED" && (
           <View style={styles.mySubmissionCard}>
-            <View style={styles.subStatusBadge}>
-              <Feather name="edit-3" size={14} color="#b45309" style={{ marginRight: 6 }} />
-              <Text style={[styles.subStatusBadgeText, { color: "#b45309" }]}>Draft · Submit again before the deadline</Text>
+            <View style={styles.draftHeaderRow}>
+              <View style={styles.subStatusBadge}>
+                <Feather name="edit-3" size={14} color="#b45309" style={{ marginRight: 6 }} />
+                <Text style={[styles.subStatusBadgeText, { color: "#b45309" }]}>
+                  Draft • Submit again before the deadline
+                </Text>
+              </View>
+              {onDiscardDraft ? (
+                <TouchableOpacity
+                  style={styles.discardDraftBtn}
+                  onPress={onDiscardDraft}
+                  disabled={isUnsubmitting}
+                  activeOpacity={0.75}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Discard submission draft"
+                >
+                  <Feather name="trash-2" size={12} color="#b91c1c" />
+                  <Text style={styles.discardDraftBtnText}>Discard Draft</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
         )}

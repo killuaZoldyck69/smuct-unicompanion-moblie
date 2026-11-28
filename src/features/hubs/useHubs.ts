@@ -57,6 +57,7 @@ import type {
   EditReviewInput,
   SubmitAssessmentInput,
   SubmitReviewInput,
+  UnsubmitAssessmentInput,
   UpdateAssessmentInput,
   UpdateHubInput,
 } from "./types";
@@ -314,7 +315,8 @@ export const useSubmitAssessment = (hubId: string, assessmentId: string) => {
 export const useUnsubmitAssessment = (hubId: string, assessmentId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => unsubmitAssessment(hubId, assessmentId),
+    mutationFn: (payload?: UnsubmitAssessmentInput) =>
+      unsubmitAssessment(hubId, assessmentId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
       queryClient.invalidateQueries({
