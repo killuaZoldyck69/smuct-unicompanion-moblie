@@ -173,7 +173,11 @@ export interface CreateAssessmentInput {
   links?: LinkItem[];
 }
 
-export type UpdateAssessmentInput = Partial<CreateAssessmentInput>;
+export type UpdateAssessmentInput = Partial<
+  Omit<CreateAssessmentInput, "description">
+> & {
+  description?: string | null;
+};
 
 export interface SubmitAssessmentInput {
   submittedUrl?: string;

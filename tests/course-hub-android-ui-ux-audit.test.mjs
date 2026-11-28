@@ -54,7 +54,9 @@ test("Pastel contrast and compact width safety hold across CourseCard, Submissio
   assert.match(analytics, /tabular-nums/);
   assert.match(analytics, /android_ripple=/);
 
-  const classworkCard = readMobileFile("src/screens/hub-detail/components/classwork/ClassworkCard.tsx");
+  const classworkCard =
+    readMobileFile("src/screens/hub-detail/components/classwork/ClassworkCard.tsx") +
+    readMobileFile("src/screens/hub-detail/components/classwork/classwork-card.styles.ts");
   assert.match(classworkCard, /borderRadius:\s*18/);
   assert.match(classworkCard, /colors\.semantic\.emerald\.darkText/);
   assert.match(classworkCard, /colors\.semantic\.sky\.deep/);

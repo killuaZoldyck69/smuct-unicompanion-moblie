@@ -8,9 +8,15 @@ export interface AttachmentItem {
   localUri?: string;
   size?: number;
   type?: string;
-  publicId?: string;
   driveFileId?: string;
   mimeType?: string;
+}
+
+export interface UploadedCourseworkAttachment {
+  name: string;
+  url: string;
+  size?: number;
+  type?: string;
 }
 
 export interface LinkItem {
@@ -35,7 +41,7 @@ export interface CreateCourseworkPayload {
   totalMarks: number;
   deadline: string;
   allowLateSubmission?: boolean;
-  attachments?: AttachmentItem[];
+  attachments?: UploadedCourseworkAttachment[];
   links?: LinkItem[];
 }
 

@@ -9,6 +9,7 @@ import {
 import { Feather } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import Toast from "react-native-toast-message";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { AttachmentItem, LinkItem } from "./types";
 import { BENTO, fontFamily } from "./constants";
 import { formatFileSize, getFileIcon } from "./utils";
@@ -26,7 +27,6 @@ interface Props {
   onAddLink: (link: LinkItem) => void;
   onRemoveLink: (idx: number) => void;
   isUploading: boolean;
-  setIsUploading: (val: boolean) => void;
 }
 
 export const CourseworkAttachmentsSection: React.FC<Props> = ({
@@ -37,7 +37,6 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
   onAddLink,
   onRemoveLink,
   isUploading,
-  setIsUploading: _setIsUploading,
 }) => {
   const [isLinkDrawerOpen, setIsLinkDrawerOpen] = useState(false);
   const [tempLinkUrl, setTempLinkUrl] = useState("");
@@ -75,11 +74,11 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
 
       onAddAttachments(newItems);
       Toast.show({ type: "success", text1: "Files Attached" });
-    } catch (err: any) {
+    } catch (err: unknown) {
       Toast.show({
         type: "error",
         text1: "File Selection Error",
-        text2: err.message || "Failed to select attached files.",
+        text2: extractApiErrorMessage(err, "Failed to select attached files."),
       });
     }
   };
@@ -145,6 +144,9 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
           onPress={handlePickFiles}
           disabled={isUploading || attachments.length >= MAX_CLASSWORK_ATTACHMENTS}
           activeOpacity={0.8}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Attach coursework files"
         >
           <View style={[styles.actionIconCircle, { backgroundColor: "#dcfce7" }]}>
             <Feather name="file-plus" size={15} color={BENTO.mintText} />
@@ -169,6 +171,11 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
           onPress={() => setIsLinkDrawerOpen((prev) => !prev)}
           disabled={isUploading}
           activeOpacity={0.8}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isLinkDrawerOpen ? "Close link drawer" : "Add resource link"
+          }
         >
           <View style={[styles.actionIconCircle, { backgroundColor: "#dbeafe" }]}>
             <Feather name="link-2" size={15} color={BENTO.blueText} />
@@ -192,6 +199,9 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
             <TouchableOpacity
               onPress={() => setIsLinkDrawerOpen(false)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Close resource link drawer"
             >
               <Feather name="x" size={15} color={BENTO.slate} />
             </TouchableOpacity>
@@ -225,6 +235,9 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
             <TouchableOpacity
               style={styles.linkDrawerCancelBtn}
               onPress={() => setIsLinkDrawerOpen(false)}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel adding link"
             >
               <Text style={styles.linkDrawerCancelText}>Cancel</Text>
             </TouchableOpacity>
@@ -235,6 +248,9 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
               ]}
               disabled={!tempLinkUrl.trim()}
               onPress={handleSaveLink}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Attach link"
             >
               <Text style={styles.linkDrawerDoneText}>Attach Link</Text>
             </TouchableOpacity>
@@ -246,7 +262,10 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
       {attachments.length > 0 && (
         <View style={styles.filesGrid}>
           {attachments.map((file, idx) => (
-            <View key={idx} style={styles.fileCard}>
+            <View
+              key={file.id || file.url || file.localUri || `att-${idx}`}
+              style={styles.fileCard}
+            >
               <View style={styles.fileCardIcon}>
                 <Feather
                   name={getFileIcon(file.type, file.name)}
@@ -269,6 +288,9 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
                 disabled={isUploading}
                 style={[styles.removeChipBtn, isUploading && { opacity: 0.4 }]}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove attached file ${file.name}`}
               >
                 <Feather name="x" size={13} color={BENTO.slate} />
               </TouchableOpacity>
@@ -281,7 +303,7 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
       {links.length > 0 && (
         <View style={styles.linksGrid}>
           {links.map((item, idx) => (
-            <View key={idx} style={styles.linkCard}>
+            <View key={`${item.url}-${idx}`} style={styles.linkCard}>
               <View style={styles.linkCardIcon}>
                 <Feather name="link-2" size={14} color={BENTO.blueText} />
               </View>
@@ -298,6 +320,9 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
                 disabled={isUploading}
                 style={[styles.removeChipBtn, isUploading && { opacity: 0.4 }]}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove link ${item.title || item.url}`}
               >
                 <Feather name="x" size={13} color={BENTO.slate} />
               </TouchableOpacity>

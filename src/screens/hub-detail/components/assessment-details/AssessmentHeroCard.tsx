@@ -2,17 +2,16 @@ import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
+import { fontFamily, titleFontFamily } from "@/theme/typography";
 import { AssessmentData, AssessmentTypeConfig } from "./types";
 import { formatDueDate, formatFileSize, openSafeUrl } from "./utils";
 import { formatDateTime12h } from "@/utils/date-formatter";
 import { RichNoticeText } from "@/screens/notices/components/rich-notice-text";
-import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 interface AssessmentHeroCardProps {
   assessment: AssessmentData;
   typeConfig: AssessmentTypeConfig;
-  statusLabel?: string;
-  isOverdue?: boolean;
 }
 
 export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
@@ -82,13 +81,13 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
                 <Feather
                   name={isHand ? "clipboard" : "globe"}
                   size={12}
-                  color={isHand ? "#b45309" : "#0284c7"}
+                  color={isHand ? colors.semantic.amber.deep : colors.semantic.sky.accent}
                   style={{ marginRight: 4 }}
                 />
                 <Text
                   style={[
                     styles.methodBadgeText,
-                    { color: isHand ? "#b45309" : "#0284c7" },
+                    { color: isHand ? colors.semantic.amber.deep : colors.semantic.sky.accent },
                   ]}
                 >
                   {isHand ? "In-Hand" : "Online"}
@@ -107,13 +106,13 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
                 <Feather
                   name={assessment.allowLateSubmission ? "clock" : "lock"}
                   size={10}
-                  color={assessment.allowLateSubmission ? "#0d9488" : "#64748b"}
+                  color={assessment.allowLateSubmission ? colors.semantic.teal.solid : colors.slate500}
                   style={{ marginRight: 3 }}
                 />
                 <Text
                   style={[
                     styles.policyBadgeText,
-                    { color: assessment.allowLateSubmission ? "#0d9488" : "#64748b" },
+                    { color: assessment.allowLateSubmission ? colors.semantic.teal.solid : colors.slate500 },
                   ]}
                 >
                   {assessment.allowLateSubmission ? "Late OK" : "Strict"}
@@ -127,7 +126,7 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
                 <Feather
                   name="clock"
                   size={11}
-                  color="#64748b"
+                  color={colors.slate500}
                   style={{ marginRight: 4 }}
                 />
                 <Text style={styles.publishedDateText}>
@@ -162,7 +161,7 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
               <Feather
                 name="file-text"
                 size={12}
-                color="#475569"
+                color={colors.slate600}
                 style={{ marginRight: 5 }}
               />
               <Text style={styles.instructionsHeading}>Instructions</Text>
@@ -181,7 +180,7 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
               <Feather
                 name="paperclip"
                 size={12}
-                color="#475569"
+                color={colors.slate600}
                 style={{ marginRight: 5 }}
               />
               <Text style={styles.resourcesHeadingText}>
@@ -202,7 +201,7 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
                   accessibilityLabel={`Download ${att.name}`}
                 >
                   <View style={styles.resourceItemIcon}>
-                    <Feather name="file-text" size={15} color="#2563eb" />
+                    <Feather name="file-text" size={15} color={colors.semantic.blue.accent} />
                   </View>
                   <View style={styles.resourceItemDetails}>
                     <Text style={styles.resourceItemName} numberOfLines={1}>
@@ -214,7 +213,7 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
                       </Text>
                     ) : null}
                   </View>
-                  <Feather name="download" size={14} color="#64748b" />
+                  <Feather name="download" size={14} color={colors.slate500} />
                 </TouchableOpacity>
               ))}
 
@@ -231,7 +230,7 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
                   accessibilityLabel={`Open link ${lnk.title || lnk.url}`}
                 >
                   <View style={styles.resourceItemIcon}>
-                    <Feather name="link-2" size={15} color="#2563eb" />
+                    <Feather name="link-2" size={15} color={colors.semantic.blue.accent} />
                   </View>
                   <View style={styles.resourceItemDetails}>
                     <Text style={styles.resourceItemName} numberOfLines={1}>
@@ -241,7 +240,7 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
                       {lnk.url}
                     </Text>
                   </View>
-                  <Feather name="external-link" size={14} color="#64748b" />
+                  <Feather name="external-link" size={14} color={colors.slate500} />
                 </TouchableOpacity>
               ))}
           </View>
@@ -253,12 +252,12 @@ export const AssessmentHeroCard: React.FC<AssessmentHeroCardProps> = React.memo(
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
-    shadowColor: "#0f172a",
+    borderColor: colors.navyAlpha06,
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 10,
@@ -290,12 +289,12 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "500",
-    color: "#64748b",
+    color: colors.slate500,
   },
   editedLabelText: {
     fontFamily,
     fontSize: 10.5,
-    color: "#94a3b8",
+    color: colors.slate400,
     fontStyle: "italic",
     fontWeight: "500",
   },
@@ -325,10 +324,10 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
   },
   methodBadgePillOnline: {
-    backgroundColor: "#f0f9ff",
+    backgroundColor: colors.semantic.sky.tint,
   },
   methodBadgePillHand: {
-    backgroundColor: "#fef3c7",
+    backgroundColor: colors.semantic.amber.soft,
   },
   methodBadgeText: {
     fontFamily,
@@ -343,14 +342,14 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
   },
   policyBadgePillStrict: {
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
   },
   policyBadgePillLate: {
-    backgroundColor: "#f0fdfa",
+    backgroundColor: colors.semantic.teal.tint,
     borderWidth: 1,
-    borderColor: "#99f6e4",
+    borderColor: colors.semantic.teal.alpha18,
   },
   policyBadgeText: {
     fontFamily,
@@ -361,7 +360,7 @@ const styles = StyleSheet.create({
     fontFamily: titleFontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: -0.3,
     marginBottom: 8,
   },
@@ -374,26 +373,26 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12.5,
     fontWeight: "600",
-    color: "#64748b",
+    color: colors.slate500,
   },
   metaValueText: {
     fontFamily,
     fontSize: 12.5,
     fontWeight: "700",
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   metaDivider: {
     fontFamily,
     fontSize: 12.5,
     fontWeight: "600",
-    color: "#cbd5e1",
+    color: colors.slate300,
   },
   instructionsContainer: {
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.04)",
+    borderColor: colors.navyAlpha05,
     marginBottom: 10,
   },
   instructionsHeader: {
@@ -405,20 +404,20 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#334155",
+    color: colors.slate700,
   },
   instructionsBody: {
     fontFamily,
     fontSize: 12.5,
-    color: "#475569",
+    color: colors.slate600,
     lineHeight: 18,
   },
   resourcesBox: {
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.04)",
+    borderColor: colors.navyAlpha05,
   },
   resourcesHeadingRow: {
     flexDirection: "row",
@@ -429,24 +428,24 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#334155",
+    color: colors.slate700,
   },
   resourceItemPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     marginBottom: 6,
   },
   resourceItemIcon: {
     width: 28,
     height: 28,
     borderRadius: 7,
-    backgroundColor: "#eff6ff",
+    backgroundColor: colors.semantic.blue.tint,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 8,
@@ -458,11 +457,11 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12.5,
     fontWeight: "600",
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   resourceItemMeta: {
     fontFamily,
     fontSize: 10.5,
-    color: "#64748b",
+    color: colors.slate500,
   },
 });

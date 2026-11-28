@@ -5,6 +5,12 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { BENTO, DEADLINE_PRESETS, fontFamily } from "./constants";
 import { toDateTimeLocalString } from "./utils";
 
+interface WebInputChangeEvent {
+  target?: {
+    value?: string;
+  };
+}
+
 interface Props {
   deadline: Date;
   onChangeDeadline: (date: Date) => void;
@@ -30,15 +36,17 @@ export const CourseworkDeadlineSection: React.FC<Props> = ({
     setShowNativePicker(true);
   };
 
-  const handleNativeDateChange = (event: any, selectedDate?: any) => {
-    if (event?.type === "dismissed") {
+  const handleNativeDateChange = (
+    eventType: "set" | "dismissed",
+    selectedDate?: Date,
+  ) => {
+    if (eventType === "dismissed") {
       setShowNativePicker(false);
       return;
     }
 
-    if (selectedDate) {
-      const currentDate = new Date(selectedDate);
-      onChangeDeadline(currentDate);
+    if (selectedDate && !Number.isNaN(selectedDate.getTime())) {
+      onChangeDeadline(new Date(selectedDate));
 
       if (Platform.OS === "android" && nativePickerMode === "date") {
         setNativePickerMode("time");
@@ -91,9 +99,13 @@ export const CourseworkDeadlineSection: React.FC<Props> = ({
           createElement("input", {
             type: "datetime-local",
             value: toDateTimeLocalString(deadline),
-            onChange: (e: any) => {
-              if (e?.target?.value) {
-                onChangeDeadline(new Date(e.target.value));
+            onChange: (e: WebInputChangeEvent) => {
+              const rawValue = e?.target?.value;
+              if (rawValue) {
+                const parsed = new Date(rawValue);
+                if (!Number.isNaN(parsed.getTime())) {
+                  onChangeDeadline(parsed);
+                }
               }
             },
             style: {
@@ -119,6 +131,9 @@ export const CourseworkDeadlineSection: React.FC<Props> = ({
             onPress={() => applyPreset(p.days)}
             style={styles.presetChip}
             activeOpacity={0.7}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={`Set deadline preset ${p.label}`}
           >
             <Text style={styles.presetChipText}>{p.label}</Text>
           </TouchableOpacity>
@@ -131,7 +146,7 @@ export const CourseworkDeadlineSection: React.FC<Props> = ({
           value={deadline}
           mode={Platform.OS === "ios" ? "datetime" : nativePickerMode}
           display="default"
-          onValueChange={(_event, date) => handleNativeDateChange({ type: "set" }, date)}
+          onValueChange={(_event, date) => handleNativeDateChange("set", date)}
           onDismiss={() => setShowNativePicker(false)}
         />
       )}

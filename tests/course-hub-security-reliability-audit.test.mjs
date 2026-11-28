@@ -309,14 +309,16 @@ test("Classwork create/edit/submission/unsubmit enforce safe Google Drive delete
     "src/screens/hub-detail/components/edit-coursework-modal.tsx",
   ]) {
     const src = readMobileFile(relPath);
-    assert.equal(src.includes("deleteFiles"), true, `Expected deleteFiles in ${relPath}`);
-    assert.equal(src.includes("orphanIds"), true, `Expected cancel orphan cleanup in ${relPath}`);
-    assert.equal(
-      src.includes("target?.driveFileId"),
-      true,
-      `Expected driveFileId cleanup on attachment remove in ${relPath}`,
-    );
+    assert.equal(src.includes("useCourseworkForm"), true, `Expected useCourseworkForm in ${relPath}`);
   }
+
+  const courseworkFormSrc = readMobileFile(
+    "src/screens/hub-detail/components/create-coursework/useCourseworkForm.ts",
+  );
+  assert.equal(courseworkFormSrc.includes("unsavedDriveIdsRef"), true);
+  assert.equal(courseworkFormSrc.includes("deleteFiles"), true);
+  assert.equal(courseworkFormSrc.includes("orphanIds"), true);
+  assert.equal(courseworkFormSrc.includes("target?.driveFileId"), true);
 
   const attachmentsSectionSrc = readMobileFile(
     "src/screens/hub-detail/components/create-coursework/CourseworkAttachmentsSection.tsx",

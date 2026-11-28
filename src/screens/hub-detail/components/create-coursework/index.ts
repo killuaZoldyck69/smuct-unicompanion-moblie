@@ -12,3 +12,4 @@ export * from "./CourseworkLateSubmissionToggle";
 export * from "./CourseworkAttachmentsSection";
 export * from "./CourseworkInstructionsInput";
 export * from "./CourseworkSubmitBar";
+export * from "./useCourseworkForm";

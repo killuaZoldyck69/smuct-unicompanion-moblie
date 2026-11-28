@@ -13,6 +13,8 @@ import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { toastConfig } from "@/components/ui/toast-config";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
 
 import {
   useAssessmentSubmissions,
@@ -33,6 +35,7 @@ import {
   AssessmentData,
   AssessmentAttachment,
 } from "./assessment-details/types";
+import type { BulkHubMember } from "./assessment-details/bulk-grading/types";
 import { getAssessmentTypeConfig } from "./assessment-details/utils";
 import { AssessmentHeroCard } from "./assessment-details/AssessmentHeroCard";
 import { SubmissionsAnalyticsCard } from "./assessment-details/SubmissionsAnalyticsCard";
@@ -55,7 +58,7 @@ interface AssessmentDetailsContentProps {
   isArchived?: boolean;
   myRole?: string;
   currentUserId?: string;
-  hubMembers?: { userId?: string; id?: string; role?: string }[];
+  hubMembers?: BulkHubMember[];
   onEdit?: (item: AssessmentData) => void;
   onDelete?: (assessmentId: string) => void;
   courseTitle?: string;
@@ -162,10 +165,10 @@ function AssessmentDetailsContent({
   );
 
   const eligibleStudentCount = useMemo(() => {
-    const students = hubMembers.filter((m: { role?: string }) =>
+    const students = hubMembers.filter((m) =>
       ["STUDENT", "CR"].includes(m.role || "")
     );
-    return students.length > 0 ? students.length : Math.max(activeSubmissions.length, 12);
+    return students.length > 0 ? students.length : activeSubmissions.length;
   }, [hubMembers, activeSubmissions.length]);
 
   const totalSubmitted = activeSubmissions.length;
@@ -179,22 +182,6 @@ function AssessmentDetailsContent({
   const typeConfig = useMemo(() => {
     return getAssessmentTypeConfig(assessment.type);
   }, [assessment.type]);
-
-  const isOverdue = useMemo(() => {
-    return Boolean(
-      assessment.deadline && new Date().getTime() > new Date(assessment.deadline).getTime()
-    );
-  }, [assessment.deadline]);
-
-  const statusLabel = useMemo(() => {
-    if (assessment.status) {
-      return (
-        assessment.status.charAt(0).toUpperCase() +
-        assessment.status.slice(1).toLowerCase()
-      );
-    }
-    return isOverdue ? "Closed" : "Published";
-  }, [assessment.status, isOverdue]);
 
   const appBarTitle = useMemo(() => {
     if (!permissions.canViewAllSubmissions) return "Submit Classwork";
@@ -406,7 +393,11 @@ function AssessmentDetailsContent({
   );
 
   return (
-    <SafeAreaView style={styles.modalRoot} edges={["top", "bottom"]}>
+    <SafeAreaView
+      style={styles.modalRoot}
+      edges={["top", "bottom"]}
+      accessibilityViewIsModal={true}
+    >
       {/* TOP APP BAR */}
       <View style={styles.appBar}>
         <TouchableOpacity
@@ -418,7 +409,7 @@ function AssessmentDetailsContent({
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Feather name="arrow-left" size={22} color="#0f172a" />
+          <Feather name="arrow-left" size={22} color={colors.navyInk} />
         </TouchableOpacity>
 
         <Text style={styles.appBarTitle} numberOfLines={1} accessibilityRole="header">
@@ -460,7 +451,7 @@ function AssessmentDetailsContent({
                 accessibilityRole="button"
                 accessibilityLabel="Edit classwork"
               >
-                <Feather name="edit-2" size={15} color="#64748b" />
+                <Feather name="edit-2" size={15} color={colors.slate500} />
               </TouchableOpacity>
             )}
 
@@ -473,7 +464,7 @@ function AssessmentDetailsContent({
                 accessibilityRole="button"
                 accessibilityLabel="Delete classwork"
               >
-                <Feather name="trash-2" size={15} color="#ef4444" />
+                <Feather name="trash-2" size={15} color={colors.semantic.red.solid} />
               </TouchableOpacity>
             )}
           </View>
@@ -490,8 +481,6 @@ function AssessmentDetailsContent({
             <AssessmentHeroCard
               assessment={assessment}
               typeConfig={typeConfig}
-              statusLabel={statusLabel}
-              isOverdue={isOverdue}
             />
 
             <SubmissionsAnalyticsCard
@@ -586,6 +575,7 @@ export default function AssessmentDetailsModal(
 ) {
   const { isVisible, onClose, assessment } = props;
   const insets = useSafeAreaInsets();
+  useModalStatusBar(isVisible, "dark-content", "dark-content");
 
   return (
     <Modal
@@ -596,7 +586,7 @@ export default function AssessmentDetailsModal(
       navigationBarTranslucent={true}
       onRequestClose={onClose}
     >
-      <ExpoStatusBar style="dark" />
+      {isVisible && <ExpoStatusBar style="dark" />}
       {assessment ? <AssessmentDetailsContent {...props} assessment={assessment} /> : null}
       {isVisible && (
         <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
@@ -608,7 +598,7 @@ export default function AssessmentDetailsModal(
 const styles = StyleSheet.create({
   modalRoot: {
     flex: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
   },
   appBar: {
     flexDirection: "row",
@@ -616,8 +606,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(15, 23, 42, 0.06)",
-    backgroundColor: "#ffffff",
+    borderBottomColor: colors.navyAlpha06,
+    backgroundColor: colors.white,
   },
   backBtn: {
     padding: 6,
@@ -627,7 +617,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     flex: 1,
   },
   headerActionsRow: {
@@ -639,30 +629,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 9999,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
   },
   modeTogglePillActive: {
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.navyInk,
   },
   modeToggleText: {
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
   },
   modeToggleTextActive: {
-    color: "#ffffff",
+    color: colors.white,
   },
   iconBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     alignItems: "center",
     justifyContent: "center",
   },
   deleteBtn: {
-    backgroundColor: "#fef2f2",
+    backgroundColor: colors.semantic.red.tint,
   },
   scrollContent: {
     padding: 18,

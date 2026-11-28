@@ -1,6 +1,14 @@
 import { Feather } from "@expo/vector-icons";
+import type { ImageSource } from "expo-image";
+import type { BulkHubMember } from "./bulk-grading/types";
 
-export type AssessmentTypeEnum = "ASSIGNMENT" | "QUIZ" | "CT" | "PRESENTATION" | "EXAM" | string;
+export type AssessmentTypeEnum =
+  | "ASSIGNMENT"
+  | "QUIZ"
+  | "CT"
+  | "PRESENTATION"
+  | "EXAM"
+  | string;
 
 export interface AssessmentAttachment {
   name: string;
@@ -20,16 +28,17 @@ export interface AssessmentSubmission {
   studentId: string;
   student?: {
     id: string;
+    userId?: string;
     name: string;
     avatar?: string;
     image?: string;
     studentId?: string;
     studentProfile?: {
-      studentId?: string;
-      roll?: string;
-      regNo?: string;
-      department?: string;
-    };
+      studentId?: string | null;
+      roll?: string | null;
+      regNo?: string | null;
+      department?: string | null;
+    } | null;
   };
   submittedUrl?: string;
   content?: string;
@@ -78,7 +87,7 @@ export interface AssessmentData {
 export interface AssessmentTypeConfig {
   label: string;
   icon: keyof typeof Feather.glyphMap;
-  assetIcon?: any;
+  assetIcon?: ImageSource;
   badgeBg: string;
   badgeText: string;
   iconBg: string;
@@ -103,7 +112,7 @@ export interface AssessmentDetailsModalProps {
   canSubmit?: boolean;
   isTeacher?: boolean;
   currentUserId?: string;
-  hubMembers?: any[];
+  hubMembers?: BulkHubMember[];
   onEdit?: (item: AssessmentData) => void;
   onDelete?: (assessmentId: string) => void;
   courseTitle?: string;

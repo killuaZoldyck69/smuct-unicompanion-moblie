@@ -1,8 +1,13 @@
-import { AssessmentData, AssessmentTypeConfig } from "../assessment-details/types";
+import type { CourseHubDetails } from "@/features/hubs/types";
+import {
+  AssessmentData,
+  AssessmentSubmission,
+  AssessmentTypeConfig,
+} from "../assessment-details/types";
 
 export interface ClassworkTabProps {
   hubId: string;
-  hubDetails?: any;
+  hubDetails?: CourseHubDetails | null;
   canManage: boolean;
   canSubmit?: boolean;
   isTeacher?: boolean;
@@ -28,4 +33,4 @@ export interface SubmissionTypeInfo {
   icon: "clipboard" | "globe";
 }
 
-export type { AssessmentData, AssessmentTypeConfig };
+export type { AssessmentData, AssessmentSubmission, AssessmentTypeConfig };

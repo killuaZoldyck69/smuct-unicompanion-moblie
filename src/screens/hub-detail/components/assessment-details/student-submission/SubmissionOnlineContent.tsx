@@ -401,7 +401,7 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
         {/* Helper Information */}
         <View style={styles.helperTextContainer}>
           <Text style={styles.helperText}>
-            You can upload files of any type with no file count or size limit.
+            You can attach up to 10 files per submission.
           </Text>
           <Text style={styles.helperText}>
             Uploaded files are shared via an unlisted Google Drive link so your instructor can view them.

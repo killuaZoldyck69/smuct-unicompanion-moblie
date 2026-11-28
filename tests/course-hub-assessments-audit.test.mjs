@@ -208,3 +208,93 @@ test("Mobile Classwork files satisfy Sub-cycle 5 contracts, dead cleanup, and al
   assert.equal(MAX_SUBMISSION_LINKS, 10);
   assert.equal(MAX_BULK_GRADE_ENTRIES, 300);
 });
+
+test("Batch 5 mobile hardening: dead code removed, UI/UX sync & safety, O(N+M) submission links, and zero any casts", () => {
+  const rootDir = path.resolve(import.meta.dirname, "..");
+  const readMob = (relPath) => fs.readFileSync(path.join(rootDir, relPath), "utf8");
+
+  // Dead component & legacy publicId removed
+  assert.equal(
+    fs.existsSync(
+      path.join(
+        rootDir,
+        "src/screens/hub-detail/components/assessment-details/AssessmentResourcesSection.tsx",
+      ),
+    ),
+    false,
+  );
+  assert.equal(
+    readMob("src/screens/hub-detail/components/create-coursework/types.ts").includes("publicId"),
+    false,
+  );
+
+  // Bogus Math.max(..., 12) fallback removed & contradictory helper copy fixed
+  const detailsModalSrc = readMob("src/screens/hub-detail/components/assessment-details-modal.tsx");
+  assert.equal(detailsModalSrc.includes("Math.max(activeSubmissions.length, 12)"), false);
+  const onlineContentSrc = readMob(
+    "src/screens/hub-detail/components/assessment-details/student-submission/SubmissionOnlineContent.tsx",
+  );
+  assert.equal(onlineContentSrc.includes("no file count or size limit"), false);
+
+  // TeacherSubmissionsList renders all deduplicated links, uses Map lookups and parseDateSafe
+  const teacherListSrc = readMob(
+    "src/screens/hub-detail/components/assessment-details/TeacherSubmissionsList.tsx",
+  );
+  assert.ok(teacherListSrc.includes("buildDeduplicatedLinks("));
+  assert.ok(teacherListSrc.includes("new Map<string,"));
+  assert.ok(teacherListSrc.includes("parseDateSafe("));
+
+  // useModalStatusBar enforced across all Batch 5 modals
+  for (const modalPath of [
+    "src/screens/hub-detail/components/assessment-details-modal.tsx",
+    "src/screens/hub-detail/components/create-coursework-modal.tsx",
+    "src/screens/hub-detail/components/edit-coursework-modal.tsx",
+    "src/screens/hub-detail/components/classwork/DeleteCourseworkModal.tsx",
+    "src/screens/hub-detail/components/assessment-details/student-submission/UnsubmitConfirmModal.tsx",
+  ]) {
+    assert.ok(
+      readMob(modalPath).includes("useModalStatusBar"),
+      `Expected useModalStatusBar in ${modalPath}`,
+    );
+  }
+
+  // ClassworkTab refresh banner, Android-only removeClippedSubviews, zero unsafe cast
+  const classworkTabSrc = readMob("src/screens/hub-detail/tabs/ClassworkTab.tsx");
+  assert.ok(classworkTabSrc.includes("refreshErrorBanner"));
+  assert.ok(classworkTabSrc.includes('removeClippedSubviews={Platform.OS === "android"}'));
+  assert.equal(classworkTabSrc.includes("as unknown"), false);
+
+  // Student submission form guards OFFLINE double-submit & rolls back draft removals on error
+  const submissionFormSrc = readMob(
+    "src/screens/hub-detail/components/assessment-details/student-submission/useStudentSubmissionForm.ts",
+  );
+  assert.ok(submissionFormSrc.includes("setLinks(previousLinks)"));
+  assert.ok(submissionFormSrc.includes("setNoteContent(previousNote)"));
+  const offlineStart = submissionFormSrc.indexOf('submissionMethod === "OFFLINE"');
+  assert.notEqual(offlineStart, -1);
+  assert.ok(
+    submissionFormSrc.slice(offlineStart, offlineStart + 300).includes("inFlightRef.current = true"),
+  );
+
+  // Zero explicit any casts across tightened Batch 5 modules
+  for (const relPath of [
+    "src/screens/hub-detail/tabs/ClassworkTab.tsx",
+    "src/screens/hub-detail/components/classwork/types.ts",
+    "src/screens/hub-detail/components/classwork/utils.ts",
+    "src/screens/hub-detail/components/classwork/ClassworkCard.tsx",
+    "src/screens/hub-detail/components/create-coursework-modal.tsx",
+    "src/screens/hub-detail/components/edit-coursework-modal.tsx",
+    "src/screens/hub-detail/components/create-coursework/useCourseworkForm.ts",
+    "src/screens/hub-detail/components/create-coursework/CourseworkAttachmentsSection.tsx",
+    "src/screens/hub-detail/components/create-coursework/CourseworkDeadlineSection.tsx",
+    "src/screens/hub-detail/components/assessment-details/types.ts",
+    "src/screens/hub-detail/components/assessment-details/utils.ts",
+    "src/screens/hub-detail/components/assessment-details/TeacherSubmissionsList.tsx",
+    "src/screens/hub-detail/components/assessment-details/AssessmentHeroCard.tsx",
+    "src/screens/hub-detail/components/assessment-details/student-submission/useStudentSubmissionForm.ts",
+  ]) {
+    const src = readMob(relPath);
+    assert.equal(src.includes(": any"), false, `${relPath} must not contain : any`);
+    assert.equal(src.includes("as any"), false, `${relPath} must not contain as any`);
+  }
+});

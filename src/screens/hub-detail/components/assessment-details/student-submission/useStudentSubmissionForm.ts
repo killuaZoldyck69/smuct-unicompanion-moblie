@@ -129,9 +129,14 @@ export function useStudentSubmissionForm({
         setFiles([]);
       }
 
-      const subLinks = (mySub as AssessmentSubmission & { links?: SubmissionLink[] }).links;
+      const subLinks = mySub.links;
       if (Array.isArray(subLinks) && subLinks.length > 0) {
-        setLinks(subLinks);
+        setLinks(
+          subLinks.map((lnk) => ({
+            title: lnk.title || lnk.url,
+            url: lnk.url,
+          })),
+        );
       } else if (mySub.submittedUrl) {
         setLinks([{ title: "Submitted Link", url: mySub.submittedUrl }]);
       } else {
@@ -152,7 +157,7 @@ export function useStudentSubmissionForm({
   }, [assessment.id, mySub, allowOffline, allowOnline]);
 
   const handlePickFiles = useCallback(async () => {
-    if (readOnly) return;
+    if (readOnly || isUploadingFiles || isSubmitting) return;
     try {
       const res = await DocumentPicker.getDocumentAsync({
         multiple: true,
@@ -190,7 +195,7 @@ export function useStudentSubmissionForm({
         text2: extractApiErrorMessage(err, "Failed to select file"),
       });
     }
-  }, [files.length, readOnly]);
+    }, [files.length, isSubmitting, isUploadingFiles, readOnly]);
 
   const syncDraftChanges = useCallback(
     async (
@@ -327,39 +332,63 @@ export function useStudentSubmissionForm({
 
   const handleRemoveLink = useCallback(
     async (idx: number) => {
-      if (readOnly) return;
+      if (readOnly || isUploadingFiles || isSubmitting) return;
+      const previousLinks = links;
       const nextLinks = links.filter((_, i) => i !== idx);
       setLinks(nextLinks);
       if (mySub?.status === "UNSUBMITTED" && onSyncDraft) {
         try {
           await syncDraftChanges(files, nextLinks, noteContent);
         } catch (err: unknown) {
+          setLinks(previousLinks);
           Toast.show({
             type: "error",
-            text1: "Draft Sync Warning",
+            text1: "Draft Sync Failed",
             text2: extractApiErrorMessage(err, "Could not update submission draft."),
           });
         }
       }
     },
-    [readOnly, links, mySub?.status, onSyncDraft, syncDraftChanges, files, noteContent],
+    [
+      readOnly,
+      isUploadingFiles,
+      isSubmitting,
+      links,
+      mySub?.status,
+      onSyncDraft,
+      syncDraftChanges,
+      files,
+      noteContent,
+    ],
   );
 
   const handleRemoveNote = useCallback(async () => {
-    if (readOnly) return;
+    if (readOnly || isUploadingFiles || isSubmitting) return;
+    const previousNote = noteContent;
     setNoteContent("");
     if (mySub?.status === "UNSUBMITTED" && onSyncDraft) {
       try {
         await syncDraftChanges(files, links, "");
       } catch (err: unknown) {
+        setNoteContent(previousNote);
         Toast.show({
           type: "error",
-          text1: "Draft Sync Warning",
+          text1: "Draft Sync Failed",
           text2: extractApiErrorMessage(err, "Could not update submission draft."),
         });
       }
     }
-  }, [readOnly, mySub?.status, onSyncDraft, syncDraftChanges, files, links]);
+  }, [
+    readOnly,
+    isUploadingFiles,
+    isSubmitting,
+    noteContent,
+    mySub?.status,
+    onSyncDraft,
+    syncDraftChanges,
+    files,
+    links,
+  ]);
 
   const handleSaveLink = useCallback(() => {
     if (links.length >= MAX_SUBMISSION_LINKS) {
@@ -464,6 +493,7 @@ export function useStudentSubmissionForm({
     const isLate = isOverdue;
 
     if (submissionMethod === "OFFLINE") {
+      inFlightRef.current = true;
       try {
         await onSubmit({
           status: "HAND_SUBMISSION",
@@ -471,6 +501,8 @@ export function useStudentSubmissionForm({
         });
       } catch {
         // Error toast already surfaced by handleStudentSubmit.
+      } finally {
+        inFlightRef.current = false;
       }
       return;
     }

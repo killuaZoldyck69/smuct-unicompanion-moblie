@@ -1,8 +1,11 @@
 import { Linking } from "react-native";
 import Toast from "react-native-toast-message";
 import { AssessmentTypeConfig } from "./types";
+import { normalizeSafeClassworkUrl } from "../classwork/classwork-logic";
 
-export const parseDateSafe = (dateInput?: any): Date | null => {
+export type SafeDateInput = Date | string | number | null | undefined;
+
+export const parseDateSafe = (dateInput?: SafeDateInput): Date | null => {
   if (!dateInput) return null;
   if (dateInput instanceof Date) {
     return isNaN(dateInput.getTime()) ? null : dateInput;
@@ -40,7 +43,7 @@ export const parseDateSafe = (dateInput?: any): Date | null => {
   return null;
 };
 
-export const formatDueDate = (dateString?: any): string => {
+export const formatDueDate = (dateString?: SafeDateInput): string => {
   const d = parseDateSafe(dateString);
   if (!d) return "No deadline";
   try {
@@ -119,8 +122,6 @@ export const getAssessmentTypeConfig = (type?: string): AssessmentTypeConfig => 
     iconBorder: "#FCE7F3",
   };
 };
-
-import { normalizeSafeClassworkUrl } from "../classwork/classwork-logic";
 
 export const isValidHttpUrl = (str: string): boolean => {
   return Boolean(normalizeSafeClassworkUrl(str));

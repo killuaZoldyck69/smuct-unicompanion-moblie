@@ -10,20 +10,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
+import { fontFamily } from "@/theme/typography";
 import { AssessmentData } from "./types";
 import { getAssessmentTypeConfig, formatDueDate } from "./utils";
-import { fontFamily } from "@/theme/typography";
-
-const BENTO = {
-  card: "#ffffff",
-  navy: "#0f172a",
-  slate: "#64748b",
-  border: "rgba(15, 23, 42, 0.08)",
-  redSoft: "#fef2f2",
-  redBorder: "#fee2e2",
-  redPrimary: "#dc2626",
-  canvas: "#f8fafc",
-};
 
 interface Props {
   isVisible: boolean;
@@ -43,6 +34,7 @@ export function DeleteCourseworkModal({
   willDeleteFromDrive = false,
 }: Props) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(isVisible, "light-content", "dark-content");
   const typeConfig = assessment ? getAssessmentTypeConfig(assessment.type) : null;
 
   return (
@@ -56,7 +48,7 @@ export function DeleteCourseworkModal({
       statusBarTranslucent={true}
       navigationBarTranslucent={true}
     >
-      <ExpoStatusBar style="light" />
+      {isVisible && <ExpoStatusBar style="light" />}
       <View
         style={[
           styles.overlay,
@@ -79,7 +71,11 @@ export function DeleteCourseworkModal({
           {/* Top Decorative Alert Icon */}
           <View style={styles.iconCircle}>
             <View style={styles.iconInnerCircle}>
-              <Feather name="trash-2" size={22} color={BENTO.redPrimary} />
+              <Feather
+                name="trash-2"
+                size={22}
+                color={colors.semantic.red.accent}
+              />
             </View>
           </View>
 
@@ -125,7 +121,7 @@ export function DeleteCourseworkModal({
                 <Feather
                   name="calendar"
                   size={11.5}
-                  color={BENTO.slate}
+                  color={colors.slate500}
                   style={{ marginRight: 4 }}
                 />
                 <Text style={styles.dueText}>
@@ -150,10 +146,7 @@ export function DeleteCourseworkModal({
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[
-                styles.deleteBtn,
-                isPending && { opacity: 0.75 },
-              ]}
+              style={[styles.deleteBtn, isPending && { opacity: 0.75 }]}
               onPress={onConfirm}
               disabled={isPending}
               activeOpacity={0.85}
@@ -162,13 +155,13 @@ export function DeleteCourseworkModal({
               accessibilityLabel="Confirm delete coursework"
             >
               {isPending ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={colors.white} />
               ) : (
                 <>
                   <Feather
                     name="trash-2"
                     size={14}
-                    color="#ffffff"
+                    color={colors.white}
                     style={{ marginRight: 6 }}
                   />
                   <Text style={styles.deleteBtnText}>Delete</Text>
@@ -185,12 +178,12 @@ export function DeleteCourseworkModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "center",
     alignItems: "center",
   },
   modalContent: {
-    backgroundColor: BENTO.card,
+    backgroundColor: colors.white,
     borderRadius: 24,
     width: "100%",
     maxWidth: 340,
@@ -198,33 +191,33 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 20,
     alignItems: "center",
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.2,
     shadowRadius: 28,
-    elevation: 6,
+    elevation: 4,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
   },
   iconCircle: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: BENTO.redSoft,
+    backgroundColor: colors.semantic.red.tint,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: BENTO.redBorder,
+    borderColor: colors.semantic.red.softBorder,
   },
   iconInnerCircle: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: BENTO.redPrimary,
+    shadowColor: colors.semantic.red.accent,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
@@ -234,7 +227,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: colors.navyInk,
     textAlign: "center",
     letterSpacing: -0.3,
     marginBottom: 8,
@@ -242,19 +235,19 @@ const styles = StyleSheet.create({
   subtitleText: {
     fontFamily,
     fontSize: 13,
-    color: BENTO.slate,
+    color: colors.slate500,
     textAlign: "center",
     lineHeight: 19,
     marginBottom: 16,
   },
   previewBox: {
     width: "100%",
-    backgroundColor: BENTO.canvas,
+    backgroundColor: colors.slate50,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: colors.inkAlpha08,
     borderLeftWidth: 3.5,
-    borderLeftColor: BENTO.redPrimary,
+    borderLeftColor: colors.semantic.red.accent,
     paddingHorizontal: 12,
     paddingVertical: 11,
     marginBottom: 18,
@@ -279,13 +272,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "600",
-    color: BENTO.slate,
+    color: colors.slate500,
   },
   previewTitle: {
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: BENTO.navy,
+    color: colors.navyInk,
     lineHeight: 19,
     marginBottom: 4,
   },
@@ -298,7 +291,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11.5,
     fontWeight: "500",
-    color: BENTO.slate,
+    color: colors.slate500,
   },
   actionsRow: {
     flexDirection: "row",
@@ -310,9 +303,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 44,
     borderRadius: 14,
-    backgroundColor: BENTO.canvas,
+    backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: colors.inkAlpha08,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -320,17 +313,17 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: BENTO.slate,
+    color: colors.slate500,
   },
   deleteBtn: {
     flex: 1.2,
     height: 44,
     borderRadius: 14,
-    backgroundColor: BENTO.redPrimary,
+    backgroundColor: colors.semantic.red.accent,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: BENTO.redPrimary,
+    shadowColor: colors.semantic.red.accent,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 10,
@@ -340,6 +333,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
 });

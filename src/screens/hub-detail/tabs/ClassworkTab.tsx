@@ -6,6 +6,7 @@ import {
   FlatList,
   TouchableOpacity,
   RefreshControl,
+  Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -16,6 +17,7 @@ import {
 } from "@/services/google-drive-service";
 import Toast from "react-native-toast-message";
 import { colors } from "@/theme/colors";
+import type { UpdateAssessmentInput } from "@/features/hubs/types";
 
 import {
   useAssessments,
@@ -240,7 +242,7 @@ export default function ClassworkTab({
 
       mutationInFlightRef.current = true;
       try {
-        await createMutation.mutateAsync(payload as unknown as Parameters<typeof createMutation.mutateAsync>[0]);
+        await createMutation.mutateAsync(payload);
         setIsCreateModalVisible(false);
         scheduleSuccessToast(
           "Coursework Published!",
@@ -254,7 +256,7 @@ export default function ClassworkTab({
   );
 
   const handleEditSubmit = useCallback(
-    async (payload: Record<string, unknown>) => {
+    async (payload: UpdateAssessmentInput) => {
       if (!editingAssessment || mutationInFlightRef.current) return;
       if (permissions.isReadOnly) {
         Toast.show({
@@ -468,7 +470,7 @@ export default function ClassworkTab({
             <Feather
               name={isOffline ? "wifi-off" : "alert-circle"}
               size={28}
-              color="#dc2626"
+              color={colors.semantic.red.accent}
             />
           </View>
           <Text style={styles.errorTitle}>{errorInfo.title}</Text>
@@ -483,7 +485,7 @@ export default function ClassworkTab({
             <Feather
               name="refresh-cw"
               size={14}
-              color="#ffffff"
+              color={colors.white}
               style={{ marginRight: 6 }}
             />
             <Text style={styles.retryBtnText}>Retry</Text>
@@ -501,29 +503,46 @@ export default function ClassworkTab({
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
-          removeClippedSubviews={true}
+          removeClippedSubviews={Platform.OS === "android"}
           renderItem={renderItem}
           ListHeaderComponent={
-            effectiveCanCreate ? (
-              <View style={styles.headerActionRow}>
-                <TouchableOpacity
-                  style={styles.createBtn}
-                  onPress={() => setIsCreateModalVisible(true)}
-                  activeOpacity={0.85}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel="Create Classwork"
-                >
-                  <Feather
-                    name="plus"
-                    size={15}
-                    color="#ffffff"
-                    style={{ marginRight: 6 }}
-                  />
-                  <Text style={styles.createBtnText}>Create Classwork</Text>
-                </TouchableOpacity>
-              </View>
-            ) : null
+            <>
+              {errorInfo && assessmentList.length > 0 ? (
+                <View style={styles.refreshErrorBanner}>
+                  <Text style={styles.refreshErrorText} numberOfLines={2}>
+                    {errorInfo.message}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.refreshRetryBtn}
+                    onPress={handleRefresh}
+                    accessibilityRole="button"
+                    accessibilityLabel="Retry refreshing coursework"
+                  >
+                    <Text style={styles.refreshRetryText}>Retry</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+              {effectiveCanCreate ? (
+                <View style={styles.headerActionRow}>
+                  <TouchableOpacity
+                    style={styles.createBtn}
+                    onPress={() => setIsCreateModalVisible(true)}
+                    activeOpacity={0.85}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel="Create Classwork"
+                  >
+                    <Feather
+                      name="plus"
+                      size={15}
+                      color={colors.white}
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={styles.createBtnText}>Create Classwork</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+            </>
           }
           contentContainerStyle={[
             styles.listContent,
@@ -640,11 +659,11 @@ const styles = StyleSheet.create({
   createBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.navyInk,
     paddingHorizontal: 16,
     paddingVertical: 9,
     borderRadius: 10,
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
     shadowRadius: 6,
@@ -654,7 +673,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
     letterSpacing: -0.1,
   },
   listContent: {
@@ -662,6 +681,37 @@ const styles = StyleSheet.create({
     maxWidth: 760,
     alignSelf: "center",
     paddingHorizontal: 16,
+  },
+  refreshErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 8,
+    marginTop: 4,
+  },
+  refreshErrorText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    color: colors.semantic.red.darkText,
+    marginRight: 8,
+  },
+  refreshRetryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.semantic.red.softBorder,
+  },
+  refreshRetryText: {
+    fontFamily,
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: colors.semantic.red.darkText,
   },
   errorContainer: {
     flex: 1,
@@ -673,7 +723,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: "#fef2f2",
+    backgroundColor: colors.semantic.red.tint,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 14,
@@ -682,14 +732,14 @@ const styles = StyleSheet.create({
     fontFamily: titleFontFamily,
     fontSize: 17,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     marginBottom: 6,
     textAlign: "center",
   },
   errorSubtitle: {
     fontFamily,
     fontSize: 13,
-    color: "#64748b",
+    color: colors.slate500,
     textAlign: "center",
     lineHeight: 19,
     marginBottom: 18,
@@ -697,7 +747,7 @@ const styles = StyleSheet.create({
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.navyInk,
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 9999,
@@ -706,6 +756,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
 });

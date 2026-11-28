@@ -8,6 +8,8 @@ import {
   View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 
@@ -32,6 +34,7 @@ export const UnsubmitConfirmModal: React.FC<UnsubmitConfirmModalProps> =
       onUnsubmitToEdit,
       onUnsubmitAndDeleteAll,
     }) => {
+      useModalStatusBar(visible, "light-content", "dark-content");
       const isDiscard = mode === "discard";
       const fileCountNote =
         driveFileCount > 0
@@ -49,7 +52,8 @@ export const UnsubmitConfirmModal: React.FC<UnsubmitConfirmModalProps> =
             if (!isPending) onCancel();
           }}
         >
-          <View style={styles.backdrop}>
+          {visible && <ExpoStatusBar style="light" />}
+          <View style={styles.backdrop} accessibilityViewIsModal={true}>
             <TouchableOpacity
               style={StyleSheet.absoluteFill}
               activeOpacity={1}
