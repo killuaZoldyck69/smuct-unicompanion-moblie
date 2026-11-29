@@ -78,17 +78,38 @@ export function clearUserFolderCache(appUserId?: string): void {
 
 onDriveAccountChange(clearUserFolderCache);
 
-function parseDriveApiError(
+export const DRIVE_STORAGE_FULL_MESSAGE =
+  "Your Google Drive storage is full. Free up space in Google Drive or connect a different Google account.";
+
+export function parseDriveApiError(
   status: number,
   bodyText: string,
   fallback: string,
 ): string {
   let parsedMessage = "";
+  let hasStorageQuotaReason = bodyText.includes("storageQuotaExceeded");
   try {
-    const errObj = JSON.parse(bodyText) as { error?: { message?: string } };
+    const errObj = JSON.parse(bodyText) as {
+      error?: {
+        message?: string;
+        errors?: Array<{ reason?: string }>;
+      };
+    };
     parsedMessage = errObj.error?.message || "";
+    if (
+      Array.isArray(errObj.error?.errors) &&
+      errObj.error.errors.some((item) => item?.reason === "storageQuotaExceeded")
+    ) {
+      hasStorageQuotaReason = true;
+    }
   } catch {
     // Non-JSON error body
+  }
+  if (
+    hasStorageQuotaReason ||
+    parsedMessage.toLowerCase().includes("storage quota")
+  ) {
+    return DRIVE_STORAGE_FULL_MESSAGE;
   }
   return parsedMessage ? `Google Drive API (${status}): ${parsedMessage}` : fallback;
 }
@@ -167,8 +188,13 @@ export async function getOrCreateFolder(
       return folder.id;
     }
 
+    const errorText = await createRes.text().catch(() => "");
     throw new Error(
-      `Could not create or locate Google Drive folder "${cleanName}".`,
+      parseDriveApiError(
+        createRes.status,
+        errorText,
+        `Could not create or locate Google Drive folder "${cleanName}".`,
+      ),
     );
   })();
 
@@ -491,12 +517,7 @@ export async function uploadFileToGoogleDrive({
   }
 
   if (!initRes.ok) {
-    const errorText = await initRes.text();
-    if (errorText.includes("storageQuotaExceeded")) {
-      throw new Error(
-        "Your Google Drive storage is full. Please free up space in your Google Drive.",
-      );
-    }
+    const errorText = await initRes.text().catch(() => "");
     throw new Error(
       parseDriveApiError(
         initRes.status,

@@ -3,11 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   ActivityIndicator,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { HubRole } from "@/types/member.types";
+import { colors } from "@/theme/colors";
 import { BENTO, fontFamily, ROLE_CONFIG } from "../constants";
 
 interface RoleSelectorSectionProps {
@@ -18,6 +19,11 @@ interface RoleSelectorSectionProps {
   onSelectRole: (role: HubRole) => void;
 }
 
+const ROLE_HINT: Partial<Record<HubRole, string>> = {
+  STUDENT: "Regular member",
+  CR: "Class representative",
+};
+
 export const RoleSelectorSection = React.memo(function RoleSelectorSection({
   currentRole,
   availableRoles,
@@ -27,61 +33,75 @@ export const RoleSelectorSection = React.memo(function RoleSelectorSection({
 }: RoleSelectorSectionProps) {
   return (
     <View style={styles.sectionWrap}>
-      <Text style={styles.sectionTitle}>MANAGE ROLE</Text>
+      <Text style={styles.sectionTitle} accessibilityRole="header">
+        Hub role
+      </Text>
 
-      <View style={styles.roleList}>
+      <View style={styles.roleRow} accessibilityRole="radiogroup">
         {availableRoles.map((role) => {
           const isCurrent = currentRole === role;
           const isUpdatingThis = isPending && pendingRole === role;
           const roleMeta = ROLE_CONFIG[role] || ROLE_CONFIG.STUDENT;
+          const isDisabled = isPending || isCurrent;
 
           return (
-            <TouchableOpacity
+            <Pressable
               key={role}
-              disabled={isPending || isCurrent}
-              style={[styles.roleItem, isCurrent && styles.roleItemCurrent]}
+              disabled={isDisabled}
               onPress={() => onSelectRole(role)}
-              activeOpacity={0.7}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel={`Set role to ${roleMeta.title}`}
-              accessibilityState={{ selected: isCurrent, disabled: isPending || isCurrent }}
+              android_ripple={{ color: colors.navyAlpha08 }}
+              style={({ pressed }) => [
+                styles.roleCard,
+                isCurrent && styles.roleCardCurrent,
+                pressed && !isDisabled && styles.roleCardPressed,
+                isPending && !isUpdatingThis && !isCurrent && styles.roleCardDimmed,
+              ]}
+              accessibilityRole="radio"
+              accessibilityLabel={
+                isCurrent
+                  ? `${roleMeta.title}, current role`
+                  : `Set role to ${roleMeta.title}`
+              }
+              accessibilityState={{
+                checked: isCurrent,
+                disabled: isDisabled,
+                busy: isUpdatingThis,
+              }}
             >
-              <View
-                style={[styles.roleIconCircle, { backgroundColor: roleMeta.bg }]}
-              >
-                <Feather name={roleMeta.icon} size={15} color={roleMeta.color} />
+              <View style={styles.cardTop}>
+                <View
+                  style={[styles.roleIcon, { backgroundColor: roleMeta.bg }]}
+                >
+                  <Feather
+                    name={roleMeta.icon}
+                    size={16}
+                    color={roleMeta.color}
+                  />
+                </View>
+
+                {isUpdatingThis ? (
+                  <ActivityIndicator size="small" color={BENTO.navy} />
+                ) : (
+                  <View
+                    style={[styles.radio, isCurrent && styles.radioChecked]}
+                  >
+                    {isCurrent ? (
+                      <Feather name="check" size={12} color={colors.white} />
+                    ) : null}
+                  </View>
+                )}
               </View>
 
               <Text
-                style={[
-                  styles.roleTitle,
-                  isCurrent && styles.roleTitleCurrent,
-                ]}
+                style={[styles.roleTitle, isCurrent && styles.roleTitleCurrent]}
+                numberOfLines={1}
               >
                 {roleMeta.title}
               </Text>
-
-              {isCurrent ? (
-                <View style={styles.currentBadge}>
-                  <Feather
-                    name="check"
-                    size={12}
-                    color={BENTO.mintText}
-                    style={styles.checkIcon}
-                  />
-                  <Text style={styles.currentBadgeText}>Current</Text>
-                </View>
-              ) : null}
-
-              {isUpdatingThis ? (
-                <ActivityIndicator
-                  size="small"
-                  color={BENTO.navy}
-                  style={styles.spinner}
-                />
-              ) : null}
-            </TouchableOpacity>
+              <Text style={styles.roleHint} numberOfLines={1}>
+                {isCurrent ? "Current role" : ROLE_HINT[role] || "Tap to assign"}
+              </Text>
+            </Pressable>
           );
         })}
       </View>
@@ -91,73 +111,82 @@ export const RoleSelectorSection = React.memo(function RoleSelectorSection({
 
 const styles = StyleSheet.create({
   sectionWrap: {
-    marginTop: 12,
-    marginBottom: 16,
+    marginTop: 18,
   },
   sectionTitle: {
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
     color: BENTO.slateLight,
-    letterSpacing: 0.6,
-    marginBottom: 10,
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+    marginBottom: 8,
+    marginLeft: 4,
   },
-  roleList: {
-    gap: 8,
+  roleRow: {
+    flexDirection: "row",
+    gap: 10,
   },
-  roleItem: {
+  roleCard: {
+    flex: 1,
+    minHeight: 96,
+    backgroundColor: BENTO.card,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: BENTO.border,
+    padding: 12,
+    overflow: "hidden",
+  },
+  roleCardCurrent: {
+    backgroundColor: BENTO.mintSoft,
+    borderColor: colors.semantic.emerald.light,
+  },
+  roleCardPressed: {
+    opacity: 0.85,
+  },
+  roleCardDimmed: {
+    opacity: 0.55,
+  },
+  cardTop: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: BENTO.border,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    justifyContent: "space-between",
+    marginBottom: 10,
   },
-  roleItemCurrent: {
-    backgroundColor: BENTO.mintSoft,
-    borderColor: BENTO.mintBorder,
-  },
-  roleIconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+  roleIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
+  },
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: colors.slate300,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radioChecked: {
+    backgroundColor: colors.semantic.emerald.accent,
+    borderColor: colors.semantic.emerald.accent,
   },
   roleTitle: {
-    flex: 1,
     fontFamily,
-    fontSize: 13.5,
-    fontWeight: "600",
+    fontSize: 14,
+    fontWeight: "700",
     color: BENTO.navy,
   },
   roleTitleCurrent: {
-    fontWeight: "700",
     color: BENTO.mintText,
   },
-  currentBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: BENTO.card,
-    borderWidth: 1,
-    borderColor: BENTO.mintBorder,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  checkIcon: {
-    marginRight: 3,
-  },
-  currentBadgeText: {
+  roleHint: {
     fontFamily,
-    fontSize: 10.5,
-    fontWeight: "700",
-    color: BENTO.mintText,
-  },
-  spinner: {
-    marginLeft: 6,
+    fontSize: 11.5,
+    fontWeight: "500",
+    color: BENTO.slate,
+    marginTop: 2,
   },
 });

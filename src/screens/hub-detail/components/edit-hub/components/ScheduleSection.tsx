@@ -1,8 +1,16 @@
 import React, { createElement } from "react";
-import { View, Text, TextInput, TouchableOpacity, Platform } from "react-native";
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  Pressable,
+  Platform,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { formatDateTo12hTime } from "@/screens/schedule/schedule-logic";
 import { BENTO_THEME } from "@/screens/hubs/components/create-hub";
+import { colors } from "@/theme/colors";
 import { editHubStyles as s } from "../styles";
 import type { ScheduleBlock, DateTimePickerTarget } from "../types";
 import { toHHMM } from "../utils";
@@ -15,6 +23,8 @@ type UpdateScheduleFieldFn = <K extends keyof ScheduleBlock>(
 
 interface Props {
   schedules: ScheduleBlock[];
+  isExpanded: boolean;
+  onToggleExpanded: () => void;
   onAddSchedule: () => void;
   onRemoveSchedule: (id: string) => void;
   onUpdateField: UpdateScheduleFieldFn;
@@ -24,56 +34,111 @@ interface Props {
 
 export function ScheduleSection({
   schedules,
+  isExpanded,
+  onToggleExpanded,
   onAddSchedule,
   onRemoveSchedule,
   onUpdateField,
   onOpenDayPicker,
   onOpenTimePicker,
 }: Props) {
+  const isWeb = Platform.OS === "web";
+  const collapsedSummary =
+    schedules.length > 0
+      ? schedules
+          .map((item) => `${item.day.slice(0, 3)} ${formatDateTo12hTime(item.startTime)}`)
+          .join(" • ")
+      : "No classes added — tap to expand";
+
   return (
     <View style={[s.bentoCard, s.amberBentoCard]}>
-      <View style={s.cardHeaderRow}>
+      <Pressable
+        onPress={onToggleExpanded}
+        android_ripple={
+          !isWeb
+            ? { color: colors.semantic.amber.brownAlpha14, borderless: false }
+            : undefined
+        }
+        style={({ pressed }) => [
+          s.cardHeaderRow,
+          s.cardHeaderPressable,
+          !isExpanded && s.cardHeaderRowCollapsed,
+          pressed && s.pressedOpacity,
+        ]}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel="Weekly Class Schedule"
+        accessibilityHint={
+          isExpanded
+            ? "Collapse weekly class schedule"
+            : "Expand weekly class schedule"
+        }
+        accessibilityState={{ expanded: isExpanded }}
+      >
         <View style={[s.cardHeaderIcon, { backgroundColor: BENTO_THEME.amberHeaderBg }]}>
-          <Feather name="clock" size={16} color={BENTO_THEME.amberIcon} />
+          <Feather
+            name="clock"
+            size={16}
+            color={BENTO_THEME.amberIcon}
+            importantForAccessibility="no"
+          />
         </View>
         <View style={s.cardHeaderTextGroup}>
           <Text style={s.cardHeaderTitle} accessibilityRole="header">
             Weekly Class Schedule
           </Text>
-          <Text style={[s.cardHeaderSub, { color: BENTO_THEME.amberSub }]}>
-            Routine times, days &amp; room numbers
+          <Text
+            style={[s.cardHeaderSub, { color: BENTO_THEME.amberSub }]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {isExpanded ? "Routine times, days & room numbers" : collapsedSummary}
           </Text>
         </View>
-        <View style={[s.statusBadge, { backgroundColor: BENTO_THEME.amberHeaderBg }]}>
-          <Text style={[s.statusBadgeText, { color: BENTO_THEME.amberIcon }]}>
-            {schedules.length} CLASS{schedules.length === 1 ? "" : "ES"}
-          </Text>
+        <View style={s.cardHeaderRight}>
+          <View style={[s.statusBadge, { backgroundColor: BENTO_THEME.amberHeaderBg }]}>
+            <Text style={[s.statusBadgeText, { color: BENTO_THEME.amberIcon }]}>
+              {schedules.length} CLASS{schedules.length === 1 ? "" : "ES"}
+            </Text>
+          </View>
+          <View style={[s.collapseChevronWrap, { backgroundColor: BENTO_THEME.amberHeaderBg }]}>
+            <Feather
+              name={isExpanded ? "chevron-up" : "chevron-down"}
+              size={16}
+              color={BENTO_THEME.amberIcon}
+              importantForAccessibility="no"
+            />
+          </View>
         </View>
-      </View>
+      </Pressable>
 
-      {schedules.map((schedule, index) => (
-        <ScheduleItemCard
-          key={schedule.id}
-          schedule={schedule}
-          index={index}
-          onRemove={onRemoveSchedule}
-          onUpdateField={onUpdateField}
-          onOpenDayPicker={onOpenDayPicker}
-          onOpenTimePicker={onOpenTimePicker}
-        />
-      ))}
+      {isExpanded ? (
+        <>
+          {schedules.map((schedule, index) => (
+            <ScheduleItemCard
+              key={schedule.id}
+              schedule={schedule}
+              index={index}
+              onRemove={onRemoveSchedule}
+              onUpdateField={onUpdateField}
+              onOpenDayPicker={onOpenDayPicker}
+              onOpenTimePicker={onOpenTimePicker}
+            />
+          ))}
 
-      <TouchableOpacity
-        style={s.addScheduleBtn}
-        onPress={onAddSchedule}
-        activeOpacity={0.75}
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel="Add another class time"
-      >
-        <Feather name="plus" size={15} color={BENTO_THEME.amberIcon} />
-        <Text style={s.addScheduleBtnText}>Add Another Class Time</Text>
-      </TouchableOpacity>
+          <TouchableOpacity
+            style={s.addScheduleBtn}
+            onPress={onAddSchedule}
+            activeOpacity={0.75}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel="Add another class time"
+          >
+            <Feather name="plus" size={15} color={BENTO_THEME.amberIcon} />
+            <Text style={s.addScheduleBtnText}>Add Another Class Time</Text>
+          </TouchableOpacity>
+        </>
+      ) : null}
     </View>
   );
 }

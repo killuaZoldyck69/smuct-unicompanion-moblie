@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Modal,
   View,
@@ -51,6 +51,24 @@ export function EditHubModal({
   useModalStatusBar(isVisible, "dark-content", "dark-content");
   const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
+  const [isScheduleExpanded, setIsScheduleExpanded] = useState(false);
+  const [isExamsExpanded, setIsExamsExpanded] = useState(false);
+
+  useEffect(() => {
+    if (isVisible) {
+      setIsScheduleExpanded(false);
+      setIsExamsExpanded(false);
+    }
+  }, [isVisible]);
+
+  const handleExpandSection = useCallback((section: "schedule" | "exams") => {
+    if (section === "schedule") {
+      setIsScheduleExpanded(true);
+    } else {
+      setIsExamsExpanded(true);
+    }
+  }, []);
+
   const {
     form,
     updateField,
@@ -74,7 +92,13 @@ export function EditHubModal({
     handleSubmit,
     handleResetChanges,
     isFormValid,
-  } = useEditHub({ isVisible, isPending, hubDetails, onSubmit });
+  } = useEditHub({
+    isVisible,
+    isPending,
+    hubDetails,
+    onSubmit,
+    onExpandSection: handleExpandSection,
+  });
 
   const handleMidtermChange = (patch: Partial<ExamState>) =>
     setMidterm((prev) => ({ ...prev, ...patch }));
@@ -159,6 +183,8 @@ export function EditHubModal({
 
               <ScheduleSection
                 schedules={schedules}
+                isExpanded={isScheduleExpanded}
+                onToggleExpanded={() => setIsScheduleExpanded((prev) => !prev)}
                 onAddSchedule={addSchedule}
                 onRemoveSchedule={removeSchedule}
                 onUpdateField={updateScheduleField}
@@ -174,6 +200,8 @@ export function EditHubModal({
               <ExamsSection
                 midterm={midterm}
                 final={final}
+                isExpanded={isExamsExpanded}
+                onToggleExpanded={() => setIsExamsExpanded((prev) => !prev)}
                 onMidtermChange={handleMidtermChange}
                 onFinalChange={handleFinalChange}
                 onOpenPicker={setActivePicker}

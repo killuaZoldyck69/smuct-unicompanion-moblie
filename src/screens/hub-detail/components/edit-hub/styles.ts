@@ -101,6 +101,17 @@ export const editHubStyles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 14,
   },
+  cardHeaderPressable: {
+    minHeight: 48,
+    borderRadius: 12,
+    overflow: "hidden",
+    marginHorizontal: -4,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  cardHeaderRowCollapsed: {
+    marginBottom: 0,
+  },
   cardHeaderIcon: {
     width: 34,
     height: 34,
@@ -111,6 +122,20 @@ export const editHubStyles = StyleSheet.create({
   },
   cardHeaderTextGroup: {
     flex: 1,
+    minWidth: 0,
+  },
+  cardHeaderRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginLeft: 8,
+  },
+  collapseChevronWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
   },
   cardHeaderTitle: {
     fontFamily: BENTO_FONT_FAMILY,

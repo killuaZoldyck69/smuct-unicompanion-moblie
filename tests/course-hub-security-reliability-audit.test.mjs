@@ -356,3 +356,91 @@ test("Classwork create/edit/submission/unsubmit enforce safe Google Drive delete
     "useStudentSubmissionForm must sync draft deletion before deleting Drive file",
   );
 });
+
+test("Google Drive quota-full errors translate consistently across folder creation, session init, XHR, and UploadTask", () => {
+  const driveFilesSrc = readMobileFile("src/services/google-drive/drive-files.ts");
+
+  assert.equal(driveFilesSrc.includes("export const DRIVE_STORAGE_FULL_MESSAGE"), true);
+  assert.equal(driveFilesSrc.includes("export function parseDriveApiError("), true);
+
+  // Ensure every Drive upload/folder step routes failures through parseDriveApiError
+  // (folder creation, XHR PUT, resumable session init, native UploadTask)
+  const parseCalls = driveFilesSrc.match(/\bparseDriveApiError\(/g) || [];
+  assert.equal(
+    parseCalls.length >= 4,
+    true,
+    `Expected parseDriveApiError to be called across all 4 upload/folder error paths, found ${parseCalls.length}`,
+  );
+  assert.equal(
+    driveFilesSrc.includes("Please free up space in your Google Drive."),
+    false,
+    "Legacy hardcoded init-only quota message should be centralized in parseDriveApiError",
+  );
+
+  // Execute the real DRIVE_STORAGE_FULL_MESSAGE & parseDriveApiError from drive-files.ts
+  const startIdx = driveFilesSrc.indexOf("export const DRIVE_STORAGE_FULL_MESSAGE");
+  const endIdx = driveFilesSrc.indexOf("export async function getOrCreateFolder");
+  assert.equal(startIdx !== -1 && endIdx > startIdx, true);
+
+  const transpiled = ts.transpileModule(driveFilesSrc.slice(startIdx, endIdx), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  });
+
+  const sandbox = {
+    exports: {},
+    Array,
+    JSON,
+  };
+  vm.runInNewContext(transpiled.outputText, sandbox);
+  const { DRIVE_STORAGE_FULL_MESSAGE, parseDriveApiError } = sandbox.exports;
+
+  // 1) JSON with error.errors[].reason === "storageQuotaExceeded"
+  assert.equal(
+    parseDriveApiError(
+      403,
+      JSON.stringify({
+        error: {
+          code: 403,
+          message: "The user's Drive storage quota has been exceeded.",
+          errors: [{ domain: "usageLimits", reason: "storageQuotaExceeded" }],
+        },
+      }),
+      "fallback",
+    ),
+    DRIVE_STORAGE_FULL_MESSAGE,
+  );
+
+  // 2) Message-only storage quota exceeded response (no errors[] array)
+  assert.equal(
+    parseDriveApiError(
+      403,
+      JSON.stringify({
+        error: { message: "The user's Drive storage quota has been exceeded." },
+      }),
+      "fallback",
+    ),
+    DRIVE_STORAGE_FULL_MESSAGE,
+  );
+
+  // 3) Raw non-JSON response containing storageQuotaExceeded
+  assert.equal(
+    parseDriveApiError(403, "storageQuotaExceeded", "fallback"),
+    DRIVE_STORAGE_FULL_MESSAGE,
+  );
+
+  // 4) Normal JSON API error retains status and message
+  assert.equal(
+    parseDriveApiError(
+      404,
+      JSON.stringify({ error: { message: "File not found." } }),
+      "fallback",
+    ),
+    "Google Drive API (404): File not found.",
+  );
+
+  // 5) Non-JSON unknown error returns fallback
+  assert.equal(parseDriveApiError(502, "Bad Gateway", "fallback"), "fallback");
+});

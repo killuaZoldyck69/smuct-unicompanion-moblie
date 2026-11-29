@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Image } from "expo-image";
+import { Feather } from "@expo/vector-icons";
 import { CourseHubMember } from "@/types/member.types";
 import { colors } from "@/theme/colors";
 import { BENTO, fontFamily, ROLE_CONFIG } from "../constants";
+import { joinMetaParts } from "./profile-modal-logic";
 
 interface ProfileHeroCardProps {
   member: CourseHubMember;
   isSelf: boolean;
 }
+
+const AVATAR_SIZE = 80;
 
 export const ProfileHeroCard = React.memo(function ProfileHeroCard({
   member,
@@ -21,51 +25,80 @@ export const ProfileHeroCard = React.memo(function ProfileHeroCard({
   }, [member.user?.image]);
 
   const roleMeta = ROLE_CONFIG[member.role] || ROLE_CONFIG.STUDENT;
+  const isTeacher = member.role === "TEACHER";
+  const teacherProfile = member.user?.teacherProfile;
+
+  const subtitle = isTeacher
+    ? joinMetaParts([
+        teacherProfile?.designation || "Faculty Member",
+        teacherProfile?.department || teacherProfile?.faculty,
+      ])
+    : "";
+
+  const name = member.user?.name?.trim() || "Unknown member";
+  const initial = name.charAt(0).toUpperCase() || "U";
 
   return (
     <View style={styles.card}>
-      <View style={styles.topRow}>
-        <View style={styles.avatarWrapper}>
+      <View style={[styles.banner, { backgroundColor: roleMeta.bg }]}>
+        <View style={[styles.bannerOrb, styles.bannerOrbLarge]} />
+        <View style={[styles.bannerOrb, styles.bannerOrbSmall]} />
+      </View>
+
+      <View style={styles.body}>
+        <View style={styles.avatarRing}>
           {member.user?.image && !imageError ? (
             <Image
               source={{ uri: member.user.image }}
               style={styles.avatarImage}
               contentFit="cover"
               cachePolicy="memory-disk"
+              transition={150}
               onError={() => setImageError(true)}
+              accessibilityLabel={`${name} profile photo`}
             />
           ) : (
             <View
               style={[styles.avatarFallback, { backgroundColor: roleMeta.bg }]}
             >
               <Text style={[styles.avatarText, { color: roleMeta.color }]}>
-                {member.user?.name?.charAt(0)?.toUpperCase() || "U"}
+                {initial}
               </Text>
             </View>
           )}
         </View>
 
-        <View style={styles.textCol}>
-          <Text style={styles.name} numberOfLines={1}>
-            {member.user?.name}
-          </Text>
-          <Text style={styles.email} numberOfLines={1}>
-            {member.user?.email}
-          </Text>
-          {isSelf && (
-            <View style={styles.youBadge}>
-              <Text style={styles.youBadgeText}>Your Account</Text>
-            </View>
-          )}
-        </View>
+        <Text
+          style={styles.name}
+          numberOfLines={2}
+          accessibilityRole="header"
+          maxFontSizeMultiplier={1.4}
+        >
+          {name}
+        </Text>
 
-        {member.role !== "STUDENT" && (
-          <View style={[styles.rolePill, { backgroundColor: roleMeta.bg }]}>
-            <Text style={[styles.rolePillText, { color: roleMeta.color }]}>
+        {subtitle ? (
+          <Text style={styles.subtitle} numberOfLines={2}>
+            {subtitle}
+          </Text>
+        ) : null}
+
+        <View style={styles.chipRow}>
+          <View style={[styles.chip, { backgroundColor: roleMeta.bg }]}>
+            <Feather name={roleMeta.icon} size={11} color={roleMeta.color} />
+            <Text style={[styles.chipText, { color: roleMeta.color }]}>
               {roleMeta.badgeLabel}
             </Text>
           </View>
-        )}
+          {isSelf ? (
+            <View style={[styles.chip, styles.youChip]}>
+              <Feather name="check-circle" size={11} color={BENTO.mintText} />
+              <Text style={[styles.chipText, { color: BENTO.mintText }]}>
+                You
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -73,83 +106,104 @@ export const ProfileHeroCard = React.memo(function ProfileHeroCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: BENTO.canvas,
-    borderRadius: 18,
+    backgroundColor: BENTO.card,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: colors.navyAlpha06,
-    padding: 14,
-    marginBottom: 16,
+    borderColor: BENTO.border,
+    overflow: "hidden",
   },
-  topRow: {
-    flexDirection: "row",
+  banner: {
+    height: 64,
+    overflow: "hidden",
+  },
+  bannerOrb: {
+    position: "absolute",
+    borderRadius: 999,
+    backgroundColor: colors.whiteAlpha20,
+  },
+  bannerOrbLarge: {
+    width: 120,
+    height: 120,
+    top: -60,
+    right: -24,
+  },
+  bannerOrbSmall: {
+    width: 64,
+    height: 64,
+    bottom: -36,
+    left: 18,
+  },
+  body: {
     alignItems: "center",
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    marginTop: -(AVATAR_SIZE / 2),
   },
-  avatarWrapper: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    borderWidth: 2,
-    borderColor: colors.semantic.sky.soft,
-    padding: 1.5,
-    marginRight: 12,
+  avatarRing: {
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    borderRadius: AVATAR_SIZE / 2,
+    borderWidth: 3,
+    borderColor: colors.white,
+    backgroundColor: colors.white,
+    overflow: "hidden",
+    marginBottom: 10,
   },
   avatarImage: {
     width: "100%",
     height: "100%",
-    borderRadius: 22,
   },
   avatarFallback: {
     width: "100%",
     height: "100%",
-    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarText: {
     fontFamily,
-    fontSize: 18,
-    fontWeight: "700",
-  },
-  textCol: {
-    flex: 1,
-    minWidth: 0,
-    marginRight: 8,
+    fontSize: 28,
+    fontWeight: "800",
   },
   name: {
     fontFamily,
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: "800",
     color: BENTO.navy,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
+    textAlign: "center",
   },
-  email: {
+  subtitle: {
     fontFamily,
-    fontSize: 11.5,
+    fontSize: 12.5,
+    fontWeight: "500",
     color: BENTO.slate,
-    marginTop: 2,
-  },
-  youBadge: {
-    alignSelf: "flex-start",
-    backgroundColor: BENTO.blueSoft,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 6,
+    textAlign: "center",
     marginTop: 3,
+    lineHeight: 17,
   },
-  youBadgeText: {
-    fontFamily,
-    fontSize: 9.5,
-    fontWeight: "700",
-    color: BENTO.blueText,
+  chipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 8,
   },
-  rolePill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 999,
   },
-  rolePillText: {
+  youChip: {
+    backgroundColor: BENTO.mintSoft,
+    borderWidth: 1,
+    borderColor: BENTO.mintBorder,
+  },
+  chipText: {
     fontFamily,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700",
   },
 });

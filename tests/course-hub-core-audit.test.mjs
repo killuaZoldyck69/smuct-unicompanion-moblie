@@ -287,3 +287,50 @@ test("resolveHubDetailBackHref returns users to Course Hubs instead of Home on <
     "/(tabs)/notifications",
   );
 });
+
+test("Edit Course Hub supports collapsible Weekly Class Schedule and Term Examinations sections", () => {
+  const modalSrc = readMobileFile(
+    "src/screens/hub-detail/components/edit-hub/EditHubModal.tsx",
+  );
+  assert.match(modalSrc, /useState\(false\)/);
+  assert.ok(modalSrc.includes("isScheduleExpanded"));
+  assert.ok(modalSrc.includes("isExamsExpanded"));
+  assert.ok(modalSrc.includes("onExpandSection: handleExpandSection"));
+  assert.ok(modalSrc.includes("isExpanded={isScheduleExpanded}"));
+  assert.ok(modalSrc.includes("isExpanded={isExamsExpanded}"));
+  assert.ok(
+    modalSrc.includes(
+      "onToggleExpanded={() => setIsScheduleExpanded((prev) => !prev)}",
+    ),
+  );
+  assert.ok(
+    modalSrc.includes(
+      "onToggleExpanded={() => setIsExamsExpanded((prev) => !prev)}",
+    ),
+  );
+
+  const hookSrc = readMobileFile(
+    "src/screens/hub-detail/components/edit-hub/use-edit-hub.ts",
+  );
+  assert.ok(hookSrc.includes('onExpandSection?.("schedule")'));
+  assert.ok(hookSrc.includes('onExpandSection?.("exams")'));
+
+  for (const relPath of [
+    "src/screens/hub-detail/components/edit-hub/components/ScheduleSection.tsx",
+    "src/screens/hub-detail/components/edit-hub/components/ExamsSection.tsx",
+  ]) {
+    const src = readMobileFile(relPath);
+    assert.ok(src.includes("<Pressable"), `Expected Pressable header in ${relPath}`);
+    assert.ok(
+      src.includes("accessibilityState={{ expanded: isExpanded }}"),
+      `Expected expanded a11y state in ${relPath}`,
+    );
+    assert.ok(
+      src.includes('isExpanded ? "chevron-up" : "chevron-down"'),
+      `Expected chevron indicator in ${relPath}`,
+    );
+    assert.ok(src.includes("android_ripple="), `Expected android_ripple in ${relPath}`);
+    assert.ok(src.includes("borderless: false"), `Expected bounded ripple in ${relPath}`);
+    assert.ok(src.includes("{isExpanded ? ("), `Expected collapsible body in ${relPath}`);
+  }
+});

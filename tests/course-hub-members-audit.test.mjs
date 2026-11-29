@@ -8,6 +8,14 @@ import {
   getMemberManagementPermissions,
   sortHubMembers,
 } from "../src/screens/hub-detail/components/members/member-logic.ts";
+import {
+  formatBatchSection,
+  isDialableEmail,
+  joinMetaParts,
+  normalizeTimeText,
+  sanitizePhoneForDial,
+  toConsultationRows,
+} from "../src/screens/hub-detail/components/members/modal/profile-modal-logic.ts";
 
 const MOBILE_ROOT = process.cwd();
 
@@ -195,4 +203,86 @@ test("Batch 6 members mobile hardening: ManageMemberModal toast, status bar sync
     "src/screens/hub-detail/components/members/modal/ProfileDetailsGrid.tsx",
   );
   assert.ok(gridSrc.includes("canViewPhone"));
+});
+
+test("Member profile modal helpers normalize consultation slots, phone, email, and meta text", () => {
+  assert.equal(normalizeTimeText(" 10:00 am "), "10:00 AM");
+  assert.equal(normalizeTimeText("01:00 PM"), "01:00 PM");
+  assert.equal(normalizeTimeText(null), "");
+
+  assert.deepEqual(
+    toConsultationRows([
+      { day: "Monday", startTime: "10:00 am", endTime: "12:00 pm" },
+      { day: "Wednesday", startTime: "01:00 PM", endTime: "02:00 PM" },
+      { day: "  ", startTime: "09:00 AM" },
+      { day: "Friday", startTime: "03:00 pm" },
+      { day: "Sunday" },
+    ]),
+    [
+      { day: "Monday", time: "10:00 AM – 12:00 PM" },
+      { day: "Wednesday", time: "01:00 PM – 02:00 PM" },
+      { day: "Friday", time: "03:00 PM" },
+      { day: "Sunday", time: "Time not set" },
+    ],
+  );
+  assert.deepEqual(toConsultationRows(null), []);
+
+  assert.equal(sanitizePhoneForDial("01310-568 085"), "01310568085");
+  assert.equal(sanitizePhoneForDial("+880 1310 568085"), "+8801310568085");
+  assert.equal(sanitizePhoneForDial("abc"), "");
+  assert.equal(sanitizePhoneForDial(undefined), "");
+
+  assert.equal(isDialableEmail("tousif.lavlu@smuct.ac.bd"), true);
+  assert.equal(isDialableEmail("not an email"), false);
+  assert.equal(isDialableEmail(""), false);
+
+  assert.equal(joinMetaParts(["Lecturer", " ", null, "CSE"]), "Lecturer · CSE");
+  assert.equal(formatBatchSection("31", "B"), "Batch 31 · Sec B");
+  assert.equal(formatBatchSection("31", null), "Batch 31");
+  assert.equal(formatBatchSection(null, ""), "");
+});
+
+test("Member profile modal redesign keeps grouped sections, contact actions, radio roles, and privacy gates", () => {
+  const dir = "src/screens/hub-detail/components/members/modal";
+  const gridSrc = readMobileFile(`${dir}/ProfileDetailsGrid.tsx`);
+  for (const token of [
+    'title="Academic info"',
+    'title="Faculty info"',
+    'title="Contact"',
+    'title="Consultation hours"',
+    "toConsultationRows(",
+    "sanitizePhoneForDial(",
+    "`mailto:${email}`",
+    "`tel:${dialablePhone}`",
+    "Clipboard.setStringAsync",
+    "isTeacher || canViewPhone || Boolean(phone)",
+    "parseOrdinalParts",
+    "statTilesRow",
+    '"SEMESTER"',
+    '"BATCH"',
+    '"SECTION"',
+  ]) {
+    assert.ok(gridSrc.includes(token), `Expected ${token} in ProfileDetailsGrid.tsx`);
+  }
+  assert.equal(gridSrc.includes("formatConsultationSlots"), false);
+
+  const heroSrc = readMobileFile(`${dir}/ProfileHeroCard.tsx`);
+  assert.ok(heroSrc.includes("joinMetaParts("));
+  assert.ok(heroSrc.includes("roleMeta.badgeLabel"));
+  assert.equal(heroSrc.includes('member.role !== "STUDENT"'), false);
+  assert.equal(heroSrc.includes("formatSemester"), false);
+
+  const listSrc = readMobileFile(`${dir}/ProfileInfoList.tsx`);
+  assert.ok(listSrc.includes("minHeight: 56"));
+  assert.ok(listSrc.includes("android_ripple="));
+  assert.ok(listSrc.includes("hitSlop={6}"));
+
+  const roleSrc = readMobileFile(`${dir}/RoleSelectorSection.tsx`);
+  assert.ok(roleSrc.includes('accessibilityRole="radiogroup"'));
+  assert.ok(roleSrc.includes('accessibilityRole="radio"'));
+  assert.ok(roleSrc.includes("checked: isCurrent"));
+
+  const modalSrc = readMobileFile(`${dir}/ManageMemberModal.tsx`);
+  assert.ok(modalSrc.includes("maxWidth: 640"));
+  assert.equal(modalSrc.includes("borderBottomColor: colors.slate100"), false);
 });

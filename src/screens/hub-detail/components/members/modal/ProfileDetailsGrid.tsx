@@ -1,15 +1,92 @@
-import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import React, { useCallback } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Linking,
+  type StyleProp,
+  type ViewStyle,
+  type TextStyle,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
+import Toast from "react-native-toast-message";
 import { CourseHubMember } from "@/types/member.types";
 import { colors } from "@/theme/colors";
-import { BENTO, fontFamily, formatSemester } from "../constants";
-import { formatConsultationSlots } from "@/utils/consultation-formatter";
+import { parseOrdinalParts } from "@/utils/academic-ordinal";
+import { BENTO, fontFamily } from "../constants";
+import { InfoRow, ProfileSection } from "./ProfileInfoList";
+import {
+  isDialableEmail,
+  sanitizePhoneForDial,
+  toConsultationRows,
+} from "./profile-modal-logic";
+
+interface AcademicStatTileProps {
+  label: string;
+  value: string;
+  suffix?: string;
+  accessibilityLabel: string;
+  tileStyle: StyleProp<ViewStyle>;
+  labelStyle: StyleProp<TextStyle>;
+  valueStyle: StyleProp<TextStyle>;
+}
+
+function AcademicStatTile({
+  label,
+  value,
+  suffix,
+  accessibilityLabel,
+  tileStyle,
+  labelStyle,
+  valueStyle,
+}: AcademicStatTileProps) {
+  return (
+    <View
+      style={[styles.statTile, tileStyle]}
+      accessible
+      accessibilityLabel={accessibilityLabel}
+    >
+      <Text
+        style={[styles.statTileLabel, labelStyle]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+      >
+        {label}
+      </Text>
+      <View style={styles.ordinalRow}>
+        <Text
+          style={[styles.statNumber, valueStyle]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.3}
+        >
+          {value}
+        </Text>
+        {suffix ? (
+          <Text
+            style={[styles.statSuffix, valueStyle]}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.3}
+          >
+            {suffix}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
 
 interface ProfileDetailsGridProps {
   member: CourseHubMember;
   canViewPhone?: boolean;
 }
+
+const ACCENT = {
+  id: { color: BENTO.blueText, bg: BENTO.blueSoft },
+  academic: { color: colors.semantic.indigo.deep, bg: colors.semantic.indigo.tint },
+  office: { color: BENTO.amberText, bg: BENTO.amberSoft },
+  contact: { color: BENTO.mintText, bg: BENTO.mintSoft },
+};
 
 export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
   member,
@@ -18,199 +95,385 @@ export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
   const isTeacher = member.role === "TEACHER";
   const teacherProfile = member.user?.teacherProfile;
   const studentProfile = member.user?.studentProfile;
+  const email = member.user?.email?.trim() || "";
+  const phone = member.user?.phoneNumber?.trim() || "";
+  const dialablePhone = sanitizePhoneForDial(phone);
+  const showPhone = isTeacher || canViewPhone || Boolean(phone);
+
+  const copyValue = useCallback(async (label: string, value: string) => {
+    try {
+      await Clipboard.setStringAsync(value);
+      Toast.show({ type: "success", text1: `${label} copied`, text2: value });
+    } catch {
+      Toast.show({ type: "error", text1: "Could not copy", text2: label });
+    }
+  }, []);
+
+  const openUrl = useCallback((url: string, failTitle: string) => {
+    Linking.openURL(url).catch(() => {
+      Toast.show({
+        type: "error",
+        text1: failTitle,
+        text2: "No app on this device can handle this action.",
+      });
+    });
+  }, []);
+
+  const emailAction = isDialableEmail(email)
+    ? {
+        icon: "mail" as const,
+        accessibilityLabel: `Send email to ${email}`,
+        onPress: () => openUrl(`mailto:${email}`, "Cannot open email"),
+      }
+    : undefined;
+
+  const phoneAction = dialablePhone
+    ? {
+        icon: "phone-call" as const,
+        accessibilityLabel: `Call ${phone}`,
+        onPress: () => openUrl(`tel:${dialablePhone}`, "Cannot place call"),
+      }
+    : undefined;
+
+  const contactSection = (
+    <ProfileSection title="Contact">
+      <InfoRow
+        icon="mail"
+        iconColor={ACCENT.contact.color}
+        iconBg={ACCENT.contact.bg}
+        label="Email"
+        value={email || "Not provided"}
+        isPlaceholder={!email}
+        isLast={!showPhone}
+        action={emailAction}
+      />
+      {showPhone ? (
+        <InfoRow
+          icon="phone"
+          iconColor={ACCENT.contact.color}
+          iconBg={ACCENT.contact.bg}
+          label="Phone number"
+          value={phone || "Not provided"}
+          isPlaceholder={!phone}
+          isLast
+          action={phoneAction}
+        />
+      ) : null}
+    </ProfileSection>
+  );
+
+  if (isTeacher) {
+    const teacherId = teacherProfile?.teacherId?.trim() || "";
+    const department =
+      teacherProfile?.department?.trim() || teacherProfile?.faculty?.trim() || "";
+    const officeRoom = teacherProfile?.officeRoom?.trim() || "";
+    const consultationRows = toConsultationRows(teacherProfile?.consultationSlots);
+
+    return (
+      <View>
+        <ProfileSection title="Faculty info">
+          <InfoRow
+            icon="hash"
+            iconColor={ACCENT.id.color}
+            iconBg={ACCENT.id.bg}
+            label="Teacher ID"
+            value={teacherId || "Not provided"}
+            isPlaceholder={!teacherId}
+            action={
+              teacherId
+                ? {
+                    icon: "copy",
+                    accessibilityLabel: "Copy teacher ID",
+                    onPress: () => copyValue("Teacher ID", teacherId),
+                  }
+                : undefined
+            }
+          />
+          <InfoRow
+            icon="award"
+            iconColor={ACCENT.academic.color}
+            iconBg={ACCENT.academic.bg}
+            label="Designation"
+            value={teacherProfile?.designation?.trim() || "Faculty Member"}
+          />
+          <InfoRow
+            icon="book-open"
+            iconColor={ACCENT.academic.color}
+            iconBg={ACCENT.academic.bg}
+            label="Department"
+            value={department || "Not provided"}
+            isPlaceholder={!department}
+            multiline
+            isLast={!officeRoom}
+          />
+          {officeRoom ? (
+            <InfoRow
+              icon="map-pin"
+              iconColor={ACCENT.office.color}
+              iconBg={ACCENT.office.bg}
+              label="Office room"
+              value={officeRoom}
+              isLast
+            />
+          ) : null}
+        </ProfileSection>
+
+        {contactSection}
+
+        <ProfileSection title="Consultation hours">
+          {consultationRows.length > 0 ? (
+            consultationRows.map((slot, index) => (
+              <View
+                key={`${slot.day}-${index}`}
+                style={[
+                  styles.slotRow,
+                  index < consultationRows.length - 1 && styles.slotDivider,
+                ]}
+                accessible
+                accessibilityLabel={`${slot.day}, ${slot.time}`}
+              >
+                <View style={styles.dayPill}>
+                  <Text style={styles.dayPillText} numberOfLines={1}>
+                    {slot.day.slice(0, 3)}
+                  </Text>
+                </View>
+                <View style={styles.slotTextCol}>
+                  <Text style={styles.slotDay} numberOfLines={1}>
+                    {slot.day}
+                  </Text>
+                  <View style={styles.slotTimeRow}>
+                    <Feather name="clock" size={11} color={BENTO.slate} />
+                    <Text style={styles.slotTime} numberOfLines={1}>
+                      {slot.time}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            ))
+          ) : (
+            <View style={styles.emptySlots}>
+              <Feather name="clock" size={15} color={BENTO.slateLight} />
+              <Text style={styles.emptySlotsText}>
+                No consultation hours shared yet.
+              </Text>
+            </View>
+          )}
+        </ProfileSection>
+      </View>
+    );
+  }
+
+  const studentId = studentProfile?.studentId?.trim() || "";
+  const semesterOrdinal = parseOrdinalParts(studentProfile?.currentSemester);
+  const batchOrdinal = parseOrdinalParts(studentProfile?.batch);
+  const sectionValue = studentProfile?.section?.trim() || "—";
+
+  const academicTiles: AcademicStatTileProps[] = [
+    {
+      label: "SEMESTER",
+      value: semesterOrdinal.numberPart,
+      suffix: semesterOrdinal.suffix,
+      accessibilityLabel:
+        semesterOrdinal.numberPart === "—"
+          ? "Semester: Not provided"
+          : `Semester: ${semesterOrdinal.numberPart}${semesterOrdinal.suffix}`,
+      tileStyle: styles.semesterTile,
+      labelStyle: styles.semesterLabel,
+      valueStyle: styles.semesterValue,
+    },
+    {
+      label: "BATCH",
+      value: batchOrdinal.numberPart,
+      suffix: batchOrdinal.suffix,
+      accessibilityLabel:
+        batchOrdinal.numberPart === "—"
+          ? "Batch: Not provided"
+          : `Batch: ${batchOrdinal.numberPart}${batchOrdinal.suffix}`,
+      tileStyle: styles.batchTile,
+      labelStyle: styles.batchLabel,
+      valueStyle: styles.batchValue,
+    },
+    {
+      label: "SECTION",
+      value: sectionValue,
+      accessibilityLabel:
+        sectionValue === "—"
+          ? "Section: Not provided"
+          : `Section: ${sectionValue}`,
+      tileStyle: styles.sectionTile,
+      labelStyle: styles.sectionLabel,
+      valueStyle: styles.sectionValue,
+    },
+  ];
 
   return (
-    <View style={styles.grid}>
-      {isTeacher ? (
-        <>
-          <View style={styles.tile}>
-            <View style={styles.iconBox}>
-              <Feather name="hash" size={13} color={BENTO.slate} />
-            </View>
-            <View style={styles.textCol}>
-              <Text style={styles.label}>TEACHER ID</Text>
-              <Text style={styles.value} numberOfLines={1}>
-                {teacherProfile?.teacherId || "—"}
-              </Text>
-            </View>
-          </View>
+    <View>
+      <ProfileSection title="Academic info">
+        <InfoRow
+          icon="hash"
+          iconColor={ACCENT.id.color}
+          iconBg={ACCENT.id.bg}
+          label="Student ID"
+          value={studentId || "Not provided"}
+          isPlaceholder={!studentId}
+          isLast={false}
+          action={
+            studentId
+              ? {
+                  icon: "copy",
+                  accessibilityLabel: "Copy student ID",
+                  onPress: () => copyValue("Student ID", studentId),
+                }
+              : undefined
+          }
+        />
+        <View style={styles.statTilesRow}>
+          {academicTiles.map((tile) => (
+            <AcademicStatTile key={tile.label} {...tile} />
+          ))}
+        </View>
+      </ProfileSection>
 
-          <View style={styles.tile}>
-            <View style={styles.iconBox}>
-              <Feather name="award" size={13} color={BENTO.slate} />
-            </View>
-            <View style={styles.textCol}>
-              <Text style={styles.label}>DESIGNATION</Text>
-              <Text style={styles.value} numberOfLines={1}>
-                {teacherProfile?.designation || "Faculty Member"}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.tileFull}>
-            <View style={styles.iconBox}>
-              <Feather name="book-open" size={13} color={BENTO.slate} />
-            </View>
-            <View style={styles.textCol}>
-              <Text style={styles.label}>DEPARTMENT</Text>
-              <Text style={styles.value} numberOfLines={1}>
-                {teacherProfile?.department || teacherProfile?.faculty || "—"}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.tile}>
-            <View style={styles.iconBox}>
-              <Feather name="phone" size={13} color={BENTO.slate} />
-            </View>
-            <View style={styles.textCol}>
-              <Text style={styles.label}>PHONE NUMBER</Text>
-              <Text style={styles.value} numberOfLines={1}>
-                {member.user?.phoneNumber || "Not provided"}
-              </Text>
-            </View>
-          </View>
-
-          {teacherProfile?.officeRoom ? (
-            <View style={styles.tile}>
-              <View style={styles.iconBox}>
-                <Feather name="map-pin" size={13} color={BENTO.slate} />
-              </View>
-              <View style={styles.textCol}>
-                <Text style={styles.label}>OFFICE ROOM</Text>
-                <Text style={styles.value} numberOfLines={1}>
-                  {teacherProfile.officeRoom}
-                </Text>
-              </View>
-            </View>
-          ) : null}
-
-          <View style={styles.tileFull}>
-            <View style={styles.iconBox}>
-              <Feather name="clock" size={13} color={BENTO.slate} />
-            </View>
-            <View style={styles.textCol}>
-              <Text style={styles.label}>CONSULTATION HOURS</Text>
-              <Text style={styles.value} numberOfLines={2}>
-                {formatConsultationSlots(teacherProfile?.consultationSlots)}
-              </Text>
-            </View>
-          </View>
-        </>
-      ) : (
-        <>
-          <View style={styles.tile}>
-            <View style={styles.iconBox}>
-              <Feather name="hash" size={13} color={BENTO.slate} />
-            </View>
-            <View style={styles.textCol}>
-              <Text style={styles.label}>STUDENT ID</Text>
-              <Text style={styles.value} numberOfLines={1}>
-                {studentProfile?.studentId || "—"}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.tile}>
-            <View style={styles.iconBox}>
-              <Feather name="calendar" size={13} color={BENTO.slate} />
-            </View>
-            <View style={styles.textCol}>
-              <Text style={styles.label}>SEMESTER</Text>
-              <Text style={styles.value} numberOfLines={1}>
-                {formatSemester(studentProfile?.currentSemester) || "—"}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.tile}>
-            <View style={styles.iconBox}>
-              <Feather name="users" size={13} color={BENTO.slate} />
-            </View>
-            <View style={styles.textCol}>
-              <Text style={styles.label}>BATCH & SECTION</Text>
-              <Text style={styles.value} numberOfLines={1}>
-                {studentProfile?.batch ? `Batch ${studentProfile.batch}` : "—"}
-                {studentProfile?.section ? ` • Sec ${studentProfile.section}` : ""}
-              </Text>
-            </View>
-          </View>
-
-          {canViewPhone || Boolean(member.user?.phoneNumber) ? (
-            <View style={styles.tile}>
-              <View style={styles.iconBox}>
-                <Feather name="phone" size={13} color={BENTO.slate} />
-              </View>
-              <View style={styles.textCol}>
-                <Text style={styles.label}>PHONE NUMBER</Text>
-                <Text style={styles.value} numberOfLines={1}>
-                  {member.user?.phoneNumber || "Not provided"}
-                </Text>
-              </View>
-            </View>
-          ) : null}
-        </>
-      )}
+      {contactSection}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.navyAlpha05,
-  },
-  tile: {
-    flexBasis: "48%",
-    flexGrow: 1,
+  slotRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.navyAlpha05,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    minHeight: 56,
+    paddingVertical: 10,
   },
-  tileFull: {
-    width: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: BENTO.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.navyAlpha05,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+  slotDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.navyAlpha06,
   },
-  iconBox: {
-    width: 26,
-    height: 26,
-    borderRadius: 7,
-    backgroundColor: colors.slate100,
+  dayPill: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: BENTO.amberSoft,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 8,
+    marginRight: 12,
   },
-  textCol: {
-    flex: 1,
-  },
-  label: {
+  dayPillText: {
     fontFamily,
-    fontSize: 9,
+    fontSize: 10.5,
     fontWeight: "800",
-    color: BENTO.slateLight,
-    letterSpacing: 0.4,
+    color: BENTO.amberText,
+    textTransform: "uppercase",
   },
-  value: {
+  slotTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  slotDay: {
     fontFamily,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "700",
     color: BENTO.navy,
+  },
+  slotTimeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 2,
+  },
+  slotTime: {
+    fontFamily,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: BENTO.slate,
+    fontVariant: ["tabular-nums"],
+  },
+  emptySlots: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 16,
+  },
+  emptySlotsText: {
+    fontFamily,
+    fontSize: 13,
+    fontStyle: "italic",
+    color: BENTO.slateLight,
+  },
+  statTilesRow: {
+    flexDirection: "row",
+    gap: 10,
+    paddingVertical: 12,
+  },
+  statTile: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "column",
+    borderRadius: 15,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  semesterTile: {
+    backgroundColor: colors.semantic.indigo.tint,
+    borderColor: colors.semantic.blue.softAlt,
+  },
+  batchTile: {
+    backgroundColor: colors.semantic.emerald.tint,
+    borderColor: colors.semantic.emerald.mintBorderSoft,
+  },
+  sectionTile: {
+    backgroundColor: colors.semantic.amber.tint,
+    borderColor: colors.semantic.amber.softBorder,
+  },
+  statTileLabel: {
+    fontFamily,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    includeFontPadding: false,
+  },
+  semesterLabel: {
+    color: colors.semantic.indigo.deep,
+  },
+  batchLabel: {
+    color: colors.semantic.emerald.accent,
+  },
+  sectionLabel: {
+    color: colors.semantic.amber.deep,
+  },
+  ordinalRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "center",
+  },
+  statNumber: {
+    fontFamily,
+    fontSize: 18,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
+  },
+  semesterValue: {
+    color: colors.semantic.indigo.darker,
+  },
+  batchValue: {
+    color: colors.semantic.emerald.darker,
+  },
+  sectionValue: {
+    color: colors.semantic.amber.darkText,
+  },
+  statSuffix: {
+    fontFamily,
+    fontSize: 11,
+    fontWeight: "700",
     marginTop: 1,
+    marginLeft: 1,
+    includeFontPadding: false,
   },
 });

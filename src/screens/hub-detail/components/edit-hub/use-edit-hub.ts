@@ -50,6 +50,7 @@ interface UseEditHubProps {
   isPending?: boolean;
   hubDetails: EditableHubDetails | null | undefined;
   onSubmit: (payload: EditHubPayload) => void;
+  onExpandSection?: (section: "schedule" | "exams") => void;
 }
 
 const EMPTY_FORM: EditHubFormState = {
@@ -131,6 +132,7 @@ export function useEditHub({
   isPending = false,
   hubDetails,
   onSubmit,
+  onExpandSection,
 }: UseEditHubProps) {
   const { isOffline } = useNetworkStatus();
   const wasVisibleRef = useRef(false);
@@ -413,6 +415,7 @@ export function useEditHub({
 
     const rangeCheck = validateScheduleTimeRanges(schedules);
     if (!rangeCheck.ok) {
+      onExpandSection?.("schedule");
       Toast.show({
         type: "error",
         text1: "Invalid Class Time",
@@ -423,6 +426,7 @@ export function useEditHub({
 
     const examCheck = validateExamDrafts(midterm, final);
     if (!examCheck.ok) {
+      onExpandSection?.("exams");
       Toast.show({
         type: "error",
         text1: "Invalid Exam Schedule",
@@ -455,6 +459,7 @@ export function useEditHub({
     final,
     hasUnsavedChanges,
     onSubmit,
+    onExpandSection,
   ]);
 
   const isFormValid = useMemo(

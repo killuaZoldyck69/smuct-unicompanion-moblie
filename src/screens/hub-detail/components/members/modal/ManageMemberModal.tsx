@@ -126,7 +126,7 @@ export function ManageMemberModal({
                 accessibilityRole="button"
                 accessibilityLabel="Close member details"
               >
-                <Feather name="x" size={17} color={BENTO.slate} />
+                <Feather name="x" size={18} color={BENTO.navy} />
               </TouchableOpacity>
             </View>
 
@@ -146,13 +146,14 @@ export function ManageMemberModal({
               />
 
               {permissions.noticeMessage ? (
-                <View style={styles.noticeBox}>
-                  <Feather
-                    name="shield"
-                    size={15}
-                    color={BENTO.amberText}
-                    style={styles.noticeIcon}
-                  />
+                <View style={styles.noticeBox} accessible>
+                  <View style={styles.noticeIconWrap}>
+                    <Feather
+                      name="shield"
+                      size={14}
+                      color={BENTO.amberText}
+                    />
+                  </View>
                   <Text style={styles.noticeText}>
                     {permissions.noticeMessage}
                   </Text>
@@ -203,17 +204,19 @@ const styles = StyleSheet.create({
   },
   sheetWrap: {
     width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
     justifyContent: "flex-end",
-    maxHeight: "90%",
+    maxHeight: "92%",
   },
   modalSheet: {
-    backgroundColor: BENTO.card,
+    backgroundColor: BENTO.canvas,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
     paddingTop: 10,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     width: "100%",
     borderWidth: 1,
     borderBottomWidth: 0,
@@ -227,11 +230,11 @@ const styles = StyleSheet.create({
   handleWrap: {
     alignItems: "center",
     paddingVertical: 6,
-    marginBottom: 8,
+    marginBottom: 4,
   },
   handle: {
-    width: 38,
-    height: 4.5,
+    width: 40,
+    height: 5,
     borderRadius: 3,
     backgroundColor: colors.slate300,
   },
@@ -239,47 +242,55 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.slate100,
+    paddingBottom: 12,
   },
   headerTitle: {
     fontFamily,
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "800",
     color: BENTO.navy,
+    letterSpacing: -0.2,
   },
   closeBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.slate100,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: BENTO.card,
+    borderWidth: 1,
+    borderColor: BENTO.border,
     alignItems: "center",
     justifyContent: "center",
   },
   scrollContent: {
-    paddingTop: 14,
-    paddingBottom: 8,
+    paddingTop: 2,
+    paddingBottom: 12,
   },
   noticeBox: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.canvas,
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: BENTO.amberSoft,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
     borderWidth: 1,
-    borderColor: BENTO.border,
-    marginTop: 12,
-    marginBottom: 16,
+    borderColor: colors.semantic.amber.border,
+    marginTop: 18,
   },
-  noticeIcon: {
-    marginRight: 8,
+  noticeIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    backgroundColor: colors.semantic.amber.soft,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
   },
   noticeText: {
     flex: 1,
     fontFamily,
-    fontSize: 12,
-    color: BENTO.slate,
-    lineHeight: 16,
+    fontSize: 12.5,
+    fontWeight: "500",
+    color: colors.semantic.amber.darkText,
+    lineHeight: 17,
   },
 });

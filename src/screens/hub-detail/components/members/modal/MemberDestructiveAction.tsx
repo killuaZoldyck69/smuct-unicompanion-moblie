@@ -113,17 +113,18 @@ export const MemberDestructiveAction = React.memo(
 
 const styles = StyleSheet.create({
   sectionWrap: {
-    marginTop: 12,
-    marginBottom: 16,
+    marginTop: 20,
+    marginBottom: 4,
   },
   button: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: BENTO.roseSoft,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: BENTO.roseBorder,
+    minHeight: 52,
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
@@ -141,8 +142,8 @@ const styles = StyleSheet.create({
     color: BENTO.roseText,
   },
   confirmBox: {
-    marginTop: 12,
-    marginBottom: 16,
+    marginTop: 20,
+    marginBottom: 4,
     backgroundColor: BENTO.roseSoft,
     borderRadius: 14,
     borderWidth: 1,
