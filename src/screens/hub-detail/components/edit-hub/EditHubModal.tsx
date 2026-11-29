@@ -102,7 +102,10 @@ export function EditHubModal({
         statusBarTranslucent={true}
         navigationBarTranslucent={true}
       >
-        <View style={[s.container, { paddingTop: topPadding }]}>
+        <View
+          style={[s.container, { paddingTop: topPadding }]}
+          accessibilityViewIsModal={true}
+        >
           <ModalKeyboardAvoidingView
             style={{ flex: 1 }}
             statusBarTranslucent={true}

@@ -10,6 +10,7 @@ import {
   MAX_REVIEW_QUESTIONS,
   buildReviewSubmissionPayload,
   classifyReviewsError,
+  formatReviewDateSafe,
   getReviewQuestionLabel,
   resolveReviewPermissions,
   sanitizeCustomQuestionsDraft,
@@ -171,4 +172,54 @@ test("Mobile Reviews & Legacy Routes satisfy Sub-cycle 6 contracts", () => {
   assert.equal(MAX_REVIEW_QUESTIONS, 10);
   assert.equal(MAX_REVIEW_QUESTION_LENGTH, 200);
   assert.equal(MAX_REVIEW_ANSWER_LENGTH, 1000);
+});
+
+test("Batch 6 reviews mobile hardening: safe dates, modal sync, refresh banner, zero any casts, and full color tokenization", () => {
+  assert.ok(formatReviewDateSafe("2026-11-29T00:00:00.000Z").length > 0);
+  assert.equal(formatReviewDateSafe("not-a-date"), "");
+  assert.equal(formatReviewDateSafe(null), "");
+  assert.equal(formatReviewDateSafe(undefined), "");
+
+  const rootDir = path.resolve(import.meta.dirname, "..");
+  const readMob = (relPath) => fs.readFileSync(path.join(rootDir, relPath), "utf8");
+
+  for (const modalPath of [
+    "src/screens/hub-detail/components/reviews/ConfigureReviewModal.tsx",
+    "src/screens/hub-detail/components/reviews/ReviewFormModal.tsx",
+    "src/screens/hub-detail/components/reviews/DeleteReviewModal.tsx",
+  ]) {
+    const src = readMob(modalPath);
+    assert.ok(src.includes("useModalStatusBar"), `Expected useModalStatusBar in ${modalPath}`);
+    assert.ok(src.includes("accessibilityViewIsModal={true}"), `Expected accessibilityViewIsModal in ${modalPath}`);
+  }
+
+  for (const avoidModalPath of [
+    "src/screens/hub-detail/components/reviews/ConfigureReviewModal.tsx",
+    "src/screens/hub-detail/components/reviews/ReviewFormModal.tsx",
+  ]) {
+    const src = readMob(avoidModalPath);
+    assert.ok(src.includes("statusBarTranslucent={true}"), `Expected statusBarTranslucent in ${avoidModalPath}`);
+  }
+
+  const reviewTabSrc = readMob("src/screens/hub-detail/tabs/ReviewTab.tsx");
+  assert.ok(reviewTabSrc.includes("refreshErrorBanner"));
+  assert.ok(reviewTabSrc.includes('removeClippedSubviews={Platform.OS === "android"}'));
+
+  for (const relPath of [
+    "src/screens/hub-detail/tabs/ReviewTab.tsx",
+    "src/screens/hub-detail/components/reviews/types.ts",
+    "src/screens/hub-detail/components/reviews/useReviewTab.ts",
+    "src/screens/hub-detail/components/reviews/ConfigureReviewModal.tsx",
+    "src/screens/hub-detail/components/reviews/ReviewFormModal.tsx",
+    "src/screens/hub-detail/components/reviews/DeleteReviewModal.tsx",
+    "src/screens/hub-detail/components/reviews/MyReviewCard.tsx",
+    "src/screens/hub-detail/components/reviews/ReviewCard.tsx",
+    "src/screens/hub-detail/components/reviews/ReviewMetricsCard.tsx",
+    "src/screens/hub-detail/components/reviews/ReviewPromptCard.tsx",
+  ]) {
+    const src = readMob(relPath);
+    assert.equal(src.includes(": any"), false, `${relPath} must not contain : any`);
+    assert.equal(src.includes("as any"), false, `${relPath} must not contain as any`);
+    assert.equal(/#[0-9a-fA-F]{3,6}/.test(src), false, `${relPath} must not contain raw hex colors`);
+  }
 });

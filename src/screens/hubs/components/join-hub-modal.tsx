@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { normalizeJoinCodeInput } from "@/features/hubs/hub-core-logic";
 import { colors } from "@/theme/colors";
@@ -41,6 +42,7 @@ export const JoinHubModal = React.memo(function JoinHubModal({
   onClose,
 }: JoinHubModalProps) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(visible, "light-content", "dark-content");
 
   return (
     <Modal

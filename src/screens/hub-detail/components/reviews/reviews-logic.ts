@@ -6,6 +6,22 @@ export const MAX_REVIEW_QUESTION_LENGTH = 200;
 export const MAX_REVIEW_ANSWER_LENGTH = 1000;
 
 /**
+ * Safely formats a review date for display, returning "" on null or invalid dates.
+ */
+export function formatReviewDateSafe(
+  dateInput?: string | Date | null,
+): string {
+  if (!dateInput) return "";
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString([], {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+/**
  * Formats question labels consistently across student and peer review cards.
  */
 export function getReviewQuestionLabel(

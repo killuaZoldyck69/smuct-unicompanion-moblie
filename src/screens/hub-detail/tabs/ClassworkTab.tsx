@@ -9,7 +9,6 @@ import {
   Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   extractAttachmentDriveFileIds,
@@ -96,9 +95,9 @@ export default function ClassworkTab({
   currentUserId,
   initialAssessmentId,
   fromNotification,
+  onClearInitialAssessment,
 }: ClassworkTabProps) {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const { isOffline } = useNetworkStatus();
   const { user: authUser } = useCurrentUser();
   const effectiveUserId = currentUserId || authUser?.id;
@@ -202,23 +201,37 @@ export default function ClassworkTab({
   useEffect(() => {
     if (
       initialAssessmentId &&
-      displayedAssessments.length > 0 &&
+      !isLoading &&
+      !isError &&
       hasAutoOpenedRef.current !== initialAssessmentId
     ) {
       const match = displayedAssessments.find((a) => a.id === initialAssessmentId);
+      hasAutoOpenedRef.current = initialAssessmentId;
       if (match) {
-        hasAutoOpenedRef.current = initialAssessmentId;
         setSelectedAssessment(match);
+      } else {
+        Toast.show({
+          type: "info",
+          text1: "Coursework Unavailable",
+          text2: "This coursework may have been deleted.",
+        });
+        onClearInitialAssessment?.();
       }
     }
-  }, [initialAssessmentId, displayedAssessments]);
+  }, [
+    initialAssessmentId,
+    isLoading,
+    isError,
+    displayedAssessments,
+    onClearInitialAssessment,
+  ]);
 
   const handleCloseDetailsModal = useCallback(() => {
     setSelectedAssessment(null);
     if (initialAssessmentId || fromNotification) {
-      router.replace("/(tabs)/notifications");
+      onClearInitialAssessment?.();
     }
-  }, [initialAssessmentId, fromNotification, router]);
+  }, [initialAssessmentId, fromNotification, onClearInitialAssessment]);
 
   const handleCreateSubmit = useCallback(
     async (payload: CreateCourseworkPayload) => {

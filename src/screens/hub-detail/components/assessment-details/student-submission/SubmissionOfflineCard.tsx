@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 
 import { styles } from "./styles";
 
@@ -8,7 +9,7 @@ export const SubmissionOfflineCard: React.FC = React.memo(() => {
   return (
     <View style={styles.offlineNoticeCard}>
       <View style={styles.offlineIconBox}>
-        <Feather name="clipboard" size={20} color="#0f172a" />
+        <Feather name="clipboard" size={20} color={colors.navyInk} />
       </View>
       <Text style={styles.offlineTitle}>In-Class Physical Coursework</Text>
       <Text style={styles.offlineDesc}>

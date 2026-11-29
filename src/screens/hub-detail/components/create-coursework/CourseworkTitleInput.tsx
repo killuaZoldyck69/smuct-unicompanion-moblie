@@ -25,7 +25,7 @@ export const CourseworkTitleInput: React.FC<Props> = ({
           value={value}
           onChangeText={onChangeText}
           placeholder="e.g. Midterm Project, Lab Task 4, CT-2"
-          placeholderTextColor="#94a3b8"
+          placeholderTextColor={BENTO.subtleText}
           accessible={true}
           accessibilityLabel="Coursework Title"
         />
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
   inputCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: BENTO.border,

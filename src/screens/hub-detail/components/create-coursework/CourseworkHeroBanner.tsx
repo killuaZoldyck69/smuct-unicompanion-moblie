@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { BENTO, fontFamily } from "./constants";
 
 interface Props {
@@ -29,10 +30,10 @@ const styles = StyleSheet.create({
   heroBanner: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#eff6ff",
+    backgroundColor: colors.semantic.blue.tint,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: colors.semantic.blue.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
     marginBottom: 16,
@@ -41,7 +42,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: "#dbeafe",
+    backgroundColor: colors.semantic.blue.soft,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
@@ -53,12 +54,12 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "800",
-    color: "#1e3a8a",
+    color: colors.semantic.blue.deep,
   },
   heroSubtitle: {
     fontFamily,
     fontSize: 11,
-    color: "#3b82f6",
+    color: colors.semantic.blue.solid,
     marginTop: 2,
     lineHeight: 15,
   },

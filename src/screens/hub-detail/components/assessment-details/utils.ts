@@ -1,5 +1,6 @@
 import { Linking } from "react-native";
 import Toast from "react-native-toast-message";
+import { colors } from "@/theme/colors";
 import { AssessmentTypeConfig } from "./types";
 import { normalizeSafeClassworkUrl } from "../classwork/classwork-logic";
 
@@ -80,11 +81,11 @@ export const getAssessmentTypeConfig = (type?: string): AssessmentTypeConfig => 
       label: "CT / Quiz",
       icon: "clipboard",
       assetIcon: ICONS.quiz,
-      badgeBg: "#EFF6FF",
-      badgeText: "#2563EB",
-      iconBg: "#EFF6FF",
-      iconColor: "#2563EB",
-      iconBorder: "#DBEAFE",
+      badgeBg: colors.semantic.blue.tint,
+      badgeText: colors.semantic.blue.accent,
+      iconBg: colors.semantic.blue.tint,
+      iconColor: colors.semantic.blue.accent,
+      iconBorder: colors.semantic.blue.soft,
     };
   }
   if (t.includes("PRESENTATION")) {
@@ -92,22 +93,22 @@ export const getAssessmentTypeConfig = (type?: string): AssessmentTypeConfig => 
       label: "Presentation",
       icon: "monitor",
       assetIcon: ICONS.presentation,
-      badgeBg: "#ECFDF5",
-      badgeText: "#059669",
-      iconBg: "#ECFDF5",
-      iconColor: "#059669",
-      iconBorder: "#A7F3D0",
+      badgeBg: colors.semantic.emerald.tint,
+      badgeText: colors.semantic.emerald.accent,
+      iconBg: colors.semantic.emerald.tint,
+      iconColor: colors.semantic.emerald.accent,
+      iconBorder: colors.semantic.emerald.mintBorderStrong,
     };
   }
   if (t.includes("EXAM") || t.includes("MID") || t.includes("FINAL")) {
     return {
       label: "Exam",
       icon: "award",
-      badgeBg: "#FAF5FF",
-      badgeText: "#7E22CE",
-      iconBg: "#FAF5FF",
-      iconColor: "#7E22CE",
-      iconBorder: "#E9D5FF",
+      badgeBg: colors.semantic.violet.softTint,
+      badgeText: colors.semantic.violet.deep,
+      iconBg: colors.semantic.violet.softTint,
+      iconColor: colors.semantic.violet.deep,
+      iconBorder: colors.semantic.violet.halo,
     };
   }
   // Default: Assignment
@@ -115,11 +116,11 @@ export const getAssessmentTypeConfig = (type?: string): AssessmentTypeConfig => 
     label: "Assignment",
     icon: "file-text",
     assetIcon: ICONS.assignment,
-    badgeBg: "#FDF2F8",
-    badgeText: "#C026D3",
-    iconBg: "#FDF2F8",
-    iconColor: "#C026D3",
-    iconBorder: "#FCE7F3",
+    badgeBg: colors.semantic.rose.softSurface,
+    badgeText: colors.semantic.rose.fuchsia,
+    iconBg: colors.semantic.rose.softSurface,
+    iconColor: colors.semantic.rose.fuchsia,
+    iconBorder: colors.semantic.rose.soft,
   };
 };
 

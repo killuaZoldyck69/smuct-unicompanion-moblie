@@ -39,12 +39,12 @@ export const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
     borderColor: BENTO_THEME.border,
-    shadowColor: "#131b2e",
+    shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
     shadowRadius: 3,
@@ -158,20 +158,20 @@ export const styles = StyleSheet.create({
     height: 44,
   },
   blueInputBox: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderColor: BENTO_THEME.blueBorder,
   },
   mintInputBox: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderColor: BENTO_THEME.mintBorder,
   },
   amberInputBox: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderColor: BENTO_THEME.amberBorder,
   },
   disabledInputBox: {
-    backgroundColor: "#f8fafc",
-    borderColor: "rgba(19, 27, 46, 0.08)",
+    backgroundColor: colors.slate50,
+    borderColor: colors.navyAlpha08,
   },
   inputLeadingIcon: {
     marginRight: 9,
@@ -217,19 +217,19 @@ export const styles = StyleSheet.create({
   crVerifiedBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#dcfce7",
+    backgroundColor: colors.semantic.emerald.soft,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: BENTO_THEME.pillRadius,
     gap: 3,
     borderWidth: 1,
-    borderColor: "#bbf7d0",
+    borderColor: colors.semantic.emerald.mintBorder,
   },
   crVerifiedText: {
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 9.5,
     fontWeight: "700",
-    color: "#15803d",
+    color: colors.semantic.emerald.darker,
     letterSpacing: 0.2,
   },
   crCohortPillsGrid: {
@@ -240,7 +240,7 @@ export const styles = StyleSheet.create({
   crCohortChip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: BENTO_THEME.mintBorder,
     borderRadius: 10,
@@ -252,12 +252,12 @@ export const styles = StyleSheet.create({
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 12,
     fontWeight: "600",
-    color: "#166534",
+    color: colors.semantic.emerald.darkText,
   },
 
   // 5. Schedules (Soft Amber)
   amberScheduleItemCard: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: BENTO_THEME.amberBorder,
@@ -306,7 +306,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     minHeight: 48,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: BENTO_THEME.amberBorder,
     borderRadius: 12,
@@ -323,7 +323,7 @@ export const styles = StyleSheet.create({
 
   // 6. Teacher Self Assigned (For Teachers)
   teacherSelfCard: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: BENTO_THEME.purpleBorder,
@@ -366,13 +366,13 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   bottomCreateBtn: {
-    backgroundColor: "#131b2e",
+    backgroundColor: colors.navyDeep,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 14,
     paddingVertical: 14,
-    shadowColor: "#131b2e",
+    shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 10,
@@ -382,13 +382,13 @@ export const styles = StyleSheet.create({
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 14,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
   bottomResetBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: BENTO_THEME.border,
     borderRadius: 14,
@@ -526,7 +526,7 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: BENTO_THEME.mintBorder,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     paddingHorizontal: 12,
     height: 44,
     marginBottom: 12,
@@ -575,7 +575,7 @@ export const styles = StyleSheet.create({
     color: BENTO_THEME.mintIcon,
   },
   deptCodeTextSelected: {
-    color: "#ffffff",
+    color: colors.white,
   },
   deptTextWrap: {
     flex: 1,
@@ -588,7 +588,7 @@ export const styles = StyleSheet.create({
   },
   deptNameTextSelected: {
     fontWeight: "700",
-    color: "#166534",
+    color: colors.semantic.emerald.darkText,
   },
   deptFacultyText: {
     fontFamily: BENTO_FONT_FAMILY,

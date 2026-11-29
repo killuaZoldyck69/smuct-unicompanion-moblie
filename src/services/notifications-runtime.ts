@@ -30,24 +30,24 @@ export function getNotifications(): typeof NotificationsType | null {
   }
 
   try {
-    notificationsModule = require("expo-notifications") as typeof NotificationsType;
+    const loadedModule = require("expo-notifications") as typeof NotificationsType;
+    notificationsModule = loadedModule;
 
     // Configure foreground presentation behavior safely
-    if (!isHandlerConfigured && notificationsModule) {
-      notificationsModule.setNotificationHandler({
+    if (!isHandlerConfigured) {
+      loadedModule.setNotificationHandler({
         handleNotification: async () => ({
-          shouldShowAlert: true,
           shouldShowBanner: true,
           shouldShowList: true,
           shouldPlaySound: true,
           shouldSetBadge: false,
-          priority: notificationsModule!.AndroidNotificationPriority.HIGH,
+          priority: loadedModule.AndroidNotificationPriority.HIGH,
         }),
       });
       isHandlerConfigured = true;
     }
 
-    return notificationsModule;
+    return loadedModule;
   } catch (error) {
     console.warn("[Push] Could not load expo-notifications module:", error);
     return null;

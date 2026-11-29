@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import type { DriveBatchUploadProgress } from "@/hooks/use-google-drive";
 import { DriveUploadProgressCard } from "../DriveUploadProgressCard";
 import { BENTO, fontFamily } from "./constants";
@@ -47,7 +48,7 @@ export const CourseworkSubmitBar: React.FC<Props> = ({
       >
         {isPending || isUploading ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <ActivityIndicator size="small" color="#ffffff" />
+            <ActivityIndicator size="small" color={BENTO.card} />
             <Text style={styles.publishBtnText}>
               {isUploading
                 ? uploadProgress
@@ -61,7 +62,7 @@ export const CourseworkSubmitBar: React.FC<Props> = ({
             <Feather
               name="check"
               size={16}
-              color={!isDisabled ? "#ffffff" : "#94a3b8"}
+              color={!isDisabled ? BENTO.card : BENTO.subtleText}
               style={{ marginRight: 8 }}
             />
             <Text
@@ -81,7 +82,7 @@ export const CourseworkSubmitBar: React.FC<Props> = ({
 
 const styles = StyleSheet.create({
   bottomBar: {
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderTopWidth: 1,
     borderTopColor: BENTO.border,
     paddingHorizontal: 20,
@@ -96,15 +97,15 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   publishBtnDisabled: {
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
   },
   publishBtnText: {
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BENTO.card,
   },
   publishBtnTextDisabled: {
-    color: "#94a3b8",
+    color: BENTO.subtleText,
   },
 });

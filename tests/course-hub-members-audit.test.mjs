@@ -179,3 +179,20 @@ test("Sub-cycle 2 source & deletion guards hold across MembersTab, modals, and s
   );
   assert.equal(/\bAlert\.alert\b/.test(destructiveSrc), false);
 });
+
+test("Batch 6 members mobile hardening: ManageMemberModal toast, status bar sync, clamped elevation, and ProfileDetailsGrid phone gate", () => {
+  const modalSrc = readMobileFile(
+    "src/screens/hub-detail/components/members/modal/ManageMemberModal.tsx",
+  );
+  assert.ok(modalSrc.includes("useModalStatusBar"));
+  assert.ok(modalSrc.includes("<Toast config={toastConfig}"));
+  assert.ok(modalSrc.includes("accessibilityViewIsModal={true}"));
+  assert.ok(modalSrc.includes("elevation: 4"));
+  assert.equal(modalSrc.includes("elevation: 6"), false);
+  assert.ok(modalSrc.includes("canViewPhone={canViewPhone}"));
+
+  const gridSrc = readMobileFile(
+    "src/screens/hub-detail/components/members/modal/ProfileDetailsGrid.tsx",
+  );
+  assert.ok(gridSrc.includes("canViewPhone"));
+});

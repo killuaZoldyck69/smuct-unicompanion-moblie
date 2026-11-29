@@ -17,7 +17,7 @@ export const BENTO_COLORS = {
 
   // Brand / Accents
   deepNavy: colors.navyDeep,
-  primary: "#3b5bf5",
+  primary: colors.secondary,
   secondary: colors.semantic.sky.accent,
 
   // Borders
@@ -40,7 +40,7 @@ export const BENTO_COLORS = {
   pastelPeach: colors.semantic.orange.soft,
   pastelRose: colors.semantic.rose.softBorder,
   pastelSage: colors.semantic.emerald.soft,
-  pastelTeal: "#ccfbf1",
+  pastelTeal: colors.semantic.teal.soft,
 
   // Geometry
   cardRadius: 24,

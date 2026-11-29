@@ -8,10 +8,12 @@ import { formatConsultationSlots } from "@/utils/consultation-formatter";
 
 interface ProfileDetailsGridProps {
   member: CourseHubMember;
+  canViewPhone?: boolean;
 }
 
 export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
   member,
+  canViewPhone = true,
 }: ProfileDetailsGridProps) {
   const isTeacher = member.role === "TEACHER";
   const teacherProfile = member.user?.teacherProfile;
@@ -134,17 +136,19 @@ export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
             </View>
           </View>
 
-          <View style={styles.tile}>
-            <View style={styles.iconBox}>
-              <Feather name="phone" size={13} color={BENTO.slate} />
+          {canViewPhone || Boolean(member.user?.phoneNumber) ? (
+            <View style={styles.tile}>
+              <View style={styles.iconBox}>
+                <Feather name="phone" size={13} color={BENTO.slate} />
+              </View>
+              <View style={styles.textCol}>
+                <Text style={styles.label}>PHONE NUMBER</Text>
+                <Text style={styles.value} numberOfLines={1}>
+                  {member.user?.phoneNumber || "Not provided"}
+                </Text>
+              </View>
             </View>
-            <View style={styles.textCol}>
-              <Text style={styles.label}>PHONE NUMBER</Text>
-              <Text style={styles.value} numberOfLines={1}>
-                {member.user?.phoneNumber || "Not provided"}
-              </Text>
-            </View>
-          </View>
+          ) : null}
         </>
       )}
     </View>

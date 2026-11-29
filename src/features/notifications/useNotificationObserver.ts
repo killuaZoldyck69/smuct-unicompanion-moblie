@@ -4,26 +4,55 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { registerForPushNotificationsAsync } from "@/services/push-token.service";
 import { getNotifications, isAndroidExpoGo } from "@/services/notifications-runtime";
+import {
+  getHubQueryKeysToInvalidateForRoute,
+  isSafeToFlushNotificationNavigation,
+  sanitizeNotificationRoute,
+} from "./notification-logic";
+
+const MAX_HANDLED_NOTIFICATION_IDS = 50;
+const handledNotificationIds = new Set<string>();
+
+function markNotificationResponseHandled(identifier?: string | null): boolean {
+  if (!identifier) return true;
+  if (handledNotificationIds.has(identifier)) {
+    return false;
+  }
+  if (handledNotificationIds.size >= MAX_HANDLED_NOTIFICATION_IDS) {
+    const oldest = handledNotificationIds.values().next().value;
+    if (oldest) {
+      handledNotificationIds.delete(oldest);
+    }
+  }
+  handledNotificationIds.add(identifier);
+  return true;
+}
 
 function invalidateScheduleIfRelevant(
   queryClient: ReturnType<typeof useQueryClient>,
   route: unknown,
 ) {
+  if (typeof route !== "string") return;
+
   if (
-    typeof route === "string" &&
-    (route.includes("my-schedule") ||
-      route.includes("exams") ||
-      route.startsWith("/hub/"))
+    route.includes("my-schedule") ||
+    route.includes("exams") ||
+    route.startsWith("/hub/")
   ) {
     void queryClient.invalidateQueries({ queryKey: ["myHubs"] });
+  }
+
+  for (const queryKey of getHubQueryKeysToInvalidateForRoute(route)) {
+    if (queryKey.length === 1 && queryKey[0] === "myHubs") continue;
+    void queryClient.invalidateQueries({ queryKey: [...queryKey] });
   }
 }
 
 /**
  * Global Notification Observer:
  * 1. Synchronizes Expo push token on user authentication.
- * 2. Invalidate queries when in-app foreground notification arrives.
- * 3. Handles cold-start & background notification click deep linking without router crashes.
+ * 2. Invalidates relevant hub/schedule queries when notifications arrive or are tapped.
+ * 3. Handles cold-start & background notification click deep linking once out of (auth)/splash.
  * 4. Completely inert inside Android Expo Go to prevent SDK 53+ fatal warnings.
  */
 export function useNotificationObserver() {
@@ -44,17 +73,17 @@ export function useNotificationObserver() {
     };
   }, []);
 
-  // 1. Mark navigation as ready when router segments are mounted
+  // 1. Mark navigation ready only once mounted past Splash & (auth) onboarding flows
   useEffect(() => {
-    if (segments && segments.length > 0) {
-      setIsNavigationReady(true);
-    }
+    setIsNavigationReady(
+      isSafeToFlushNotificationNavigation(segments, true),
+    );
   }, [segments]);
 
   // 2. Automatically register / sync push token on login or session resume
   useEffect(() => {
     if (isAuthenticated && user?.id) {
-      void registerForPushNotificationsAsync();
+      void registerForPushNotificationsAsync(user.id);
     }
   }, [isAuthenticated, user?.id]);
 
@@ -69,8 +98,13 @@ export function useNotificationObserver() {
     Notifications.getLastNotificationResponseAsync()
       .then((response) => {
         if (!isSubscribed || !response) return;
-        const targetRoute = response.notification.request.content.data?.route;
-        if (typeof targetRoute === "string" && targetRoute.startsWith("/")) {
+        const responseId = response.notification.request.identifier;
+        if (!markNotificationResponseHandled(responseId)) return;
+
+        const targetRoute = sanitizeNotificationRoute(
+          response.notification.request.content.data?.route,
+        );
+        if (targetRoute) {
           setPendingRoute(targetRoute);
         }
       })
@@ -89,9 +123,14 @@ export function useNotificationObserver() {
 
     const responseSubscription =
       Notifications.addNotificationResponseReceivedListener((response) => {
-        const targetRoute = response.notification.request.content.data?.route;
-        invalidateScheduleIfRelevant(queryClient, targetRoute);
-        if (typeof targetRoute === "string" && targetRoute.startsWith("/")) {
+        const responseId = response.notification.request.identifier;
+        if (!markNotificationResponseHandled(responseId)) return;
+
+        const rawRoute = response.notification.request.content.data?.route;
+        const targetRoute = sanitizeNotificationRoute(rawRoute);
+        invalidateScheduleIfRelevant(queryClient, rawRoute);
+
+        if (targetRoute) {
           if (isNavigationReady && isAuthenticated) {
             router.push(targetRoute as Href);
           } else {
@@ -100,10 +139,10 @@ export function useNotificationObserver() {
         }
       });
 
-    // Invalidate notification queries when notification arrives in foreground
+    // Invalidate notification & target hub queries when notification arrives in foreground
     const receivedSubscription =
       Notifications.addNotificationReceivedListener((notification) => {
-        queryClient.invalidateQueries({ queryKey: ["notifications"] });
+        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
         invalidateScheduleIfRelevant(
           queryClient,
           notification.request.content.data?.route,

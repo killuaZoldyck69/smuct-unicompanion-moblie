@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { View, ActivityIndicator, StyleSheet } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { colors } from "@/theme/colors";
 
 function normalizeSingleParam(value?: string | string[]): string | undefined {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -43,7 +44,7 @@ export default function HubAssessmentsScreen() {
 
   return (
     <View style={styles.container}>
-      <ActivityIndicator size="large" color="#131b2e" />
+      <ActivityIndicator size="large" color={colors.navyDeep} />
     </View>
   );
 }
@@ -53,6 +54,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#f7f9fb",
+    backgroundColor: colors.homeBackground,
   },
 });

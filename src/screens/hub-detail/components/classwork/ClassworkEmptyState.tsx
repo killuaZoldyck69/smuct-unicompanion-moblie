@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 interface ClassworkEmptyStateProps {
@@ -13,7 +14,7 @@ export const ClassworkEmptyState: React.FC<ClassworkEmptyStateProps> = React.mem
     return (
       <View style={styles.emptyContainer}>
         <View style={styles.emptyIconBox}>
-          <Feather name="book-open" size={32} color="#94a3b8" />
+          <Feather name="book-open" size={32} color={colors.slate400} />
         </View>
         <Text style={styles.emptyTitle}>No Classwork Assigned</Text>
         <Text style={styles.emptySubtitle}>
@@ -30,7 +31,7 @@ export const ClassworkEmptyState: React.FC<ClassworkEmptyStateProps> = React.mem
             <Feather
               name="plus"
               size={16}
-              color="#ffffff"
+              color={colors.white}
               style={{ marginRight: 6 }}
             />
             <Text style={styles.emptyActionText}>Create Classwork</Text>
@@ -55,7 +56,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 16,
@@ -64,13 +65,13 @@ const styles = StyleSheet.create({
     fontFamily: titleFontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     marginBottom: 8,
   },
   emptySubtitle: {
     fontFamily,
     fontSize: 13,
-    color: "#64748b",
+    color: colors.slate500,
     textAlign: "center",
     lineHeight: 19,
     marginBottom: 20,
@@ -78,7 +79,7 @@ const styles = StyleSheet.create({
   emptyActionBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.navyInk,
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 9999,
@@ -87,6 +88,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "800",
-    color: "#ffffff",
+    color: colors.white,
   },
 });

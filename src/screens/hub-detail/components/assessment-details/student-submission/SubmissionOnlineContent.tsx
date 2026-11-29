@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
+import { colors } from "@/theme/colors";
 
 import { AssessmentAttachment } from "../types";
 import { formatFileSize, openSafeUrl } from "../utils";
@@ -95,9 +96,18 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
               accessibilityLabel="Upload Files"
             >
               {isUploadingFiles ? (
-                <ActivityIndicator size="small" color="#2563eb" style={{ marginRight: 6 }} />
+                <ActivityIndicator
+                  size="small"
+                  color={colors.semantic.blue.accent}
+                  style={{ marginRight: 6 }}
+                />
               ) : (
-                <Feather name="upload-cloud" size={16} color="#2563eb" style={{ marginRight: 6 }} />
+                <Feather
+                  name="upload-cloud"
+                  size={16}
+                  color={colors.semantic.blue.accent}
+                  style={{ marginRight: 6 }}
+                />
               )}
               <Text style={styles.actionTabBtnText}>
                 {isUploadingFiles ? "Uploading..." : "Upload Files"}
@@ -116,7 +126,12 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
               accessibilityRole="button"
               accessibilityLabel="Add Link"
             >
-              <Feather name="link-2" size={16} color="#2563eb" style={{ marginRight: 6 }} />
+              <Feather
+                name="link-2"
+                size={16}
+                color={colors.semantic.blue.accent}
+                style={{ marginRight: 6 }}
+              />
               <Text style={styles.actionTabBtnText}>Add Link</Text>
             </TouchableOpacity>
 
@@ -132,7 +147,12 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
               accessibilityRole="button"
               accessibilityLabel="Add Text Note"
             >
-              <Feather name="file-text" size={16} color="#2563eb" style={{ marginRight: 6 }} />
+              <Feather
+                name="file-text"
+                size={16}
+                color={colors.semantic.blue.accent}
+                style={{ marginRight: 6 }}
+              />
               <Text style={styles.actionTabBtnText}>Add Text</Text>
             </TouchableOpacity>
           </View>
@@ -145,7 +165,7 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
             <TextInput
               style={styles.drawerInput}
               placeholder="https://drive.google.com/... or GitHub link"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.slate400}
               value={tempLinkUrl}
               onChangeText={onChangeTempLinkUrl}
               autoCapitalize="none"
@@ -155,7 +175,7 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
             <TextInput
               style={[styles.drawerInput, { marginTop: 8 }]}
               placeholder="Title (optional, e.g. Project Repository)"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.slate400}
               value={tempLinkTitle}
               onChangeText={onChangeTempLinkTitle}
             />
@@ -187,7 +207,7 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
             <TextInput
               style={[styles.drawerInput, { height: 80, textAlignVertical: "top" }]}
               placeholder="Write your notes, submission summary, or answers here..."
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.slate400}
               value={tempNoteText}
               onChangeText={onChangeTempNoteText}
               multiline
@@ -229,7 +249,11 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                 }
               >
                 <View style={styles.fileIconBox}>
-                  <Feather name="file-text" size={18} color="#2563eb" />
+                  <Feather
+                    name="file-text"
+                    size={18}
+                    color={colors.semantic.blue.accent}
+                  />
                 </View>
                 <View style={styles.fileInfoCol}>
                   <Text style={styles.fileNameText} numberOfLines={1}>
@@ -252,7 +276,11 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                     accessibilityLabel={`View ${file.name}`}
                   >
                     <Text style={styles.viewWorkPillText}>View</Text>
-                    <Feather name="external-link" size={12} color="#2563eb" />
+                    <Feather
+                      name="external-link"
+                      size={12}
+                      color={colors.semantic.blue.accent}
+                    />
                   </TouchableOpacity>
                 ) : null
               ) : (
@@ -266,7 +294,11 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                       accessibilityRole="button"
                       accessibilityLabel={`Open file ${file.name}`}
                     >
-                      <Feather name="external-link" size={15} color="#2563eb" />
+                      <Feather
+                        name="external-link"
+                        size={15}
+                        color={colors.semantic.blue.accent}
+                      />
                     </TouchableOpacity>
                   ) : null}
 
@@ -280,9 +312,9 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                     accessibilityLabel={`Remove file ${file.name}`}
                   >
                     {isRemovingThis ? (
-                      <ActivityIndicator size="small" color="#64748b" />
+                      <ActivityIndicator size="small" color={colors.slate500} />
                     ) : (
-                      <Feather name="x" size={16} color="#64748b" />
+                      <Feather name="x" size={16} color={colors.slate500} />
                     )}
                   </TouchableOpacity>
                 </View>
@@ -303,7 +335,11 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
               accessibilityLabel={`Open link ${link.title || link.url}`}
             >
               <View style={styles.fileIconBox}>
-                <Feather name="link-2" size={18} color="#2563eb" />
+                <Feather
+                  name="link-2"
+                  size={18}
+                  color={colors.semantic.blue.accent}
+                />
               </View>
               <View style={styles.fileInfoCol}>
                 <Text style={styles.fileNameText} numberOfLines={1}>
@@ -325,7 +361,11 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                 accessibilityLabel={`Open ${link.title || link.url}`}
               >
                 <Text style={styles.viewWorkPillText}>Open</Text>
-                <Feather name="external-link" size={12} color="#2563eb" />
+                <Feather
+                  name="external-link"
+                  size={12}
+                  color={colors.semantic.blue.accent}
+                />
               </TouchableOpacity>
             ) : (
               <View style={styles.itemActionsRow}>
@@ -337,7 +377,11 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                   accessibilityRole="link"
                   accessibilityLabel={`Open link ${link.title || link.url}`}
                 >
-                  <Feather name="external-link" size={15} color="#2563eb" />
+                  <Feather
+                    name="external-link"
+                    size={15}
+                    color={colors.semantic.blue.accent}
+                  />
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -348,7 +392,7 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                   accessibilityRole="button"
                   accessibilityLabel="Remove link"
                 >
-                  <Feather name="x" size={16} color="#64748b" />
+                  <Feather name="x" size={16} color={colors.slate500} />
                 </TouchableOpacity>
               </View>
             )}
@@ -368,7 +412,11 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
               accessibilityLabel="Edit submission note"
             >
               <View style={styles.fileIconBox}>
-                <Feather name="edit-3" size={18} color="#2563eb" />
+                <Feather
+                  name="edit-3"
+                  size={18}
+                  color={colors.semantic.blue.accent}
+                />
               </View>
               <View style={styles.fileInfoCol}>
                 <Text style={styles.fileNameText} numberOfLines={1}>
@@ -392,7 +440,7 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                 accessibilityRole="button"
                 accessibilityLabel="Remove submission note"
               >
-                <Feather name="x" size={16} color="#64748b" />
+                <Feather name="x" size={16} color={colors.slate500} />
               </TouchableOpacity>
             )}
           </View>

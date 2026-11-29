@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { SubmissionType } from "./types";
 import { BENTO, fontFamily } from "./constants";
 
@@ -42,7 +43,7 @@ export const CourseworkSubmissionMethod: React.FC<Props> = ({
               <Feather
                 name="globe"
                 size={15}
-                color={selectedMethod === "ONLINE" ? "#ffffff" : BENTO.slate}
+                color={selectedMethod === "ONLINE" ? BENTO.card : BENTO.slate}
               />
             </View>
             {selectedMethod === "ONLINE" && (
@@ -79,7 +80,7 @@ export const CourseworkSubmissionMethod: React.FC<Props> = ({
               <Feather
                 name="clipboard"
                 size={15}
-                color={selectedMethod === "HAND" ? "#ffffff" : BENTO.slate}
+                color={selectedMethod === "HAND" ? BENTO.card : BENTO.slate}
               />
             </View>
             {selectedMethod === "HAND" && (
@@ -127,7 +128,7 @@ const styles = StyleSheet.create({
   },
   submissionCard: {
     flex: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: BENTO.border,
@@ -135,7 +136,7 @@ const styles = StyleSheet.create({
   },
   submissionCardActive: {
     borderColor: BENTO.navy,
-    backgroundColor: "#fcfdfe",
+    backgroundColor: colors.slate50,
   },
   submissionCardHeader: {
     flexDirection: "row",

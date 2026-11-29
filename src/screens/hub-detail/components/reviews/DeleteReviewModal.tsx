@@ -12,6 +12,8 @@ import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
 import { BENTO, fontFamily } from "./types";
 
 interface DeleteReviewModalProps {
@@ -24,6 +26,8 @@ interface DeleteReviewModalProps {
 export const DeleteReviewModal: React.FC<DeleteReviewModalProps> = React.memo(
   ({ isVisible, isDeleting, onClose, onDelete }) => {
     const insets = useSafeAreaInsets();
+    useModalStatusBar(isVisible, "light-content", "dark-content");
+
     if (!isVisible) return null;
 
     return (
@@ -35,16 +39,17 @@ export const DeleteReviewModal: React.FC<DeleteReviewModalProps> = React.memo(
         navigationBarTranslucent={true}
         onRequestClose={onClose}
       >
-        <ExpoStatusBar style="light" />
-        <View style={styles.modalBackdropCentered}>
+        {isVisible && <ExpoStatusBar style="light" />}
+        <View style={styles.modalBackdropCentered} accessibilityViewIsModal={true}>
           <TouchableOpacity
             style={styles.backdropTap}
             activeOpacity={1}
             onPress={isDeleting ? undefined : onClose}
+            accessible={false}
           />
           <View style={styles.confirmCard}>
             <View style={styles.confirmIconBox}>
-              <Feather name="trash-2" size={24} color="#ef4444" />
+              <Feather name="trash-2" size={24} color={colors.semantic.red.solid} />
             </View>
             <Text style={styles.confirmTitle}>Delete Your Review?</Text>
             <Text style={styles.confirmMessage}>
@@ -58,6 +63,9 @@ export const DeleteReviewModal: React.FC<DeleteReviewModalProps> = React.memo(
                 style={styles.confirmCancelBtn}
                 onPress={onClose}
                 disabled={isDeleting}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel review deletion"
               >
                 <Text style={styles.confirmCancelText}>Cancel</Text>
               </TouchableOpacity>
@@ -67,9 +75,12 @@ export const DeleteReviewModal: React.FC<DeleteReviewModalProps> = React.memo(
                 onPress={onDelete}
                 disabled={isDeleting}
                 activeOpacity={0.8}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Confirm delete review"
               >
                 {isDeleting ? (
-                  <ActivityIndicator color="#ffffff" size="small" />
+                  <ActivityIndicator color={colors.white} size="small" />
                 ) : (
                   <Text style={styles.confirmDeleteText}>Delete</Text>
                 )}
@@ -82,13 +93,13 @@ export const DeleteReviewModal: React.FC<DeleteReviewModalProps> = React.memo(
         )}
       </Modal>
     );
-  }
+  },
 );
 
 const styles = StyleSheet.create({
   modalBackdropCentered: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.5)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 24,
@@ -101,7 +112,7 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   confirmCard: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 22,
     padding: 22,
     width: "100%",
@@ -113,7 +124,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: "#fee2e2",
+    backgroundColor: colors.semantic.red.softBorder,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
@@ -122,14 +133,14 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 16,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     marginBottom: 6,
     textAlign: "center",
   },
   confirmMessage: {
     fontFamily,
     fontSize: 12,
-    color: "#64748b",
+    color: colors.slate500,
     lineHeight: 18,
     textAlign: "center",
     marginBottom: 20,
@@ -141,7 +152,7 @@ const styles = StyleSheet.create({
   },
   confirmCancelBtn: {
     flex: 1,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: "center",
@@ -150,11 +161,11 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
   },
   confirmDeleteBtn: {
     flex: 1,
-    backgroundColor: "#ef4444",
+    backgroundColor: colors.semantic.red.solid,
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: "center",
@@ -163,6 +174,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
 });

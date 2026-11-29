@@ -14,6 +14,7 @@ import {
   ViewStyle,
 } from "react-native";
 import { useUnreadNotificationCount } from "@/features/notifications/useNotifications";
+import { colors } from "@/theme/colors";
 
 const CAT_FPS = 60;
 const CAT_TOTAL_FRAMES = 479;
@@ -34,7 +35,7 @@ interface NotificationBellProps {
 
 export const NotificationBell = React.memo(function NotificationBell({
   style,
-  iconColor = "#131b2e",
+  iconColor = colors.navyDeep,
   iconSize = 20,
   catSize = 144,
   accessibilityLabel = "Notifications",
@@ -158,6 +159,7 @@ export const NotificationBell = React.memo(function NotificationBell({
               styles.badgeText,
               useCatAnimation && styles.catBadgeText,
             ]}
+            maxFontSizeMultiplier={1.1}
           >
             {unreadCount > 99 ? "99+" : unreadCount}
           </Text>
@@ -170,6 +172,8 @@ export const NotificationBell = React.memo(function NotificationBell({
 const styles = StyleSheet.create({
   button: {
     position: "relative",
+    minWidth: 44,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -185,9 +189,9 @@ const styles = StyleSheet.create({
     height: 17,
     paddingHorizontal: 4,
     borderRadius: 100,
-    backgroundColor: "#ef4444",
+    backgroundColor: colors.semantic.red.solid,
     borderWidth: 1.5,
-    borderColor: "#ffffff",
+    borderColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -196,8 +200,8 @@ const styles = StyleSheet.create({
     right: 38,
     backgroundColor: "transparent",
     borderWidth: 0.5,
-    borderColor: "#808080",
+    borderColor: colors.slate400,
   },
-  badgeText: { color: "#ffffff", fontSize: 9, fontWeight: "800" },
-  catBadgeText: { color: "#000000" },
+  badgeText: { color: colors.white, fontSize: 9, fontWeight: "800" },
+  catBadgeText: { color: colors.navyInk },
 });

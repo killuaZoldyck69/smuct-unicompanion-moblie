@@ -27,7 +27,7 @@ export const CourseworkMarksInput: React.FC<Props> = ({
             onChangeText={(t) => onChangeText(t.replace(/[^0-9]/g, ""))}
             keyboardType="numeric"
             placeholder="100"
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={BENTO.subtleText}
             maxLength={4}
             accessible={true}
             accessibilityLabel="Total marks"
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: BENTO.border,
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: BENTO.border,
@@ -149,6 +149,6 @@ const styles = StyleSheet.create({
     color: BENTO.navy,
   },
   marksChipTextSelected: {
-    color: "#ffffff",
+    color: BENTO.card,
   },
 });

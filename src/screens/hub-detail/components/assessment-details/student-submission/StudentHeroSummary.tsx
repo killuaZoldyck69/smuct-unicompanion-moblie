@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 
 import {
   AssessmentData,
@@ -94,13 +95,21 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
                 <Feather
                   name={isHand ? "clipboard" : "globe"}
                   size={12}
-                  color={isHand ? "#b45309" : "#0284c7"}
+                  color={
+                    isHand
+                      ? colors.semantic.amber.deep
+                      : colors.semantic.sky.accent
+                  }
                   style={{ marginRight: 4 }}
                 />
                 <Text
                   style={[
                     styles.methodBadgeText,
-                    { color: isHand ? "#b45309" : "#0284c7" },
+                    {
+                      color: isHand
+                        ? colors.semantic.amber.deep
+                        : colors.semantic.sky.accent,
+                    },
                   ]}
                 >
                   {isHand ? "In-Hand" : "Online"}
@@ -119,13 +128,21 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
                 <Feather
                   name={assessment.allowLateSubmission ? "clock" : "lock"}
                   size={10}
-                  color={assessment.allowLateSubmission ? "#0d9488" : "#64748b"}
+                  color={
+                    assessment.allowLateSubmission
+                      ? colors.semantic.teal.solid
+                      : colors.slate500
+                  }
                   style={{ marginRight: 3 }}
                 />
                 <Text
                   style={[
                     styles.policyBadgeTextSmall,
-                    { color: assessment.allowLateSubmission ? "#0d9488" : "#64748b" },
+                    {
+                      color: assessment.allowLateSubmission
+                        ? colors.semantic.teal.solid
+                        : colors.slate500,
+                    },
                   ]}
                 >
                   {assessment.allowLateSubmission ? "Late OK" : "Strict"}
@@ -139,7 +156,7 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
                 <Feather
                   name="clock"
                   size={11}
-                  color="#64748b"
+                  color={colors.slate500}
                   style={{ marginRight: 4 }}
                 />
                 <Text style={styles.publishedDateText}>
@@ -173,7 +190,11 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
             {isGraded && (
               <View style={styles.gradeHeaderRow}>
                 <View style={styles.gradeIconCircle}>
-                  <Feather name="award" size={16} color="#7c3aed" />
+                  <Feather
+                    name="award"
+                    size={16}
+                    color={colors.semantic.violet.accent}
+                  />
                 </View>
                 <View style={styles.gradeScoreCol}>
                   <Text style={styles.gradeScoreLabel}>GRADE & MARKS</Text>
@@ -201,7 +222,7 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
                   <Feather
                     name="message-square"
                     size={12}
-                    color="#7c3aed"
+                    color={colors.semantic.violet.accent}
                     style={{ marginRight: 5 }}
                   />
                   <Text style={styles.feedbackLabel}>Teacher's Feedback</Text>
@@ -219,7 +240,7 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
               <Feather
                 name="file-text"
                 size={12}
-                color="#475569"
+                color={colors.slate600}
                 style={{ marginRight: 5 }}
               />
               <Text style={styles.instructionsHeading}>Instructions</Text>
@@ -238,7 +259,7 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
               <Feather
                 name="paperclip"
                 size={12}
-                color="#475569"
+                color={colors.slate600}
                 style={{ marginRight: 5 }}
               />
               <Text style={styles.resourcesHeadingText}>
@@ -259,7 +280,11 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
                   accessibilityLabel={`Download ${att.name}`}
                 >
                   <View style={styles.resourceItemIcon}>
-                    <Feather name="file-text" size={15} color="#2563eb" />
+                    <Feather
+                      name="file-text"
+                      size={15}
+                      color={colors.semantic.blue.accent}
+                    />
                   </View>
                   <View style={styles.resourceItemDetails}>
                     <Text style={styles.resourceItemName} numberOfLines={1}>
@@ -271,7 +296,7 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
                       </Text>
                     ) : null}
                   </View>
-                  <Feather name="download" size={14} color="#64748b" />
+                  <Feather name="download" size={14} color={colors.slate500} />
                 </TouchableOpacity>
               ))}
 
@@ -288,7 +313,11 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
                   accessibilityLabel={`Open link ${lnk.title || lnk.url}`}
                 >
                   <View style={styles.resourceItemIcon}>
-                    <Feather name="link-2" size={15} color="#2563eb" />
+                    <Feather
+                      name="link-2"
+                      size={15}
+                      color={colors.semantic.blue.accent}
+                    />
                   </View>
                   <View style={styles.resourceItemDetails}>
                     <Text style={styles.resourceItemName} numberOfLines={1}>
@@ -298,7 +327,7 @@ export const StudentHeroSummary: React.FC<StudentHeroSummaryProps> = React.memo(
                       {lnk.url}
                     </Text>
                   </View>
-                  <Feather name="external-link" size={14} color="#64748b" />
+                  <Feather name="external-link" size={14} color={colors.slate500} />
                 </TouchableOpacity>
               ))}
           </View>

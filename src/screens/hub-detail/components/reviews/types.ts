@@ -1,18 +1,19 @@
+import { colors } from "@/theme/colors";
 export { fontFamily, titleFontFamily } from "@/theme/typography";
 
 export const BENTO = {
-  canvas: "#f8fafc",
-  card: "#ffffff",
-  navy: "#0f172a",
-  slate: "#64748b",
-  lightSlate: "#94a3b8",
-  border: "rgba(15, 23, 42, 0.08)",
-  emerald: "#10b981",
-  gold: "#f59e0b",
-  indigo: "#4f46e5",
-  rose: "#f43f5e",
+  canvas: colors.slate50,
+  card: colors.white,
+  navy: colors.navyInk,
+  slate: colors.slate500,
+  lightSlate: colors.slate400,
+  border: colors.inkAlpha08,
+  emerald: colors.semantic.emerald.solid,
+  gold: colors.semantic.amber.solid,
+  indigo: colors.semantic.indigo.solid,
+  rose: colors.semantic.rose.solid,
   shadow: {
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
     shadowRadius: 16,
@@ -33,7 +34,7 @@ export interface ReviewItem {
   rating: number;
   comment?: string | null;
   isAnonymous: boolean;
-  answers?: Record<string, any> | null;
+  answers?: Record<string, string> | null;
   createdAt: string;
   updatedAt?: string;
   studentId?: string;
@@ -42,7 +43,7 @@ export interface ReviewItem {
     name: string;
     email?: string;
     image?: string | null;
-    studentProfile?: any;
+    studentProfile?: { studentId?: string | null } | null;
   };
 }
 

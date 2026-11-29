@@ -6,6 +6,7 @@ import {
   FlatList,
   RefreshControl,
   TouchableOpacity,
+  Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -143,6 +144,7 @@ export default function ReviewTab({
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
+          removeClippedSubviews={Platform.OS === "android"}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
             styles.listContent,
@@ -159,6 +161,22 @@ export default function ReviewTab({
           }
           ListHeaderComponent={
             <>
+              {errorInfo && (allReviews.length > 0 || Boolean(myReview)) ? (
+                <View style={styles.refreshErrorBanner}>
+                  <Text style={styles.refreshErrorText} numberOfLines={2}>
+                    {errorInfo.message}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.refreshRetryBtn}
+                    onPress={handleRefresh}
+                    accessibilityRole="button"
+                    accessibilityLabel="Retry refreshing evaluations"
+                  >
+                    <Text style={styles.refreshRetryText}>Retry</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
               <ReviewMetricsCard
                 isTeacher={showAllReviewsFeed}
                 canConfigure={canConfigure}
@@ -295,22 +313,52 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   feedSubheading: {
     fontFamily,
     fontSize: 11,
-    color: "#94a3b8",
+    color: colors.slate400,
     fontWeight: "600",
   },
+  refreshErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 12,
+  },
+  refreshErrorText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    color: colors.semantic.red.darkText,
+    marginRight: 8,
+  },
+  refreshRetryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.semantic.red.softBorder,
+  },
+  refreshRetryText: {
+    fontFamily,
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: colors.semantic.red.darkText,
+  },
   emptyContainer: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 30,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     marginTop: 8,
     ...BENTO.shadow,
   },
@@ -318,7 +366,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 16,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
@@ -327,13 +375,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 15,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     marginBottom: 4,
   },
   emptySubtitle: {
     fontFamily,
     fontSize: 12,
-    color: "#64748b",
+    color: colors.slate500,
     textAlign: "center",
     lineHeight: 18,
     paddingHorizontal: 16,
@@ -348,7 +396,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: "#fef2f2",
+    backgroundColor: colors.semantic.red.tint,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
@@ -357,14 +405,14 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 17,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     marginBottom: 6,
     textAlign: "center",
   },
   errorSubtitle: {
     fontFamily,
     fontSize: 13,
-    color: "#64748b",
+    color: colors.slate500,
     textAlign: "center",
     lineHeight: 19,
     marginBottom: 18,
@@ -372,7 +420,7 @@ const styles = StyleSheet.create({
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.navyInk,
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 9999,
@@ -381,6 +429,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
 });

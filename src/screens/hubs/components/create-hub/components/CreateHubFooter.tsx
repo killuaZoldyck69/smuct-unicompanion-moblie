@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { BENTO_THEME } from "../constants";
 import { styles } from "../styles";
 
@@ -27,13 +28,13 @@ export const CreateHubFooter = React.memo(function CreateHubFooter({
         activeOpacity={0.85}
       >
         {isPending ? (
-          <ActivityIndicator size="small" color="#ffffff" />
+          <ActivityIndicator size="small" color={colors.white} />
         ) : (
           <>
             <Feather
               name="plus-circle"
               size={17}
-              color="#ffffff"
+              color={colors.white}
               style={{ marginRight: 8 }}
             />
             <Text style={styles.bottomCreateBtnText}>Create Course Hub</Text>

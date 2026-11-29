@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Switch, Platform } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { BENTO, fontFamily } from "./constants";
 
 interface Props {
@@ -38,7 +39,7 @@ export const CourseworkLateSubmissionToggle: React.FC<Props> = ({
             <Feather
               name={value ? "clock" : "lock"}
               size={17}
-              color={value ? "#0d9488" : BENTO.slate}
+              color={value ? colors.semantic.teal.solid : BENTO.slate}
             />
           </View>
 
@@ -77,11 +78,11 @@ export const CourseworkLateSubmissionToggle: React.FC<Props> = ({
             value={value}
             onValueChange={onToggle}
             trackColor={{
-              false: "#e2e8f0",
-              true: "#99f6e4",
+              false: colors.slate200,
+              true: colors.semantic.teal.border,
             }}
-            thumbColor={value ? "#0d9488" : "#94a3b8"}
-            ios_backgroundColor="#e2e8f0"
+            thumbColor={value ? colors.semantic.teal.solid : BENTO.subtleText}
+            ios_backgroundColor={colors.slate200}
             style={Platform.OS === "ios" ? { transform: [{ scale: 0.85 }] } : undefined}
           />
         </View>
@@ -107,7 +108,7 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   labelDotActive: {
-    backgroundColor: "#0d9488",
+    backgroundColor: colors.semantic.teal.solid,
   },
   fieldLabel: {
     fontFamily,
@@ -117,15 +118,15 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   toggleCard: {
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: BENTO.border,
     padding: 14,
   },
   toggleCardActive: {
-    borderColor: "#0d9488",
-    backgroundColor: "#f0fdfa",
+    borderColor: colors.semantic.teal.solid,
+    backgroundColor: colors.semantic.teal.tint,
   },
   cardHeaderRow: {
     flexDirection: "row",
@@ -143,7 +144,7 @@ const styles = StyleSheet.create({
     backgroundColor: BENTO.canvas,
   },
   iconCircleActive: {
-    backgroundColor: "#ccfbf1",
+    backgroundColor: colors.semantic.teal.soft,
   },
   textContainer: {
     flex: 1,
@@ -174,10 +175,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   statusBadgeActive: {
-    backgroundColor: "#ccfbf1",
+    backgroundColor: colors.semantic.teal.soft,
   },
   statusBadgeInactive: {
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
   },
   statusBadgeText: {
     fontFamily,
@@ -185,9 +186,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   statusBadgeTextActive: {
-    color: "#0f766e",
+    color: colors.semantic.teal.deep,
   },
   statusBadgeTextInactive: {
-    color: "#64748b",
+    color: BENTO.slate,
   },
 });

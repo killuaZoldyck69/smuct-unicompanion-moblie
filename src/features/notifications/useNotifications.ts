@@ -3,6 +3,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
 } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
@@ -10,11 +11,12 @@ import {
   getUnreadNotificationCount,
   markAllNotificationsRead,
   markNotificationRead,
+  type NotificationListResponse,
 } from "@/services/notification-service";
 
-const notificationKeys = {
-  list: (userId?: string) => ["notifications", "list", userId],
-  unread: (userId?: string) => ["notifications", "unread", userId],
+export const notificationKeys = {
+  list: (userId?: string) => ["notifications", "list", userId] as const,
+  unread: (userId?: string) => ["notifications", "unread", userId] as const,
 };
 
 export const useNotifications = () => {
@@ -49,11 +51,71 @@ export const useUnreadNotificationCount = () => {
 export const useMarkNotificationRead = () => {
   const queryClient = useQueryClient();
   const { user } = useCurrentUser();
+  const listKey = notificationKeys.list(user?.id);
+  const unreadKey = notificationKeys.unread(user?.id);
+
   return useMutation({
     mutationFn: markNotificationRead,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: notificationKeys.list(user?.id) });
-      queryClient.invalidateQueries({ queryKey: notificationKeys.unread(user?.id) });
+    onMutate: async (notificationId: string) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: listKey }),
+        queryClient.cancelQueries({ queryKey: unreadKey }),
+      ]);
+
+      const previousList =
+        queryClient.getQueryData<InfiniteData<NotificationListResponse>>(listKey);
+      const previousUnread = queryClient.getQueryData<number>(unreadKey);
+
+      let wasUnread = false;
+      const readAtIso = new Date().toISOString();
+
+      if (previousList) {
+        const nextPages = previousList.pages.map((page) => ({
+          ...page,
+          items: page.items.map((item) => {
+            if (item.id === notificationId && !item.readAt) {
+              wasUnread = true;
+              return { ...item, readAt: readAtIso };
+            }
+            return item;
+          }),
+        }));
+
+        queryClient.setQueryData<InfiniteData<NotificationListResponse>>(listKey, {
+          ...previousList,
+          pages: nextPages.map((page, index) =>
+            index === 0
+              ? {
+                  ...page,
+                  unreadCount: wasUnread
+                    ? Math.max(0, page.unreadCount - 1)
+                    : page.unreadCount,
+                }
+              : page,
+          ),
+        });
+      }
+
+      if (typeof previousUnread === "number" && wasUnread) {
+        queryClient.setQueryData<number>(
+          unreadKey,
+          Math.max(0, previousUnread - 1),
+        );
+      }
+
+      return { previousList, previousUnread };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previousList !== undefined) {
+        queryClient.setQueryData(listKey, context.previousList);
+      }
+      if (context?.previousUnread !== undefined) {
+        queryClient.setQueryData(unreadKey, context.previousUnread);
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: listKey });
+      void queryClient.invalidateQueries({ queryKey: unreadKey });
     },
   });
 };
@@ -61,11 +123,50 @@ export const useMarkNotificationRead = () => {
 export const useMarkAllNotificationsRead = () => {
   const queryClient = useQueryClient();
   const { user } = useCurrentUser();
+  const listKey = notificationKeys.list(user?.id);
+  const unreadKey = notificationKeys.unread(user?.id);
+
   return useMutation({
     mutationFn: markAllNotificationsRead,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: notificationKeys.list(user?.id) });
-      queryClient.invalidateQueries({ queryKey: notificationKeys.unread(user?.id) });
+    onMutate: async () => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: listKey }),
+        queryClient.cancelQueries({ queryKey: unreadKey }),
+      ]);
+
+      const previousList =
+        queryClient.getQueryData<InfiniteData<NotificationListResponse>>(listKey);
+      const previousUnread = queryClient.getQueryData<number>(unreadKey);
+      const readAtIso = new Date().toISOString();
+
+      if (previousList) {
+        queryClient.setQueryData<InfiniteData<NotificationListResponse>>(listKey, {
+          ...previousList,
+          pages: previousList.pages.map((page, index) => ({
+            ...page,
+            unreadCount: index === 0 ? 0 : page.unreadCount,
+            items: page.items.map((item) =>
+              item.readAt ? item : { ...item, readAt: readAtIso },
+            ),
+          })),
+        });
+      }
+
+      queryClient.setQueryData<number>(unreadKey, 0);
+
+      return { previousList, previousUnread };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previousList !== undefined) {
+        queryClient.setQueryData(listKey, context.previousList);
+      }
+      if (context?.previousUnread !== undefined) {
+        queryClient.setQueryData(unreadKey, context.previousUnread);
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: listKey });
+      void queryClient.invalidateQueries({ queryKey: unreadKey });
     },
   });
 };

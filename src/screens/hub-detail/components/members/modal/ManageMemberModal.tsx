@@ -10,6 +10,9 @@ import {
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 import { CourseHubMember, HubRole } from "@/types/member.types";
 import { colors } from "@/theme/colors";
 import { BENTO, fontFamily } from "../constants";
@@ -47,7 +50,17 @@ export function ManageMemberModal({
   isPending,
 }: ManageMemberModalProps) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(
+    Boolean(isVisible && selectedMember),
+    "light-content",
+    "dark-content",
+  );
   if (!selectedMember) return null;
+
+  const canViewPhone =
+    selectedMember.userId === myUserId ||
+    selectedMember.user?.id === myUserId ||
+    myRole !== "STUDENT";
 
   const permissions = getMemberManagementPermissions({
     myRole,
@@ -66,22 +79,23 @@ export function ManageMemberModal({
       : "Member Details";
 
   return (
-    <Modal
-      visible={isVisible}
-      animationType="slide"
-      transparent
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={isPending ? undefined : onClose}
-    >
-      <ExpoStatusBar style="light" />
-
-      <View
-        style={[
-          styles.modalBackdrop,
-          { paddingTop: Math.max(insets.top + 16, 44) },
-        ]}
+      <Modal
+        visible={isVisible}
+        animationType="slide"
+        transparent
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={isPending ? undefined : onClose}
       >
+        {isVisible && <ExpoStatusBar style="light" />}
+
+        <View
+          style={[
+            styles.modalBackdrop,
+            { paddingTop: Math.max(insets.top + 16, 44) },
+          ]}
+          accessibilityViewIsModal={true}
+        >
         <TouchableOpacity
           style={styles.backdropTap}
           activeOpacity={1}
@@ -126,7 +140,10 @@ export function ManageMemberModal({
                 isSelf={permissions.isSelf}
               />
 
-              <ProfileDetailsGrid member={selectedMember} />
+              <ProfileDetailsGrid
+                member={selectedMember}
+                canViewPhone={canViewPhone}
+              />
 
               {permissions.noticeMessage ? (
                 <View style={styles.noticeBox}>
@@ -164,6 +181,9 @@ export function ManageMemberModal({
           </View>
         </View>
       </View>
+      {isVisible && (
+        <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+      )}
     </Modal>
   );
 }
@@ -202,7 +222,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.12,
     shadowRadius: 20,
-    elevation: 6,
+    elevation: 4,
   },
   handleWrap: {
     alignItems: "center",

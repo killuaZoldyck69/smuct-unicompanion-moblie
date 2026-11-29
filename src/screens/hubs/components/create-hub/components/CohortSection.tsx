@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { BENTO_THEME } from "../constants";
 import {
   formatBatch,
@@ -93,7 +94,11 @@ export const CohortSection = React.memo(function CohortSection({
             >
               <Text style={styles.crCohortHeaderTitle}>Target Cohort</Text>
               <View style={styles.crVerifiedBadge}>
-                <Feather name="check" size={10} color="#15803d" />
+                <Feather
+                  name="check"
+                  size={10}
+                  color={colors.semantic.emerald.darker}
+                />
                 <Text style={styles.crVerifiedText}>CR Linked</Text>
               </View>
             </View>

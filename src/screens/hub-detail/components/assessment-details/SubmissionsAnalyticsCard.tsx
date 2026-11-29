@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     includeFontPadding: false,
-    color: "#64748b",
+    color: colors.slate500,
     fontWeight: "600",
   },
 });

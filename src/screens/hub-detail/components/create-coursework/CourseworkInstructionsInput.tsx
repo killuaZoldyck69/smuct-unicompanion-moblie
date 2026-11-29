@@ -57,7 +57,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   textAreaCard: {
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: BENTO.border,

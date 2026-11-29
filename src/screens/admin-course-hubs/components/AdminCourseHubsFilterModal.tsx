@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather, Ionicons } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 import { SMUCT_PROGRAM_DEPARTMENTS } from "@/data/programs";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
@@ -43,6 +44,7 @@ export const AdminCourseHubsFilterModal: React.FC<
   onReset,
 }) => {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(isVisible, "light-content", "dark-content");
 
   const isFiltered = status !== "ALL" || (department && department !== "ALL");
 
@@ -89,6 +91,7 @@ export const AdminCourseHubsFilterModal: React.FC<
             styles.sheetContent,
             { paddingBottom: Math.max(insets.bottom + 16, 28) },
           ]}
+          accessibilityViewIsModal={true}
         >
           {/* Header Handle */}
           <View style={styles.handleBar} />

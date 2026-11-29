@@ -16,6 +16,8 @@ import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
 import {
   MAX_REVIEW_QUESTION_LENGTH,
   MAX_REVIEW_QUESTIONS,
@@ -51,6 +53,7 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
     onSave,
   }) => {
     const insets = useSafeAreaInsets();
+    useModalStatusBar(isVisible, "light-content", "dark-content");
 
     if (!isVisible) return null;
 
@@ -63,22 +66,24 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
         navigationBarTranslucent={true}
         onRequestClose={onClose}
       >
-        <ExpoStatusBar style="light" />
+        {isVisible && <ExpoStatusBar style="light" />}
         <View
           style={[
             styles.modalBackdrop,
             { paddingTop: Math.max(insets.top + 16, 44) },
           ]}
+          accessibilityViewIsModal={true}
         >
-          {/* Backdrop tap to dismiss */}
           <TouchableOpacity
             style={styles.backdropTap}
             activeOpacity={1}
             onPress={isSaving ? undefined : onClose}
+            accessible={false}
           />
 
           <ModalKeyboardAvoidingView
             enabled={isVisible}
+            statusBarTranslucent={true}
             style={styles.keyboardWrap}
           >
             <View
@@ -87,22 +92,28 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
                 { paddingBottom: Math.max(insets.bottom, 12) + 8 },
               ]}
             >
-              {/* Drag Handle */}
               <View style={styles.dragHandleWrap}>
                 <View style={styles.dragHandle} />
               </View>
 
               <View style={styles.modalHeader}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.modalTitle} numberOfLines={1}>Evaluation Settings</Text>
-                  <Text style={styles.modalSub} numberOfLines={1}>Configure student evaluation & questions</Text>
+                  <Text style={styles.modalTitle} numberOfLines={1}>
+                    Evaluation Settings
+                  </Text>
+                  <Text style={styles.modalSub} numberOfLines={1}>
+                    Configure student evaluation & questions
+                  </Text>
                 </View>
                 <TouchableOpacity
                   onPress={onClose}
                   style={styles.modalCloseBtn}
                   disabled={isSaving}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close evaluation settings"
                 >
-                  <Feather name="x" size={18} color="#0f172a" />
+                  <Feather name="x" size={18} color={colors.navyInk} />
                 </TouchableOpacity>
               </View>
 
@@ -113,7 +124,6 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
                 keyboardShouldPersistTaps="handled"
                 bounces={false}
               >
-                {/* Active Evaluation Switch */}
                 <View style={styles.switchRow}>
                   <View style={{ flex: 1, paddingRight: 12 }}>
                     <Text style={styles.switchTitle}>Allow Student Evaluations</Text>
@@ -124,12 +134,15 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
                   <Switch
                     value={settingsOpen}
                     onValueChange={setSettingsOpen}
-                    trackColor={{ false: "#cbd5e1", true: "#10b981" }}
-                    thumbColor="#ffffff"
+                    trackColor={{
+                      false: colors.slate300,
+                      true: colors.semantic.emerald.solid,
+                    }}
+                    thumbColor={colors.white}
+                    accessibilityLabel="Allow Student Evaluations"
                   />
                 </View>
 
-                {/* Custom Evaluation Questions Section */}
                 <View style={{ marginTop: 20 }}>
                   <Text style={styles.inputLabel}>
                     Optional Evaluation Questions ({customQuestions.length}/{MAX_REVIEW_QUESTIONS})
@@ -139,7 +152,7 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
                   </Text>
 
                   {customQuestions.map((q, idx) => (
-                    <View key={idx} style={styles.questionItemRow}>
+                    <View key={`${q}-${idx}`} style={styles.questionItemRow}>
                       <View style={styles.questionNumBadge}>
                         <Text style={styles.questionNumText}>{idx + 1}</Text>
                       </View>
@@ -149,18 +162,24 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
                       <TouchableOpacity
                         onPress={() => onRemoveQuestion(idx)}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessible={true}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove question ${idx + 1}`}
                       >
-                        <Feather name="trash-2" size={15} color="#ef4444" />
+                        <Feather
+                          name="trash-2"
+                          size={15}
+                          color={colors.semantic.red.solid}
+                        />
                       </TouchableOpacity>
                     </View>
                   ))}
 
-                  {/* Add Question Input */}
                   <View style={styles.addQuestionRow}>
                     <TextInput
                       style={[styles.input, { flex: 1, marginBottom: 0 }]}
                       placeholder="e.g. How effective were the lab sessions?"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor={colors.slate400}
                       value={newQuestionText}
                       onChangeText={setNewQuestionText}
                       maxLength={MAX_REVIEW_QUESTION_LENGTH}
@@ -171,23 +190,28 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
                       style={styles.addQuestionBtn}
                       onPress={onAddQuestion}
                       activeOpacity={0.8}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityLabel="Add evaluation question"
                     >
-                      <Feather name="plus" size={18} color="#ffffff" />
+                      <Feather name="plus" size={18} color={colors.white} />
                     </TouchableOpacity>
                   </View>
                 </View>
               </ScrollView>
 
-              {/* Fixed Footer with Save Settings Button */}
               <View style={styles.modalFooter}>
                 <TouchableOpacity
                   style={styles.saveSettingsBtn}
                   onPress={onSave}
                   disabled={isSaving}
                   activeOpacity={0.8}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Save evaluation settings"
                 >
                   {isSaving ? (
-                    <ActivityIndicator color="#ffffff" />
+                    <ActivityIndicator color={colors.white} />
                   ) : (
                     <Text style={styles.saveSettingsBtnText}>Save Settings</Text>
                   )}
@@ -201,13 +225,13 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
         )}
       </Modal>
     );
-  }
+  },
 );
 
 const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.5)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "flex-end",
   },
   backdropTap: {
@@ -223,7 +247,7 @@ const styles = StyleSheet.create({
     maxHeight: "100%",
   },
   modalSheet: {
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     paddingHorizontal: 20,
@@ -239,27 +263,27 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4.5,
     borderRadius: 3,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: colors.slate300,
   },
   modalHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: colors.slate100,
     paddingBottom: 12,
   },
   modalTitle: {
     fontFamily,
     fontSize: 17,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
     letterSpacing: -0.3,
   },
   modalSub: {
     fontFamily,
     fontSize: 11,
-    color: "#64748b",
+    color: colors.slate500,
     fontWeight: "500",
     marginTop: 2,
   },
@@ -267,7 +291,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
     marginLeft: 10,
@@ -278,18 +302,18 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: colors.slate100,
   },
   switchTitle: {
     fontFamily,
     fontSize: 14,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.navyInk,
   },
   switchSubtitle: {
     fontFamily,
     fontSize: 11,
-    color: "#64748b",
+    color: colors.slate500,
     marginTop: 2,
     lineHeight: 15,
   },
@@ -297,30 +321,30 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#334155",
+    color: colors.slate700,
     marginBottom: 6,
   },
   settingsSectionSubtitle: {
     fontFamily,
     fontSize: 11,
-    color: "#64748b",
+    color: colors.slate500,
     marginBottom: 10,
   },
   questionItemRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     padding: 10,
     borderRadius: 12,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: "#f1f5f9",
+    borderColor: colors.slate100,
   },
   questionNumBadge: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
@@ -329,13 +353,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
   },
   questionItemText: {
     flex: 1,
     fontFamily,
     fontSize: 12,
-    color: "#0f172a",
+    color: colors.navyInk,
     fontWeight: "600",
     marginRight: 8,
   },
@@ -345,18 +369,18 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   input: {
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 13,
-    color: "#0f172a",
+    color: colors.navyInk,
     marginBottom: 14,
   },
   addQuestionBtn: {
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.navyInk,
     width: 44,
     height: 44,
     borderRadius: 14,
@@ -374,11 +398,11 @@ const styles = StyleSheet.create({
   modalFooter: {
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
-    backgroundColor: "#ffffff",
+    borderTopColor: colors.slate100,
+    backgroundColor: colors.white,
   },
   saveSettingsBtn: {
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.navyInk,
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: "center",
@@ -387,6 +411,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "800",
-    color: "#ffffff",
+    color: colors.white,
   },
 });

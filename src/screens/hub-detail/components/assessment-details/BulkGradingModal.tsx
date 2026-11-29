@@ -136,7 +136,11 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
         navigationBarTranslucent={true}
         onRequestClose={onClose}
       >
-        <SafeAreaView style={styles.safeContainer} edges={["top"]}>
+        <SafeAreaView
+          style={styles.safeContainer}
+          edges={["top"]}
+          accessibilityViewIsModal={true}
+        >
           <View style={styles.headerBar}>
             <View style={styles.headerCenterCol}>
               <View style={styles.headerTitleRow}>

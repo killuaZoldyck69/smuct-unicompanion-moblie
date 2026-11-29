@@ -141,7 +141,9 @@ export default function MembersTab({
 
     inFlightRef.current = true;
     try {
-      await removeMemberMutation.mutateAsync(selectedMember.id);
+      await removeMemberMutation.mutateAsync(
+        isSelf ? { memberId: selectedMember.id, isSelf: true } : selectedMember.id,
+      );
       setSelectedMember(null);
       if (isSelf) {
         Toast.show({ type: "success", text1: "You left this Course Hub" });

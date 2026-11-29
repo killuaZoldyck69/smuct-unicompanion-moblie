@@ -49,6 +49,7 @@ export function useHubDetailController(hubId: string) {
   const searchParams = useLocalSearchParams<{
     id?: string;
     tab?: string;
+    section?: string;
     colorIndex?: string;
     assessmentId?: string;
     fromNotification?: string;
@@ -135,10 +136,14 @@ export function useHubDetailController(hubId: string) {
   const handleTabPress = useCallback(
     (tabId: HubTabId) => {
       setActiveTab(tabId);
-      router.setParams({ tab: tabId, assessmentId: "" });
+      router.setParams({ tab: tabId, assessmentId: "", section: "" });
     },
     [router],
   );
+
+  const handleClearInitialAssessment = useCallback(() => {
+    router.setParams({ assessmentId: "" });
+  }, [router]);
 
   const myHubMembership = myHubs?.find(
     (m) => m.hubId === hubId || m.hub?.id === hubId,
@@ -395,7 +400,7 @@ export function useHubDetailController(hubId: string) {
     actionInFlightRef.current = true;
     try {
       setIsExiting(true);
-      await removeMemberMutation.mutateAsync(membershipId);
+      await removeMemberMutation.mutateAsync({ memberId: membershipId, isSelf: true });
       setIsHubOptionsVisible(false);
       Toast.show({ type: "success", text1: "You left this Course Hub" });
       router.replace("/(tabs)/hubs");
@@ -471,6 +476,7 @@ export function useHubDetailController(hubId: string) {
   return {
     activeTab,
     handleTabPress,
+    handleClearInitialAssessment,
     searchParams,
     isOffline,
     isAdmin,

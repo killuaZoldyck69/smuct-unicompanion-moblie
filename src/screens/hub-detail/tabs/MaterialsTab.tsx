@@ -36,6 +36,7 @@ interface MaterialsTabProps {
   isArchived?: boolean;
   isAdmin?: boolean;
   hubDetails?: CourseHubDetails | null;
+  initialSection?: string;
 }
 
 export default function MaterialsTab({
@@ -49,6 +50,7 @@ export default function MaterialsTab({
   isArchived = false,
   isAdmin = false,
   hubDetails,
+  initialSection,
 }: MaterialsTabProps) {
   const insets = useSafeAreaInsets();
   const materials = useMaterialsActions({
@@ -58,6 +60,7 @@ export default function MaterialsTab({
     readOnly,
     myRole,
     isTeacher,
+    initialSection,
     isCR,
     isArchived,
     isAdmin,

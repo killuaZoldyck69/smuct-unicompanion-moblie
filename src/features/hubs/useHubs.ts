@@ -206,6 +206,11 @@ export const useDeleteHub = () => {
     mutationFn: (hubId: string) => deleteHub(hubId),
     onSuccess: (_, hubId) => {
       queryClient.removeQueries({ queryKey: ["hubDetails", hubId] });
+      queryClient.removeQueries({ queryKey: ["announcements", hubId] });
+      queryClient.removeQueries({ queryKey: ["assessments", hubId] });
+      queryClient.removeQueries({ queryKey: ["submissions", hubId] });
+      queryClient.removeQueries({ queryKey: ["resources", hubId] });
+      queryClient.removeQueries({ queryKey: ["reviews", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       queryClient.invalidateQueries({ queryKey: ["adminCourseHubs"] });
     },
@@ -225,12 +230,29 @@ export const useUpdateMemberRole = (hubId: string) => {
   });
 };
 
+export type RemoveMemberMutationInput =
+  | string
+  | { memberId: string; isSelf?: boolean };
+
 export const useRemoveMember = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (memberId: string) => removeMember(hubId, memberId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["hubDetails", hubId] });
+    mutationFn: (input: RemoveMemberMutationInput) => {
+      const memberId = typeof input === "string" ? input : input.memberId;
+      return removeMember(hubId, memberId);
+    },
+    onSuccess: (_, input) => {
+      const isSelf = typeof input === "object" && Boolean(input.isSelf);
+      if (isSelf) {
+        queryClient.removeQueries({ queryKey: ["hubDetails", hubId] });
+        queryClient.removeQueries({ queryKey: ["announcements", hubId] });
+        queryClient.removeQueries({ queryKey: ["assessments", hubId] });
+        queryClient.removeQueries({ queryKey: ["submissions", hubId] });
+        queryClient.removeQueries({ queryKey: ["resources", hubId] });
+        queryClient.removeQueries({ queryKey: ["reviews", hubId] });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ["hubDetails", hubId] });
+      }
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       queryClient.invalidateQueries({ queryKey: ["adminCourseHubs"] });
     },
@@ -308,6 +330,7 @@ export const useSubmitAssessment = (hubId: string, assessmentId: string) => {
       queryClient.invalidateQueries({
         queryKey: ["submissions", hubId, assessmentId],
       });
+      queryClient.invalidateQueries({ queryKey: ["myHubs"] });
     },
   });
 };

@@ -61,6 +61,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
   const {
     activeTab,
     handleTabPress,
+    handleClearInitialAssessment,
     searchParams,
     isOffline,
     isAdmin,
@@ -292,6 +293,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
               searchParams.fromNotification === "true" ||
                 searchParams.assessmentId,
             )}
+            onClearInitialAssessment={handleClearInitialAssessment}
           />
         )}
 
@@ -307,6 +309,7 @@ export function HubDetail({ hubId }: HubDetailProps) {
             isCR={isCR}
             isArchived={isArchived}
             isAdmin={isAdmin}
+            initialSection={searchParams.section}
           />
         )}
 

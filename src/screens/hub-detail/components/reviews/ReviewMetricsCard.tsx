@@ -10,10 +10,14 @@ const RatingStars = ({ rating }: { rating: number }) => (
       const fill = Math.max(0, Math.min(1, rating - star + 1));
       return (
         <View key={star} style={styles.starCell}>
-          <Ionicons name="star" size={14} color="#e2e8f0" />
+          <Ionicons name="star" size={14} color={colors.slate200} />
           {fill > 0 && (
             <View style={[styles.starFill, { width: 14 * fill }]}>
-              <Ionicons name="star" size={14} color="#f59e0b" />
+              <Ionicons
+                name="star"
+                size={14}
+                color={colors.semantic.amber.solid}
+              />
             </View>
           )}
         </View>

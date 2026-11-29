@@ -196,7 +196,7 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
     setComment(myReview.comment || "");
     setAnswers(
       myReview.answers && typeof myReview.answers === "object"
-        ? { ...(myReview.answers as Record<string, string>) }
+        ? { ...myReview.answers }
         : {},
     );
     setIsSubmitModalVisible(true);

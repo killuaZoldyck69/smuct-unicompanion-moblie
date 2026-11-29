@@ -144,7 +144,7 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
         </TouchableWithoutFeedback>
 
         <View style={styles.keyboardAvoid} pointerEvents="box-none">
-          <View style={styles.sheetContainer}>
+          <View style={styles.sheetContainer} accessibilityViewIsModal={true}>
             <View style={styles.headerRow}>
               <Text style={styles.titleText} accessibilityRole="header">
                 Grade Submission

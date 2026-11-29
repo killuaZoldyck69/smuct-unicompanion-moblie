@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
     position: "relative",
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: BENTO.border,
@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
     marginRight: 2,
   },
   presetChip: {
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: BENTO.border,

@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 
 import { formatDueDate } from "../utils";
 import { styles } from "./styles";
@@ -14,7 +15,7 @@ export const SubmissionClosedCard: React.FC<SubmissionClosedCardProps> = React.m
     return (
       <View style={styles.closedEmptyCard}>
         <View style={styles.closedLargeIconBox}>
-          <Feather name="lock" size={26} color="#dc2626" />
+          <Feather name="lock" size={26} color={colors.semantic.red.accent} />
         </View>
         <Text style={styles.closedEmptyTitle}>Submission Window Closed</Text>
         <Text style={styles.closedEmptyDesc}>

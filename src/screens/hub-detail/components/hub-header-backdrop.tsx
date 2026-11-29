@@ -3,6 +3,7 @@ import { View, StyleSheet } from "react-native";
 import Svg, { Path, Circle, Rect, Ellipse } from "react-native-svg";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { CourseVisualTheme } from "@/screens/hubs/theme/course-theme-types";
+import { colors } from "@/theme/colors";
 
 interface HubHeaderBackdropProps {
   accentColor?: string;
@@ -13,7 +14,7 @@ interface HubHeaderBackdropProps {
 }
 
 export const HubHeaderBackdrop = React.memo(function HubHeaderBackdrop({
-  accentColor = "#059669",
+  accentColor = colors.semantic.emerald.accent,
   topOffset = 0,
   theme,
   iconName,
@@ -327,14 +328,18 @@ export const HubHeaderBackdrop = React.memo(function HubHeaderBackdrop({
         <View style={styles.bottomLeftWatermarkContainer}>
           {effectiveIconFamily === "MaterialCommunityIcons" ? (
             <MaterialCommunityIcons
-              name={effectiveIconName as any}
+              name={
+                effectiveIconName as React.ComponentProps<
+                  typeof MaterialCommunityIcons
+                >["name"]
+              }
               size={86}
               color={effectiveAccent}
               style={styles.bottomLeftWatermarkIcon}
             />
           ) : (
             <Feather
-              name={effectiveIconName as any}
+              name={effectiveIconName as React.ComponentProps<typeof Feather>["name"]}
               size={84}
               color={effectiveAccent}
               style={styles.bottomLeftWatermarkIcon}

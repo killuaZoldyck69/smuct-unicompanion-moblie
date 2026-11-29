@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: BENTO.border,

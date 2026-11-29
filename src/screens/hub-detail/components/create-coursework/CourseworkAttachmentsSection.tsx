@@ -10,6 +10,7 @@ import { Feather } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import Toast from "react-native-toast-message";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
+import { colors } from "@/theme/colors";
 import { AttachmentItem, LinkItem } from "./types";
 import { BENTO, fontFamily } from "./constants";
 import { formatFileSize, getFileIcon } from "./utils";
@@ -148,14 +149,24 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
           accessibilityRole="button"
           accessibilityLabel="Attach coursework files"
         >
-          <View style={[styles.actionIconCircle, { backgroundColor: "#dcfce7" }]}>
+          <View
+            style={[
+              styles.actionIconCircle,
+              { backgroundColor: colors.semantic.emerald.soft },
+            ]}
+          >
             <Feather name="file-plus" size={15} color={BENTO.mintText} />
           </View>
           <View style={styles.actionTextCol}>
             <Text style={[styles.actionBtnTitle, { color: BENTO.mintText }]}>
               Attach Files
             </Text>
-            <Text style={[styles.actionBtnSubtitle, { color: "#166534" }]}>
+            <Text
+              style={[
+                styles.actionBtnSubtitle,
+                { color: colors.semantic.emerald.darkText },
+              ]}
+            >
               PDF, PPT, Word, Images
             </Text>
           </View>
@@ -177,14 +188,24 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
             isLinkDrawerOpen ? "Close link drawer" : "Add resource link"
           }
         >
-          <View style={[styles.actionIconCircle, { backgroundColor: "#dbeafe" }]}>
+          <View
+            style={[
+              styles.actionIconCircle,
+              { backgroundColor: colors.semantic.blue.soft },
+            ]}
+          >
             <Feather name="link-2" size={15} color={BENTO.blueText} />
           </View>
           <View style={styles.actionTextCol}>
             <Text style={[styles.actionBtnTitle, { color: BENTO.blueText }]}>
               {isLinkDrawerOpen ? "Close Drawer" : "Add Link"}
             </Text>
-            <Text style={[styles.actionBtnSubtitle, { color: "#1e40af" }]}>
+            <Text
+              style={[
+                styles.actionBtnSubtitle,
+                { color: colors.semantic.blue.deep },
+              ]}
+            >
               Drive, Repo, Web
             </Text>
           </View>
@@ -212,7 +233,7 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
             <TextInput
               style={styles.linkTextInput}
               placeholder="https://drive.google.com/... or web URL"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={BENTO.subtleText}
               value={tempLinkUrl}
               onChangeText={setTempLinkUrl}
               autoCapitalize="none"
@@ -225,7 +246,7 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
             <TextInput
               style={styles.linkTextInput}
               placeholder="Title (e.g. Lab Sheet, Problem Set PDF)"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={BENTO.subtleText}
               value={tempLinkTitle}
               onChangeText={setTempLinkTitle}
             />
@@ -356,7 +377,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   countPill: {
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -409,7 +430,7 @@ const styles = StyleSheet.create({
   fileCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: BENTO.border,
@@ -448,7 +469,7 @@ const styles = StyleSheet.create({
   linkCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: BENTO.border,
@@ -482,7 +503,7 @@ const styles = StyleSheet.create({
     backgroundColor: BENTO.canvas,
   },
   linkDrawer: {
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.card,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: BENTO.border,
@@ -544,6 +565,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BENTO.card,
   },
 });

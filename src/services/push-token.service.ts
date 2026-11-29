@@ -1,16 +1,35 @@
 import * as Device from "expo-device";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
+import { colors } from "@/theme/colors";
 import api from "./api";
 import { getNotifications, isAndroidExpoGo } from "./notifications-runtime";
+
+const FALLBACK_EAS_PROJECT_ID = "e5163abb-47dc-4ffe-9cf6-40b794db19a3";
+
+let lastRegisteredSync: { userId?: string; token: string } | null = null;
+
+function resolveEasProjectId(): string | undefined {
+  return (
+    Constants?.expoConfig?.extra?.eas?.projectId ??
+    Constants?.easConfig?.projectId ??
+    FALLBACK_EAS_PROJECT_ID
+  );
+}
 
 /**
  * Initializes Android notification channels, requests OS permissions,
  * and synchronizes the unique Expo push token with the backend server.
- * Completely guarded against emulators, Expo Go limits, and offline errors.
+ * Completely guarded against web, emulators, Expo Go limits, and offline errors.
  */
-export async function registerForPushNotificationsAsync(): Promise<string | null> {
+export async function registerForPushNotificationsAsync(
+  userId?: string,
+): Promise<string | null> {
   try {
+    if (Platform.OS === "web") {
+      return null;
+    }
+
     // 1. Guard against Android Expo Go (remote push removed in SDK 53+)
     if (isAndroidExpoGo) {
       console.info(
@@ -35,7 +54,7 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
         name: "General Notifications",
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: "#4f46e5",
+        lightColor: colors.semantic.indigo.solid,
         enableLights: true,
         enableVibrate: true,
         showBadge: true,
@@ -57,11 +76,7 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     }
 
     // 5. Retrieve project ID from Expo / EAS config
-    const projectId =
-      Constants?.expoConfig?.extra?.eas?.projectId ??
-      Constants?.easConfig?.projectId ??
-      "e5163abb-47dc-4ffe-9cf6-40b794db19a3";
-
+    const projectId = resolveEasProjectId();
     if (!projectId) {
       console.warn("[Push] EAS Project ID could not be resolved.");
       return null;
@@ -73,12 +88,21 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
 
     if (!token) return null;
 
+    if (
+      lastRegisteredSync &&
+      lastRegisteredSync.token === token &&
+      (!userId || lastRegisteredSync.userId === userId)
+    ) {
+      return token;
+    }
+
     // 7. Synchronize token with backend API
     await api.post("/notifications/push-token", {
       token,
       platform: Platform.OS,
     });
 
+    lastRegisteredSync = { userId, token };
     return token;
   } catch (error) {
     // Defensive design: never allow notification registration errors to crash the app
@@ -92,17 +116,16 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
  */
 export async function unregisterPushNotificationsAsync(token?: string): Promise<void> {
   try {
-    if (isAndroidExpoGo) return;
+    if (Platform.OS === "web" || isAndroidExpoGo) {
+      lastRegisteredSync = null;
+      return;
+    }
 
     const Notifications = getNotifications();
-    if (!Notifications) return;
+    let tokenToRevoke = token ?? lastRegisteredSync?.token;
 
-    let tokenToRevoke = token;
-    if (!tokenToRevoke) {
-      const projectId =
-        Constants?.expoConfig?.extra?.eas?.projectId ??
-        Constants?.easConfig?.projectId ??
-        "e5163abb-47dc-4ffe-9cf6-40b794db19a3";
+    if (!tokenToRevoke && Notifications) {
+      const projectId = resolveEasProjectId();
       if (projectId && Device.isDevice) {
         const result = await Notifications.getExpoPushTokenAsync({ projectId }).catch(() => null);
         tokenToRevoke = result?.data;
@@ -117,5 +140,7 @@ export async function unregisterPushNotificationsAsync(token?: string): Promise<
   } catch (error) {
     // Suppress network errors during logout unregister to prevent blocking logout
     console.warn("[Push] Unregistering push token failed:", error);
+  } finally {
+    lastRegisteredSync = null;
   }
 }

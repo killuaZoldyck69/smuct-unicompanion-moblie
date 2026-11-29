@@ -12,6 +12,7 @@ import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 import { normalizeSafeHttpUrl } from "@/screens/profile/profile-form-logic";
 import { colors } from "@/theme/colors";
 import {
@@ -63,6 +64,7 @@ export default function TeacherProfileModal({
   onAssign,
 }: TeacherProfileModalProps) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(Boolean(teacher), "light-content", "dark-content");
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {

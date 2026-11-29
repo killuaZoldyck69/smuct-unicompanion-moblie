@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 
 import type { DriveBatchUploadProgress } from "@/hooks/use-google-drive";
 import { DriveUploadProgressCard } from "../../DriveUploadProgressCard";
@@ -45,7 +46,10 @@ export const SubmissionBottomBar: React.FC<SubmissionBottomBarProps> = React.mem
         <DriveUploadProgressCard progress={uploadProgress} />
         {canUnsubmit && onUnsubmit ? (
           <TouchableOpacity
-            style={[styles.submitButton, { backgroundColor: "#b45309" }]}
+            style={[
+              styles.submitButton,
+              { backgroundColor: colors.semantic.amber.deep },
+            ]}
             onPress={onUnsubmit}
             disabled={isUnsubmitting}
             activeOpacity={0.85}
@@ -53,7 +57,7 @@ export const SubmissionBottomBar: React.FC<SubmissionBottomBarProps> = React.mem
             accessibilityLabel="Unsubmit coursework"
           >
             {isUnsubmitting ? (
-              <ActivityIndicator size="small" color="#ffffff" />
+              <ActivityIndicator size="small" color={colors.white} />
             ) : (
               <Text style={styles.submitButtonText}>Unsubmit</Text>
             )}
@@ -88,7 +92,7 @@ export const SubmissionBottomBar: React.FC<SubmissionBottomBarProps> = React.mem
             <View style={styles.buttonInnerRow}>
               <ActivityIndicator
                 size="small"
-                color="#ffffff"
+                color={colors.white}
                 style={uploadProgress ? { marginRight: 8 } : undefined}
               />
               {uploadProgress ? (
@@ -99,12 +103,12 @@ export const SubmissionBottomBar: React.FC<SubmissionBottomBarProps> = React.mem
             </View>
           ) : isClosed ? (
             <View style={styles.buttonInnerRow}>
-              <Feather name="lock" size={15} color="#ffffff" style={{ marginRight: 6 }} />
+              <Feather name="lock" size={15} color={colors.white} style={{ marginRight: 6 }} />
               <Text style={styles.submitButtonText}>Submissions Closed</Text>
             </View>
           ) : isLateActive ? (
             <View style={styles.buttonInnerRow}>
-              <Feather name="clock" size={15} color="#ffffff" style={{ marginRight: 6 }} />
+              <Feather name="clock" size={15} color={colors.white} style={{ marginRight: 6 }} />
               <Text style={styles.submitButtonText}>
                 {hasPreviousSubmission ? "Resubmit (Late)" : "Submit Late"}
               </Text>

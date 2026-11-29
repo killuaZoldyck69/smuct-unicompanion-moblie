@@ -14,6 +14,7 @@ import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useNetworkStatus } from "@/hooks/use-network-status";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { useAvailableTeachersInfinite } from "@/features/hubs/useHubs";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
@@ -54,6 +55,7 @@ export default function SearchableTeacherSelect({
   const insets = useSafeAreaInsets();
   const { isOffline } = useNetworkStatus();
   const [isVisible, setIsVisible] = useState(false);
+  useModalStatusBar(isVisible, "light-content", "dark-content");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [viewingTeacher, setViewingTeacher] = useState<Teacher | null>(null);

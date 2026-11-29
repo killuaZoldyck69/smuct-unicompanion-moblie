@@ -19,6 +19,7 @@ export interface ClassworkTabProps {
   currentUserId?: string;
   initialAssessmentId?: string;
   fromNotification?: boolean;
+  onClearInitialAssessment?: () => void;
 }
 
 export interface RemainingDaysInfo {

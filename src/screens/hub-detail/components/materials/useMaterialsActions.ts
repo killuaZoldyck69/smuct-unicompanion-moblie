@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Toast from "react-native-toast-message";
 import {
   extractAttachmentDriveFileIds,
@@ -51,6 +51,18 @@ interface UseMaterialsActionsParams {
   isArchived?: boolean;
   isAdmin?: boolean;
   hubDetails?: CourseHubDetails | null;
+  initialSection?: string;
+}
+
+function resolveInitialMaterialSection(
+  initialSection?: string,
+): MaterialSectionTab | null {
+  const normalized = initialSection?.trim().toLowerCase();
+  if (normalized === "student" || normalized === "student_notes") {
+    return "STUDENT_NOTES";
+  }
+  if (normalized === "official") return "OFFICIAL";
+  return null;
 }
 
 export function useMaterialsActions({
@@ -64,6 +76,7 @@ export function useMaterialsActions({
   isArchived = false,
   isAdmin = false,
   hubDetails,
+  initialSection,
 }: UseMaterialsActionsParams) {
   const { isOffline } = useNetworkStatus();
   const { user: authUser } = useCurrentUser();
@@ -101,8 +114,16 @@ export function useMaterialsActions({
   const createMutation = useCreateResource(hubId);
   const deleteMutation = useDeleteResource(hubId);
 
-  const [activeSection, setActiveSection] =
-    useState<MaterialSectionTab>("OFFICIAL");
+  const [activeSection, setActiveSection] = useState<MaterialSectionTab>(
+    () => resolveInitialMaterialSection(initialSection) ?? "OFFICIAL",
+  );
+
+  useEffect(() => {
+    const resolved = resolveInitialMaterialSection(initialSection);
+    if (resolved) {
+      setActiveSection(resolved);
+    }
+  }, [initialSection]);
   const [isUploadModalVisible, setIsUploadModalVisible] = useState(false);
   const [materialToDelete, setMaterialToDelete] =
     useState<MaterialItem | null>(null);

@@ -388,3 +388,73 @@ test("GradingModalSheet renders student avatar/ID and layered Toast, while BulkG
   assert.equal(studentCardSrc.includes("styles.viewWorkBar"), true);
   assert.equal(studentCardSrc.includes("View Submitted Work"), true);
 });
+
+test("Batch 8 cross-cutting sweep: zero any casts, 100% modal StatusBar/TalkBack parity, full color tokenization & SHARED_CONTRACT sync", () => {
+  function collectSourceFiles(relDir) {
+    const absDir = path.resolve(process.cwd(), relDir);
+    const out = [];
+    for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+      const full = path.join(absDir, entry.name);
+      if (entry.isDirectory()) {
+        out.push(...collectSourceFiles(path.relative(process.cwd(), full)));
+      } else if (/\.(ts|tsx)$/.test(entry.name)) {
+        out.push(full);
+      }
+    }
+    return out;
+  }
+
+  const targetDirs = [
+    "src/screens/hub-detail",
+    "src/screens/hubs",
+    "src/screens/admin-course-hubs",
+    "src/screens/notifications",
+    "src/features/hubs",
+    "src/features/notifications",
+  ];
+  const allFiles = targetDirs.flatMap(collectSourceFiles);
+  assert.ok(allFiles.length > 50);
+
+  for (const absPath of allFiles) {
+    const src = fs.readFileSync(absPath, "utf8");
+    const relPath = path.relative(process.cwd(), absPath).replace(/\\/g, "/");
+
+    assert.equal(
+      /:\s*any\b|\bas\s+any\b/.test(src),
+      false,
+      `${relPath} must not contain any casts`,
+    );
+
+    if (src.includes("<Modal")) {
+      assert.equal(
+        src.includes("useModalStatusBar"),
+        true,
+        `${relPath} defines <Modal> and must call useModalStatusBar`,
+      );
+      assert.equal(
+        src.includes("accessibilityViewIsModal"),
+        true,
+        `${relPath} defines <Modal> and must set accessibilityViewIsModal`,
+      );
+    }
+
+    if (
+      !relPath.endsWith("course-theme-resolver.ts") &&
+      !relPath.endsWith("hub-themes.ts")
+    ) {
+      assert.equal(
+        /#[0-9a-fA-F]{3,8}\b/.test(src),
+        false,
+        `${relPath} must use @/theme/colors tokens instead of raw hexes`,
+      );
+    }
+  }
+
+  const contractSrc = readMobileFile(".agent/SHARED_CONTRACT.md");
+  assert.match(contractSrc, /## §24\. Notifications, Push Tokens & Course Hub Deep-Linking Contract/);
+  assert.match(contractSrc, /redactMemberPhoneNumbersForViewer/);
+  assert.match(contractSrc, /YYYY-MM-DDT00:00:00\.000Z/);
+  assert.match(contractSrc, /Authorization Code \+ PKCE/);
+  assert.equal(contractSrc.includes("GET /:id/discussions"), false);
+  assert.equal(contractSrc.includes("Logged Future Enhancement"), false);
+});

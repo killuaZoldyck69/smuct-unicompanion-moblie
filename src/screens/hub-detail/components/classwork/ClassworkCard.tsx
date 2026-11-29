@@ -7,7 +7,9 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Image } from "expo-image";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { AssessmentData, AssessmentSubmission } from "./types";
 import {
@@ -42,6 +44,7 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
   }) => {
     const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    useModalStatusBar(isMenuOpen, "light-content", "dark-content");
     const [menuCoords, setMenuCoords] = useState<{ top: number; right: number }>({
       top: 0,
       right: 16,
@@ -442,6 +445,7 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
           statusBarTranslucent={true}
           navigationBarTranslucent={true}
         >
+          {isMenuOpen && <ExpoStatusBar style="light" />}
           <TouchableOpacity
             style={styles.menuBackdrop}
             activeOpacity={1}
@@ -456,6 +460,7 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
                   right: menuCoords.right,
                 },
               ]}
+              accessibilityViewIsModal={true}
               onStartShouldSetResponder={() => true}
             >
               <TouchableOpacity

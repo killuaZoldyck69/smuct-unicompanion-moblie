@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 
 import { AssessmentData, AssessmentSubmission } from "../types";
 import { formatDueDate } from "../utils";
@@ -33,8 +34,18 @@ export const SubmissionStatusBanner: React.FC<SubmissionStatusBannerProps> = Rea
         {isOffline && !isGraded && (
           <View style={styles.mySubmissionCard}>
             <View style={styles.subStatusBadge}>
-              <Feather name="user-check" size={14} color="#0284c7" style={{ marginRight: 6 }} />
-              <Text style={[styles.subStatusBadgeText, { color: "#0369a1" }]}>
+              <Feather
+                name="user-check"
+                size={14}
+                color={colors.semantic.sky.accent}
+                style={{ marginRight: 6 }}
+              />
+              <Text
+                style={[
+                  styles.subStatusBadgeText,
+                  { color: colors.semantic.sky.deep },
+                ]}
+              >
                 In-Person Coursework · Waiting for teacher to grade in class
               </Text>
             </View>
@@ -46,8 +57,18 @@ export const SubmissionStatusBanner: React.FC<SubmissionStatusBannerProps> = Rea
           <View style={styles.mySubmissionCard}>
             <View style={styles.draftHeaderRow}>
               <View style={styles.subStatusBadge}>
-                <Feather name="edit-3" size={14} color="#b45309" style={{ marginRight: 6 }} />
-                <Text style={[styles.subStatusBadgeText, { color: "#b45309" }]}>
+                <Feather
+                  name="edit-3"
+                  size={14}
+                  color={colors.semantic.amber.deep}
+                  style={{ marginRight: 6 }}
+                />
+                <Text
+                  style={[
+                    styles.subStatusBadgeText,
+                    { color: colors.semantic.amber.deep },
+                  ]}
+                >
                   Draft • Submit again before the deadline
                 </Text>
               </View>
@@ -61,7 +82,11 @@ export const SubmissionStatusBanner: React.FC<SubmissionStatusBannerProps> = Rea
                   accessibilityRole="button"
                   accessibilityLabel="Discard submission draft"
                 >
-                  <Feather name="trash-2" size={12} color="#b91c1c" />
+                  <Feather
+                    name="trash-2"
+                    size={12}
+                    color={colors.semantic.red.deep}
+                  />
                   <Text style={styles.discardDraftBtnText}>Discard Draft</Text>
                 </TouchableOpacity>
               ) : null}
@@ -74,13 +99,17 @@ export const SubmissionStatusBanner: React.FC<SubmissionStatusBannerProps> = Rea
               <Feather
                 name={mySub.isLate ? "clock" : "check-circle"}
                 size={14}
-                color={mySub.isLate ? "#d97706" : "#15803d"}
+                color={
+                  mySub.isLate
+                    ? colors.semantic.amber.accent
+                    : colors.semantic.emerald.darker
+                }
                 style={{ marginRight: 6 }}
               />
               <Text
                 style={[
                   styles.subStatusBadgeText,
-                  mySub.isLate && { color: "#b45309" },
+                  mySub.isLate && { color: colors.semantic.amber.deep },
                 ]}
               >
                 {mySub.isLate
@@ -93,7 +122,7 @@ export const SubmissionStatusBanner: React.FC<SubmissionStatusBannerProps> = Rea
                 <Feather
                   name="lock"
                   size={13}
-                  color="#b91c1c"
+                  color={colors.semantic.red.deep}
                   style={{ marginRight: 6 }}
                 />
                 <Text style={styles.closedSubmissionLockText}>
@@ -111,7 +140,7 @@ export const SubmissionStatusBanner: React.FC<SubmissionStatusBannerProps> = Rea
               <Feather
                 name="lock"
                 size={13}
-                color="#b91c1c"
+                color={colors.semantic.red.deep}
                 style={{ marginRight: 6 }}
               />
               <Text style={styles.closedSubmissionLockText}>
@@ -125,7 +154,7 @@ export const SubmissionStatusBanner: React.FC<SubmissionStatusBannerProps> = Rea
         {isClosed ? (
           <View style={styles.closedNoticeBanner}>
             <View style={styles.closedIconBox}>
-              <Feather name="lock" size={17} color="#dc2626" />
+              <Feather name="lock" size={17} color={colors.semantic.red.accent} />
             </View>
             <View style={styles.bannerTextCol}>
               <Text style={styles.closedBannerTitle}>Submissions Closed</Text>
@@ -139,7 +168,11 @@ export const SubmissionStatusBanner: React.FC<SubmissionStatusBannerProps> = Rea
         ) : isLateActive ? (
           <View style={styles.lateNoticeBanner}>
             <View style={styles.lateIconBox}>
-              <Feather name="clock" size={17} color="#d97706" />
+              <Feather
+                name="clock"
+                size={17}
+                color={colors.semantic.amber.accent}
+              />
             </View>
             <View style={styles.bannerTextCol}>
               <Text style={styles.lateBannerTitle}>Late Submissions Allowed</Text>
