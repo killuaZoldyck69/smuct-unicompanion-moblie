@@ -16,7 +16,6 @@ interface GoogleDriveConnectPromptProps {
   isConnecting: boolean;
   onConnect: () => void;
   onDisconnect: () => void;
-  hasClientIdConfigured: boolean;
 }
 
 export const GoogleDriveConnectPrompt: React.FC<GoogleDriveConnectPromptProps> =
@@ -27,31 +26,7 @@ export const GoogleDriveConnectPrompt: React.FC<GoogleDriveConnectPromptProps> =
       isConnecting,
       onConnect,
       onDisconnect,
-      hasClientIdConfigured,
     }) => {
-      if (!hasClientIdConfigured) {
-        return (
-          <View style={styles.configNoticeContainer}>
-            <Feather
-              name="info"
-              size={16}
-              color={colors.semantic.amber.accent}
-              style={{ marginRight: 8 }}
-            />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.configNoticeTitle}>Google Drive Setup</Text>
-              <Text style={styles.configNoticeText}>
-                Add{" "}
-                <Text style={{ fontWeight: "700" }}>
-                  EXPO_PUBLIC_GOOGLE_CLIENT_ID
-                </Text>{" "}
-                to your .env file to enable 1-tap Google Drive uploads.
-              </Text>
-            </View>
-          </View>
-        );
-      }
-
       if (isConnected) {
         return (
           <View style={styles.connectedContainer}>
@@ -239,28 +214,5 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: colors.semantic.emerald.darker,
-  },
-  configNoticeContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.semantic.amber.tint,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.semantic.amber.soft,
-    padding: 10,
-    marginBottom: 14,
-  },
-  configNoticeTitle: {
-    fontFamily,
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: colors.semantic.amber.darkText,
-    marginBottom: 1,
-  },
-  configNoticeText: {
-    fontFamily,
-    fontSize: 11,
-    color: colors.semantic.amber.deep,
-    lineHeight: 15,
   },
 });

@@ -136,10 +136,6 @@ async function clearLegacyTokensOnce(): Promise<void> {
   legacyTokensCleared = true;
 }
 
-export function isGoogleDriveConfigured(): boolean {
-  return true;
-}
-
 function hasValidLocalToken(
   tokens: GoogleDriveTokens | null,
   userId: string,

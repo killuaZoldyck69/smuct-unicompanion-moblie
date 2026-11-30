@@ -6,6 +6,7 @@ import { Platform, StatusBar } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 import { QueryClientProvider } from "@tanstack/react-query";
+import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { queryClient } from "@/services/query-client";
 import { useFonts } from "expo-font";
@@ -29,6 +30,10 @@ import { useNotificationObserver } from "@/features/notifications/useNotificatio
 
 // Complete any pending web auth sessions (for Google OAuth popups on web)
 WebBrowser.maybeCompleteAuthSession();
+
+if (Platform.OS !== "web") {
+  void SplashScreen.preventAutoHideAsync().catch(() => {});
+}
 
 // ============================================================================
 // WEB ACCESSIBILITY & GOOGLE FONTS INJECTION
@@ -151,7 +156,10 @@ export default function RootLayout() {
     if (fontError) {
       console.error("[RootLayout] Font loading error:", fontError);
     }
-  }, [fontError]);
+    if (Platform.OS !== "web" && (fontsLoaded || fontError)) {
+      void SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsLoaded, fontError]);
 
   if (!fontsLoaded && !fontError) {
     return null;

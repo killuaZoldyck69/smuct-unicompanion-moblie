@@ -20,6 +20,7 @@ import Toast from "react-native-toast-message";
 import axios from "axios";
 
 import { api } from "@/services/api";
+import { API_BASE_URL } from "@/services/api-config";
 import { shadows } from "@/theme/layout";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
@@ -163,8 +164,7 @@ export function AdminSystemMonitorScreen() {
     queryKey: ["admin-system-health"],
     queryFn: async () => {
       const startTime = Date.now();
-      const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL || "";
-      const res = await axios.get(`${baseUrl}/health`, { timeout: 8000 });
+      const res = await axios.get(`${API_BASE_URL}/health`, { timeout: 8000 });
       const latencyMs = Date.now() - startTime;
       return {
         ...res.data,

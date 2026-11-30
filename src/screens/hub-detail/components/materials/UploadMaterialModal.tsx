@@ -249,9 +249,6 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                     isConnecting={upload.googleDrive.isConnecting}
                     onConnect={upload.googleDrive.connect}
                     onDisconnect={upload.googleDrive.disconnect}
-                    hasClientIdConfigured={
-                      upload.googleDrive.hasClientIdConfigured
-                    }
                   />
 
                   <View style={styles.fieldGroup}>

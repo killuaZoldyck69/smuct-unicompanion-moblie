@@ -10,7 +10,6 @@ import {
   uploadFileToGoogleDrive,
   deleteGoogleDriveFile,
   ensureValidAccessToken,
-  isGoogleDriveConfigured,
   GoogleDriveAuthError,
   GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
   type DriveUploadPhase,
@@ -448,7 +447,6 @@ export function useGoogleDrive() {
     userName: tokens && tokens.appUserId === appUserId ? tokens.name : undefined,
     avatarUrl:
       tokens && tokens.appUserId === appUserId ? tokens.avatarUrl : undefined,
-    hasClientIdConfigured: isGoogleDriveConfigured(),
     isLoading: isLoading || isUserPending,
     isConnecting,
     isUploading,

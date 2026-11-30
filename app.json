@@ -1,23 +1,19 @@
 {
   "expo": {
-    "name": "smuct-unicompanion-mobile",
+    "name": "UniCompanion",
     "slug": "smuct-unicompanion-mobile",
     "version": "1.0.0",
     "scheme": "smuct-unicompanion",
     "orientation": "portrait",
-    "icon": "./src/assets/icons8-university-60.png",
+    "icon": "./src/assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./src/assets/splash-screen.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#f7f9fb"
-    },
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FAFCFF",
         "foregroundImage": "./src/assets/android-icon-foreground.png",
         "backgroundImage": "./src/assets/android-icon-background.png",
         "monochromeImage": "./src/assets/android-icon-monochrome.png"
@@ -33,10 +29,27 @@
       "translucent": true
     },
     "web": {
-      "favicon": "./src/assets/icons8-university-60.png"
+      "favicon": "./src/assets/favicon.png"
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./src/assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#FAFCFF"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": false
+          }
+        }
+      ],
       "expo-sharing",
       "@react-native-community/datetimepicker",
       "expo-font",
@@ -51,7 +64,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./src/assets/icons8-university-60.png",
+          "icon": "./src/assets/notification-icon.png",
           "color": "#4f46e5"
         }
       ],
