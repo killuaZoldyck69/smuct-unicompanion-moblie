@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   View,
   StyleSheet,
@@ -6,20 +6,25 @@ import {
   ActivityIndicator,
   RefreshControl,
   Text,
+  TouchableOpacity,
   Platform,
   StatusBar,
 } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Feather } from "@expo/vector-icons";
 import {
   useInfiniteTeachersDirectory,
   useTeacherDepartments,
 } from "@/features/directory/useDirectory";
-import { TeacherDirectoryItem } from "@/services/directory-service";
 import {
-  getDepartmentFullName,
-  getDepartmentShortName,
-} from "@/data/programs";
+  DEFAULT_DIRECTORY_PAGE_LIMIT,
+  normalizeSelectedDepartments,
+  toggleDepartmentSelection,
+} from "@/features/directory/directory-logic";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { TeacherDirectoryItem } from "@/services/directory-service";
+import { colors } from "@/theme/colors";
 import { THEME, fontFamily } from "./constants";
 import { AmbientBackground } from "./components/AmbientBackground";
 import { DirectoryHeader } from "./components/DirectoryHeader";
@@ -31,29 +36,30 @@ import { TeacherDirectorySkeleton } from "./components/TeacherDirectorySkeleton"
 import { TeacherDirectoryEmptyState } from "./components/TeacherDirectoryEmptyState";
 
 export interface FacultyDirectoryViewProps {
-  onClose?: () => void;
-  isModal?: boolean;
   initialDepartment?: string | null;
+  initialDepartments?: string[];
 }
 
 export const FacultyDirectoryView: React.FC<FacultyDirectoryViewProps> = React.memo(
-  ({ initialDepartment = null }) => {
+  ({ initialDepartment = null, initialDepartments }) => {
     const insets = useSafeAreaInsets();
+    const { isOffline } = useNetworkStatus();
 
-    // Search and filter state
     const [searchQuery, setSearchQuery] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
-    const [selectedDepartment, setSelectedDepartment] = useState<string | null>(
-      initialDepartment,
+    const [selectedDepartments, setSelectedDepartments] = useState<string[]>(() =>
+      normalizeSelectedDepartments([
+        ...(initialDepartments ?? []),
+        ...(initialDepartment ? [initialDepartment] : []),
+      ]),
     );
     const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
 
-    // Selected teacher for full-screen detail modal
     const [selectedTeacher, setSelectedTeacher] =
       useState<TeacherDirectoryItem | null>(null);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
+    const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // Edge-to-edge transparent status bar on screen focus
     useFocusEffect(
       useCallback(() => {
         StatusBar.setBarStyle("dark-content", true);
@@ -64,7 +70,6 @@ export const FacultyDirectoryView: React.FC<FacultyDirectoryViewProps> = React.m
       }, []),
     );
 
-    // Debounce search query by 350ms to minimize network traffic
     useEffect(() => {
       const timer = setTimeout(() => {
         setDebouncedSearch(searchQuery.trim());
@@ -73,76 +78,107 @@ export const FacultyDirectoryView: React.FC<FacultyDirectoryViewProps> = React.m
       return () => clearTimeout(timer);
     }, [searchQuery]);
 
-    // Query 1: Active distinct departments for filter chips
-    const { data: departments = [] } = useTeacherDepartments();
-    const departmentFilter = useMemo(() => {
-      if (!selectedDepartment || selectedDepartment === "All") return undefined;
+    useEffect(() => {
+      return () => {
+        if (closeTimerRef.current) {
+          clearTimeout(closeTimerRef.current);
+          closeTimerRef.current = null;
+        }
+      };
+    }, []);
 
-      const selected = selectedDepartment.trim().toLowerCase();
-      const matchedDepartment = departments.find((department) => {
-        const normalizedDepartment = department.trim().toLowerCase();
-        return (
-          normalizedDepartment === selected ||
-          getDepartmentShortName(department).toLowerCase() === selected ||
-          normalizedDepartment === getDepartmentFullName(selectedDepartment).toLowerCase()
-        );
-      });
+    const { data: availableDepartments = [] } = useTeacherDepartments();
 
-      return matchedDepartment || getDepartmentFullName(selectedDepartment);
-    }, [departments, selectedDepartment]);
-
-    // Query 2: Server-side infinite paginated teachers directory
     const {
       data,
       isLoading,
       isError,
       isFetchingNextPage,
+      isFetchNextPageError,
       hasNextPage,
       fetchNextPage,
       refetch,
       isRefetching,
     } = useInfiniteTeachersDirectory({
       search: debouncedSearch,
-      department: departmentFilter,
-      limit: 15,
+      departments: selectedDepartments,
+      limit: DEFAULT_DIRECTORY_PAGE_LIMIT,
     });
 
-    // Flatten pages into a single items array
     const allTeachers = useMemo(() => {
       if (!data?.pages) return [];
-      return data.pages.flatMap((page) => page.data);
+      const seenIds = new Set<string>();
+      const deduped: TeacherDirectoryItem[] = [];
+      for (const page of data.pages) {
+        for (const teacher of page.data) {
+          if (seenIds.has(teacher.id)) continue;
+          seenIds.add(teacher.id);
+          deduped.push(teacher);
+        }
+      }
+      return deduped;
     }, [data]);
 
-    // Total count from metadata
     const totalCount = data?.pages?.[0]?.meta?.total ?? allTeachers.length;
 
-    // Callbacks
+    const handleClearSearch = useCallback(() => {
+      setSearchQuery("");
+    }, []);
+
+    const handleOpenFilter = useCallback(() => {
+      setIsFilterModalOpen(true);
+    }, []);
+
+    const handleCloseFilter = useCallback(() => {
+      setIsFilterModalOpen(false);
+    }, []);
+
     const handleSelectTeacher = useCallback((teacher: TeacherDirectoryItem) => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       setSelectedTeacher(teacher);
       setIsDetailOpen(true);
     }, []);
 
     const handleCloseDetail = useCallback(() => {
       setIsDetailOpen(false);
-      // Wait for modal animation to settle before clearing object
-      setTimeout(() => setSelectedTeacher(null), 300);
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+      closeTimerRef.current = setTimeout(() => {
+        setSelectedTeacher(null);
+        closeTimerRef.current = null;
+      }, 300);
+    }, []);
+
+    const handleRemoveDepartment = useCallback((dept: string) => {
+      setSelectedDepartments((prev) => toggleDepartmentSelection(prev, dept));
+    }, []);
+
+    const handleClearDepartments = useCallback(() => {
+      setSelectedDepartments([]);
+    }, []);
+
+    const handleApplyDepartments = useCallback((depts: string[]) => {
+      setSelectedDepartments(normalizeSelectedDepartments(depts));
+      setIsFilterModalOpen(false);
     }, []);
 
     const handleResetFilters = useCallback(() => {
       setSearchQuery("");
       setDebouncedSearch("");
-      setSelectedDepartment(null);
+      setSelectedDepartments([]);
       setIsFilterModalOpen(false);
     }, []);
 
-    // Pagination trigger
     const handleEndReached = useCallback(() => {
-      if (hasNextPage && !isFetchingNextPage) {
+      if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) {
         fetchNextPage();
       }
-    }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+    }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
-    // Memoized User Card item renderer
     const renderItem = useCallback(
       ({ item, index }: { item: TeacherDirectoryItem; index: number }) => (
         <TeacherCard
@@ -159,7 +195,6 @@ export const FacultyDirectoryView: React.FC<FacultyDirectoryViewProps> = React.m
       [],
     );
 
-    // List footer component for infinite scroll loading spinner
     const renderListFooter = useCallback(() => {
       if (isFetchingNextPage) {
         return (
@@ -172,60 +207,108 @@ export const FacultyDirectoryView: React.FC<FacultyDirectoryViewProps> = React.m
         );
       }
 
+      if (isFetchNextPageError && allTeachers.length > 0) {
+        return (
+          <View style={styles.listFooterError}>
+            <Text style={styles.listFooterErrorText}>
+              Could not load more faculty members.
+            </Text>
+            <TouchableOpacity
+              onPress={() => fetchNextPage()}
+              style={styles.inlineRetryBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading more faculty members"
+            >
+              <Text style={styles.inlineRetryText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        );
+      }
+
       if (allTeachers.length > 0 && !hasNextPage) {
         return (
           <View style={styles.listFooterEnd}>
             <Text style={styles.listFooterEndText}>
-              Showing all {totalCount} {totalCount === 1 ? "faculty member" : "faculty members"}
+              Showing all {totalCount}{" "}
+              {totalCount === 1 ? "faculty member" : "faculty members"}
             </Text>
           </View>
         );
       }
 
-      return <View style={{ height: 24 }} />;
-    }, [isFetchingNextPage, allTeachers.length, hasNextPage, totalCount]);
+      return <View style={styles.listFooterSpacer} />;
+    }, [
+      isFetchingNextPage,
+      isFetchNextPageError,
+      allTeachers.length,
+      hasNextPage,
+      totalCount,
+      fetchNextPage,
+    ]);
 
     const hasActiveFilters = Boolean(
-      debouncedSearch.length > 0 ||
-        (selectedDepartment && selectedDepartment !== "All"),
+      debouncedSearch.length > 0 || selectedDepartments.length > 0,
     );
+    const showRefreshErrorBanner =
+      isError && !isFetchNextPageError && allTeachers.length > 0;
 
     return (
       <View style={styles.container}>
-        <StatusBar
-          barStyle="dark-content"
-          backgroundColor="transparent"
-          translucent={true}
-        />
-
-        {/* Dynamic Ambient Background Shapes matching Admin Directory */}
         <AmbientBackground topInset={insets.top} />
 
         <View style={[styles.mainWrapper, { paddingTop: insets.top }]}>
-          {/* Header Block without Back Action & Integrated Search + Filter Bar */}
           <DirectoryHeader
             searchQuery={searchQuery}
             debouncedSearch={debouncedSearch}
             onSearchChange={setSearchQuery}
-            onClearSearch={() => setSearchQuery("")}
-            onOpenFilter={() => setIsFilterModalOpen(true)}
-            hasActiveFilters={Boolean(
-              selectedDepartment && selectedDepartment !== "All",
-            )}
+            onClearSearch={handleClearSearch}
+            onOpenFilter={handleOpenFilter}
+            selectedDepartmentCount={selectedDepartments.length}
             totalCount={totalCount}
           />
 
-          {/* Active Filter Indicators Bar */}
+          {isOffline ? (
+            <View style={styles.offlineBanner}>
+              <Feather
+                name="wifi-off"
+                size={14}
+                color={colors.semantic.amber.darkText}
+              />
+              <Text style={styles.offlineBannerText}>
+                You&apos;re offline — showing cached faculty directory
+              </Text>
+            </View>
+          ) : null}
+
+          {showRefreshErrorBanner ? (
+            <View style={styles.refreshErrorBanner}>
+              <Text style={styles.refreshErrorText}>
+                Could not refresh directory. Showing cached results.
+              </Text>
+              <TouchableOpacity
+                onPress={() => refetch()}
+                style={styles.inlineRetryBtn}
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Retry refreshing directory"
+              >
+                <Text style={styles.inlineRetryText}>Retry</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           <ActiveFiltersBar
-            selectedDepartment={selectedDepartment}
-            onClearDepartment={() => setSelectedDepartment(null)}
-            onClearAll={handleResetFilters}
+            selectedDepartments={selectedDepartments}
+            onRemoveDepartment={handleRemoveDepartment}
+            onClearAll={handleClearDepartments}
           />
 
-          {/* Main List / Skeleton / Error / Empty States */}
           {isLoading && allTeachers.length === 0 ? (
             <TeacherDirectorySkeleton />
-          ) : isError ? (
+          ) : isError && allTeachers.length === 0 ? (
             <TeacherDirectoryEmptyState
               hasFilters={hasActiveFilters}
               onResetFilters={handleResetFilters}
@@ -244,6 +327,8 @@ export const FacultyDirectoryView: React.FC<FacultyDirectoryViewProps> = React.m
               keyExtractor={keyExtractor}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               onEndReached={handleEndReached}
               onEndReachedThreshold={0.4}
               ListFooterComponent={renderListFooter}
@@ -263,21 +348,16 @@ export const FacultyDirectoryView: React.FC<FacultyDirectoryViewProps> = React.m
           )}
         </View>
 
-        {/* Quick Department Filter Bottom Sheet Modal */}
         <DirectoryFilterModal
           visible={isFilterModalOpen}
-          onClose={() => setIsFilterModalOpen(false)}
-          selectedDepartment={selectedDepartment}
-          onSelectDepartment={(dept) => {
-            setSelectedDepartment(dept);
-            setIsFilterModalOpen(false);
-          }}
-          onResetAll={handleResetFilters}
+          onClose={handleCloseFilter}
+          selectedDepartments={selectedDepartments}
+          availableDepartments={availableDepartments}
+          onApplyDepartments={handleApplyDepartments}
           topInset={insets.top}
           bottomInset={insets.bottom}
         />
 
-        {/* Full-Screen Teacher Detail Modal matching Admin Teacher Profile */}
         <TeacherDetailModal
           teacher={selectedTeacher}
           visible={isDetailOpen}
@@ -295,6 +375,62 @@ const styles = StyleSheet.create({
   },
   mainWrapper: {
     flex: 1,
+  },
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 20,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.semantic.amber.soft,
+    borderWidth: 1,
+    borderColor: colors.semantic.amber.border,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.semantic.amber.darkText,
+  },
+  refreshErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginHorizontal: 20,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+  },
+  refreshErrorText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.semantic.red.darkText,
+  },
+  inlineRetryBtn: {
+    minHeight: 32,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: THEME.primary,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  inlineRetryText: {
+    fontFamily,
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: colors.white,
   },
   listContent: {
     paddingHorizontal: 20,
@@ -314,6 +450,19 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: THEME.textSecondary,
   },
+  listFooterError: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 16,
+  },
+  listFooterErrorText: {
+    fontFamily,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: colors.semantic.red.accent,
+  },
   listFooterEnd: {
     alignItems: "center",
     paddingVertical: 20,
@@ -323,5 +472,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: THEME.textMuted,
+  },
+  listFooterSpacer: {
+    height: 24,
   },
 });

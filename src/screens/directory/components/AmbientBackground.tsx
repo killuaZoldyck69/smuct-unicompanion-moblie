@@ -1,5 +1,6 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
+import { colors } from "@/theme/colors";
 
 interface AmbientBackgroundProps {
   topInset: number;
@@ -9,10 +10,7 @@ export const AmbientBackground = React.memo(
   ({ topInset }: AmbientBackgroundProps) => {
     return (
       <>
-        {/* Soft Lavender ambient blur on top left */}
         <View pointerEvents="none" style={styles.ambientTopLeft} />
-
-        {/* Soft Amber ambient blur on top right */}
         <View
           pointerEvents="none"
           style={[styles.ambientTopRight, { top: topInset + 4 }]}
@@ -31,7 +29,7 @@ const styles = StyleSheet.create({
     height: 120,
     borderBottomRightRadius: 85,
     borderBottomLeftRadius: 15,
-    backgroundColor: "#EDE9FE",
+    backgroundColor: colors.auth.cornerPurple,
     opacity: 0.85,
   },
   ambientTopRight: {
@@ -40,7 +38,7 @@ const styles = StyleSheet.create({
     width: 125,
     height: 125,
     borderRadius: 62.5,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.semantic.amber.soft,
     opacity: 0.85,
   },
 });

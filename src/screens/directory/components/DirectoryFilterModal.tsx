@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -8,20 +8,27 @@ import {
   StyleSheet,
   Platform,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import {
   DEPARTMENT_SHORT_NAMES,
-  getDepartmentFullName,
   getDepartmentShortName,
 } from "@/data/programs";
+import {
+  isDepartmentSelected,
+  normalizeSelectedDepartments,
+  toggleDepartmentSelection,
+} from "@/features/directory/directory-logic";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
 import { THEME, fontFamily } from "../constants";
 
 interface DirectoryFilterModalProps {
   visible: boolean;
   onClose: () => void;
-  selectedDepartment: string | null;
-  onSelectDepartment: (dept: string | null) => void;
-  onResetAll: () => void;
+  selectedDepartments: string[];
+  availableDepartments?: string[];
+  onApplyDepartments: (depts: string[]) => void;
   topInset: number;
   bottomInset: number;
 }
@@ -30,22 +37,70 @@ export const DirectoryFilterModal = React.memo(
   ({
     visible,
     onClose,
-    selectedDepartment,
-    onSelectDepartment,
-    onResetAll,
+    selectedDepartments,
+    availableDepartments = [],
+    onApplyDepartments,
     topInset,
     bottomInset,
   }: DirectoryFilterModalProps) => {
-    // Keep every department listed in programs.ts, even if it has no current faculty.
-    const departmentList = useMemo(() => {
-      return Object.entries(DEPARTMENT_SHORT_NAMES).map(([value, label]) => ({
-        value,
-        label,
-      }));
-    }, []);
+    useModalStatusBar(visible, "light-content", "dark-content");
 
-    const isAllSelected =
-      !selectedDepartment || selectedDepartment.toLowerCase() === "all";
+    const [draftDepartments, setDraftDepartments] = useState<string[]>(() =>
+      normalizeSelectedDepartments(selectedDepartments),
+    );
+
+    useEffect(() => {
+      if (visible) {
+        setDraftDepartments(normalizeSelectedDepartments(selectedDepartments));
+      }
+    }, [visible, selectedDepartments]);
+
+    const departmentList = useMemo(() => {
+      const options = Object.entries(DEPARTMENT_SHORT_NAMES).map(
+        ([value, label]) => ({
+          value,
+          label,
+        }),
+      );
+
+      const knownKeys = new Set<string>();
+      for (const opt of options) {
+        knownKeys.add(opt.value.toLowerCase());
+        knownKeys.add(opt.label.toLowerCase());
+      }
+
+      for (const rawDept of availableDepartments) {
+        const trimmed = rawDept.trim();
+        if (!trimmed) continue;
+        const lower = trimmed.toLowerCase();
+        const shortLower = getDepartmentShortName(trimmed).toLowerCase();
+        if (knownKeys.has(lower) || knownKeys.has(shortLower)) continue;
+        knownKeys.add(lower);
+        options.push({
+          value: trimmed,
+          label: getDepartmentShortName(trimmed) || trimmed,
+        });
+      }
+
+      return options;
+    }, [availableDepartments]);
+
+    const isAllSelected = draftDepartments.length === 0;
+    const selectedSummary = useMemo(() => {
+      if (draftDepartments.length === 0) return "";
+      if (draftDepartments.length <= 2) {
+        return draftDepartments.map((d) => getDepartmentShortName(d)).join(", ");
+      }
+      return `${draftDepartments.length} selected`;
+    }, [draftDepartments]);
+
+    const handleToggleDepartment = (deptValue: string) => {
+      setDraftDepartments((prev) => toggleDepartmentSelection(prev, deptValue));
+    };
+
+    const handleResetDraft = () => {
+      setDraftDepartments([]);
+    };
 
     return (
       <Modal
@@ -53,6 +108,7 @@ export const DirectoryFilterModal = React.memo(
         transparent={true}
         animationType="slide"
         statusBarTranslucent={true}
+        accessibilityViewIsModal={true}
         onRequestClose={onClose}
       >
         <View
@@ -61,17 +117,15 @@ export const DirectoryFilterModal = React.memo(
             { paddingTop: Math.max(topInset, 24) + 16 },
           ]}
         >
-          {/* Backdrop tap to dismiss */}
+          {visible && <ExpoStatusBar style="light" />}
+
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
             onPress={onClose}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel="Close filter sheet"
+            accessible={false}
           />
 
-          {/* Bottom Sheet Container */}
           <View
             style={[
               styles.filterSheet,
@@ -82,17 +136,15 @@ export const DirectoryFilterModal = React.memo(
               },
             ]}
           >
-            {/* Sheet Handle */}
             <View style={styles.sheetHandleContainer}>
               <View style={styles.sheetHandle} />
             </View>
 
-            {/* Filter Sheet Header */}
             <View style={styles.filterSheetHeader}>
-              <View style={{ flex: 1 }}>
+              <View style={styles.headerTextCol}>
                 <Text style={styles.filterSheetTitle}>Filter Directory</Text>
                 <Text style={styles.filterSheetSubtitle}>
-                  Filter faculty members by academic department
+                  Select one or more academic departments
                 </Text>
               </View>
               <TouchableOpacity
@@ -107,7 +159,6 @@ export const DirectoryFilterModal = React.memo(
               </TouchableOpacity>
             </View>
 
-            {/* Scrollable Department Content */}
             <ScrollView
               showsVerticalScrollIndicator={false}
               style={styles.filterScrollView}
@@ -117,14 +168,14 @@ export const DirectoryFilterModal = React.memo(
               <View style={styles.filterSection}>
                 <View style={styles.filterSectionHeaderRow}>
                   <Text style={styles.filterSectionLabel}>SMUCT DEPARTMENTS</Text>
-                  {selectedDepartment && selectedDepartment !== "All" && (
+                  {selectedSummary ? (
                     <Text
                       style={styles.filterSelectedDeptHint}
                       numberOfLines={1}
                     >
-                      {getDepartmentFullName(selectedDepartment)}
+                      {selectedSummary}
                     </Text>
-                  )}
+                  ) : null}
                 </View>
 
                 <View style={styles.filterAllRow}>
@@ -133,11 +184,12 @@ export const DirectoryFilterModal = React.memo(
                       styles.filterAllItem,
                       isAllSelected && styles.filterGridItemSelected,
                     ]}
-                    onPress={() => onSelectDepartment(null)}
+                    onPress={handleResetDraft}
                     activeOpacity={0.75}
                     accessible={true}
                     accessibilityRole="button"
                     accessibilityLabel="All Departments"
+                    accessibilityState={{ selected: isAllSelected }}
                   >
                     <Text
                       style={[
@@ -152,10 +204,10 @@ export const DirectoryFilterModal = React.memo(
 
                 <View style={styles.filterGrid}>
                   {departmentList.map((dept) => {
-                    const selected = selectedDepartment?.trim().toLowerCase();
-                    const isSelected =
-                      selected === dept.value.toLowerCase() ||
-                      selected === getDepartmentShortName(dept.value).toLowerCase();
+                    const isSelected = isDepartmentSelected(
+                      draftDepartments,
+                      dept.value,
+                    );
 
                     return (
                       <TouchableOpacity
@@ -164,17 +216,20 @@ export const DirectoryFilterModal = React.memo(
                           styles.filterGridItem,
                           isSelected && styles.filterGridItemSelected,
                         ]}
-                        onPress={() => onSelectDepartment(dept.value)}
+                        onPress={() => handleToggleDepartment(dept.value)}
                         activeOpacity={0.75}
                         accessible={true}
                         accessibilityRole="button"
                         accessibilityLabel={`Department ${dept.label}`}
+                        accessibilityState={{ selected: isSelected }}
                       >
                         <Text
                           style={[
                             styles.filterGridText,
                             isSelected && styles.filterGridTextSelected,
                           ]}
+                          numberOfLines={2}
+                          ellipsizeMode="tail"
                         >
                           {dept.label}
                         </Text>
@@ -185,28 +240,43 @@ export const DirectoryFilterModal = React.memo(
               </View>
             </ScrollView>
 
-            {/* Modal Bottom Actions */}
             <View style={styles.filterModalActions}>
               <TouchableOpacity
-                style={styles.filterResetAction}
-                onPress={onResetAll}
+                style={[
+                  styles.filterResetAction,
+                  isAllSelected && styles.filterResetActionDisabled,
+                ]}
+                onPress={handleResetDraft}
+                disabled={isAllSelected}
                 activeOpacity={0.75}
                 accessible={true}
                 accessibilityRole="button"
-                accessibilityLabel="Reset all filters"
+                accessibilityLabel="Reset selected departments"
+                accessibilityState={{ disabled: isAllSelected }}
               >
-                <Text style={styles.filterResetText}>Reset All</Text>
+                <Text
+                  style={[
+                    styles.filterResetText,
+                    isAllSelected && styles.filterResetTextDisabled,
+                  ]}
+                >
+                  Reset
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.filterApplyAction}
-                onPress={onClose}
+                onPress={() => onApplyDepartments(draftDepartments)}
                 activeOpacity={0.8}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Apply filters"
               >
-                <Text style={styles.filterApplyText}>Apply Filters</Text>
+                <Text style={styles.filterApplyText}>
+                  {draftDepartments.length > 0
+                    ? `Apply Filters (${draftDepartments.length})`
+                    : "Apply Filters"}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -219,15 +289,15 @@ export const DirectoryFilterModal = React.memo(
 const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    backgroundColor: colors.inkAlpha40,
     justifyContent: "flex-end",
   },
   filterSheet: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     maxHeight: "85%",
-    shadowColor: "#000",
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
     shadowRadius: 10,
@@ -242,7 +312,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#CBD5E1",
+    backgroundColor: colors.slate300,
   },
   filterSheetHeader: {
     flexDirection: "row",
@@ -252,7 +322,10 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9",
+    borderBottomColor: colors.slate100,
+  },
+  headerTextCol: {
+    flex: 1,
   },
   filterSheetTitle: {
     fontFamily,
@@ -269,7 +342,7 @@ const styles = StyleSheet.create({
   filterSheetClose: {
     padding: 6,
     borderRadius: 8,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: colors.slate50,
   },
   filterScrollView: {
     paddingHorizontal: 20,
@@ -315,22 +388,22 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 8,
     borderRadius: 12,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: colors.slate50,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: colors.slate200,
   },
   filterGridItem: {
     width: "31%",
     minHeight: 48,
     paddingHorizontal: 6,
     borderRadius: 12,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: colors.slate50,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: colors.slate200,
   },
   filterGridItemSelected: {
     backgroundColor: THEME.primary,
@@ -344,7 +417,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   filterGridTextSelected: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontWeight: "800",
   },
   filterModalActions: {
@@ -353,21 +426,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F1F5F9",
+    borderTopColor: colors.slate100,
   },
   filterResetAction: {
     flex: 1,
     paddingVertical: 14,
     borderRadius: 14,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
+  },
+  filterResetActionDisabled: {
+    opacity: 0.55,
   },
   filterResetText: {
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
     color: THEME.textSecondary,
+  },
+  filterResetTextDisabled: {
+    color: THEME.textMuted,
   },
   filterApplyAction: {
     flex: 2,
@@ -386,6 +465,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
 });

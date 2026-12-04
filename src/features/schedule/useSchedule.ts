@@ -17,7 +17,6 @@ import {
   updateCalendarEvent,
   deleteCalendarEvent,
   importCalendarCsv,
-  getTeachersDirectoryAPI,
   CreateAcademicCalendarInput,
   UpdateAcademicCalendarInput,
   CreateEventInput,
@@ -235,8 +234,3 @@ export const useImportCalendarCsv = () => {
     },
   });
 };
-
-// Teacher Directory
-
-export const useTeachersDirectory = () =>
-  useQuery({ queryKey: ["teachersDirectory"], queryFn: getTeachersDirectoryAPI });

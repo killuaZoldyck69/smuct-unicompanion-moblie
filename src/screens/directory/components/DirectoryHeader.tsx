@@ -6,9 +6,10 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
-  Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
+import { MAX_DIRECTORY_SEARCH_LENGTH } from "@/features/directory/directory-logic";
 import { THEME, fontFamily, titleFontFamily } from "../constants";
 
 interface DirectoryHeaderProps {
@@ -17,10 +18,8 @@ interface DirectoryHeaderProps {
   onSearchChange: (text: string) => void;
   onClearSearch: () => void;
   onOpenFilter: () => void;
-  hasActiveFilters: boolean;
+  selectedDepartmentCount?: number;
   totalCount?: number;
-  onBack?: () => void;
-  isModal?: boolean;
 }
 
 export const DirectoryHeader = React.memo(
@@ -30,18 +29,21 @@ export const DirectoryHeader = React.memo(
     onSearchChange,
     onClearSearch,
     onOpenFilter,
-    hasActiveFilters,
+    selectedDepartmentCount = 0,
     totalCount,
   }: DirectoryHeaderProps) => {
+    const hasActiveFilters = selectedDepartmentCount > 0;
+
     return (
       <View style={styles.header}>
-        {/* Top Titles Block without Back Button */}
         <View style={styles.headerTitlesContainer}>
           <View style={styles.titleRow}>
             <Text style={styles.screenTitle}>Faculty Directory</Text>
             {typeof totalCount === "number" && totalCount > 0 ? (
               <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>{totalCount}</Text>
+                <Text style={styles.countBadgeText} maxFontSizeMultiplier={1.1}>
+                  {totalCount}
+                </Text>
               </View>
             ) : null}
           </View>
@@ -50,7 +52,6 @@ export const DirectoryHeader = React.memo(
           </Text>
         </View>
 
-        {/* Integrated Search & Sliders Filter Bar */}
         <View style={styles.searchBarContainer}>
           <Feather
             name="search"
@@ -64,6 +65,8 @@ export const DirectoryHeader = React.memo(
             placeholderTextColor={THEME.textMuted}
             value={searchQuery}
             onChangeText={onSearchChange}
+            maxLength={MAX_DIRECTORY_SEARCH_LENGTH}
+            returnKeyType="search"
             autoCorrect={false}
             autoCapitalize="none"
             accessible={true}
@@ -74,7 +77,7 @@ export const DirectoryHeader = React.memo(
             <ActivityIndicator
               size="small"
               color={THEME.primary}
-              style={{ marginRight: 6 }}
+              style={styles.searchSpinner}
             />
           ) : searchQuery.length > 0 ? (
             <TouchableOpacity
@@ -91,10 +94,17 @@ export const DirectoryHeader = React.memo(
 
           <TouchableOpacity
             onPress={onOpenFilter}
-            style={styles.slidersButton}
+            style={[
+              styles.slidersButton,
+              hasActiveFilters && styles.slidersButtonActive,
+            ]}
             accessible={true}
             accessibilityRole="button"
-            accessibilityLabel="Filter faculty by department"
+            accessibilityLabel={
+              hasActiveFilters
+                ? `Filter faculty by department (${selectedDepartmentCount} selected)`
+                : "Filter faculty by department"
+            }
             activeOpacity={0.75}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           >
@@ -103,14 +113,16 @@ export const DirectoryHeader = React.memo(
               size={18}
               color={hasActiveFilters ? THEME.primary : THEME.textSecondary}
             />
-            {hasActiveFilters && (
-              <View
-                style={[
-                  styles.filterBadgeDot,
-                  { backgroundColor: THEME.primary },
-                ]}
-              />
-            )}
+            {hasActiveFilters ? (
+              <View style={styles.filterCountPill}>
+                <Text
+                  style={styles.filterCountPillText}
+                  maxFontSizeMultiplier={1.1}
+                >
+                  {selectedDepartmentCount}
+                </Text>
+              </View>
+            ) : null}
           </TouchableOpacity>
         </View>
       </View>
@@ -133,23 +145,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   screenTitle: {
-    fontFamily: Platform.select({
-      web: "'Bricolage Grotesque', sans-serif",
-      android: "BricolageGrotesque_800ExtraBold",
-      default: "BricolageGrotesque_800ExtraBold",
-    }),
-    fontSize: 24,
-    fontWeight: "800",
-    color: THEME.textPrimary,
-    letterSpacing: -0.4,
-    lineHeight: 30,
-  },
-  headerTitle: {
-    fontFamily: Platform.select({
-      web: "'Bricolage Grotesque', sans-serif",
-      android: "BricolageGrotesque_800ExtraBold",
-      default: "BricolageGrotesque_800ExtraBold",
-    }),
+    fontFamily: titleFontFamily,
     fontSize: 24,
     fontWeight: "800",
     color: THEME.textPrimary,
@@ -162,37 +158,16 @@ const styles = StyleSheet.create({
     paddingVertical: 2.5,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#DDD6FE",
+    borderColor: colors.semantic.violet.border,
   },
   countBadgeText: {
-    fontFamily: Platform.select({
-      web: "'Onest', sans-serif",
-      android: "Onest_700Bold",
-      default: "Onest_700Bold",
-    }),
+    fontFamily,
     fontSize: 11,
     fontWeight: "800",
     color: THEME.primary,
   },
   screenSubtitle: {
-    fontFamily: Platform.select({
-      web: "'Onest', sans-serif",
-      android: "Onest_500Medium",
-      default: "Onest_500Medium",
-    }),
-    fontSize: 13,
-    color: THEME.textSecondary,
-    marginTop: 4,
-    fontWeight: "500",
-    lineHeight: 18,
-    letterSpacing: -0.1,
-  },
-  headerSubtitle: {
-    fontFamily: Platform.select({
-      web: "'Onest', sans-serif",
-      android: "Onest_500Medium",
-      default: "Onest_500Medium",
-    }),
+    fontFamily,
     fontSize: 13,
     color: THEME.textSecondary,
     marginTop: 4,
@@ -210,7 +185,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
     borderWidth: 1,
     borderColor: THEME.inputBorder,
-    shadowColor: "#64748B",
+    shadowColor: colors.slate500,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 5,
@@ -222,9 +197,13 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     height: "100%",
+    fontFamily,
     fontSize: 15,
     color: THEME.textPrimary,
     fontWeight: "500",
+  },
+  searchSpinner: {
+    marginRight: 6,
   },
   clearSearchBtn: {
     padding: 6,
@@ -234,15 +213,28 @@ const styles = StyleSheet.create({
     padding: 8,
     marginLeft: 4,
     borderRadius: 10,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: colors.slate100,
     position: "relative",
   },
-  filterBadgeDot: {
+  slidersButtonActive: {
+    backgroundColor: THEME.primaryBg,
+  },
+  filterCountPill: {
     position: "absolute",
-    top: 5,
-    right: 5,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    top: -4,
+    right: -4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    backgroundColor: THEME.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filterCountPillText: {
+    fontFamily,
+    fontSize: 9.5,
+    fontWeight: "800",
+    color: colors.white,
   },
 });

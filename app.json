@@ -68,7 +68,8 @@
           "color": "#4f46e5"
         }
       ],
-      "expo-image"
+      "expo-image",
+      "expo-status-bar"
     ],
     "extra": {
       "router": {},

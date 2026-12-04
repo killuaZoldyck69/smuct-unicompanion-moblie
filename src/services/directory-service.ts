@@ -1,4 +1,17 @@
 import api from "./api";
+import {
+  DEFAULT_DIRECTORY_PAGE_LIMIT,
+  MAX_DIRECTORY_PAGE_LIMIT,
+  normalizeSelectedDepartments,
+} from "@/features/directory/directory-logic";
+
+export interface ConsultationSlotData {
+  day?: string;
+  days?: string;
+  startTime?: string;
+  endTime?: string;
+  time?: string;
+}
 
 export interface TeacherProfileData {
   id: string;
@@ -11,9 +24,9 @@ export interface TeacherProfileData {
   officeRoom?: string | null;
   advisoryBatch?: number | null;
   dayOff?: string | null;
-  consultationSlots?: Array<{ day: string; startTime: string; endTime: string }> | null;
+  consultationSlots?: ConsultationSlotData[] | null;
   expertiseFields?: string[] | null;
-  academicQualifications?: any | null;
+  academicQualifications?: unknown;
   linkedInUrl?: string | null;
   personalWebsiteUrl?: string | null;
 }
@@ -26,7 +39,6 @@ export interface TeacherDirectoryItem {
   phoneNumber?: string | null;
   bloodGroup?: string | null;
   role?: string | null;
-  createdAt?: string;
   teacherProfile?: TeacherProfileData | null;
 }
 
@@ -43,6 +55,7 @@ export interface TeacherDirectoryQueryParams {
   limit?: number;
   search?: string;
   department?: string;
+  departments?: string[];
 }
 
 export interface TeachersDirectoryResponse {
@@ -51,16 +64,28 @@ export interface TeachersDirectoryResponse {
 }
 
 /**
- * Fetch teachers with search, department filtering, and pagination
+ * Fetch teachers with search, multi-department filtering, and pagination.
  */
 export const getTeachersDirectory = async (
   params?: TeacherDirectoryQueryParams,
 ): Promise<TeachersDirectoryResponse> => {
-  const queryParams: Record<string, any> = {};
+  const queryParams: Record<string, string | number> = {};
   if (params?.page) queryParams.page = params.page;
-  if (params?.limit) queryParams.limit = params.limit;
+  if (params?.limit) {
+    queryParams.limit = Math.max(
+      1,
+      Math.min(MAX_DIRECTORY_PAGE_LIMIT, params.limit),
+    );
+  }
   if (params?.search?.trim()) queryParams.search = params.search.trim();
-  if (params?.department?.trim()) queryParams.department = params.department.trim();
+
+  const normalizedDepartments = normalizeSelectedDepartments([
+    ...(params?.departments ?? []),
+    ...(params?.department ? [params.department] : []),
+  ]);
+  if (normalizedDepartments.length > 0) {
+    queryParams.department = normalizedDepartments.join(",");
+  }
 
   const res = await api.get("/directory/teachers", { params: queryParams });
   const rawData = res.data?.data;
@@ -68,7 +93,7 @@ export const getTeachersDirectory = async (
 
   const meta: TeacherPaginationMeta = res.data?.meta || {
     page: params?.page || 1,
-    limit: params?.limit || items.length,
+    limit: params?.limit || DEFAULT_DIRECTORY_PAGE_LIMIT,
     total: items.length,
     totalPages: 1,
     hasMore: false,
@@ -81,18 +106,9 @@ export const getTeachersDirectory = async (
 };
 
 /**
- * Fetch unique active departments across teachers
+ * Fetch unique active departments across teachers.
  */
 export const getTeacherDepartments = async (): Promise<string[]> => {
   const res = await api.get("/directory/teachers/departments");
   return Array.isArray(res.data?.data) ? res.data.data : [];
 };
-
-// Backwards-compatible legacy helpers
-export const getDirectoryTeachers = async (): Promise<TeacherDirectoryItem[]> => {
-  const res = await getTeachersDirectory({ limit: 100 });
-  return res.data;
-};
-
-export const getDirectoryTeachersAPI = getDirectoryTeachers;
-export const getTeachersDirectoryAPI = getDirectoryTeachers;

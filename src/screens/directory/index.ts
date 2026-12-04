@@ -1,12 +1,8 @@
 export { FacultyDirectoryView } from "./FacultyDirectoryView";
-export { FacultyDirectoryModal } from "./FacultyDirectoryModal";
 export { TeacherCard } from "./components/TeacherCard";
 export { TeacherDetailModal } from "./components/TeacherDetailModal";
 export { DirectoryHeader } from "./components/DirectoryHeader";
 export { DirectoryFilterModal } from "./components/DirectoryFilterModal";
 export { ActiveFiltersBar } from "./components/ActiveFiltersBar";
 export { AmbientBackground } from "./components/AmbientBackground";
-export { TeacherSearchBar } from "./components/TeacherSearchBar";
-export { DepartmentFilterChips } from "./components/DepartmentFilterChips";
-export { TeacherDirectoryHeader } from "./components/TeacherDirectoryHeader";
-export { THEME, DIRECTORY_COLORS, fontFamily } from "./constants";
+export { THEME, fontFamily } from "./constants";

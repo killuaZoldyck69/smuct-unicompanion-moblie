@@ -3,13 +3,16 @@ import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { FontAwesome5, Feather } from "@expo/vector-icons";
 import { handleOpenUrl } from "@/utils/academic-formatters";
 import { sortQualifications } from "@/utils/qualification-order";
+import { colors } from "@/theme/colors";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 export interface TeacherProfessionalProfile {
   expertiseFields?: string | string[] | null;
-  academicQualifications?: any | null;
+  academicQualifications?: unknown;
   linkedInUrl?: string | null;
+  linkedinUrl?: string | null;
   personalWebsiteUrl?: string | null;
+  websiteUrl?: string | null;
 }
 
 export interface TeacherProfessionalProfileCardProps {
@@ -21,9 +24,27 @@ interface ParsedQualification {
   details: string;
 }
 
+const isPlainRecord = (val: unknown): val is Record<string, unknown> =>
+  Boolean(val) && typeof val === "object" && !Array.isArray(val);
+
+const readNonEmptyString = (
+  record: Record<string, unknown>,
+  keys: string[],
+): string | null => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return String(value);
+    }
+  }
+  return null;
+};
+
 export const TeacherProfessionalProfileCard = React.memo(
   ({ profile }: TeacherProfessionalProfileCardProps) => {
-    // Expertise List
     const expertiseList = React.useMemo(() => {
       const raw = profile?.expertiseFields;
       if (Array.isArray(raw) && raw.length > 0) {
@@ -31,22 +52,26 @@ export const TeacherProfessionalProfileCard = React.memo(
       }
       if (typeof raw === "string" && raw.trim().length > 0) {
         try {
-          const parsed = JSON.parse(raw);
+          const parsed: unknown = JSON.parse(raw);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.filter((s) => typeof s === "string" && s.trim().length > 0);
+            return parsed.filter(
+              (s): s is string => typeof s === "string" && s.trim().length > 0,
+            );
           }
         } catch {}
-        return raw.split(",").map((s) => s.trim()).filter(Boolean);
+        return raw
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
       }
       return [];
     }, [profile?.expertiseFields]);
 
-    // Qualifications List (Supports arrays, objects, JSON strings, or delimited strings)
     const qualificationsList = React.useMemo<ParsedQualification[]>(() => {
       const raw = profile?.academicQualifications;
       if (!raw) return [];
 
-      let data: any = raw;
+      let data: unknown = raw;
       if (typeof raw === "string") {
         const trimmed = raw.trim();
         if (!trimmed) return [];
@@ -71,10 +96,9 @@ export const TeacherProfessionalProfileCard = React.memo(
         }
       }
 
-      // If array
       if (Array.isArray(data)) {
         const fromArr = data
-          .map((q: any) => {
+          .map((q): ParsedQualification | null => {
             if (!q) return null;
             if (typeof q === "string") {
               const parts = q.split(/[-—–]/);
@@ -86,18 +110,23 @@ export const TeacherProfessionalProfileCard = React.memo(
               }
               return { degree: q.trim(), details: "" };
             }
-            if (typeof q === "object") {
+            if (isPlainRecord(q)) {
+              const degreeVal = readNonEmptyString(q, ["degree", "title"]);
+              const fieldVal = readNonEmptyString(q, ["field"]);
               const degree =
-                q.degree ||
-                q.title ||
-                (q.field ? `Degree in ${q.field}` : "") ||
-                "Degree";
+                degreeVal || (fieldVal ? `Degree in ${fieldVal}` : "Degree");
               const detailsParts = [
-                q.field && q.degree && q.degree !== q.field ? q.field : null,
-                q.institution || q.institute || q.university,
-                q.year || q.passingYear,
-                q.honors || q.grade,
-              ].filter(Boolean);
+                fieldVal && degreeVal && degreeVal !== fieldVal
+                  ? fieldVal
+                  : null,
+                readNonEmptyString(q, [
+                  "institution",
+                  "institute",
+                  "university",
+                ]),
+                readNonEmptyString(q, ["year", "passingYear"]),
+                readNonEmptyString(q, ["honors", "grade"]),
+              ].filter((part): part is string => Boolean(part));
               return {
                 degree,
                 details: detailsParts.join(" — "),
@@ -105,34 +134,40 @@ export const TeacherProfessionalProfileCard = React.memo(
             }
             return null;
           })
-          .filter((item): item is ParsedQualification => Boolean(item && item.degree));
+          .filter((item): item is ParsedQualification =>
+            Boolean(item && item.degree),
+          );
 
         return sortQualifications(fromArr, (q) => q.degree, (q) => q.details);
       }
 
-      // If object (e.g. Record<string, string>)
-      if (typeof data === "object" && data !== null) {
+      if (isPlainRecord(data)) {
         const fromObj = Object.entries(data)
-          .map(([key, val]) => {
+          .map(([key, val]): ParsedQualification | null => {
             if (!key) return null;
             if (typeof val === "string") {
               return { degree: key.trim(), details: val.trim() };
             }
-            if (typeof val === "object" && val !== null) {
-              const v = val as any;
+            if (isPlainRecord(val)) {
               const detailsParts = [
-                v.institution || v.institute || v.university,
-                v.year,
-                v.honors,
-              ].filter(Boolean);
+                readNonEmptyString(val, [
+                  "institution",
+                  "institute",
+                  "university",
+                ]),
+                readNonEmptyString(val, ["year"]),
+                readNonEmptyString(val, ["honors"]),
+              ].filter((part): part is string => Boolean(part));
               return {
-                degree: v.degree || key.trim(),
+                degree: readNonEmptyString(val, ["degree"]) || key.trim(),
                 details: detailsParts.join(" — "),
               };
             }
             return { degree: key.trim(), details: String(val) };
           })
-          .filter((item): item is ParsedQualification => Boolean(item && item.degree));
+          .filter((item): item is ParsedQualification =>
+            Boolean(item && item.degree),
+          );
 
         return sortQualifications(fromObj, (q) => q.degree, (q) => q.details);
       }
@@ -140,27 +175,37 @@ export const TeacherProfessionalProfileCard = React.memo(
       return [];
     }, [profile?.academicQualifications]);
 
-    const linkedInTarget = (profile?.linkedInUrl || (profile as any)?.linkedinUrl || "").trim();
-    const portfolioTarget = (profile?.personalWebsiteUrl || (profile as any)?.websiteUrl || "").trim();
+    const linkedInTarget = (
+      profile?.linkedInUrl ||
+      profile?.linkedinUrl ||
+      ""
+    ).trim();
+    const portfolioTarget = (
+      profile?.personalWebsiteUrl ||
+      profile?.websiteUrl ||
+      ""
+    ).trim();
 
     return (
       <View style={styles.cardContainer}>
-        {/* Header Row */}
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
             <View style={styles.iconBox}>
-              <FontAwesome5 name="award" size={14} color="#9333EA" />
+              <FontAwesome5
+                name="award"
+                size={14}
+                color={colors.semantic.violet.deep}
+              />
             </View>
             <Text style={styles.headerTitle}>PROFESSIONAL PROFILE</Text>
           </View>
         </View>
 
-        {/* 1. Research & Expertise */}
         <Text style={styles.sectionSubtitle}>RESEARCH & EXPERTISE</Text>
         {expertiseList.length > 0 ? (
           <View style={styles.chipsWrap}>
             {expertiseList.map((item, index) => (
-              <View key={index} style={styles.expertiseChip}>
+              <View key={`${item}-${index}`} style={styles.expertiseChip}>
                 <Text style={styles.expertiseChipText}>{item}</Text>
               </View>
             ))}
@@ -171,8 +216,7 @@ export const TeacherProfessionalProfileCard = React.memo(
           </View>
         )}
 
-        {/* 2. Qualifications */}
-        <Text style={[styles.sectionSubtitle, { marginTop: 16 }]}>
+        <Text style={[styles.sectionSubtitle, styles.qualificationsSubtitle]}>
           QUALIFICATIONS
         </Text>
         {qualificationsList.length > 0 ? (
@@ -180,29 +224,28 @@ export const TeacherProfessionalProfileCard = React.memo(
             {qualificationsList.map((qual, index) => {
               const isLast = index === qualificationsList.length - 1;
               return (
-                <View key={index} style={styles.streamlinedRow}>
-                  {/* Timeline Node + Vertical Line */}
+                <View
+                  key={`${qual.degree}-${index}`}
+                  style={styles.streamlinedRow}
+                >
                   <View style={styles.timelineCol}>
                     <View style={styles.timelineDot}>
                       <FontAwesome5
                         name="graduation-cap"
                         size={10}
-                        color="#7C3AED"
+                        color={colors.semantic.violet.accent}
                       />
                     </View>
                     {!isLast && <View style={styles.timelineLine} />}
                   </View>
 
-                  {/* Qualification Content */}
                   <View
                     style={[
                       styles.streamlinedContent,
                       !isLast && styles.streamlinedContentSpacing,
                     ]}
                   >
-                    <Text style={styles.streamlinedDegree}>
-                      {qual.degree}
-                    </Text>
+                    <Text style={styles.streamlinedDegree}>{qual.degree}</Text>
                     {Boolean(qual.details) && (
                       <Text style={styles.streamlinedDetails}>
                         {qual.details}
@@ -219,7 +262,6 @@ export const TeacherProfessionalProfileCard = React.memo(
           </View>
         )}
 
-        {/* 3. Links (LinkedIn & Academic Portfolio) */}
         {Boolean(linkedInTarget) && (
           <TouchableOpacity
             style={styles.linkCard}
@@ -231,11 +273,15 @@ export const TeacherProfessionalProfileCard = React.memo(
           >
             <View style={styles.linkLeft}>
               <View style={styles.linkIconCircleLinkedIn}>
-                <Feather name="linkedin" size={15} color="#0A66C2" />
+                <Feather
+                  name="linkedin"
+                  size={15}
+                  color={colors.semantic.blue.linkedin}
+                />
               </View>
               <Text style={styles.linkLabel}>LinkedIn Profile</Text>
             </View>
-            <Feather name="external-link" size={15} color="#94A3B8" />
+            <Feather name="external-link" size={15} color={colors.slate400} />
           </TouchableOpacity>
         )}
 
@@ -250,11 +296,15 @@ export const TeacherProfessionalProfileCard = React.memo(
           >
             <View style={styles.linkLeft}>
               <View style={styles.linkIconCirclePortfolio}>
-                <Feather name="globe" size={15} color="#0D9488" />
+                <Feather
+                  name="globe"
+                  size={15}
+                  color={colors.semantic.teal.solid}
+                />
               </View>
               <Text style={styles.linkLabel}>Academic Portfolio</Text>
             </View>
-            <Feather name="external-link" size={15} color="#94A3B8" />
+            <Feather name="external-link" size={15} color={colors.slate400} />
           </TouchableOpacity>
         )}
       </View>
@@ -264,13 +314,13 @@ export const TeacherProfessionalProfileCard = React.memo(
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: "#FAF5FF",
+    backgroundColor: colors.semantic.violet.softTint,
     borderWidth: 1.2,
-    borderColor: "#E9D5FF",
+    borderColor: colors.semantic.violet.halo,
     borderRadius: 24,
     padding: 18,
     marginBottom: 16,
-    shadowColor: "#9333EA",
+    shadowColor: colors.semantic.violet.deep,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.04,
     shadowRadius: 6,
@@ -290,7 +340,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: "#EDE9FE",
+    backgroundColor: colors.auth.cornerPurple,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 8,
@@ -299,16 +349,19 @@ const styles = StyleSheet.create({
     fontFamily: titleFontFamily,
     fontSize: 12,
     fontWeight: "800",
-    color: "#6B21A8",
+    color: colors.semantic.violet.deepest,
     letterSpacing: 0.8,
   },
   sectionSubtitle: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "700",
-    color: "#6B21A8",
+    color: colors.semantic.violet.deepest,
     letterSpacing: 0.5,
     marginBottom: 10,
+  },
+  qualificationsSubtitle: {
+    marginTop: 16,
   },
   chipsWrap: {
     flexDirection: "row",
@@ -316,9 +369,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   expertiseChip: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#E9D5FF",
+    borderColor: colors.semantic.violet.halo,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
@@ -327,16 +380,16 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11.5,
     fontWeight: "700",
-    color: "#7E22CE",
+    color: colors.semantic.violet.deep,
   },
   streamlinedContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     paddingTop: 16,
     paddingBottom: 14,
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: "rgba(147, 51, 234, 0.12)",
+    borderColor: colors.semantic.violet.border,
   },
   streamlinedRow: {
     flexDirection: "row",
@@ -351,16 +404,16 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: "#FAF5FF",
+    backgroundColor: colors.semantic.violet.softTint,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#E9D5FF",
+    borderColor: colors.semantic.violet.halo,
   },
   timelineLine: {
     width: 1.5,
     flex: 1,
-    backgroundColor: "#E9D5FF",
+    backgroundColor: colors.semantic.violet.halo,
     marginVertical: 3,
   },
   streamlinedContent: {
@@ -374,19 +427,19 @@ const styles = StyleSheet.create({
     fontFamily: titleFontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: "#0F172A",
+    color: colors.navyInk,
     lineHeight: 18,
     marginBottom: 2,
   },
   streamlinedDetails: {
     fontFamily,
     fontSize: 12,
-    color: "#64748B",
+    color: colors.slate500,
     fontWeight: "500",
     lineHeight: 17,
   },
   linkCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 14,
     paddingVertical: 13,
     paddingHorizontal: 14,
@@ -395,7 +448,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginTop: 8,
     borderWidth: 1,
-    borderColor: "rgba(233, 213, 255, 0.6)",
+    borderColor: colors.semantic.violet.border,
   },
   linkLeft: {
     flexDirection: "row",
@@ -405,7 +458,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.semantic.blue.tint,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
@@ -414,7 +467,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: colors.semantic.emerald.softTint,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
@@ -423,21 +476,21 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "700",
-    color: "#0F172A",
+    color: colors.navyInk,
   },
   emptyCardBox: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: "rgba(233, 213, 255, 0.6)",
+    borderColor: colors.semantic.violet.border,
     borderStyle: "dashed",
   },
   emptyText: {
     fontFamily,
     fontSize: 12,
-    color: "#94A3B8",
+    color: colors.slate400,
     fontStyle: "italic",
     textAlign: "center",
   },

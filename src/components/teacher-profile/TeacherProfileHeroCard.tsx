@@ -1,6 +1,9 @@
-import React from "react";
-import { View, Text, Image, StyleSheet } from "react-native";
-import { Ionicons, FontAwesome5 } from "@expo/vector-icons";
+import React, { useEffect, useState } from "react";
+import { View, Text, StyleSheet } from "react-native";
+import { Image } from "expo-image";
+import { Ionicons, FontAwesome5, Feather } from "@expo/vector-icons";
+import { formatBloodGroup } from "@/utils/academic-formatters";
+import { colors } from "@/theme/colors";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 export interface TeacherProfileHeroCardProps {
@@ -9,6 +12,7 @@ export interface TeacherProfileHeroCardProps {
   image?: string | null;
   designation?: string | null;
   administrativeRole?: string | null;
+  bloodGroup?: string | null;
   isRestricted?: boolean;
 }
 
@@ -19,26 +23,41 @@ export const TeacherProfileHeroCard = React.memo(
     image,
     designation,
     administrativeRole,
+    bloodGroup,
     isRestricted,
   }: TeacherProfileHeroCardProps) => {
+    const [hasImageError, setHasImageError] = useState(false);
+
+    useEffect(() => {
+      setHasImageError(false);
+    }, [image]);
+
     const displayDesignation = designation || "Faculty Member";
+    const formattedBloodGroup = formatBloodGroup(bloodGroup);
+    const showImage = Boolean(image) && !hasImageError;
+    const imageUri = showImage ? image : null;
 
     return (
       <View style={styles.detailProfileHeroCard}>
-        {/* Avatar Container */}
         <View style={styles.detailAvatarWrapper}>
           <View style={styles.detailAvatarContainer}>
-            {image ? (
+            {imageUri ? (
               <Image
-                source={{ uri: image }}
+                source={{ uri: imageUri }}
                 style={styles.detailAvatarImg}
-                resizeMode="cover"
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                onError={() => setHasImageError(true)}
                 accessible={true}
                 accessibilityLabel={`${name}'s photo`}
               />
             ) : (
               <View style={styles.teacherAvatarFallback}>
-                <FontAwesome5 name="graduation-cap" size={32} color="#B45309" />
+                <FontAwesome5
+                  name="graduation-cap"
+                  size={32}
+                  color={colors.semantic.amber.deep}
+                />
               </View>
             )}
           </View>
@@ -47,7 +66,6 @@ export const TeacherProfileHeroCard = React.memo(
         <Text style={styles.detailUserName}>{name}</Text>
         <Text style={styles.detailUserEmail}>{email}</Text>
 
-        {/* Badges Row */}
         <View style={styles.detailHeroBadgesRow}>
           {isRestricted && (
             <View style={styles.detailRestrictedPill}>
@@ -55,30 +73,46 @@ export const TeacherProfileHeroCard = React.memo(
             </View>
           )}
 
-          {/* Designation Purple Pill */}
           <View style={styles.detailDesignationPill}>
             <FontAwesome5
               name="graduation-cap"
               size={11}
-              color="#7C3AED"
-              style={{ marginRight: 6 }}
+              color={colors.semantic.violet.accent}
+              style={styles.badgeIcon}
             />
             <Text style={styles.detailDesignationPillText}>
               {displayDesignation}
             </Text>
           </View>
 
-          {/* Leadership Role Pill (e.g. HOD, Dean, Coordinator) */}
           {Boolean(administrativeRole) && (
             <View style={styles.detailAdminRolePill}>
               <Ionicons
                 name="shield"
                 size={12}
-                color="#B45309"
-                style={{ marginRight: 5 }}
+                color={colors.semantic.amber.deep}
+                style={styles.badgeIconSm}
               />
               <Text style={styles.detailAdminRolePillText}>
                 {administrativeRole}
+              </Text>
+            </View>
+          )}
+
+          {Boolean(formattedBloodGroup) && (
+            <View
+              style={styles.detailBloodGroupPill}
+              accessible={true}
+              accessibilityLabel={`Blood group ${formattedBloodGroup}`}
+            >
+              <Feather
+                name="droplet"
+                size={11}
+                color={colors.semantic.rose.solid}
+                style={styles.badgeIconSm}
+              />
+              <Text style={styles.detailBloodGroupPillText}>
+                {formattedBloodGroup}
               </Text>
             </View>
           )}
@@ -90,14 +124,14 @@ export const TeacherProfileHeroCard = React.memo(
 
 const styles = StyleSheet.create({
   detailProfileHeroCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 24,
     padding: 20,
     alignItems: "center",
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: "#F1F5F9",
-    shadowColor: "#64748B",
+    borderColor: colors.slate100,
+    shadowColor: colors.slate500,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
@@ -111,10 +145,10 @@ const styles = StyleSheet.create({
     height: 86,
     borderRadius: 43,
     overflow: "hidden",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: colors.slate100,
     borderWidth: 3,
-    borderColor: "#FFFFFF",
-    shadowColor: "#000",
+    borderColor: colors.white,
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -127,7 +161,7 @@ const styles = StyleSheet.create({
   teacherAvatarFallback: {
     width: "100%",
     height: "100%",
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.semantic.amber.soft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -135,7 +169,7 @@ const styles = StyleSheet.create({
     fontFamily: titleFontFamily,
     fontSize: 22,
     fontWeight: "800",
-    color: "#0F172A",
+    color: colors.navyInk,
     marginTop: 12,
     textAlign: "center",
     letterSpacing: -0.3,
@@ -143,7 +177,7 @@ const styles = StyleSheet.create({
   detailUserEmail: {
     fontFamily,
     fontSize: 14,
-    color: "#64748B",
+    color: colors.slate500,
     marginTop: 4,
     textAlign: "center",
     fontWeight: "500",
@@ -156,10 +190,16 @@ const styles = StyleSheet.create({
     marginTop: 14,
     flexWrap: "wrap",
   },
+  badgeIcon: {
+    marginRight: 6,
+  },
+  badgeIconSm: {
+    marginRight: 5,
+  },
   detailDesignationPill: {
-    backgroundColor: "#EDE9FE",
+    backgroundColor: colors.auth.cornerPurple,
     borderWidth: 1,
-    borderColor: "#DDD6FE",
+    borderColor: colors.semantic.violet.border,
     paddingHorizontal: 14,
     paddingVertical: 5,
     borderRadius: 20,
@@ -170,12 +210,12 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#7C3AED",
+    color: colors.semantic.violet.accent,
   },
   detailRestrictedPill: {
-    backgroundColor: "#FEE2E2",
+    backgroundColor: colors.semantic.red.softBorder,
     borderWidth: 1,
-    borderColor: "#FECDD3",
+    borderColor: colors.semantic.rose.border,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 20,
@@ -184,13 +224,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: "#E11D48",
+    color: colors.semantic.rose.solid,
     letterSpacing: 0.6,
   },
   detailAdminRolePill: {
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.semantic.amber.soft,
     borderWidth: 1,
-    borderColor: "#FDE68A",
+    borderColor: colors.semantic.amber.border,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 20,
@@ -201,7 +241,24 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: "#B45309",
+    color: colors.semantic.amber.deep,
     letterSpacing: 0.4,
+  },
+  detailBloodGroupPill: {
+    backgroundColor: colors.semantic.rose.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.rose.border,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 20,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  detailBloodGroupPillText: {
+    fontFamily,
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.semantic.rose.deep,
+    letterSpacing: 0.3,
   },
 });

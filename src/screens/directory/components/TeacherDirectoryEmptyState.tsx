@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { THEME, fontFamily } from "../constants";
 
 interface TeacherDirectoryEmptyStateProps {
@@ -20,8 +21,12 @@ export const TeacherDirectoryEmptyState = React.memo(
     if (isError) {
       return (
         <View style={styles.centerBox}>
-          <View style={[styles.emptyIconCircle, { backgroundColor: "#FEE2E2" }]}>
-            <Feather name="alert-triangle" size={32} color="#DC2626" />
+          <View style={[styles.emptyIconCircle, styles.errorIconCircle]}>
+            <Feather
+              name="alert-triangle"
+              size={32}
+              color={colors.semantic.red.accent}
+            />
           </View>
           <Text style={styles.emptyTitle}>Unable to Load Directory</Text>
           <Text style={styles.emptySubtitle}>
@@ -29,7 +34,7 @@ export const TeacherDirectoryEmptyState = React.memo(
           </Text>
           {onRetry ? (
             <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: THEME.primary }]}
+              style={styles.actionBtn}
               onPress={onRetry}
               activeOpacity={0.8}
               accessible={true}
@@ -39,8 +44,8 @@ export const TeacherDirectoryEmptyState = React.memo(
               <Feather
                 name="refresh-cw"
                 size={14}
-                color="#FFFFFF"
-                style={{ marginRight: 6 }}
+                color={colors.white}
+                style={styles.actionBtnIcon}
               />
               <Text style={styles.actionBtnText}>Try Again</Text>
             </TouchableOpacity>
@@ -69,7 +74,7 @@ export const TeacherDirectoryEmptyState = React.memo(
 
         {hasFilters ? (
           <TouchableOpacity
-            style={[styles.actionBtn, { backgroundColor: THEME.primary }]}
+            style={styles.actionBtn}
             onPress={onResetFilters}
             activeOpacity={0.8}
             accessible={true}
@@ -79,8 +84,8 @@ export const TeacherDirectoryEmptyState = React.memo(
             <Feather
               name="rotate-ccw"
               size={14}
-              color="#FFFFFF"
-              style={{ marginRight: 6 }}
+              color={colors.white}
+              style={styles.actionBtnIcon}
             />
             <Text style={styles.actionBtnText}>Clear Filters</Text>
           </TouchableOpacity>
@@ -103,10 +108,13 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
+  },
+  errorIconCircle: {
+    backgroundColor: colors.semantic.red.softBorder,
   },
   emptyTitle: {
     fontFamily,
@@ -130,11 +138,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 12,
+    backgroundColor: THEME.primary,
+  },
+  actionBtnIcon: {
+    marginRight: 6,
   },
   actionBtnText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
 });

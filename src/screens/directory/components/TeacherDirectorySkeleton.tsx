@@ -1,29 +1,32 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
-import { DIRECTORY_COLORS } from "../constants";
+import { colors } from "@/theme/colors";
+import { THEME } from "../constants";
 
-export const TeacherDirectorySkeleton = React.memo(function TeacherDirectorySkeleton() {
-  return (
-    <View style={styles.container}>
-      {[1, 2, 3, 4, 5].map((key) => (
-        <View key={key} style={styles.card}>
-          <View style={styles.topRow}>
-            <View style={styles.avatarSkeleton} />
-            <View style={styles.infoCol}>
-              <View style={styles.nameSkeleton} />
-              <View style={styles.designationSkeleton} />
-              <View style={styles.deptSkeleton} />
+export const TeacherDirectorySkeleton = React.memo(
+  function TeacherDirectorySkeleton() {
+    return (
+      <View style={styles.container}>
+        {[1, 2, 3, 4, 5].map((key) => (
+          <View key={key} style={styles.card}>
+            <View style={styles.topRow}>
+              <View style={styles.avatarSkeleton} />
+              <View style={styles.infoCol}>
+                <View style={styles.nameSkeleton} />
+                <View style={styles.designationSkeleton} />
+                <View style={styles.deptSkeleton} />
+              </View>
+            </View>
+            <View style={styles.bottomRow}>
+              <View style={styles.pillSkeleton} />
+              <View style={styles.pillSkeletonSmall} />
             </View>
           </View>
-          <View style={styles.bottomRow}>
-            <View style={styles.pillSkeleton} />
-            <View style={styles.pillSkeletonSmall} />
-          </View>
-        </View>
-      ))}
-    </View>
-  );
-});
+        ))}
+      </View>
+    );
+  },
+);
 
 const styles = StyleSheet.create({
   container: {
@@ -31,10 +34,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   card: {
-    backgroundColor: DIRECTORY_COLORS.surface,
-    borderRadius: DIRECTORY_COLORS.cardRadius,
+    backgroundColor: THEME.cardBg,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: DIRECTORY_COLORS.cardBorder,
+    borderColor: THEME.cardBorder,
     padding: 16,
   },
   topRow: {
@@ -45,7 +48,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
   },
   infoCol: {
     flex: 1,
@@ -56,19 +59,19 @@ const styles = StyleSheet.create({
     width: "60%",
     height: 16,
     borderRadius: 6,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
   },
   designationSkeleton: {
     width: "45%",
     height: 12,
     borderRadius: 5,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
   },
   deptSkeleton: {
     width: "70%",
     height: 11,
     borderRadius: 4,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
   },
   bottomRow: {
     flexDirection: "row",
@@ -76,18 +79,18 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: DIRECTORY_COLORS.divider,
+    borderTopColor: colors.slate100,
   },
   pillSkeleton: {
     width: 80,
     height: 22,
     borderRadius: 8,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
   },
   pillSkeletonSmall: {
     width: 90,
     height: 22,
     borderRadius: 8,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
   },
 });

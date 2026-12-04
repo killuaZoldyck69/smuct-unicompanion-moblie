@@ -6,6 +6,7 @@ import {
   DEPARTMENT_FULL_NAMES,
   universityPrograms,
 } from "@/data/programs";
+import { isSafeExternalHttpUrl } from "@/features/directory/directory-logic";
 export { parseOrdinalParts } from "@/utils/academic-ordinal";
 
 /**
@@ -70,18 +71,19 @@ export const getFullDepartmentDisplayName = (dept?: string | null): string => {
  * Safely validates and redirects to an external web URL.
  */
 export const handleOpenUrl = async (rawUrl?: string | null): Promise<void> => {
-  if (!rawUrl || !rawUrl.trim()) return;
-  let url = rawUrl.trim();
-  if (!/^https?:\/\//i.test(url)) {
-    url = `https://${url}`;
+  const safeUrl = isSafeExternalHttpUrl(rawUrl);
+  if (!safeUrl) {
+    if (rawUrl && rawUrl.trim()) {
+      Toast.show({
+        type: "error",
+        text1: "Invalid link",
+        text2: "This link uses an unsupported or invalid web address.",
+      });
+    }
+    return;
   }
   try {
-    const supported = await Linking.canOpenURL(url);
-    if (supported) {
-      await Linking.openURL(url);
-    } else {
-      await Linking.openURL(url);
-    }
+    await Linking.openURL(safeUrl);
   } catch {
     Toast.show({
       type: "error",

@@ -5,6 +5,8 @@ import {
   getFullDepartmentDisplayName,
   parseOrdinalParts,
 } from "@/utils/academic-formatters";
+import { resolveDirectoryFacultyLabel } from "@/features/directory/directory-logic";
+import { colors } from "@/theme/colors";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 export interface TeacherAcademicProfile {
@@ -30,30 +32,39 @@ export const TeacherAcademicCard = React.memo(
       ) {
         return null;
       }
-      const cleanVal = String(profile.advisoryBatch).replace(/batch/i, "").trim();
+      const cleanVal = String(profile.advisoryBatch)
+        .replace(/batch/i, "")
+        .trim();
       if (!cleanVal) return null;
       return parseOrdinalParts(cleanVal);
     }, [profile?.advisoryBatch]);
 
+    const facultyDisplay = React.useMemo(
+      () => resolveDirectoryFacultyLabel(profile?.faculty, profile?.department),
+      [profile?.faculty, profile?.department],
+    );
+
     return (
       <View style={styles.cardContainer}>
-        {/* Header Row */}
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
             <View style={styles.iconBox}>
-              <FontAwesome5 name="briefcase" size={13} color="#D97706" />
+              <FontAwesome5
+                name="briefcase"
+                size={13}
+                color={colors.semantic.amber.accent}
+              />
             </View>
             <Text style={styles.headerTitle}>ACADEMIC POSITION</Text>
           </View>
         </View>
 
-        {/* Teacher ID */}
         <View style={styles.dataRow}>
           <View style={styles.rowLeft}>
             <FontAwesome5
               name="id-badge"
               size={14}
-              color="#D97706"
+              color={colors.semantic.amber.accent}
               style={styles.rowIcon}
             />
             <Text style={styles.rowLabel}>Teacher ID</Text>
@@ -61,13 +72,12 @@ export const TeacherAcademicCard = React.memo(
           <Text style={styles.rowValueBold}>{profile?.teacherId || "N/A"}</Text>
         </View>
 
-        {/* Designation */}
         <View style={styles.dataRow}>
           <View style={styles.rowLeft}>
             <FontAwesome5
               name="user-tie"
               size={13}
-              color="#D97706"
+              color={colors.semantic.amber.accent}
               style={styles.rowIcon}
             />
             <Text style={styles.rowLabel}>Designation</Text>
@@ -77,13 +87,12 @@ export const TeacherAcademicCard = React.memo(
           </Text>
         </View>
 
-        {/* Leadership Role */}
         <View style={styles.dataRow}>
           <View style={styles.rowLeft}>
             <Ionicons
               name="shield-checkmark"
               size={14}
-              color="#D97706"
+              color={colors.semantic.amber.accent}
               style={styles.rowIcon}
             />
             <Text style={styles.rowLabel}>Leadership Role</Text>
@@ -99,29 +108,27 @@ export const TeacherAcademicCard = React.memo(
           )}
         </View>
 
-        {/* Faculty */}
         <View style={styles.dataRow}>
           <View style={styles.rowLeft}>
             <FontAwesome5
               name="university"
               size={13}
-              color="#D97706"
+              color={colors.semantic.amber.accent}
               style={styles.rowIcon}
             />
             <Text style={styles.rowLabel}>Faculty</Text>
           </View>
           <Text style={styles.rowValueRight} numberOfLines={2}>
-            {profile?.faculty || "Science & Information Technology"}
+            {facultyDisplay}
           </Text>
         </View>
 
-        {/* Department */}
         <View style={styles.dataRow}>
           <View style={styles.rowLeft}>
             <Feather
               name="layers"
               size={14}
-              color="#D97706"
+              color={colors.semantic.amber.accent}
               style={styles.rowIcon}
             />
             <Text style={styles.rowLabel}>Department</Text>
@@ -131,20 +138,21 @@ export const TeacherAcademicCard = React.memo(
           </Text>
         </View>
 
-        {/* Advisory Batch */}
         <View style={[styles.dataRow, styles.lastDataRow]}>
           <View style={styles.rowLeft}>
             <Feather
               name="users"
               size={14}
-              color="#D97706"
+              color={colors.semantic.amber.accent}
               style={styles.rowIcon}
             />
             <Text style={styles.rowLabel}>Advisory Batch</Text>
           </View>
           {advisoryParts ? (
             <View style={styles.ordinalContainer}>
-              <Text style={styles.rowValueBold}>{advisoryParts.numberPart}</Text>
+              <Text style={styles.rowValueBold}>
+                {advisoryParts.numberPart}
+              </Text>
               {Boolean(advisoryParts.suffix) && (
                 <Text style={styles.ordinalSuperscript}>
                   {advisoryParts.suffix}
@@ -162,13 +170,13 @@ export const TeacherAcademicCard = React.memo(
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: "#FEFCE8",
+    backgroundColor: colors.semantic.yellow.tint,
     borderWidth: 1.2,
-    borderColor: "#FEF08A",
+    borderColor: colors.auth.cornerYellow,
     borderRadius: 24,
     padding: 18,
     marginBottom: 16,
-    shadowColor: "#D97706",
+    shadowColor: colors.semantic.amber.accent,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.04,
     shadowRadius: 6,
@@ -188,7 +196,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.semantic.amber.soft,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 8,
@@ -197,7 +205,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "800",
-    color: "#854D0E",
+    color: colors.semantic.yellow.darkText,
     letterSpacing: 0.8,
   },
   ordinalContainer: {
@@ -208,7 +216,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#0F172A",
+    color: colors.navyInk,
     lineHeight: 14,
   },
   dataRow: {
@@ -217,7 +225,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 9,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(254, 240, 138, 0.5)",
+    borderBottomColor: colors.semantic.yellow.alpha18,
   },
   lastDataRow: {
     borderBottomWidth: 0,
@@ -234,34 +242,34 @@ const styles = StyleSheet.create({
   rowLabel: {
     fontFamily,
     fontSize: 13,
-    color: "#78350F",
+    color: colors.semantic.amber.darkest,
     fontWeight: "500",
   },
   rowValue: {
     fontFamily,
     fontSize: 13.5,
     fontWeight: "700",
-    color: "#0F172A",
+    color: colors.navyInk,
   },
   rowValueBold: {
     fontFamily: titleFontFamily,
     fontSize: 14.5,
     fontWeight: "800",
-    color: "#0F172A",
+    color: colors.navyInk,
   },
   rowValueRight: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#0F172A",
+    color: colors.navyInk,
     textAlign: "right",
     flex: 1,
     marginLeft: 16,
   },
   leadershipPill: {
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.semantic.amber.soft,
     borderWidth: 1,
-    borderColor: "#FDE68A",
+    borderColor: colors.semantic.amber.border,
     paddingHorizontal: 9,
     paddingVertical: 2,
     borderRadius: 8,
@@ -270,7 +278,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "800",
-    color: "#92400E",
+    color: colors.semantic.amber.darkText,
     letterSpacing: 0.3,
   },
 });
