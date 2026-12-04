@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -6,12 +6,12 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  StatusBar,
-  KeyboardAvoidingView,
-  Platform,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { FACULTY_COLORS, fontFamily, titleFontFamily } from "../../constants";
 
 interface AddExpertiseModalProps {
@@ -37,7 +37,15 @@ export const AddExpertiseModal = React.memo(function AddExpertiseModal({
   onClose,
 }: AddExpertiseModalProps) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(visible, "light-content", "dark-content");
+
   const [field, setField] = useState("");
+
+  useEffect(() => {
+    if (!visible) {
+      setField("");
+    }
+  }, [visible]);
 
   const handleSave = (customField?: string) => {
     const val = customField || field;
@@ -55,12 +63,9 @@ export const AddExpertiseModal = React.memo(function AddExpertiseModal({
       onRequestClose={onClose}
       statusBarTranslucent={true}
     >
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      {visible && <ExpoStatusBar style="light" />}
       <View
+        accessibilityViewIsModal={true}
         style={[
           styles.overlay,
           {
@@ -77,8 +82,7 @@ export const AddExpertiseModal = React.memo(function AddExpertiseModal({
           accessible={false}
         />
 
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <ModalKeyboardAvoidingView
           style={styles.keyboardContainer}
           pointerEvents="box-none"
         >
@@ -88,6 +92,7 @@ export const AddExpertiseModal = React.memo(function AddExpertiseModal({
               <TouchableOpacity
                 onPress={onClose}
                 style={styles.closeBtn}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Close expertise modal"
@@ -108,7 +113,7 @@ export const AddExpertiseModal = React.memo(function AddExpertiseModal({
                 placeholderTextColor={FACULTY_COLORS.textMuted}
                 value={field}
                 onChangeText={setField}
-                autoFocus={true}
+                maxLength={100}
                 onSubmitEditing={() => handleSave()}
               />
             </View>
@@ -122,6 +127,7 @@ export const AddExpertiseModal = React.memo(function AddExpertiseModal({
                     key={item}
                     style={styles.chip}
                     onPress={() => handleSave(item)}
+                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                     accessible={true}
                     accessibilityRole="button"
                     accessibilityLabel={`Add ${item}`}
@@ -157,7 +163,7 @@ export const AddExpertiseModal = React.memo(function AddExpertiseModal({
               </TouchableOpacity>
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
       </View>
     </Modal>
   );

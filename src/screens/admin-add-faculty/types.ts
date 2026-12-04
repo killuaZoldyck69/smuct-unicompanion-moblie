@@ -44,6 +44,12 @@ export interface AddFacultyFormData {
   linkedInUrl: string;
 }
 
+export interface ManualCredentialsNotice {
+  name: string;
+  email: string;
+  temporaryPassword: string;
+}
+
 export interface AddFacultyFormHookReturn {
   formData: AddFacultyFormData;
   updateField: <K extends keyof AddFacultyFormData>(
@@ -53,6 +59,7 @@ export interface AddFacultyFormHookReturn {
   showPassword: boolean;
   setShowPassword: (show: boolean | ((prev: boolean) => boolean)) => void;
   isLoading: boolean;
+  isOffline: boolean;
   activeSelector: SelectorType;
   setActiveSelector: (type: SelectorType) => void;
   selectorModalVisible: boolean;
@@ -60,7 +67,10 @@ export interface AddFacultyFormHookReturn {
   selectorTitle: string;
   handleSelectOption: (value: string) => void;
   closeSelectorModal: () => void;
-  regeneratePassword: () => void;
+  copyPassword: () => Promise<void>;
+  manualCredentialsNotice: ManualCredentialsNotice | null;
+  dismissManualCredentialsNotice: () => void;
+  copyManualCredentialsPassword: () => Promise<void>;
 
   // Office & Availability state/actions
   isAvailabilityExpanded: boolean;
@@ -81,7 +91,7 @@ export interface AddFacultyFormHookReturn {
   removeQualification: (id: string) => void;
 
   // Submit
-  handleSubmit: () => Promise<void>;
+  handleSubmit: () => Promise<boolean>;
 
   // Sub-modals
   isSlotModalOpen: boolean;
@@ -90,6 +100,4 @@ export interface AddFacultyFormHookReturn {
   setIsQualModalOpen: (open: boolean) => void;
   isExpertiseModalOpen: boolean;
   setIsExpertiseModalOpen: (open: boolean) => void;
-  isBatchModalOpen: boolean;
-  setIsBatchModalOpen: (open: boolean) => void;
 }

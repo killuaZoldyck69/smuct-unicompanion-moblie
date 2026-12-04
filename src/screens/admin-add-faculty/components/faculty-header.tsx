@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, Platform } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { FACULTY_COLORS, fontFamily, titleFontFamily } from "../constants";
 
@@ -32,11 +32,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   title: {
-    fontFamily: Platform.select({
-      web: "'Bricolage Grotesque', sans-serif",
-      android: "BricolageGrotesque_800ExtraBold",
-      default: "BricolageGrotesque_800ExtraBold",
-    }),
+    fontFamily: titleFontFamily,
     fontSize: 24,
     fontWeight: "800",
     color: FACULTY_COLORS.textPrimary,
@@ -44,11 +40,7 @@ const styles = StyleSheet.create({
     lineHeight: 30,
   },
   subtitle: {
-    fontFamily: Platform.select({
-      web: "'Onest', sans-serif",
-      android: "Onest_500Medium",
-      default: "Onest_500Medium",
-    }),
+    fontFamily,
     fontSize: 13,
     fontWeight: "500",
     color: FACULTY_COLORS.textSecondary,

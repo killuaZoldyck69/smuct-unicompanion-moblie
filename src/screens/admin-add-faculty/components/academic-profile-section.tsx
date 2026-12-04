@@ -63,7 +63,9 @@ export const AcademicProfileSection = React.memo(
 
           <View style={styles.headerRight}>
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>OPTIONAL</Text>
+              <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>
+                OPTIONAL
+              </Text>
             </View>
             <Feather
               name={isExpanded ? "chevron-up" : "chevron-down"}
@@ -118,6 +120,7 @@ export const AcademicProfileSection = React.memo(
                 <TouchableOpacity
                   onPress={onOpenQualModal}
                   style={styles.addQualBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel="Add qualification"
@@ -127,7 +130,12 @@ export const AcademicProfileSection = React.memo(
                     size={14}
                     color={FACULTY_COLORS.profileIconColor}
                   />
-                  <Text style={styles.addQualBtnText}>Add</Text>
+                  <Text
+                    maxFontSizeMultiplier={1.2}
+                    style={styles.addQualBtnText}
+                  >
+                    Add
+                  </Text>
                 </TouchableOpacity>
               </View>
 
@@ -196,6 +204,7 @@ export const AcademicProfileSection = React.memo(
                   onChangeText={(text) => updateField("linkedInUrl", text)}
                   autoCapitalize="none"
                   keyboardType="url"
+                  maxLength={500}
                   onFocus={onFocusLink}
                   onBlur={onBlurLink}
                   accessible={true}
@@ -256,7 +265,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontFamily,
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "700",
     color: FACULTY_COLORS.profileBadgeText,
     letterSpacing: 0.4,
@@ -322,14 +331,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     backgroundColor: FACULTY_COLORS.profileBadgeBg,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 8,
     marginBottom: 6,
   },
   addQualBtnText: {
     fontFamily,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
     color: FACULTY_COLORS.profileIconColor,
   },

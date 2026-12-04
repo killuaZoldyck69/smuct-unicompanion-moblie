@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -7,13 +7,13 @@ import {
   TouchableOpacity,
   TextInput,
   StyleSheet,
-  StatusBar,
-  KeyboardAvoidingView,
-  Platform,
-  Dimensions,
+  useWindowDimensions,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { FACULTY_COLORS, fontFamily, titleFontFamily } from "../constants";
 
 interface SelectionModalProps {
@@ -36,7 +36,16 @@ export const SelectionModal = React.memo(function SelectionModal({
   hideSearch = false,
 }: SelectionModalProps) {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const [searchQuery, setSearchQuery] = useState("");
+
+  useModalStatusBar(visible, "light-content", "dark-content");
+
+  useEffect(() => {
+    if (!visible) {
+      setSearchQuery("");
+    }
+  }, [visible]);
 
   const filteredOptions = useMemo(() => {
     if (!searchQuery.trim()) return options;
@@ -52,11 +61,7 @@ export const SelectionModal = React.memo(function SelectionModal({
       onRequestClose={onClose}
       statusBarTranslucent={true}
     >
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      {visible && <ExpoStatusBar style="light" />}
       <View style={styles.modalOverlay} accessibilityViewIsModal={true}>
         {/* Backdrop touch to dismiss */}
         <TouchableOpacity
@@ -66,15 +71,17 @@ export const SelectionModal = React.memo(function SelectionModal({
           accessible={false}
         />
 
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <ModalKeyboardAvoidingView
           style={styles.sheetContainer}
           pointerEvents="box-none"
         >
           <View
             style={[
               styles.modalSheet,
-              { paddingBottom: Math.max(insets.bottom + 8, 24) },
+              {
+                maxHeight: windowHeight * 0.85,
+                paddingBottom: Math.max(insets.bottom + 8, 24),
+              },
             ]}
           >
             {/* Drag Handle */}
@@ -88,6 +95,7 @@ export const SelectionModal = React.memo(function SelectionModal({
               <TouchableOpacity
                 onPress={onClose}
                 style={styles.closeBtn}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel={`Close ${title}`}
@@ -118,7 +126,13 @@ export const SelectionModal = React.memo(function SelectionModal({
                   autoCorrect={false}
                 />
                 {searchQuery.length > 0 && (
-                  <TouchableOpacity onPress={() => setSearchQuery("")}>
+                  <TouchableOpacity
+                    onPress={() => setSearchQuery("")}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search query"
+                  >
                     <Feather
                       name="x-circle"
                       size={16}
@@ -178,13 +192,11 @@ export const SelectionModal = React.memo(function SelectionModal({
               }}
             />
           </View>
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
       </View>
     </Modal>
   );
 });
-
-const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 const styles = StyleSheet.create({
   modalOverlay: {
@@ -207,7 +219,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    maxHeight: SCREEN_HEIGHT * 0.85,
     paddingTop: 8,
     paddingHorizontal: 20,
     shadowColor: "#000",

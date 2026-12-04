@@ -1,29 +1,89 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import Toast from "react-native-toast-message";
-import { useRouter } from "expo-router";
-import api from "@/services/api";
+import * as Clipboard from "expo-clipboard";
+import { useQueryClient } from "@tanstack/react-query";
+import { registerTeacher } from "@/services/teacher-service";
+import { useNetworkStatus } from "@/hooks/use-network-status";
 import { universityPrograms } from "@/data/programs";
 import {
   AddFacultyFormData,
   AddFacultyFormHookReturn,
   ConsultationSlot,
+  ManualCredentialsNotice,
   Qualification,
   SelectorType,
 } from "../types";
 import {
   DESIGNATIONS,
-  COMMON_DAY_OFF_OPTIONS,
+  DAYS_OF_WEEK,
+  MAX_CONSULTATION_SLOTS,
+  MAX_EXPERTISE_FIELDS,
+  MAX_QUALIFICATIONS,
 } from "../constants";
 import {
   sanitizeTeacherId,
   capitalizeWords,
   sanitizeEmail,
   isValidEmail,
-  generateDefaultPassword,
   validatePasswordComplexity,
+  normalizeOptionalHttpUrl,
   sanitizeDigitsOnly,
 } from "../utils";
 import { sortQualifications } from "@/utils/qualification-order";
+
+const CREDENTIALS_NOTICE_TTL_MS = 5 * 60 * 1000;
+
+function createInitialFormData(): AddFacultyFormData {
+  return {
+    teacherId: "",
+    name: "",
+    email: "",
+    password: "",
+    faculty: "",
+    department: "",
+    designation: "",
+    officeRoom: "",
+    dayOff: "",
+    consultationSlots: [],
+    advisoryBatch: "",
+    expertiseFields: [],
+    qualifications: [],
+    linkedInUrl: "",
+  };
+}
+
+interface ApiErrorShape {
+  message?: unknown;
+  response?: {
+    status?: unknown;
+    data?: {
+      message?: unknown;
+      error?: unknown;
+      errorSources?: { message?: unknown }[];
+    };
+  };
+}
+
+function extractApiError(error: unknown): {
+  status?: number;
+  message?: string;
+} {
+  if (!error || typeof error !== "object") {
+    return {};
+  }
+  const err = error as ApiErrorShape;
+  const status =
+    typeof err.response?.status === "number" ? err.response.status : undefined;
+  const firstSource = err.response?.data?.errorSources?.[0]?.message;
+  const message =
+    (typeof firstSource === "string" && firstSource) ||
+    (typeof err.response?.data?.message === "string" &&
+      err.response.data.message) ||
+    (typeof err.response?.data?.error === "string" && err.response.data.error) ||
+    (typeof err.message === "string" && err.message) ||
+    undefined;
+  return { status, message };
+}
 
 // Helper to extract unique faculties
 const UNIQUE_FACULTIES = Array.from(
@@ -42,91 +102,61 @@ const cleanDepartmentName = (name: string) => {
 };
 
 export function useAddFacultyForm(): AddFacultyFormHookReturn {
-  const router = useRouter();
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queryClient = useQueryClient();
+  const { isOffline } = useNetworkStatus();
+  const submittingRef = useRef(false);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
-
-  const [formData, setFormData] = useState<AddFacultyFormData>({
-    teacherId: "",
-    name: "",
-    email: "",
-    password: "",
-    faculty: "",
-    department: "",
-    designation: "",
-    officeRoom: "",
-    dayOff: "",
-    consultationSlots: [],
-    advisoryBatch: "",
-    expertiseFields: [],
-    qualifications: [],
-    linkedInUrl: "",
-  });
+  const [formData, setFormData] = useState<AddFacultyFormData>(
+    createInitialFormData,
+  );
 
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isAvailabilityExpanded, setIsAvailabilityExpanded] = useState(false);
   const [isProfileExpanded, setIsProfileExpanded] = useState(false);
+  const [manualCredentialsNotice, setManualCredentialsNotice] =
+    useState<ManualCredentialsNotice | null>(null);
 
   // Active selector state (for bottom sheet / dropdown modal)
   const [activeSelector, setActiveSelector] = useState<SelectorType>(null);
 
-  // Sub-modals for adding custom slots, qualifications, tags, batch
+  // Sub-modals for adding custom slots, qualifications, tags
   const [isSlotModalOpen, setIsSlotModalOpen] = useState(false);
   const [isQualModalOpen, setIsQualModalOpen] = useState(false);
   const [isExpertiseModalOpen, setIsExpertiseModalOpen] = useState(false);
-  const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
 
-  const isPasswordCustomized = useRef(false);
+  const clearNoticeTimer = useCallback(() => {
+    if (noticeTimerRef.current) {
+      clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+  }, []);
 
-  // Sanitized field update with password auto-fill
+  useEffect(() => {
+    return () => {
+      clearNoticeTimer();
+    };
+  }, [clearNoticeTimer]);
+
+  // Sanitized field update
   const updateField = useCallback(
     <K extends keyof AddFacultyFormData>(field: K, value: AddFacultyFormData[K]) => {
       if (field === "teacherId") {
         const sanitizedId = sanitizeTeacherId(value as string);
-        setFormData((prev) => {
-          const updated = { ...prev, teacherId: sanitizedId };
-          if (!isPasswordCustomized.current) {
-            const autoPass = generateDefaultPassword(sanitizedId, prev.name);
-            if (autoPass) {
-              updated.password = autoPass;
-            }
-          }
-          return updated;
-        });
+        setFormData((prev) => ({ ...prev, teacherId: sanitizedId }));
         return;
       }
 
       if (field === "name") {
         const formattedName = capitalizeWords(value as string);
-        setFormData((prev) => {
-          const updated = { ...prev, name: formattedName };
-          if (!isPasswordCustomized.current) {
-            const autoPass = generateDefaultPassword(prev.teacherId, formattedName);
-            if (autoPass) {
-              updated.password = autoPass;
-            }
-          }
-          return updated;
-        });
+        setFormData((prev) => ({ ...prev, name: formattedName }));
         return;
       }
 
       if (field === "email") {
-        const sanitizedEmailVal = (value as string).toLowerCase().trim();
+        const sanitizedEmailVal = sanitizeEmail(value as string);
         setFormData((prev) => ({ ...prev, email: sanitizedEmailVal }));
-        return;
-      }
-
-      if (field === "password") {
-        const passVal = value as string;
-        isPasswordCustomized.current = passVal.length > 0;
-        setFormData((prev) => ({ ...prev, password: passVal }));
         return;
       }
 
@@ -141,25 +171,53 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
     []
   );
 
-  // Manual trigger to re-auto-fill temporary password
-  const regeneratePassword = useCallback(() => {
-    const autoPass = generateDefaultPassword(formData.teacherId, formData.name);
-    if (!autoPass) {
+  const copyPassword = useCallback(async () => {
+    if (!formData.password) {
       Toast.show({
         type: "info",
-        text1: "Auto-fill Password",
-        text2: "Enter Teacher ID and Full Name to auto-generate password.",
+        text1: "Auto-Generated on Server",
+        text2: "Leave blank to auto-generate a secure password on creation.",
       });
       return;
     }
-    isPasswordCustomized.current = false;
-    setFormData((prev) => ({ ...prev, password: autoPass }));
-    Toast.show({
-      type: "success",
-      text1: "Password Auto-generated",
-      text2: `Generated password: ${autoPass}`,
-    });
-  }, [formData.teacherId, formData.name]);
+    try {
+      await Clipboard.setStringAsync(formData.password);
+      Toast.show({
+        type: "success",
+        text1: "Password Copied",
+        text2: "Temporary password copied to clipboard.",
+      });
+    } catch {
+      Toast.show({
+        type: "error",
+        text1: "Clipboard Unavailable",
+        text2: "Could not copy password to clipboard.",
+      });
+    }
+  }, [formData.password]);
+
+  const dismissManualCredentialsNotice = useCallback(() => {
+    clearNoticeTimer();
+    setManualCredentialsNotice(null);
+  }, [clearNoticeTimer]);
+
+  const copyManualCredentialsPassword = useCallback(async () => {
+    if (!manualCredentialsNotice?.temporaryPassword) return;
+    try {
+      await Clipboard.setStringAsync(manualCredentialsNotice.temporaryPassword);
+      Toast.show({
+        type: "success",
+        text1: "Password Copied",
+        text2: `Temporary password for ${manualCredentialsNotice.email} copied.`,
+      });
+    } catch {
+      Toast.show({
+        type: "error",
+        text1: "Clipboard Unavailable",
+        text2: "Could not copy password to clipboard.",
+      });
+    }
+  }, [manualCredentialsNotice]);
 
   // Filtered departments based on selected faculty
   const departmentOptions = useMemo(() => {
@@ -181,7 +239,7 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
       case "designation":
         return DESIGNATIONS;
       case "dayOff":
-        return COMMON_DAY_OFF_OPTIONS;
+        return DAYS_OF_WEEK;
       default:
         return [];
     }
@@ -206,23 +264,24 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
     (value: string) => {
       if (!activeSelector) return;
       if (activeSelector === "faculty") {
-        if (formData.faculty !== value) {
-          setFormData((prev) => ({
-            ...prev,
-            faculty: value,
-            department: "", // reset dependent department
-          }));
-        }
+        setFormData((prev) =>
+          prev.faculty === value
+            ? prev
+            : { ...prev, faculty: value, department: "" },
+        );
       } else if (activeSelector === "department") {
         updateField("department", value);
       } else if (activeSelector === "designation") {
         updateField("designation", value);
       } else if (activeSelector === "dayOff") {
-        updateField("dayOff", formData.dayOff === value ? "" : value);
+        setFormData((prev) => ({
+          ...prev,
+          dayOff: prev.dayOff === value ? "" : value,
+        }));
       }
       setActiveSelector(null);
     },
-    [activeSelector, formData.faculty, formData.dayOff, updateField],
+    [activeSelector, updateField],
   );
 
   const openSelector = useCallback(
@@ -247,14 +306,24 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
   // Consultation slots management
   const addConsultationSlot = useCallback(
     (slot: Omit<ConsultationSlot, "id">) => {
-      const newSlot: ConsultationSlot = {
-        ...slot,
-        id: `slot-${Date.now()}`,
-      };
-      setFormData((prev) => ({
-        ...prev,
-        consultationSlots: [...prev.consultationSlots, newSlot],
-      }));
+      setFormData((prev) => {
+        if (prev.consultationSlots.length >= MAX_CONSULTATION_SLOTS) {
+          Toast.show({
+            type: "info",
+            text1: "Slot Limit Reached",
+            text2: `Maximum ${MAX_CONSULTATION_SLOTS} consultation slots allowed.`,
+          });
+          return prev;
+        }
+        const newSlot: ConsultationSlot = {
+          ...slot,
+          id: `slot-${Date.now()}-${prev.consultationSlots.length}`,
+        };
+        return {
+          ...prev,
+          consultationSlots: [...prev.consultationSlots, newSlot],
+        };
+      });
     },
     []
   );
@@ -272,6 +341,14 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
     if (!trimmed) return;
     setFormData((prev) => {
       if (prev.expertiseFields.includes(trimmed)) return prev;
+      if (prev.expertiseFields.length >= MAX_EXPERTISE_FIELDS) {
+        Toast.show({
+          type: "info",
+          text1: "Expertise Limit Reached",
+          text2: `Maximum ${MAX_EXPERTISE_FIELDS} expertise fields allowed.`,
+        });
+        return prev;
+      }
       return {
         ...prev,
         expertiseFields: [...prev.expertiseFields, trimmed],
@@ -288,18 +365,28 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
 
   const addQualification = useCallback(
     (qual: Omit<Qualification, "id">) => {
-      const newQual: Qualification = {
-        ...qual,
-        id: `qual-${Date.now()}`,
-      };
-      setFormData((prev) => ({
-        ...prev,
-        qualifications: sortQualifications(
-          [...prev.qualifications, newQual],
-          (q) => q.degree || q.field || "",
-          (q) => q.passingYear || q.institution || "",
-        ),
-      }));
+      setFormData((prev) => {
+        if (prev.qualifications.length >= MAX_QUALIFICATIONS) {
+          Toast.show({
+            type: "info",
+            text1: "Qualification Limit Reached",
+            text2: `Maximum ${MAX_QUALIFICATIONS} academic qualifications allowed.`,
+          });
+          return prev;
+        }
+        const newQual: Qualification = {
+          ...qual,
+          id: `qual-${Date.now()}-${prev.qualifications.length}`,
+        };
+        return {
+          ...prev,
+          qualifications: sortQualifications(
+            [...prev.qualifications, newQual],
+            (q) => q.degree || q.field || "",
+            (q) => q.passingYear || q.institution || "",
+          ),
+        };
+      });
     },
     [],
   );
@@ -311,21 +398,29 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
     }));
   }, []);
 
-  // Form Submission
-  const handleSubmit = useCallback(async () => {
-    if (isLoading) return;
+  // Form Submission (returns true when registration succeeds)
+  const handleSubmit = useCallback(async (): Promise<boolean> => {
+    if (submittingRef.current || isLoading) return false;
+
+    if (isOffline) {
+      Toast.show({
+        type: "error",
+        text1: "You're Offline",
+        text2: "Reconnect to the internet to create a faculty account.",
+      });
+      return false;
+    }
 
     const trimmedTeacherId = formData.teacherId.trim();
     const trimmedName = formData.name.trim();
-    const trimmedEmail = formData.email.trim();
+    const trimmedEmail = sanitizeEmail(formData.email);
     const trimmedPassword = formData.password;
 
-    // 1. Required fields check
+    // 1. Required fields check (password is optional; server generates CSPRNG password when blank)
     if (
       !trimmedTeacherId ||
       !trimmedName ||
       !trimmedEmail ||
-      !trimmedPassword ||
       !formData.faculty ||
       !formData.department ||
       !formData.designation
@@ -333,19 +428,28 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
       Toast.show({
         type: "error",
         text1: "Missing Required Fields",
-        text2: "Please fill out all fields in Account Details and Academic Position.",
+        text2: "Please fill out all required fields in Account Details and Academic Position.",
       });
-      return;
+      return false;
     }
 
-    // 2. Teacher ID validation (Long Integer - numeric digits only)
-    if (!/^\d+$/.test(trimmedTeacherId)) {
+    // 2. Teacher ID & Name validation
+    if (!/^\d{1,20}$/.test(trimmedTeacherId)) {
       Toast.show({
         type: "error",
         text1: "Invalid Teacher ID",
-        text2: "Teacher ID must be a numeric integer.",
+        text2: "Teacher ID must be a numeric integer (up to 20 digits).",
       });
-      return;
+      return false;
+    }
+
+    if (trimmedName.length < 2) {
+      Toast.show({
+        type: "error",
+        text1: "Invalid Name",
+        text2: "Full name must be at least 2 characters long.",
+      });
+      return false;
     }
 
     // 3. Email format validation
@@ -355,40 +459,56 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
         text1: "Invalid Email",
         text2: "Please enter a valid institutional email address (e.g., name@smuct.ac.bd).",
       });
-      return;
+      return false;
     }
 
-    // 4. Password complexity validation (Minimum 8 chars, 1 upper, 1 lower, 1 digit, 1 special char)
-    const passwordValidation = validatePasswordComplexity(trimmedPassword);
-    if (!passwordValidation.isValid) {
-      Toast.show({
-        type: "error",
-        text1: "Password Requirement",
-        text2:
-          passwordValidation.message ||
-          "Must be at least 8 characters with uppercase, lowercase, number, and special character.",
-      });
-      return;
+    // 4. Validate optional custom password if administrator entered one
+    if (trimmedPassword.length > 0) {
+      const passwordValidation = validatePasswordComplexity(trimmedPassword);
+      if (!passwordValidation.isValid) {
+        Toast.show({
+          type: "error",
+          text1: "Password Requirement",
+          text2:
+            passwordValidation.message ||
+            "Must be 8-128 characters with uppercase, lowercase, number, and special character.",
+        });
+        return false;
+      }
     }
 
-    // 5. Parse advisory batch if present
+    // 5. Advisory batch validation (positive integer 1..99999)
     let parsedBatch: number | undefined;
     const batchDigits = formData.advisoryBatch.replace(/\D/g, "");
     if (batchDigits) {
-      parsedBatch = parseInt(batchDigits, 10);
+      const candidate = parseInt(batchDigits, 10);
+      if (isNaN(candidate) || candidate < 1 || candidate > 99999) {
+        Toast.show({
+          type: "error",
+          text1: "Invalid Advisory Batch",
+          text2: "Advisory batch must be a positive number between 1 and 99999.",
+        });
+        return false;
+      }
+      parsedBatch = candidate;
     }
 
-    // Format LinkedIn URL
-    let formattedUrl = formData.linkedInUrl.trim();
-    if (formattedUrl && !/^https?:\/\//i.test(formattedUrl)) {
-      formattedUrl = `https://${formattedUrl}`;
+    // 6. Validate optional LinkedIn URL against http(s) safety checks
+    const normalizedLinkedIn = normalizeOptionalHttpUrl(formData.linkedInUrl);
+    if (normalizedLinkedIn.error) {
+      Toast.show({
+        type: "error",
+        text1: "Invalid LinkedIn URL",
+        text2: normalizedLinkedIn.error,
+      });
+      return false;
     }
 
     const payload = {
       teacherId: trimmedTeacherId,
       name: trimmedName,
-      email: trimmedEmail.toLowerCase(),
-      password: trimmedPassword,
+      email: trimmedEmail,
+      password: trimmedPassword.length > 0 ? trimmedPassword : undefined,
       faculty: formData.faculty.trim(),
       department: formData.department.trim(),
       designation: formData.designation.trim(),
@@ -409,43 +529,59 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
           : undefined,
       academicQualifications:
         formData.qualifications.length > 0
-          ? sortQualifications(
-              formData.qualifications,
-              (q) => q.degree || q.field || "",
-              (q) => q.passingYear || q.institution || "",
-            )
+          ? formData.qualifications.map((q) => ({
+              degree: q.degree,
+              field: q.field,
+              institution: q.institution,
+              passingYear: q.passingYear,
+            }))
           : undefined,
-      linkedInUrl: formattedUrl || undefined,
+      linkedInUrl: normalizedLinkedIn.value,
     };
 
     try {
+      submittingRef.current = true;
       setIsLoading(true);
-      await api.post("/teachers/register", payload);
+      const created = await registerTeacher(payload);
 
-      Toast.show({
-        type: "success",
-        text1: "Faculty Account Created!",
-        text2: `${trimmedName} registered successfully.`,
-      });
+      void Promise.allSettled([
+        queryClient.invalidateQueries({ queryKey: ["teachersDirectory"] }),
+        queryClient.invalidateQueries({ queryKey: ["adminUsers"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-dashboard-stats"] }),
+      ]);
 
-      // 1. Fully clear all form fields and section states upon successful creation
-      isPasswordCustomized.current = false;
-      setFormData({
-        teacherId: "",
-        name: "",
-        email: "",
-        password: "",
-        faculty: "",
-        department: "",
-        designation: "",
-        officeRoom: "",
-        dayOff: "",
-        consultationSlots: [],
-        advisoryBatch: "",
-        expertiseFields: [],
-        qualifications: [],
-        linkedInUrl: "",
-      });
+      clearNoticeTimer();
+
+      if (created?.welcomeEmailSent === false) {
+        const fallbackPassword =
+          created.temporaryPasswordFallback || trimmedPassword;
+        if (fallbackPassword) {
+          setManualCredentialsNotice({
+            name: trimmedName,
+            email: trimmedEmail,
+            temporaryPassword: fallbackPassword,
+          });
+          noticeTimerRef.current = setTimeout(() => {
+            setManualCredentialsNotice(null);
+            noticeTimerRef.current = null;
+          }, CREDENTIALS_NOTICE_TTL_MS);
+        }
+        Toast.show({
+          type: "info",
+          text1: "Account Created — Email Not Sent",
+          text2: "Use the banner at the top to copy and share the temporary password.",
+        });
+      } else {
+        setManualCredentialsNotice(null);
+        Toast.show({
+          type: "success",
+          text1: "Faculty Account Created!",
+          text2: `${trimmedName} registered and welcome email sent.`,
+        });
+      }
+
+      // Reset form cleanly and stay on screen for batch onboarding
+      setFormData(createInitialFormData());
       setShowPassword(false);
       setIsAvailabilityExpanded(false);
       setIsProfileExpanded(false);
@@ -453,20 +589,10 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
       setIsSlotModalOpen(false);
       setIsQualModalOpen(false);
       setIsExpertiseModalOpen(false);
-      setIsBatchModalOpen(false);
-
-      timerRef.current = setTimeout(() => {
-        router.back();
-      }, 1500);
-    } catch (error: any) {
-      // NOTE: Form inputs and expanded section states are strictly preserved on error
-      // so the administrator does NOT lose any data and can simply fix the error.
-      const status = error.response?.status;
-      const firstErrorSource = error.response?.data?.errorSources?.[0]?.message;
-      const backendMessage =
-        firstErrorSource ||
-        error.response?.data?.message ||
-        error.response?.data?.error;
+      return true;
+    } catch (error: unknown) {
+      // Preserve form inputs and expanded section states on error
+      const { status, message: backendMessage } = extractApiError(error);
 
       if (status === 409) {
         Toast.show({
@@ -483,18 +609,27 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
             backendMessage ||
             "You do not have administrative permission to create faculty accounts.",
         });
+      } else if (status === 429) {
+        Toast.show({
+          type: "error",
+          text1: "Too Many Requests",
+          text2:
+            backendMessage ||
+            "Please wait a moment before creating more faculty accounts.",
+        });
       } else {
         Toast.show({
           type: "error",
           text1: "Registration Failed",
-          text2:
-            backendMessage || error.message || "An unexpected error occurred.",
+          text2: backendMessage || "An unexpected error occurred.",
         });
       }
+      return false;
     } finally {
+      submittingRef.current = false;
       setIsLoading(false);
     }
-  }, [formData, router, isLoading]);
+  }, [clearNoticeTimer, formData, isLoading, isOffline, queryClient]);
 
   return {
     formData,
@@ -502,6 +637,7 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
     showPassword,
     setShowPassword,
     isLoading,
+    isOffline,
     activeSelector,
     setActiveSelector: openSelector,
     selectorModalVisible: activeSelector !== null,
@@ -509,7 +645,10 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
     selectorTitle,
     handleSelectOption,
     closeSelectorModal,
-    regeneratePassword,
+    copyPassword,
+    manualCredentialsNotice,
+    dismissManualCredentialsNotice,
+    copyManualCredentialsPassword,
 
     isAvailabilityExpanded,
     setIsAvailabilityExpanded,
@@ -531,7 +670,5 @@ export function useAddFacultyForm(): AddFacultyFormHookReturn {
     setIsQualModalOpen,
     isExpertiseModalOpen,
     setIsExpertiseModalOpen,
-    isBatchModalOpen,
-    setIsBatchModalOpen,
   };
 }

@@ -76,6 +76,48 @@ export interface UpdateTeacherProfileInput {
   personalWebsiteUrl?: string | null;
 }
 
+export interface RegisterTeacherInput {
+  teacherId: string;
+  name: string;
+  email: string;
+  password?: string;
+  faculty: string;
+  department: string;
+  designation: string;
+  officeRoom?: string;
+  dayOff?: string;
+  advisoryBatch?: number;
+  consultationSlots?: ConsultationSlot[];
+  expertiseFields?: string[];
+  academicQualifications?: AcademicQualificationItem[];
+  linkedInUrl?: string;
+  personalWebsiteUrl?: string;
+}
+
+export interface RegisterTeacherResult {
+  id: string;
+  teacherId: string;
+  name: string;
+  email: string;
+  role: string;
+  designation: string;
+  department: string;
+  faculty: string;
+  welcomeEmailSent: boolean;
+  temporaryPasswordFallback?: string;
+}
+
+export const registerTeacher = async (
+  payload: RegisterTeacherInput,
+): Promise<RegisterTeacherResult> => {
+  const response = await api.post("/teachers/register", payload);
+  const data = response.data?.data ?? response.data;
+  return {
+    ...(data ?? {}),
+    welcomeEmailSent: data?.welcomeEmailSent !== false,
+  } as RegisterTeacherResult;
+};
+
 export const getTeacherProfile = async (): Promise<TeacherProfileData | null> => {
   try {
     const response = await api.get("/teachers/profile");

@@ -1,5 +1,8 @@
+import { isSafeExternalHttpUrl } from "@/features/directory/directory-logic";
+import { MAX_PASSWORD_LENGTH } from "./constants";
+
 /**
- * Utility functions for input sanitization, formatting, and password generation
+ * Utility functions for input sanitization and validation
  * in the Admin Add Faculty module.
  */
 
@@ -34,46 +37,7 @@ export function isValidEmail(email: string): boolean {
 }
 
 /**
- * Generates temporary password following the requirement:
- * - Minimum 8 characters
- * - At least one uppercase letter
- * - At least one lowercase letter
- * - At least one digit
- * - At least one special character
- * - Formula: [Last 4 digits of ID] + "@" + [Last 3 characters of last name (formatted with TitleCase)]
- */
-export function generateDefaultPassword(teacherId: string, fullName: string): string {
-  const digits = teacherId.replace(/\D/g, "");
-  const cleanName = fullName.trim();
-
-  if (!digits && !cleanName) return "";
-
-  // Last 4 digits of ID (pad with 0 if fewer than 4 digits entered so far)
-  const last4Id = digits.length >= 4 ? digits.slice(-4) : digits.padStart(4, "0");
-
-  // Extract last name from full name
-  const words = cleanName.split(/\s+/).filter(Boolean);
-  const lastName = words.length > 0 ? words[words.length - 1] : "";
-  const lettersOnly = lastName.replace(/[^A-Za-z]/g, "");
-
-  let last3 = "";
-  if (lettersOnly.length >= 3) {
-    last3 = lettersOnly.slice(-3);
-  } else if (lettersOnly.length > 0) {
-    last3 = lettersOnly.padEnd(3, "a");
-  } else {
-    last3 = "Tch";
-  }
-
-  // Ensure 1 uppercase and 1+ lowercase in the 3 letters
-  const formattedLetters =
-    last3.charAt(0).toUpperCase() + last3.slice(1).toLowerCase();
-
-  return `${last4Id}@${formattedLetters}`;
-}
-
-/**
- * Validates that a password satisfies all complexity rules.
+ * Validates that an optional custom temporary password satisfies all complexity and length rules.
  */
 export function validatePasswordComplexity(password: string): {
   isValid: boolean;
@@ -83,6 +47,12 @@ export function validatePasswordComplexity(password: string): {
     return {
       isValid: false,
       message: "Password must be at least 8 characters long.",
+    };
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return {
+      isValid: false,
+      message: `Password must not exceed ${MAX_PASSWORD_LENGTH} characters.`,
     };
   }
   if (!/[A-Z]/.test(password)) {
@@ -111,6 +81,36 @@ export function validatePasswordComplexity(password: string): {
     };
   }
   return { isValid: true };
+}
+
+/**
+ * Validates and normalizes an optional external HTTP(S) URL.
+ */
+export function normalizeOptionalHttpUrl(rawUrl: string): {
+  value?: string;
+  error?: string;
+} {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { value: undefined };
+  }
+  const safeUrl = isSafeExternalHttpUrl(trimmed);
+  if (!safeUrl) {
+    return {
+      error:
+        "Please enter a valid http(s) URL (e.g. https://linkedin.com/in/username).",
+    };
+  }
+  return { value: safeUrl };
+}
+
+/**
+ * Checks whether consultation slot end time is strictly after start time (same-day clock).
+ */
+export function isEndTimeAfterStartTime(start: Date, end: Date): boolean {
+  const startMinutes = start.getHours() * 60 + start.getMinutes();
+  const endMinutes = end.getHours() * 60 + end.getMinutes();
+  return endMinutes > startMinutes;
 }
 
 /**

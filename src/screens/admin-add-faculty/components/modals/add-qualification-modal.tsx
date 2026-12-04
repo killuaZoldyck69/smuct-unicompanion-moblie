@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -6,12 +6,12 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  StatusBar,
-  KeyboardAvoidingView,
-  Platform,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { FACULTY_COLORS, fontFamily, titleFontFamily } from "../../constants";
 import { Qualification } from "../../types";
 
@@ -28,8 +28,17 @@ export const AddQualificationModal = React.memo(
     onClose,
   }: AddQualificationModalProps) {
     const insets = useSafeAreaInsets();
+    useModalStatusBar(visible, "light-content", "dark-content");
+
     const [field, setField] = useState("");
     const [institution, setInstitution] = useState("");
+
+    useEffect(() => {
+      if (!visible) {
+        setField("");
+        setInstitution("");
+      }
+    }, [visible]);
 
     const handleSave = () => {
       if (!field.trim() || !institution.trim()) {
@@ -52,12 +61,9 @@ export const AddQualificationModal = React.memo(
         onRequestClose={onClose}
         statusBarTranslucent={true}
       >
-        <StatusBar
-          barStyle="dark-content"
-          backgroundColor="transparent"
-          translucent={true}
-        />
+        {visible && <ExpoStatusBar style="light" />}
         <View
+          accessibilityViewIsModal={true}
           style={[
             styles.overlay,
             {
@@ -74,8 +80,7 @@ export const AddQualificationModal = React.memo(
             accessible={false}
           />
 
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+          <ModalKeyboardAvoidingView
             style={styles.keyboardContainer}
             pointerEvents="box-none"
           >
@@ -85,6 +90,7 @@ export const AddQualificationModal = React.memo(
                 <TouchableOpacity
                   onPress={onClose}
                   style={styles.closeBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel="Close qualification modal"
@@ -105,6 +111,7 @@ export const AddQualificationModal = React.memo(
                   placeholderTextColor={FACULTY_COLORS.textMuted}
                   value={field}
                   onChangeText={setField}
+                  maxLength={150}
                   multiline={false}
                   numberOfLines={1}
                 />
@@ -118,6 +125,7 @@ export const AddQualificationModal = React.memo(
                   placeholderTextColor={FACULTY_COLORS.textMuted}
                   value={institution}
                   onChangeText={setInstitution}
+                  maxLength={200}
                   multiline={false}
                   numberOfLines={1}
                 />
@@ -149,7 +157,7 @@ export const AddQualificationModal = React.memo(
                 </TouchableOpacity>
               </View>
             </View>
-          </KeyboardAvoidingView>
+          </ModalKeyboardAvoidingView>
         </View>
       </Modal>
     );

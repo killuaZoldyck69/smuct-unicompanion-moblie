@@ -1,7 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import Toast from "react-native-toast-message";
 import { FACULTY_COLORS, fontFamily, titleFontFamily } from "../constants";
 import { AddFacultyFormData, SelectorType } from "../types";
 
@@ -16,14 +15,6 @@ export const AcademicPositionSection = React.memo(
     setActiveSelector,
   }: AcademicPositionSectionProps) {
     const handleDepartmentPress = () => {
-      if (!formData.faculty) {
-        Toast.show({
-          type: "info",
-          text1: "Faculty Required",
-          text2: "Please select a faculty first to choose its department.",
-        });
-        return;
-      }
       setActiveSelector("department");
     };
 
@@ -43,7 +34,9 @@ export const AcademicPositionSection = React.memo(
           </View>
 
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>REQUIRED</Text>
+            <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>
+              REQUIRED
+            </Text>
           </View>
         </View>
 
@@ -226,7 +219,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontFamily,
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "700",
     color: FACULTY_COLORS.academicBadgeText,
     letterSpacing: 0.4,

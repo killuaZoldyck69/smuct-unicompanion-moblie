@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -6,18 +6,24 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  StatusBar,
-  KeyboardAvoidingView,
   Platform,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import DateTimePicker, {
   DateTimePickerChangeEvent,
 } from "@react-native-community/datetimepicker";
-import { FACULTY_COLORS, fontFamily, titleFontFamily } from "../../constants";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import {
+  DAYS_OF_WEEK,
+  FACULTY_COLORS,
+  fontFamily,
+  titleFontFamily,
+} from "../../constants";
 import { ConsultationSlot } from "../../types";
-import { formatTimeAmPm } from "../../utils";
+import { formatTimeAmPm, isEndTimeAfterStartTime } from "../../utils";
 
 interface AddSlotModalProps {
   visible: boolean;
@@ -25,16 +31,12 @@ interface AddSlotModalProps {
   onClose: () => void;
 }
 
-// 7 individual days of the week (no dual day selectors)
-const COMMON_DAYS = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
+function getInitialSlotDates() {
+  const start = new Date();
+  start.setHours(10, 0, 0, 0);
+  const end = new Date(start.getTime() + 60 * 60 * 1000);
+  return { startDate: start, endDate: end };
+}
 
 export const AddSlotModal = React.memo(function AddSlotModal({
   visible,
@@ -42,29 +44,30 @@ export const AddSlotModal = React.memo(function AddSlotModal({
   onClose,
 }: AddSlotModalProps) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(visible, "light-content", "dark-content");
+
   const [day, setDay] = useState("");
-
-  // Default times: 10:00 AM start, 11:00 AM end
-  const getInitialTimes = () => {
-    const start = new Date();
-    start.setHours(10, 0, 0, 0);
-    const end = new Date(start.getTime() + 60 * 60 * 1000); // +1 hour
-    return {
-      startDate: start,
-      endDate: end,
-      startTimeStr: formatTimeAmPm(start),
-      endTimeStr: formatTimeAmPm(end),
-    };
-  };
-
-  const initial = getInitialTimes();
-  const [startDate, setStartDate] = useState<Date>(initial.startDate);
-  const [endDate, setEndDate] = useState<Date>(initial.endDate);
-  const [startTime, setStartTime] = useState<string>(initial.startTimeStr);
-  const [endTime, setEndTime] = useState<string>(initial.endTimeStr);
+  const [startDate, setStartDate] = useState<Date>(() => getInitialSlotDates().startDate);
+  const [endDate, setEndDate] = useState<Date>(() => getInitialSlotDates().endDate);
 
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [showEndPicker, setShowEndPicker] = useState(false);
+  const [timeError, setTimeError] = useState<string | null>(null);
+
+  const startTime = formatTimeAmPm(startDate);
+  const endTime = formatTimeAmPm(endDate);
+
+  useEffect(() => {
+    if (!visible) {
+      const defaults = getInitialSlotDates();
+      setDay("");
+      setStartDate(defaults.startDate);
+      setEndDate(defaults.endDate);
+      setShowStartPicker(false);
+      setShowEndPicker(false);
+      setTimeError(null);
+    }
+  }, [visible]);
 
   // When start time changes, update start time and auto-fill end time to +1 hour
   const handleStartTimeChange = (
@@ -74,12 +77,15 @@ export const AddSlotModal = React.memo(function AddSlotModal({
     setShowStartPicker(false);
     if (selectedDate) {
       setStartDate(selectedDate);
-      setStartTime(formatTimeAmPm(selectedDate));
 
-      // Auto-fill end time exactly 1 hour from start time
+      // Auto-fill end time exactly 1 hour from start time (clamped within same day if needed)
       const autoEnd = new Date(selectedDate.getTime() + 60 * 60 * 1000);
       setEndDate(autoEnd);
-      setEndTime(formatTimeAmPm(autoEnd));
+      setTimeError(
+        isEndTimeAfterStartTime(selectedDate, autoEnd)
+          ? null
+          : "End time must be after start time.",
+      );
     }
   };
 
@@ -91,7 +97,11 @@ export const AddSlotModal = React.memo(function AddSlotModal({
     setShowEndPicker(false);
     if (selectedDate) {
       setEndDate(selectedDate);
-      setEndTime(formatTimeAmPm(selectedDate));
+      setTimeError(
+        isEndTimeAfterStartTime(startDate, selectedDate)
+          ? null
+          : "End time must be after start time.",
+      );
     }
   };
 
@@ -99,6 +109,11 @@ export const AddSlotModal = React.memo(function AddSlotModal({
     if (!day.trim() || !startTime.trim() || !endTime.trim()) {
       return;
     }
+    if (!isEndTimeAfterStartTime(startDate, endDate)) {
+      setTimeError("End time must be after start time.");
+      return;
+    }
+    setTimeError(null);
     onAdd({
       day: day.trim(),
       startTime: startTime.trim(),
@@ -116,12 +131,9 @@ export const AddSlotModal = React.memo(function AddSlotModal({
       onRequestClose={onClose}
       statusBarTranslucent={true}
     >
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      {visible && <ExpoStatusBar style="light" />}
       <View
+        accessibilityViewIsModal={true}
         style={[
           styles.overlay,
           {
@@ -138,8 +150,7 @@ export const AddSlotModal = React.memo(function AddSlotModal({
           accessible={false}
         />
 
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <ModalKeyboardAvoidingView
           style={styles.keyboardContainer}
           pointerEvents="box-none"
         >
@@ -150,6 +161,7 @@ export const AddSlotModal = React.memo(function AddSlotModal({
               <TouchableOpacity
                 onPress={onClose}
                 style={styles.closeBtn}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Close consultation hours modal"
@@ -171,6 +183,7 @@ export const AddSlotModal = React.memo(function AddSlotModal({
                 placeholderTextColor={FACULTY_COLORS.textMuted}
                 value={day}
                 onChangeText={setDay}
+                maxLength={30}
                 accessible={true}
                 accessibilityLabel="Consultation day input"
               />
@@ -180,7 +193,7 @@ export const AddSlotModal = React.memo(function AddSlotModal({
             <View style={styles.tagsContainer}>
               <Text style={styles.subLabel}>Quick Select Day:</Text>
               <View style={styles.chipsRow}>
-                {COMMON_DAYS.map((tag) => {
+                {DAYS_OF_WEEK.map((tag) => {
                   const isSelected = day === tag;
                   return (
                     <TouchableOpacity
@@ -190,6 +203,7 @@ export const AddSlotModal = React.memo(function AddSlotModal({
                         isSelected && styles.dayChipSelected,
                       ]}
                       onPress={() => setDay(tag)}
+                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                       activeOpacity={0.7}
                       accessible={true}
                       accessibilityRole="button"
@@ -267,6 +281,10 @@ export const AddSlotModal = React.memo(function AddSlotModal({
               </View>
             </View>
 
+            {timeError && (
+              <Text style={styles.timeErrorText}>{timeError}</Text>
+            )}
+
             {/* Modal Actions */}
             <View style={styles.footer}>
               <TouchableOpacity
@@ -281,11 +299,11 @@ export const AddSlotModal = React.memo(function AddSlotModal({
               <TouchableOpacity
                 style={[
                   styles.saveBtn,
-                  (!day.trim() || !startTime.trim() || !endTime.trim()) &&
+                  (!day.trim() || !startTime.trim() || !endTime.trim() || Boolean(timeError)) &&
                     styles.saveBtnDisabled,
                 ]}
                 onPress={handleSave}
-                disabled={!day.trim() || !startTime.trim() || !endTime.trim()}
+                disabled={!day.trim() || !startTime.trim() || !endTime.trim() || Boolean(timeError)}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Add consultation slot"
@@ -294,7 +312,7 @@ export const AddSlotModal = React.memo(function AddSlotModal({
               </TouchableOpacity>
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
 
         {/* DateTimePicker instances for Android & iOS */}
         {showStartPicker && (
@@ -465,6 +483,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: FACULTY_COLORS.textPrimary,
+  },
+  timeErrorText: {
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: FACULTY_COLORS.danger,
+    marginBottom: 10,
   },
   footer: {
     flexDirection: "row",

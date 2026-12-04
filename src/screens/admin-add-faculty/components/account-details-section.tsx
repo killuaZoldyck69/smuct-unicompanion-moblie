@@ -7,7 +7,12 @@ import {
   StyleSheet,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { FACULTY_COLORS, fontFamily, titleFontFamily } from "../constants";
+import {
+  FACULTY_COLORS,
+  MAX_PASSWORD_LENGTH,
+  fontFamily,
+  titleFontFamily,
+} from "../constants";
 import { AddFacultyFormData } from "../types";
 
 interface AccountDetailsSectionProps {
@@ -18,7 +23,7 @@ interface AccountDetailsSectionProps {
   ) => void;
   showPassword: boolean;
   setShowPassword: (show: boolean | ((prev: boolean) => boolean)) => void;
-  onRegeneratePassword?: () => void;
+  onCopyPassword?: () => void;
 }
 
 export const AccountDetailsSection = React.memo(function AccountDetailsSection({
@@ -26,7 +31,7 @@ export const AccountDetailsSection = React.memo(function AccountDetailsSection({
   updateField,
   showPassword,
   setShowPassword,
-  onRegeneratePassword,
+  onCopyPassword,
 }: AccountDetailsSectionProps) {
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
@@ -46,7 +51,9 @@ export const AccountDetailsSection = React.memo(function AccountDetailsSection({
         </View>
 
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>REQUIRED</Text>
+          <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>
+            REQUIRED
+          </Text>
         </View>
       </View>
 
@@ -119,6 +126,7 @@ export const AccountDetailsSection = React.memo(function AccountDetailsSection({
             onBlur={() => setFocusedField(null)}
             autoCapitalize="words"
             autoCorrect={false}
+            maxLength={100}
             accessible={true}
             accessibilityLabel="Full name"
           />
@@ -157,34 +165,55 @@ export const AccountDetailsSection = React.memo(function AccountDetailsSection({
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
+            maxLength={150}
             accessible={true}
             accessibilityLabel="Institutional email"
           />
         </View>
       </View>
 
-      {/* Field: Temporary Password with Auto-fill */}
+      {/* Field: Optional Temporary Password */}
       <View style={styles.fieldContainer}>
         <View style={styles.labelRowWithAction}>
-          <Text style={styles.fieldLabel}>
-            Temporary password <Text style={styles.requiredAsterisk}>*</Text>
+          <Text style={[styles.fieldLabel, styles.labelInline]}>
+            Temporary password (Optional)
           </Text>
-          {onRegeneratePassword && (
+          {formData.password.length > 0 && onCopyPassword ? (
             <TouchableOpacity
-              onPress={onRegeneratePassword}
+              onPress={onCopyPassword}
               style={styles.autoFillBadge}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
               activeOpacity={0.7}
               accessible={true}
               accessibilityRole="button"
-              accessibilityLabel="Auto-generate password"
+              accessibilityLabel="Copy temporary password"
             >
               <Feather
-                name="refresh-cw"
-                size={11}
+                name="copy"
+                size={12}
                 color={FACULTY_COLORS.accountBadgeText}
               />
-              <Text style={styles.autoFillBadgeText}>Auto-Generate</Text>
+              <Text
+                maxFontSizeMultiplier={1.2}
+                style={styles.autoFillBadgeText}
+              >
+                Copy
+              </Text>
             </TouchableOpacity>
+          ) : (
+            <View style={styles.autoFillBadge}>
+              <Feather
+                name="shield"
+                size={12}
+                color={FACULTY_COLORS.accountBadgeText}
+              />
+              <Text
+                maxFontSizeMultiplier={1.2}
+                style={styles.autoFillBadgeText}
+              >
+                Auto on server
+              </Text>
+            </View>
           )}
         </View>
         <View
@@ -205,7 +234,7 @@ export const AccountDetailsSection = React.memo(function AccountDetailsSection({
           />
           <TextInput
             style={styles.input}
-            placeholder="e.g. 0123@Doe"
+            placeholder="Leave blank to auto-generate securely"
             placeholderTextColor={FACULTY_COLORS.textMuted}
             value={formData.password}
             onChangeText={(text) => updateField("password", text)}
@@ -213,8 +242,9 @@ export const AccountDetailsSection = React.memo(function AccountDetailsSection({
             onBlur={() => setFocusedField(null)}
             secureTextEntry={!showPassword}
             autoCapitalize="none"
+            maxLength={MAX_PASSWORD_LENGTH}
             accessible={true}
-            accessibilityLabel="Temporary password"
+            accessibilityLabel="Temporary password optional"
           />
           <TouchableOpacity
             onPress={() => setShowPassword((prev) => !prev)}
@@ -244,8 +274,9 @@ export const AccountDetailsSection = React.memo(function AccountDetailsSection({
           style={styles.infoIcon}
         />
         <Text style={styles.infoText}>
-          Auto-fills with: Last 4 digits of ID + @ + last 3 characters of last
-          name (e.g. 0123@Doe). Can be changed anytime.
+          Leave blank to securely generate a random 12-character temporary
+          password on the server and email it to the teacher (or enter a custom
+          8+ character password above).
         </Text>
       </View>
     </View>
@@ -299,7 +330,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontFamily,
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "700",
     color: FACULTY_COLORS.accountBadgeText,
     letterSpacing: 0.4,
@@ -309,25 +340,30 @@ const styles = StyleSheet.create({
   },
   labelRowWithAction: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
     marginBottom: 8,
+  },
+  labelInline: {
+    marginBottom: 0,
   },
   autoFillBadge: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: FACULTY_COLORS.accountBadgeBg,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    gap: 5,
   },
   autoFillBadgeText: {
     fontFamily,
-    fontSize: 8,
+    fontSize: 11,
     fontWeight: "700",
     color: FACULTY_COLORS.accountBadgeText,
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   fieldLabel: {
     fontFamily,

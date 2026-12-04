@@ -1,82 +1,88 @@
+import { colors } from "@/theme/colors";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
 export { fontFamily, titleFontFamily };
 
+export const MAX_CONSULTATION_SLOTS = 50;
+export const MAX_EXPERTISE_FIELDS = 50;
+export const MAX_QUALIFICATIONS = 20;
+export const MAX_PASSWORD_LENGTH = 128;
+
 export const FACULTY_COLORS = {
-  background: "#F8F9FA",
-  textPrimary: "#0F172A",
-  textSecondary: "#64748B",
-  textMuted: "#94A3B8",
-  danger: "#EF4444",
+  background: colors.background,
+  textPrimary: colors.navyInk,
+  textSecondary: colors.slate500,
+  textMuted: colors.slate400,
+  danger: colors.semantic.red.solid,
 
   // Top banner
-  bannerBg: "#ECFDF5",
-  bannerBorder: "#A7F3D0",
+  bannerBg: colors.semantic.emerald.tint,
+  bannerBorder: colors.semantic.emerald.mintBorderStrong,
   bannerIconBg: "#00875A",
 
   // Account details
-  accountCardBg: "#FFFFFF",
-  accountCardBorder: "#F1F5F9",
-  accountBadgeBg: "#E0F2FE",
-  accountBadgeText: "#0284C7",
-  accountIconBg: "#E0F2FE",
-  accountIconColor: "#0284C7",
-  inputBg: "#F8FAFC",
-  inputBorder: "#E2E8F0",
-  inputFocusBorder: "#0284C7",
-  infoIcon: "#0D9488",
+  accountCardBg: colors.white,
+  accountCardBorder: colors.slate100,
+  accountBadgeBg: colors.semantic.sky.soft,
+  accountBadgeText: colors.semantic.sky.accent,
+  accountIconBg: colors.semantic.sky.soft,
+  accountIconColor: colors.semantic.sky.accent,
+  inputBg: colors.slate50,
+  inputBorder: colors.slate200,
+  inputFocusBorder: colors.semantic.sky.accent,
+  infoIcon: colors.semantic.teal.solid,
 
   // Academic position
-  academicCardBg: "#FFFDF7",
-  academicCardBorder: "#FDE68A",
-  academicBadgeBg: "#FEF3C7",
-  academicBadgeText: "#B45309",
-  academicIconBg: "#FEF3C7",
-  academicIconColor: "#D97706",
-  academicFieldBg: "#FFFFFF",
-  academicFieldBorder: "#FDE68A",
-  academicHelperText: "#B45309",
+  academicCardBg: colors.semantic.amber.paleSurface,
+  academicCardBorder: colors.semantic.amber.border,
+  academicBadgeBg: colors.semantic.amber.soft,
+  academicBadgeText: colors.semantic.amber.deep,
+  academicIconBg: colors.semantic.amber.soft,
+  academicIconColor: colors.semantic.amber.accent,
+  academicFieldBg: colors.white,
+  academicFieldBorder: colors.semantic.amber.border,
+  academicHelperText: colors.semantic.amber.deep,
 
   // Office & availability
-  officeCardBg: "#F0FDF8",
-  officeCardBorder: "#A7F3D0",
-  officeBadgeBg: "#D1FAE5",
-  officeBadgeText: "#059669",
-  officeIconBg: "#D1FAE5",
-  officeIconColor: "#059669",
-  officeBoxBg: "#FFFFFF",
-  officeBoxBorder: "#D1FAE5",
-  slotChipBg: "#ECFDF5",
+  officeCardBg: colors.semantic.emerald.softSurface,
+  officeCardBorder: colors.semantic.emerald.mintBorderStrong,
+  officeBadgeBg: colors.semantic.emerald.border,
+  officeBadgeText: colors.semantic.emerald.accent,
+  officeIconBg: colors.semantic.emerald.border,
+  officeIconColor: colors.semantic.emerald.accent,
+  officeBoxBg: colors.white,
+  officeBoxBorder: colors.semantic.emerald.border,
+  slotChipBg: colors.semantic.emerald.tint,
   slotChipBorder: "#86EFAC",
-  slotChipText: "#047857",
-  slotDot: "#10B981",
-  batchPillBg: "#CCFBF1",
-  batchPillText: "#0F766E",
+  slotChipText: colors.semantic.emerald.darker,
+  slotDot: colors.semantic.emerald.solid,
+  batchPillBg: colors.semantic.teal.soft,
+  batchPillText: colors.semantic.teal.deep,
 
   // Academic profile
-  profileCardBg: "#FAF5FF",
-  profileCardBorder: "#E9D5FF",
-  profileBadgeBg: "#F3E8FF",
-  profileBadgeText: "#7C3AED",
-  profileIconBg: "#F3E8FF",
-  profileIconColor: "#7C3AED",
-  tagBg: "#FFFFFF",
-  tagBorder: "#DDD6FE",
+  profileCardBg: colors.semantic.violet.softTint,
+  profileCardBorder: colors.semantic.violet.halo,
+  profileBadgeBg: colors.semantic.violet.soft,
+  profileBadgeText: colors.semantic.violet.accent,
+  profileIconBg: colors.semantic.violet.soft,
+  profileIconColor: colors.semantic.violet.accent,
+  tagBg: colors.white,
+  tagBorder: colors.semantic.violet.border,
   tagText: "#4C1D95",
-  addTagBg: "#F5F3FF",
+  addTagBg: colors.semantic.violet.tint,
   addTagBorder: "#C4B5FD",
-  addTagText: "#7C3AED",
-  qualCardBg: "#FFFFFF",
-  qualCardBorder: "#DDD6FE",
-  qualBadgeBg: "#F3E8FF",
-  qualBadgeText: "#7C3AED",
-  linkFieldBg: "#FFFFFF",
-  linkFieldBorder: "#DDD6FE",
-  linkIconColor: "#A855F7",
+  addTagText: colors.semantic.violet.accent,
+  qualCardBg: colors.white,
+  qualCardBorder: colors.semantic.violet.border,
+  qualBadgeBg: colors.semantic.violet.soft,
+  qualBadgeText: colors.semantic.violet.accent,
+  linkFieldBg: colors.white,
+  linkFieldBorder: colors.semantic.violet.border,
+  linkIconColor: colors.auth.accentPurple,
 
   // Submit button
   submitBtn: "#00875A",
-  submitBtnText: "#FFFFFF",
+  submitBtnText: colors.white,
 };
 
 export const DESIGNATIONS = [
@@ -89,16 +95,6 @@ export const DESIGNATIONS = [
 ];
 
 export const DAYS_OF_WEEK = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
-
-export const COMMON_DAY_OFF_OPTIONS = [
   "Sunday",
   "Monday",
   "Tuesday",

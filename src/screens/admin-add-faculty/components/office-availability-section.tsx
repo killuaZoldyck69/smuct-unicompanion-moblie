@@ -21,7 +21,6 @@ interface OfficeAvailabilitySectionProps {
   setIsExpanded: (expanded: boolean | ((prev: boolean) => boolean)) => void;
   onOpenSlotModal: () => void;
   onRemoveSlot: (id: string) => void;
-  onOpenBatchModal?: () => void;
   onFocusBatch?: () => void;
   onBlurBatch?: () => void;
 }
@@ -62,7 +61,9 @@ export const OfficeAvailabilitySection = React.memo(
 
           <View style={styles.headerRight}>
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>OPTIONAL</Text>
+              <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>
+                OPTIONAL
+              </Text>
             </View>
             <Feather
               name={isExpanded ? "chevron-up" : "chevron-down"}
@@ -88,7 +89,7 @@ export const OfficeAvailabilitySection = React.memo(
                     updateField("officeRoom", text.replace(/\D/g, ""))
                   }
                   keyboardType="numeric"
-                  maxLength={10}
+                  maxLength={20}
                   accessible={true}
                   accessibilityLabel="Office room number"
                 />
@@ -122,6 +123,7 @@ export const OfficeAvailabilitySection = React.memo(
                 <TouchableOpacity
                   onPress={onOpenSlotModal}
                   style={styles.addSlotBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel="Add consultation slot"
@@ -131,7 +133,12 @@ export const OfficeAvailabilitySection = React.memo(
                     size={14}
                     color={FACULTY_COLORS.officeIconColor}
                   />
-                  <Text style={styles.addSlotBtnText}>Add</Text>
+                  <Text
+                    maxFontSizeMultiplier={1.2}
+                    style={styles.addSlotBtnText}
+                  >
+                    Add
+                  </Text>
                 </TouchableOpacity>
               </View>
 
@@ -187,7 +194,7 @@ export const OfficeAvailabilitySection = React.memo(
                     updateField("advisoryBatch", text.replace(/\D/g, ""))
                   }
                   keyboardType="numeric"
-                  maxLength={10}
+                  maxLength={5}
                   onFocus={onFocusBatch}
                   onBlur={onBlurBatch}
                   accessible={true}
@@ -248,7 +255,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontFamily,
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "700",
     color: FACULTY_COLORS.officeBadgeText,
     letterSpacing: 0.4,
@@ -317,13 +324,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     backgroundColor: FACULTY_COLORS.slotChipBg,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 8,
   },
   addSlotBtnText: {
     fontFamily,
-    fontSize: 8,
+    fontSize: 11,
     fontWeight: "700",
     color: FACULTY_COLORS.officeIconColor,
   },
