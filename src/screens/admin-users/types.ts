@@ -12,21 +12,31 @@ export interface StudentProfile {
   batch?: string | number | null;
   currentSemester?: string | number | null;
   section?: string | null;
+  currentTerm?: string | null;
   isCR?: boolean | null;
+  skills?: string[] | null;
   linkedInUrl?: string | null;
   personalWebsiteUrl?: string | null;
 }
 
 export interface AcademicQualification {
-  degree: string;
-  institution: string;
-  year?: string | number;
-  honors?: string;
+  id?: string;
+  degree?: string;
+  field?: string | null;
+  institution?: string | null;
+  institute?: string | null;
+  passingYear?: string | number | null;
+  year?: string | number | null;
+  honors?: string | null;
 }
 
 export interface ConsultationSlot {
-  days: string;
-  time: string;
+  id?: string;
+  day?: string;
+  days?: string;
+  startTime?: string;
+  endTime?: string;
+  time?: string;
 }
 
 export interface TeacherProfile {
@@ -39,8 +49,8 @@ export interface TeacherProfile {
   dayOff?: string | null;
   advisoryBatch?: string | number | null;
   expertiseFields?: string | string[] | null;
-  consultationSlots?: ConsultationSlot[] | any | null;
-  academicQualifications?: AcademicQualification[] | any | null;
+  consultationSlots?: ConsultationSlot[] | null;
+  academicQualifications?: Array<AcademicQualification | string> | Record<string, string> | null;
   linkedInUrl?: string | null;
   personalWebsiteUrl?: string | null;
 }
@@ -69,7 +79,12 @@ export interface UpdateAdminTeacherProfilePayload {
   officeRoom?: string | null;
   dayOff?: string | null;
   advisoryBatch?: number | null;
-  academicQualifications?: any;
+  academicQualifications?: Array<{
+    degree?: string;
+    field?: string | null;
+    institution?: string | null;
+    passingYear?: string | number | null;
+  }> | null;
   expertiseFields?: string[];
   linkedInUrl?: string | null;
   personalWebsiteUrl?: string | null;

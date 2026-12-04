@@ -28,6 +28,14 @@ export const ContactPersonalCard = React.memo(
     const handleCall = useCallback(() => {
       if (!phoneNumber) return;
       const cleanNumber = phoneNumber.replace(/[^0-9+]/g, "");
+      if (!cleanNumber) {
+        Toast.show({
+          type: "error",
+          text1: "Invalid phone number",
+          text2: "This phone number cannot be dialed.",
+        });
+        return;
+      }
       Linking.openURL(`tel:${cleanNumber}`).catch(() => {
         Toast.show({
           type: "error",
@@ -39,12 +47,20 @@ export const ContactPersonalCard = React.memo(
 
     const handleCopy = useCallback(async () => {
       if (!phoneNumber) return;
-      await Clipboard.setStringAsync(phoneNumber);
-      Toast.show({
-        type: "success",
-        text1: "Phone number copied",
-        text2: phoneNumber,
-      });
+      try {
+        await Clipboard.setStringAsync(phoneNumber);
+        Toast.show({
+          type: "success",
+          text1: "Phone number copied",
+          text2: phoneNumber,
+        });
+      } catch {
+        Toast.show({
+          type: "error",
+          text1: "Copy failed",
+          text2: "Could not copy phone number to clipboard.",
+        });
+      }
     }, [phoneNumber]);
 
     const linkedInTarget = linkedInUrl?.trim() || "";
@@ -102,6 +118,7 @@ export const ContactPersonalCard = React.memo(
                 style={styles.phoneActionBtnCall}
                 onPress={handleCall}
                 activeOpacity={0.8}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Call phone number"
@@ -252,7 +269,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10,
     fontWeight: "700",
-    color: "#94A3B8",
+    color: "#64748B",
     letterSpacing: 0.5,
   },
   phoneValue: {
@@ -266,18 +283,18 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12.5,
     fontWeight: "600",
-    color: "#94A3B8",
+    color: "#64748B",
   },
   phoneActionsRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 12,
     flexShrink: 0,
   },
   phoneActionBtnCopy: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     backgroundColor: "#DCFCE7",
     alignItems: "center",
     justifyContent: "center",
@@ -287,12 +304,13 @@ const styles = StyleSheet.create({
   phoneActionBtnCall: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#16A34A",
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 7,
-    gap: 3.5,
-    shadowColor: "#16A34A",
+    backgroundColor: "#047857",
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    gap: 4,
+    shadowColor: "#047857",
     shadowOffset: { width: 0, height: 1.5 },
     shadowOpacity: 0.18,
     shadowRadius: 2.5,

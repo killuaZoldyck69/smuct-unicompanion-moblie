@@ -1,25 +1,28 @@
 import React, { useCallback } from "react";
 import {
-  View,
-  Text,
-  FlatList,
   ActivityIndicator,
-  TouchableOpacity,
-  StatusBar,
-  StyleSheet,
+  FlatList,
   Platform,
+  RefreshControl,
+  StyleSheet,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
-import { Feather } from "@expo/vector-icons";
+import { Redirect } from "expo-router";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 
-import { THEME, fontFamily, titleFontFamily } from "./constants";
-import { AdminUser } from "./types";
+import { THEME } from "./constants";
+import { AdminUser, RoleStatusTag, TabType } from "./types";
 import { useAdminUsers } from "./hooks/use-admin-users";
 import { AmbientBackground } from "./components/AmbientBackground";
 import { DirectoryHeader } from "./components/DirectoryHeader";
 import { DirectoryTabs } from "./components/DirectoryTabs";
 import { ActiveFiltersBar } from "./components/ActiveFiltersBar";
+import {
+  DirectoryEmptyOrErrorState,
+  DirectoryListFooter,
+  DirectoryStatusBanners,
+} from "./components/DirectoryStatusViews";
 import { UserCard } from "./components/UserCard";
 import { UserDirectorySkeleton } from "./components/UserDirectorySkeleton";
 import { FilterModal } from "./components/FilterModal";
@@ -29,7 +32,9 @@ export function AdminUsersScreen() {
   const insets = useSafeAreaInsets();
   const {
     isPending,
+    isAuthenticated,
     role,
+    isOffline,
     activeTab,
     setActiveTab,
     searchQuery,
@@ -45,7 +50,9 @@ export function AdminUsersScreen() {
     setSelectedUser,
     users,
     isLoading,
+    isError,
     isFetchingNextPage,
+    isFetchNextPageError,
     hasNextPage,
     fetchNextPage,
     refetch,
@@ -55,6 +62,7 @@ export function AdminUsersScreen() {
     handleUpdateTeacherPosition,
     handleUpdateTeacherProfile,
     handleUpdateStudentProfile,
+    clearActiveFilters,
     resetFilters,
     isStudentTab,
     primaryThemeColor,
@@ -65,157 +73,181 @@ export function AdminUsersScreen() {
     isRestrictingUser,
   } = useAdminUsers();
 
-  // Edge-to-edge transparent status bar on screen focus
-  useFocusEffect(
-    useCallback(() => {
-      StatusBar.setBarStyle("dark-content", true);
-      if (Platform.OS === "android") {
-        StatusBar.setBackgroundColor("transparent", true);
-        StatusBar.setTranslucent(true);
-      }
-    }, []),
+  const handleClearSearch = useCallback(() => setSearchQuery(""), [setSearchQuery]);
+  const handleOpenFilterModal = useCallback(
+    () => setIsFilterModalOpen(true),
+    [setIsFilterModalOpen],
   );
+  const handleCloseFilterModal = useCallback(
+    () => setIsFilterModalOpen(false),
+    [setIsFilterModalOpen],
+  );
+  const handleTabChange = useCallback(
+    (tab: TabType) => {
+      setActiveTab(tab);
+      setSelectedDepartment(null);
+      setFilterRoleTag("ALL");
+    },
+    [setActiveTab, setSelectedDepartment, setFilterRoleTag],
+  );
+  const handleClearDepartment = useCallback(
+    () => setSelectedDepartment(null),
+    [setSelectedDepartment],
+  );
+  const handleClearRoleTag = useCallback(
+    () => setFilterRoleTag("ALL"),
+    [setFilterRoleTag],
+  );
+  const handleApplyFilters = useCallback(
+    (department: string | null, roleTag: RoleStatusTag) => {
+      setSelectedDepartment(department);
+      setFilterRoleTag(roleTag);
+      setIsFilterModalOpen(false);
+    },
+    [setSelectedDepartment, setFilterRoleTag, setIsFilterModalOpen],
+  );
+  const handleCloseProfileModal = useCallback(
+    () => setSelectedUser(null),
+    [setSelectedUser],
+  );
+  const handleRefetch = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+  const handleFetchNextPage = useCallback(() => {
+    void fetchNextPage();
+  }, [fetchNextPage]);
 
-  // Memoized User Card item renderer
+  const keyExtractor = useCallback((item: AdminUser) => item.id, []);
   const renderUserCard = useCallback(
     ({ item, index }: { item: AdminUser; index: number }) => (
-      <UserCard
-        item={item}
-        index={index}
-        activeTab={activeTab}
-        onPress={setSelectedUser}
-      />
+      <UserCard item={item} index={index} onPress={setSelectedUser} />
     ),
-    [activeTab, setSelectedUser],
+    [setSelectedUser],
   );
 
-  // Pagination trigger
   const handleEndReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) {
+    if (
+      hasNextPage &&
+      !isFetchingNextPage &&
+      !isFetchNextPageError &&
+      !isOffline
+    ) {
       fetchNextPage();
     }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    isOffline,
+    fetchNextPage,
+  ]);
 
-  // List footer component
-  const renderFooter = useCallback(() => {
-    if (isFetchingNextPage) {
-      return (
-        <View style={styles.listFooterLoading}>
-          <ActivityIndicator size="small" color={primaryThemeColor} />
-          <Text style={styles.listFooterLoadingText}>
-            Loading more members...
-          </Text>
-        </View>
-      );
-    }
-    if (users.length > 0 && !hasNextPage) {
-      return (
-        <View style={styles.listFooterEnd}>
-          <Text style={styles.listFooterEndText}>
-            Showing all {users.length} {isStudentTab ? "students" : "teachers"}
-          </Text>
-        </View>
-      );
-    }
-    return null;
-  }, [isFetchingNextPage, users.length, hasNextPage, isStudentTab, primaryThemeColor]);
+  const renderFooter = useCallback(
+    () => (
+      <DirectoryListFooter
+        isFetchingNextPage={isFetchingNextPage}
+        isFetchNextPageError={isFetchNextPageError}
+        usersCount={users.length}
+        hasNextPage={hasNextPage}
+        isStudentTab={isStudentTab}
+        primaryThemeColor={primaryThemeColor}
+        onRetryNextPage={handleFetchNextPage}
+      />
+    ),
+    [
+      isFetchingNextPage,
+      isFetchNextPageError,
+      users.length,
+      hasNextPage,
+      isStudentTab,
+      primaryThemeColor,
+      handleFetchNextPage,
+    ],
+  );
 
-  // Full loading guard
-  if (isPending || role !== "ADMIN") {
+  if (isPending) {
     return (
       <View style={styles.loadingFullContainer}>
+        <ExpoStatusBar style="dark" />
         <ActivityIndicator size="large" color={THEME.studentPrimary} />
       </View>
     );
   }
 
+  if (!isAuthenticated || role !== "ADMIN") {
+    return <Redirect href="/" />;
+  }
+
   const hasActiveFilters = Boolean(
     selectedDepartment || (isStudentTab && filterRoleTag !== "ALL"),
   );
+  const hasSearchOrFilters =
+    searchQuery.length > 0 ||
+    selectedDepartment !== null ||
+    (isStudentTab && filterRoleTag !== "ALL");
+  const tabBarClearance =
+    (insets.bottom > 0 ? insets.bottom + 16 : 24) + 68 + 24;
 
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
-
-      {/* Dynamic Ambient Background Shapes */}
-      <AmbientBackground
-        isStudentTab={isStudentTab}
-        topInset={insets.top}
-      />
+      <ExpoStatusBar style="dark" />
+      <AmbientBackground isStudentTab={isStudentTab} topInset={insets.top} />
 
       <View style={[styles.mainWrapper, { paddingTop: insets.top }]}>
-        {/* Header Block with Search Bar */}
         <DirectoryHeader
           searchQuery={searchQuery}
           debouncedSearch={debouncedSearch}
           onSearchChange={setSearchQuery}
-          onClearSearch={() => setSearchQuery("")}
-          onOpenFilter={() => setIsFilterModalOpen(true)}
+          onClearSearch={handleClearSearch}
+          onOpenFilter={handleOpenFilterModal}
           hasActiveFilters={hasActiveFilters}
           primaryThemeColor={primaryThemeColor}
         />
 
-        {/* Segmented Tab Switcher (Students vs Teachers) */}
-        <DirectoryTabs
-          activeTab={activeTab}
-          onTabChange={(tab) => {
-            setActiveTab(tab);
-            setSelectedDepartment(null);
-          }}
-        />
+        <DirectoryTabs activeTab={activeTab} onTabChange={handleTabChange} />
 
-        {/* Active Filter Indicators */}
         <ActiveFiltersBar
           selectedDepartment={selectedDepartment}
           filterRoleTag={filterRoleTag}
           isStudentTab={isStudentTab}
           primaryThemeColor={primaryThemeColor}
-          onClearDepartment={() => setSelectedDepartment(null)}
-          onClearRoleTag={() => setFilterRoleTag("ALL")}
-          onClearAll={resetFilters}
+          onClearDepartment={handleClearDepartment}
+          onClearRoleTag={handleClearRoleTag}
+          onClearAll={clearActiveFilters}
         />
 
-        {/* Main List / Loading / Empty States */}
+        <DirectoryStatusBanners
+          isOffline={isOffline}
+          isError={isError}
+          hasUsers={users.length > 0}
+          onRetry={handleRefetch}
+        />
+
         {isLoading && users.length === 0 ? (
           <UserDirectorySkeleton />
         ) : users.length === 0 ? (
-          <View style={styles.centerBox}>
-            <View style={styles.emptyIconCircle}>
-              <Feather name="users" size={36} color={THEME.textMuted} />
-            </View>
-            <Text style={styles.emptyTitle}>No Members Found</Text>
-            <Text style={styles.emptySubtitle}>
-              {searchQuery ||
-              selectedDepartment ||
-              (isStudentTab && filterRoleTag !== "ALL")
-                ? "Try adjusting your search query or department filter."
-                : `No ${isStudentTab ? "students" : "teachers"} registered yet.`}
-            </Text>
-            {(searchQuery.length > 0 ||
-              selectedDepartment !== null ||
-              (isStudentTab && filterRoleTag !== "ALL")) && (
-              <TouchableOpacity
-                style={[
-                  styles.resetFiltersBtn,
-                  { backgroundColor: primaryThemeColor },
-                ]}
-                onPress={resetFilters}
-              >
-                <Text style={styles.resetFiltersBtnText}>Clear Filters</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+          <DirectoryEmptyOrErrorState
+            isError={isError}
+            isOffline={isOffline}
+            hasSearchOrFilters={hasSearchOrFilters}
+            isStudentTab={isStudentTab}
+            primaryThemeColor={primaryThemeColor}
+            tabBarClearance={tabBarClearance}
+            onRetry={handleRefetch}
+            onResetFilters={resetFilters}
+          />
         ) : (
           <FlatList
             data={users}
-            keyExtractor={(item) => item.id}
+            keyExtractor={keyExtractor}
             renderItem={renderUserCard}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[
+              styles.listContent,
+              { paddingBottom: tabBarClearance },
+            ]}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             initialNumToRender={10}
             maxToRenderPerBatch={10}
             windowSize={5}
@@ -223,34 +255,33 @@ export function AdminUsersScreen() {
             onEndReached={handleEndReached}
             onEndReachedThreshold={0.4}
             ListFooterComponent={renderFooter}
-            refreshing={isRefetching && !isFetchingNextPage}
-            onRefresh={refetch}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefetching && !isFetchingNextPage}
+                onRefresh={refetch}
+                colors={[primaryThemeColor]}
+                tintColor={primaryThemeColor}
+              />
+            }
           />
         )}
       </View>
 
-      {/* Quick Filter Modal */}
       <FilterModal
         visible={isFilterModalOpen}
-        onClose={() => setIsFilterModalOpen(false)}
+        onClose={handleCloseFilterModal}
         isStudentTab={isStudentTab}
         filterRoleTag={filterRoleTag}
-        onSelectRoleTag={setFilterRoleTag}
         selectedDepartment={selectedDepartment}
-        onSelectDepartment={setSelectedDepartment}
-        onResetAll={() => {
-          resetFilters();
-          setIsFilterModalOpen(false);
-        }}
+        onApplyFilters={handleApplyFilters}
         primaryThemeColor={primaryThemeColor}
         topInset={insets.top}
         bottomInset={insets.bottom}
       />
 
-      {/* User Profile Modal */}
       <UserProfileModal
         user={selectedUser}
-        onClose={() => setSelectedUser(null)}
+        onClose={handleCloseProfileModal}
         onUpdateRole={handleUpdateRole}
         onUpdateTeacherPosition={handleUpdateTeacherPosition}
         onUpdateTeacherProfile={handleUpdateTeacherProfile}
@@ -282,74 +313,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: THEME.bg,
   },
-  centerBox: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 30,
-    marginTop: 40,
-  },
-  emptyIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: "#F1F5F9",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    fontFamily: titleFontFamily,
-    fontSize: 18,
-    fontWeight: "800",
-    color: THEME.textPrimary,
-    marginBottom: 6,
-  },
-  emptySubtitle: {
-    fontFamily,
-    fontSize: 13,
-    color: THEME.textSecondary,
-    textAlign: "center",
-    lineHeight: 19,
-    marginBottom: 20,
-  },
-  resetFiltersBtn: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  resetFiltersBtnText: {
-    fontFamily,
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
   listContent: {
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 30,
-  },
-  listFooterLoading: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 18,
-    gap: 8,
-  },
-  listFooterLoadingText: {
-    fontFamily,
-    fontSize: 13,
-    color: THEME.textSecondary,
-    fontWeight: "500",
-  },
-  listFooterEnd: {
-    alignItems: "center",
-    paddingVertical: 20,
-  },
-  listFooterEndText: {
-    fontFamily,
-    fontSize: 12,
-    color: THEME.textMuted,
-    fontWeight: "600",
   },
 });

@@ -1,5 +1,6 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
+import { colors } from "@/theme/colors";
 
 interface AmbientBackgroundProps {
   isStudentTab: boolean;
@@ -15,7 +16,7 @@ export const AmbientBackground = React.memo(
           style={[
             styles.ambientTopLeft,
             {
-              backgroundColor: isStudentTab ? "#EDE9FE" : "#EDE9FE",
+              backgroundColor: colors.auth.cornerPurple,
               opacity: isStudentTab ? 0.75 : 0.85,
             },
           ]}
@@ -26,7 +27,9 @@ export const AmbientBackground = React.memo(
             styles.ambientTopRight,
             {
               top: topInset + 4,
-              backgroundColor: isStudentTab ? "#D1FAE5" : "#FEF3C7",
+              backgroundColor: isStudentTab
+                ? colors.semantic.emerald.soft
+                : colors.semantic.amber.soft,
               opacity: isStudentTab ? 0.8 : 0.85,
             },
           ]}

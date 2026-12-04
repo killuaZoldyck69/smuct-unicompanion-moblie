@@ -250,12 +250,18 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: "700",
     color: colors.navyInk,
+    flexShrink: 1,
+    marginLeft: 12,
+    textAlign: "right",
   },
   rowValueBold: {
     fontFamily: titleFontFamily,
     fontSize: 14.5,
     fontWeight: "800",
     color: colors.navyInk,
+    flexShrink: 1,
+    marginLeft: 12,
+    textAlign: "right",
   },
   rowValueRight: {
     fontFamily,
@@ -273,6 +279,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 2,
     borderRadius: 8,
+    flexShrink: 1,
+    marginLeft: 12,
   },
   leadershipPillText: {
     fontFamily,

@@ -27,7 +27,8 @@ const isConsultationSlotRecord = (
 };
 
 export const TeacherOfficeAvailabilityCard = React.memo(
-  ({ profile, phoneNumber }: TeacherOfficeAvailabilityCardProps) => {
+  ({ profile, phoneNumber: rawPhoneNumber }: TeacherOfficeAvailabilityCardProps) => {
+    const phoneNumber = rawPhoneNumber?.trim() || null;
     const officeRoomDisplay = profile?.officeRoom?.trim() || "Not specified";
     const dayOffDisplay = profile?.dayOff?.trim() || "None";
 
@@ -311,6 +312,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 10,
     paddingVertical: 7,
     borderBottomWidth: 1,
     borderBottomColor: colors.slate100,
@@ -324,6 +326,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     color: colors.slate700,
+    flexShrink: 1,
   },
   timePill: {
     backgroundColor: colors.semantic.emerald.soft,
@@ -396,13 +399,13 @@ const styles = StyleSheet.create({
   phoneActionsRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 12,
     flexShrink: 0,
   },
   phoneActionBtnCopy: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     backgroundColor: colors.semantic.emerald.soft,
     alignItems: "center",
     justifyContent: "center",
@@ -412,12 +415,13 @@ const styles = StyleSheet.create({
   phoneActionBtnCall: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.semantic.emerald.accent,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 7,
-    gap: 3.5,
-    shadowColor: colors.semantic.emerald.accent,
+    backgroundColor: colors.semantic.emerald.darker,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    gap: 4,
+    shadowColor: colors.semantic.emerald.darker,
     shadowOffset: { width: 0, height: 1.5 },
     shadowOpacity: 0.18,
     shadowRadius: 2.5,

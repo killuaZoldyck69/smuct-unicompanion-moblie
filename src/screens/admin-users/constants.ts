@@ -1,60 +1,53 @@
+import { colors } from "@/theme/colors";
+import { DEPARTMENT_SHORT_NAMES } from "@/data/programs";
 export { fontFamily, titleFontFamily } from "@/theme/typography";
 
-// --- Theme Tokens matching uploaded mockup ---
+export const ADMIN_USERS_MAX_SEARCH_LENGTH = 100;
+export const ADMIN_USERS_MAX_NAME_LENGTH = 100;
+export const ADMIN_USERS_MAX_PHONE_LENGTH = 25;
+export const ADMIN_USERS_MAX_STUDENT_ID_LENGTH = 20;
+export const ADMIN_USERS_MAX_BATCH_LENGTH = 20;
+export const ADMIN_USERS_MAX_SECTION_LENGTH = 10;
+export const ADMIN_USERS_MAX_TERM_LENGTH = 50;
+export const ADMIN_USERS_MAX_SKILL_LENGTH = 60;
+export const ADMIN_USERS_MAX_OFFICE_ROOM_LENGTH = 20;
+export const ADMIN_USERS_MAX_EXPERTISE_LENGTH = 100;
+export const ADMIN_USERS_MAX_DEGREE_LENGTH = 100;
+export const ADMIN_USERS_MAX_INSTITUTION_LENGTH = 200;
+export const ADMIN_USERS_MAX_URL_LENGTH = 300;
+export const ADMIN_USERS_MAX_SKILLS = 50;
+export const ADMIN_USERS_MAX_EXPERTISE_FIELDS = 50;
+export const ADMIN_USERS_MAX_CONSULTATION_SLOTS = 50;
+export const ADMIN_USERS_MAX_QUALIFICATIONS = 20;
+
 export const THEME = {
-  bg: "#F8FAFC",
-  headerBg: "#F8FAFC",
-  cardBg: "#FFFFFF",
-  cardBorder: "#F1F5F9",
-  textPrimary: "#0F172A",
-  textSecondary: "#64748B",
-  textMuted: "#94A3B8",
-  inputBg: "#FFFFFF",
-  inputBorder: "#E2E8F0",
-  // Students Active Colors
-  studentPrimary: "#00875A",
-  studentPrimaryBg: "#ECFDF5",
-  studentPillActive: "#00875A",
-  studentPillInactive: "#EFF6FF",
-  // Teachers Active Colors
-  teacherPrimary: "#4338CA",
-  teacherPrimaryBg: "#EEF2FF",
-  teacherPillActive: "#6366F1",
-  teacherPillInactive: "#EDE9FE",
-  // Badges
-  crBadgeBg: "#FEF08A",
-  crBadgeText: "#854D0E",
+  bg: colors.adminBackground,
+  cardBg: colors.white,
+  cardBorder: colors.slate100,
+  textPrimary: colors.navyInk,
+  textSecondary: colors.slate500,
+  textMuted: colors.slate500,
+  inputBg: colors.white,
+  inputBorder: colors.slate200,
+  studentPrimary: colors.semantic.emerald.darker,
+  teacherPrimary: colors.semantic.indigo.deep,
+  crBadgeBg: colors.auth.cornerYellow,
+  crBadgeText: colors.semantic.yellow.darkText,
 };
 
 // Pastel container palettes for avatars (alternating soft cards)
 export const AVATAR_PASTELS = [
   { bg: "#E6F9F2", border: "#C1F0DF" }, // Mint / Emerald
-  { bg: "#EFF6FF", border: "#DBEAFE" }, // Soft Sky Blue
-  { bg: "#F5F3FF", border: "#EDE9FE" }, // Soft Lavender
-  { bg: "#FFFBEB", border: "#FEF3C7" }, // Soft Butter Yellow / Peach
-  { bg: "#FFF1F2", border: "#FFE4E6" }, // Soft Rose
+  { bg: colors.semantic.blue.tint, border: colors.semantic.blue.soft }, // Soft Sky Blue
+  { bg: colors.semantic.violet.tint, border: colors.auth.cornerPurple }, // Soft Lavender
+  { bg: colors.semantic.amber.tint, border: colors.semantic.amber.soft }, // Soft Butter Yellow / Peach
+  { bg: colors.semantic.rose.tint, border: colors.semantic.rose.softBorder }, // Soft Rose
 ];
 
-export const DEPARTMENT_CHIPS = [
+export const DEPARTMENT_CHIPS: readonly string[] = [
   "All",
-  "CSE",
-  "CSIT",
-  "AMMT",
-  "FDT",
-  "IA",
-  "GDM",
-  "ARCH",
-  "BBA",
-  "ENG",
-  "LAW",
-  "SOC",
-  "BAN",
-  "G&P",
-  "IS",
-  "FA",
-  "MUS",
-  "DAN",
-] as const;
+  ...Array.from(new Set(Object.values(DEPARTMENT_SHORT_NAMES))),
+];
 
 export const DESIGNATION_OPTIONS = [
   "Lecturer",
@@ -140,12 +133,5 @@ export const DAY_OFF_OPTIONS = [
   "Tuesday",
   "Wednesday",
   "Thursday",
-] as const;
-
-export const FACULTY_OPTIONS = [
-  "Faculty of Science and Information Technology",
-  "Faculty of Business Administration",
-  "Faculty of Design and Technology",
-  "Faculty of Arts and Social Sciences",
 ] as const;
 

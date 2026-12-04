@@ -1,5 +1,6 @@
-import React from "react";
-import { View, Text, Image, StyleSheet } from "react-native";
+import React, { useEffect, useState } from "react";
+import { View, Text, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import { Ionicons, FontAwesome5 } from "@expo/vector-icons";
 
 import { THEME, fontFamily, titleFontFamily } from "../../constants";
@@ -13,18 +14,34 @@ export const ProfileHeroCard = React.memo(({ user }: ProfileHeroCardProps) => {
   const isStudent = user.role === "STUDENT";
   const isTeacher = user.role === "TEACHER";
   const hasCR = Boolean(user.studentProfile?.isCR);
-  const teacherDesignation = user.teacherProfile?.designation || "Associate Professor";
+  const teacherDesignation =
+    user.teacherProfile?.designation || "Faculty Member";
+  const [imageError, setImageError] = useState(false);
+  const imageUri =
+    typeof user.image === "string" && user.image.trim().length > 0
+      ? user.image.trim()
+      : null;
+
+  useEffect(() => {
+    setImageError(false);
+  }, [imageUri]);
+
+  const hasValidImage = Boolean(imageUri && !imageError);
 
   return (
     <View style={styles.detailProfileHeroCard}>
       {/* Avatar Container */}
       <View style={styles.detailAvatarWrapper}>
         <View style={styles.detailAvatarContainer}>
-          {user.image ? (
+          {hasValidImage && imageUri ? (
             <Image
-              source={{ uri: user.image }}
+              source={{ uri: imageUri }}
               style={styles.detailAvatarImg}
-              resizeMode="cover"
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              onError={() => setImageError(true)}
+              accessible={true}
+              accessibilityLabel={`${user.name}'s profile photo`}
             />
           ) : isTeacher ? (
             <View style={styles.teacherAvatarFallback}>

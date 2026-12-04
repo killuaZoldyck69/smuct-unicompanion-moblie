@@ -6,10 +6,14 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
-  Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { THEME, fontFamily, titleFontFamily } from "../constants";
+import {
+  THEME,
+  ADMIN_USERS_MAX_SEARCH_LENGTH,
+  fontFamily,
+  titleFontFamily,
+} from "../constants";
 
 interface DirectoryHeaderProps {
   searchQuery: string;
@@ -52,6 +56,7 @@ export const DirectoryHeader = React.memo(
             placeholderTextColor={THEME.textMuted}
             value={searchQuery}
             onChangeText={onSearchChange}
+            maxLength={ADMIN_USERS_MAX_SEARCH_LENGTH}
             autoCorrect={false}
             accessible={true}
             accessibilityLabel="Search by name, ID, or email"
@@ -66,6 +71,7 @@ export const DirectoryHeader = React.memo(
             <TouchableOpacity
               onPress={onClearSearch}
               style={styles.clearSearchBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Clear search text"
@@ -77,6 +83,7 @@ export const DirectoryHeader = React.memo(
           <TouchableOpacity
             onPress={onOpenFilter}
             style={styles.slidersButton}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Filter user directory"
@@ -108,11 +115,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   headerTitle: {
-    fontFamily: Platform.select({
-      web: "'Bricolage Grotesque', sans-serif",
-      android: "BricolageGrotesque_800ExtraBold",
-      default: "BricolageGrotesque_800ExtraBold",
-    }),
+    fontFamily: titleFontFamily,
     fontSize: 24,
     fontWeight: "800",
     color: THEME.textPrimary,
@@ -120,11 +123,7 @@ const styles = StyleSheet.create({
     lineHeight: 30,
   },
   headerSubtitle: {
-    fontFamily: Platform.select({
-      web: "'Onest', sans-serif",
-      android: "Onest_500Medium",
-      default: "Onest_500Medium",
-    }),
+    fontFamily,
     fontSize: 13,
     color: THEME.textSecondary,
     marginTop: 4,

@@ -48,6 +48,7 @@ export const ActiveFiltersBar = React.memo(
             <TouchableOpacity
               onPress={onClearDepartment}
               style={styles.activeFilterRemoveBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Clear department filter"
@@ -71,6 +72,7 @@ export const ActiveFiltersBar = React.memo(
             <TouchableOpacity
               onPress={onClearRoleTag}
               style={styles.activeFilterRemoveBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Clear role filter"
@@ -83,6 +85,7 @@ export const ActiveFiltersBar = React.memo(
         <TouchableOpacity
           onPress={onClearAll}
           style={styles.clearAllFiltersBtn}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Clear all filters"

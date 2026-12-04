@@ -114,8 +114,13 @@ export const StudentAcademicCard = React.memo(
           {/* SECTION */}
           <View style={styles.metricGridBox}>
             <Text style={styles.metricGridSubtitle}>SECTION</Text>
-            <Text style={styles.metricGridValue}>
-              {profile?.section || "A"}
+            <Text
+              style={styles.metricGridValue}
+              numberOfLines={1}
+              adjustsFontSizeToFit={true}
+              minimumFontScale={0.75}
+            >
+              {profile?.section?.trim() || "—"}
             </Text>
           </View>
         </View>
@@ -213,7 +218,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 10,
     fontWeight: "700",
-    color: "#94A3B8",
+    color: "#64748B",
     letterSpacing: 0.5,
   },
   metricValueWithSuperscriptRow: {

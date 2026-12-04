@@ -1,25 +1,24 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import {
-  View,
+  ActivityIndicator,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  StyleSheet,
-  Modal,
-  ScrollView,
-  Platform,
+  View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather, Ionicons } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 
 import { AdminUser, UpdateAdminTeacherProfilePayload } from "../../types";
 import {
   DESIGNATION_OPTIONS,
   TEACHER_ADMIN_ROLE_OPTIONS,
-  TeacherAdminRoleOption,
   fontFamily,
   titleFontFamily,
 } from "../../constants";
 import { EditTeacherProfileModal } from "./EditTeacherProfileModal";
+import { RestrictAccountButton } from "./RestrictAccountButton";
+import { RadioSheetModal, RadioSheetOption } from "./RadioSheetModal";
 
 interface FacultyAdminActionsCardProps {
   user: AdminUser;
@@ -30,12 +29,10 @@ interface FacultyAdminActionsCardProps {
   onUpdateTeacherProfile?: (
     userId: string,
     data: UpdateAdminTeacherProfilePayload,
-  ) => Promise<any> | void;
+  ) => Promise<unknown> | void;
   isUpdatingPosition?: boolean;
   isUpdatingProfile?: boolean;
-  onDelete?: (userId: string, name: string, isRestricted?: boolean) => void;
-  onToggleRestrict?: (userId: string, name: string, isRestricted?: boolean) => void;
-  isDeletingUser?: boolean;
+  onRequestToggleRestrict?: () => void;
   isRestrictingUser?: boolean;
 }
 
@@ -46,23 +43,59 @@ export const FacultyAdminActionsCard = React.memo(
     onUpdateTeacherProfile,
     isUpdatingPosition = false,
     isUpdatingProfile = false,
-    onDelete,
-    onToggleRestrict,
-    isDeletingUser,
-    isRestrictingUser,
+    onRequestToggleRestrict,
+    isRestrictingUser = false,
   }: FacultyAdminActionsCardProps) => {
-    const insets = useSafeAreaInsets();
-    const handleRestrict = onToggleRestrict || onDelete;
-    const isBusy = isRestrictingUser ?? isDeletingUser;
-
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [isDesignationModalOpen, setIsDesignationModalOpen] = useState(false);
     const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
+
+    const isAnyPending =
+      isRestrictingUser || isUpdatingProfile || isUpdatingPosition;
+
+    const handleCloseEditModal = useCallback(() => {
+      setIsEditModalOpen(false);
+    }, []);
+
+    const handleCloseDesignationModal = useCallback(() => {
+      setIsDesignationModalOpen(false);
+    }, []);
+
+    const handleCloseRoleModal = useCallback(() => {
+      setIsRoleModalOpen(false);
+    }, []);
+
+    const handleSaveTeacherProfile = useCallback(
+      (userId: string, data: UpdateAdminTeacherProfilePayload) =>
+        onUpdateTeacherProfile?.(userId, data),
+      [onUpdateTeacherProfile],
+    );
 
     const currentDesignation =
       user.teacherProfile?.designation || "Lecturer";
     const currentAdminRole =
       user.teacherProfile?.administrativeRole || null;
+
+    const designationOptions = useMemo<Array<RadioSheetOption<string>>>(
+      () =>
+        DESIGNATION_OPTIONS.map((d) => ({
+          key: d,
+          label: d,
+          value: d,
+        })),
+      [],
+    );
+
+    const roleOptions = useMemo<Array<RadioSheetOption<string | null>>>(
+      () =>
+        TEACHER_ADMIN_ROLE_OPTIONS.map((item) => ({
+          key: item.label,
+          label: item.label,
+          value: item.value,
+          description: item.description,
+        })),
+      [],
+    );
 
     const handleSelectDesignation = useCallback(
       (designation: string) => {
@@ -86,24 +119,23 @@ export const FacultyAdminActionsCard = React.memo(
 
     return (
       <View style={styles.cardContainer}>
-        {/* Header Row */}
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
             <View style={styles.iconBox}>
-              <Feather name="sliders" size={13} color="#0F172A" />
+              <Feather name="sliders" size={13} color={colors.navyInk} />
             </View>
             <Text style={styles.headerTitle}>FACULTY ADMIN ACTIONS</Text>
           </View>
         </View>
 
-        {/* 1. Edit Faculty Profile Button (Primary Dark Slate with cyan accent) */}
         <TouchableOpacity
-          style={styles.actionBtnPrimary}
+          style={[styles.actionBtnPrimary, isAnyPending && styles.disabledBtn]}
           activeOpacity={0.85}
           onPress={() => setIsEditModalOpen(true)}
-          disabled={isBusy || isUpdatingProfile || isUpdatingPosition}
+          disabled={isAnyPending}
           accessible={true}
           accessibilityRole="button"
+          accessibilityState={{ disabled: isAnyPending }}
           accessibilityLabel="Edit Faculty Profile"
         >
           <View style={styles.btnContentRow}>
@@ -119,30 +151,40 @@ export const FacultyAdminActionsCard = React.memo(
               </View>
             </View>
             <View style={styles.actionArrowBadge}>
-              <Feather name="chevron-right" size={15} color="#94A3B8" />
+              <Feather name="chevron-right" size={15} color={colors.slate400} />
             </View>
           </View>
         </TouchableOpacity>
 
-        {/* 2. Change Designation Button (Dark Navy) */}
         <TouchableOpacity
-          style={styles.actionBtnNavy}
+          style={[styles.actionBtnNavy, isAnyPending && styles.disabledBtn]}
           activeOpacity={0.85}
           onPress={() => setIsDesignationModalOpen(true)}
-          disabled={isUpdatingPosition}
+          disabled={isAnyPending}
           accessible={true}
           accessibilityRole="button"
+          accessibilityState={{ disabled: isAnyPending, busy: isUpdatingPosition }}
           accessibilityLabel={`Change Designation. Current: ${currentDesignation}`}
         >
           <View style={styles.btnContentRow}>
             <View style={styles.btnIconTextGroup}>
-              <Feather
-                name="award"
-                size={16}
-                color="#A78BFA"
-                style={styles.btnIcon}
-              />
-              <Text style={styles.btnTextWhite}>Change Designation</Text>
+              {isUpdatingPosition ? (
+                <ActivityIndicator
+                  size="small"
+                  color="#A78BFA"
+                  style={styles.btnIcon}
+                />
+              ) : (
+                <Feather
+                  name="award"
+                  size={16}
+                  color="#A78BFA"
+                  style={styles.btnIcon}
+                />
+              )}
+              <Text style={styles.btnTextWhite} numberOfLines={1}>
+                Designation
+              </Text>
             </View>
             <View style={styles.currentBadgeNavy}>
               <Text style={styles.currentBadgeNavyText} numberOfLines={1}>
@@ -151,21 +193,21 @@ export const FacultyAdminActionsCard = React.memo(
               <Feather
                 name="chevron-right"
                 size={14}
-                color="#94A3B8"
+                color={colors.slate400}
                 style={{ marginLeft: 4 }}
               />
             </View>
           </View>
         </TouchableOpacity>
 
-        {/* 2. Assign / Change Leadership Role Button (Deep Indigo) */}
         <TouchableOpacity
-          style={styles.actionBtnIndigo}
+          style={[styles.actionBtnIndigo, isAnyPending && styles.disabledBtn]}
           activeOpacity={0.85}
           onPress={() => setIsRoleModalOpen(true)}
-          disabled={isUpdatingPosition}
+          disabled={isAnyPending}
           accessible={true}
           accessibilityRole="button"
+          accessibilityState={{ disabled: isAnyPending, busy: isUpdatingPosition }}
           accessibilityLabel={`Assign Leadership Role. Current: ${
             currentAdminRole || "None"
           }`}
@@ -178,7 +220,9 @@ export const FacultyAdminActionsCard = React.memo(
                 color="#FBBF24"
                 style={styles.btnIcon}
               />
-              <Text style={styles.btnTextWhite}>Leadership Role</Text>
+              <Text style={styles.btnTextWhite} numberOfLines={1}>
+                Leadership Role
+              </Text>
             </View>
             <View
               style={[
@@ -200,282 +244,47 @@ export const FacultyAdminActionsCard = React.memo(
               <Feather
                 name="chevron-right"
                 size={14}
-                color={currentAdminRole ? "#F59E0B" : "#94A3B8"}
+                color={currentAdminRole ? "#F59E0B" : colors.slate400}
                 style={{ marginLeft: 4 }}
               />
             </View>
           </View>
         </TouchableOpacity>
 
-        {/* 3. Restrict / Unrestrict Account */}
-        {user.isRestricted ? (
-          <TouchableOpacity
-            style={styles.emeraldBtn}
-            activeOpacity={0.85}
-            onPress={() => handleRestrict?.(user.id, user.name, user.isRestricted)}
-            disabled={isBusy || isUpdatingPosition}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel="Unrestrict Account"
-          >
-            <Feather
-              name="check-circle"
-              size={16}
-              color="#059669"
-              style={styles.btnIcon}
-            />
-            <Text style={styles.emeraldBtnText}>Unrestrict Account</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={styles.roseBtn}
-            activeOpacity={0.85}
-            onPress={() => handleRestrict?.(user.id, user.name, user.isRestricted)}
-            disabled={isBusy || isUpdatingPosition}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel="Restrict Account"
-          >
-            <Feather
-              name="slash"
-              size={16}
-              color="#E11D48"
-              style={styles.btnIcon}
-            />
-            <Text style={styles.roseBtnText}>Restrict Account</Text>
-          </TouchableOpacity>
-        )}
+        <RestrictAccountButton
+          isRestricted={Boolean(user.isRestricted)}
+          onPress={onRequestToggleRestrict}
+          disabled={isAnyPending}
+          isLoading={isRestrictingUser}
+        />
 
-        {/* ======================================================== */}
-        {/* MODAL 1: CHANGE DESIGNATION                              */}
-        {/* ======================================================== */}
-        <Modal
+        <RadioSheetModal
           visible={isDesignationModalOpen}
-          transparent={true}
-          animationType="slide"
-          statusBarTranslucent={true}
-          onRequestClose={() => setIsDesignationModalOpen(false)}
-        >
-          <View
-            style={[
-              styles.modalOverlay,
-              { paddingTop: Math.max(insets.top, 24) + 16 },
-            ]}
-          >
-            {/* Backdrop tap outside to dismiss */}
-            <TouchableOpacity
-              style={StyleSheet.absoluteFill}
-              activeOpacity={1}
-              onPress={() => setIsDesignationModalOpen(false)}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss modal"
-            />
+          title="Change Designation"
+          options={designationOptions}
+          selectedValue={currentDesignation}
+          onSelect={handleSelectDesignation}
+          onClose={handleCloseDesignationModal}
+          disabled={isUpdatingPosition}
+          closeAccessibilityLabel="Close designation dialog"
+        />
 
-            <View
-              style={[
-                styles.modalCard,
-                {
-                  paddingBottom:
-                    Math.max(insets.bottom, Platform.OS === "android" ? 16 : 12) +
-                    14,
-                },
-              ]}
-            >
-              <View style={styles.modalHandle} />
-
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle} numberOfLines={1}>
-                  Change Designation
-                </Text>
-                <TouchableOpacity
-                  onPress={() => setIsDesignationModalOpen(false)}
-                  style={styles.modalCloseBtn}
-                  activeOpacity={0.7}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close designation dialog"
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Feather name="x" size={18} color="#64748B" />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView
-                style={styles.optionsScroll}
-                contentContainerStyle={styles.optionsList}
-                showsVerticalScrollIndicator={false}
-                bounces={false}
-              >
-                {DESIGNATION_OPTIONS.map((designation) => {
-                  const isSelected = designation === currentDesignation;
-                  return (
-                    <TouchableOpacity
-                      key={designation}
-                      style={[
-                        styles.optionItem,
-                        isSelected && styles.optionItemSelected,
-                      ]}
-                      activeOpacity={0.8}
-                      onPress={() => handleSelectDesignation(designation)}
-                    >
-                      <View style={styles.optionLeft}>
-                        <View
-                          style={[
-                            styles.optionRadio,
-                            isSelected && styles.optionRadioSelected,
-                          ]}
-                        >
-                          {isSelected && (
-                            <View style={styles.optionRadioInner} />
-                          )}
-                        </View>
-                        <Text
-                          style={[
-                            styles.optionLabel,
-                            isSelected && styles.optionLabelSelected,
-                          ]}
-                        >
-                          {designation}
-                        </Text>
-                      </View>
-                      {isSelected && (
-                        <View style={styles.activeCheckBadge}>
-                          <Feather name="check" size={13} color="#6366F1" />
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
-
-        {/* ======================================================== */}
-        {/* MODAL 2: ASSIGN LEADERSHIP ROLE                          */}
-        {/* ======================================================== */}
-        <Modal
+        <RadioSheetModal
           visible={isRoleModalOpen}
-          transparent={true}
-          animationType="slide"
-          statusBarTranslucent={true}
-          onRequestClose={() => setIsRoleModalOpen(false)}
-        >
-          <View
-            style={[
-              styles.modalOverlay,
-              { paddingTop: Math.max(insets.top, 24) + 16 },
-            ]}
-          >
-            {/* Backdrop tap outside to dismiss */}
-            <TouchableOpacity
-              style={StyleSheet.absoluteFill}
-              activeOpacity={1}
-              onPress={() => setIsRoleModalOpen(false)}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss modal"
-            />
+          title="Assign Leadership Role"
+          options={roleOptions}
+          selectedValue={currentAdminRole}
+          onSelect={handleSelectAdminRole}
+          onClose={handleCloseRoleModal}
+          disabled={isUpdatingPosition}
+          closeAccessibilityLabel="Close leadership role dialog"
+        />
 
-            <View
-              style={[
-                styles.modalCard,
-                {
-                  paddingBottom:
-                    Math.max(insets.bottom, Platform.OS === "android" ? 16 : 12) +
-                    14,
-                },
-              ]}
-            >
-              <View style={styles.modalHandle} />
-
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle} numberOfLines={1}>
-                  Assign Leadership Role
-                </Text>
-                <TouchableOpacity
-                  onPress={() => setIsRoleModalOpen(false)}
-                  style={styles.modalCloseBtn}
-                  activeOpacity={0.7}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close leadership role dialog"
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Feather name="x" size={18} color="#64748B" />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView
-                style={styles.optionsScroll}
-                contentContainerStyle={styles.optionsList}
-                showsVerticalScrollIndicator={false}
-                bounces={false}
-              >
-                {TEACHER_ADMIN_ROLE_OPTIONS.map((item: TeacherAdminRoleOption) => {
-                  const isSelected =
-                    (item.value === null && !currentAdminRole) ||
-                    (item.value !== null && currentAdminRole === item.value);
-
-                  return (
-                    <TouchableOpacity
-                      key={item.label}
-                      style={[
-                        styles.optionItemWithDesc,
-                        isSelected && styles.optionItemSelected,
-                      ]}
-                      activeOpacity={0.8}
-                      onPress={() => handleSelectAdminRole(item.value)}
-                    >
-                      <View style={styles.optionLeftDescGroup}>
-                        <View
-                          style={[
-                            styles.optionRadio,
-                            isSelected && styles.optionRadioSelected,
-                          ]}
-                        >
-                          {isSelected && (
-                            <View style={styles.optionRadioInner} />
-                          )}
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text
-                            style={[
-                              styles.optionLabel,
-                              isSelected && styles.optionLabelSelected,
-                            ]}
-                          >
-                            {item.label}
-                          </Text>
-                          {Boolean(item.description) && (
-                            <Text style={styles.optionDesc}>
-                              {item.description}
-                            </Text>
-                          )}
-                        </View>
-                      </View>
-                      {isSelected && (
-                        <View style={styles.activeCheckBadge}>
-                          <Feather name="check" size={13} color="#6366F1" />
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
-
-        {/* ======================================================== */}
-        {/* MODAL 3: FULL TEACHER PROFILE EDIT                       */}
-        {/* ======================================================== */}
         <EditTeacherProfileModal
           visible={isEditModalOpen}
           user={user}
-          onClose={() => setIsEditModalOpen(false)}
-          onSave={onUpdateTeacherProfile || (() => {})}
+          onClose={handleCloseEditModal}
+          onSave={handleSaveTeacherProfile}
           isSaving={isUpdatingProfile}
         />
       </View>
@@ -593,6 +402,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
   },
   btnIconTextGroup: {
     flexDirection: "row",
@@ -604,6 +414,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
     color: "#FFFFFF",
+    flexShrink: 1,
+  },
+  disabledBtn: {
+    opacity: 0.6,
   },
   currentBadgeNavy: {
     flexDirection: "row",
@@ -613,12 +427,15 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 8,
     maxWidth: 150,
+    flexShrink: 1,
+    marginLeft: 8,
   },
   currentBadgeNavyText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "600",
     color: "#CBD5E1",
+    flexShrink: 1,
   },
   currentBadgeIndigo: {
     flexDirection: "row",
@@ -628,6 +445,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 8,
     maxWidth: 150,
+    flexShrink: 1,
+    marginLeft: 8,
   },
   currentBadgeIndigoActive: {
     backgroundColor: "rgba(245, 158, 11, 0.2)",
@@ -639,184 +458,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: "#CBD5E1",
+    flexShrink: 1,
   },
   currentBadgeIndigoTextActive: {
     color: "#FDE68A",
     fontWeight: "700",
-  },
-  emeraldBtn: {
-    backgroundColor: "#ECFDF5",
-    borderWidth: 1,
-    borderColor: "#A7F3D0",
-    borderRadius: 14,
-    paddingVertical: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emeraldBtnText: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#059669",
-  },
-  roseBtn: {
-    backgroundColor: "#FFF1F2",
-    borderWidth: 1,
-    borderColor: "#FECDD3",
-    borderRadius: 14,
-    paddingVertical: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  roseBtnText: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#E11D48",
-  },
-
-  // Modal Styles
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
-    justifyContent: "flex-end",
-  },
-  modalCard: {
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    maxHeight: "85%",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  modalHandle: {
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "#CBD5E1",
-    alignSelf: "center",
-    marginBottom: 14,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9",
-  },
-  modalTitle: {
-    fontFamily: titleFontFamily,
-    fontSize: 18,
-    fontWeight: "800",
-    color: "#0F172A",
-    letterSpacing: -0.3,
-    flex: 1,
-  },
-  modalCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#F1F5F9",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 12,
-  },
-  optionsScroll: {
-    flexGrow: 0,
-  },
-  optionsList: {
-    paddingBottom: 2,
-  },
-  optionItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    marginBottom: 8,
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  optionItemWithDesc: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    marginBottom: 8,
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  optionItemSelected: {
-    backgroundColor: "#EEF2FF",
-    borderColor: "#818CF8",
-  },
-  optionLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  optionLeftDescGroup: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    flex: 1,
-    marginRight: 10,
-  },
-  optionRadio: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: "#94A3B8",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-    marginTop: 2,
-  },
-  optionRadioSelected: {
-    borderColor: "#6366F1",
-  },
-  optionRadioInner: {
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
-    backgroundColor: "#6366F1",
-  },
-  optionLabel: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1E293B",
-  },
-  optionLabelSelected: {
-    color: "#4338CA",
-  },
-  optionDesc: {
-    fontFamily,
-    fontSize: 11.5,
-    color: "#64748B",
-    marginTop: 2,
-    fontWeight: "500",
-  },
-  activeCheckBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "#E0E7FF",
-    alignItems: "center",
-    justifyContent: "center",
   },
 });

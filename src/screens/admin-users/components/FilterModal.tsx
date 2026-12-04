@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -10,6 +10,10 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { getDepartmentFullName } from "@/data/programs";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 
 import { THEME, DEPARTMENT_CHIPS, fontFamily, titleFontFamily } from "../constants";
 import { RoleStatusTag } from "../types";
@@ -19,10 +23,8 @@ interface FilterModalProps {
   onClose: () => void;
   isStudentTab: boolean;
   filterRoleTag: RoleStatusTag;
-  onSelectRoleTag: (tag: RoleStatusTag) => void;
   selectedDepartment: string | null;
-  onSelectDepartment: (dept: string | null) => void;
-  onResetAll: () => void;
+  onApplyFilters: (department: string | null, roleTag: RoleStatusTag) => void;
   primaryThemeColor: string;
   topInset: number;
   bottomInset: number;
@@ -34,20 +36,43 @@ export const FilterModal = React.memo(
     onClose,
     isStudentTab,
     filterRoleTag,
-    onSelectRoleTag,
     selectedDepartment,
-    onSelectDepartment,
-    onResetAll,
+    onApplyFilters,
     primaryThemeColor,
     topInset,
     bottomInset,
   }: FilterModalProps) => {
+    const [draftRoleTag, setDraftRoleTag] = useState<RoleStatusTag>(filterRoleTag);
+    const [draftDepartment, setDraftDepartment] = useState<string | null>(
+      selectedDepartment,
+    );
+
+    useModalStatusBar(visible, "light-content", "dark-content");
+    const modalVisible = useStatusBarSyncedModalVisible(visible);
+
+    useEffect(() => {
+      if (visible) {
+        setDraftRoleTag(filterRoleTag);
+        setDraftDepartment(selectedDepartment);
+      }
+    }, [visible, filterRoleTag, selectedDepartment]);
+
+    const handleResetDrafts = () => {
+      setDraftDepartment(null);
+      setDraftRoleTag("ALL");
+    };
+
+    const handleApply = () => {
+      onApplyFilters(draftDepartment, draftRoleTag);
+    };
+
     return (
       <Modal
-        visible={visible}
+        visible={modalVisible}
         transparent={true}
         animationType="slide"
         statusBarTranslucent={true}
+        accessibilityViewIsModal={true}
         onRequestClose={onClose}
       >
         <View
@@ -87,12 +112,15 @@ export const FilterModal = React.memo(
               <View style={{ flex: 1 }}>
                 <Text style={styles.filterSheetTitle}>Filter Directory</Text>
                 <Text style={styles.filterSheetSubtitle}>
-                  Filter members by department and role
+                  {isStudentTab
+                    ? "Filter students by department and role"
+                    : "Filter teachers by department"}
                 </Text>
               </View>
               <TouchableOpacity
                 onPress={onClose}
                 style={styles.filterSheetClose}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Close filter modal"
@@ -114,7 +142,7 @@ export const FilterModal = React.memo(
                   <Text style={styles.filterSectionLabel}>ROLE STATUS</Text>
                   <View style={styles.filterOptionsRow}>
                     {(["ALL", "CR"] as const).map((tag) => {
-                      const isActive = filterRoleTag === tag;
+                      const isActive = draftRoleTag === tag;
                       return (
                         <TouchableOpacity
                           key={tag}
@@ -125,10 +153,11 @@ export const FilterModal = React.memo(
                               borderColor: primaryThemeColor,
                             },
                           ]}
-                          onPress={() => onSelectRoleTag(tag)}
+                          onPress={() => setDraftRoleTag(tag)}
                           accessible={true}
                           accessibilityRole="button"
-                          accessibilityLabel={`Filter by ${tag}`}
+                          accessibilityState={{ selected: isActive }}
+                          accessibilityLabel={`Filter by ${tag === "ALL" ? "All Students" : "Class Reps"}`}
                         >
                           <Text
                             style={[
@@ -154,7 +183,7 @@ export const FilterModal = React.memo(
               <View style={styles.filterSection}>
                 <View style={styles.filterSectionHeaderRow}>
                   <Text style={styles.filterSectionLabel}>SMUCT DEPARTMENTS</Text>
-                  {selectedDepartment && selectedDepartment !== "All" && (
+                  {draftDepartment && draftDepartment !== "All" && (
                     <Text
                       style={[
                         styles.filterSelectedDeptHint,
@@ -162,7 +191,7 @@ export const FilterModal = React.memo(
                       ]}
                       numberOfLines={1}
                     >
-                      {getDepartmentFullName(selectedDepartment)}
+                      {getDepartmentFullName(draftDepartment)}
                     </Text>
                   )}
                 </View>
@@ -171,9 +200,9 @@ export const FilterModal = React.memo(
                   {DEPARTMENT_CHIPS.map((dept) => {
                     const isSelected =
                       dept === "All"
-                        ? selectedDepartment === null ||
-                          selectedDepartment === "All"
-                        : selectedDepartment === dept;
+                        ? draftDepartment === null ||
+                          draftDepartment === "All"
+                        : draftDepartment === dept;
 
                     return (
                       <TouchableOpacity
@@ -186,10 +215,11 @@ export const FilterModal = React.memo(
                           },
                         ]}
                         onPress={() =>
-                          onSelectDepartment(dept === "All" ? null : dept)
+                          setDraftDepartment(dept === "All" ? null : dept)
                         }
                         accessible={true}
                         accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
                         accessibilityLabel={`Department ${dept}`}
                       >
                         <Text
@@ -214,7 +244,7 @@ export const FilterModal = React.memo(
             <View style={styles.filterModalActions}>
               <TouchableOpacity
                 style={styles.filterResetAction}
-                onPress={onResetAll}
+                onPress={handleResetDrafts}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Reset all filters"
@@ -227,7 +257,7 @@ export const FilterModal = React.memo(
                   styles.filterApplyAction,
                   { backgroundColor: primaryThemeColor },
                 ]}
-                onPress={onClose}
+                onPress={handleApply}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Apply filters"
@@ -310,6 +340,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
     marginBottom: 10,
   },
   filterSectionLabel: {
@@ -323,6 +354,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
+    flexShrink: 1,
     maxWidth: "60%",
   },
   filterOptionsRow: {

@@ -1,5 +1,4 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { useRouter } from "expo-router";
 import {
   useInfiniteQuery,
   useMutation,
@@ -7,9 +6,19 @@ import {
 } from "@tanstack/react-query";
 import Toast from "react-native-toast-message";
 
-import api from "@/services/api";
+import {
+  getAdminUsers,
+  restrictAdminUser,
+  updateAdminStudentProfile,
+  updateAdminTeacherProfile,
+  updateStudentSpecialRole,
+  updateTeacherPosition,
+} from "@/services/admin-service";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { THEME } from "../constants";
+import { deduplicateUsersById } from "../utils";
 import {
   TabType,
   RoleStatusTag,
@@ -20,16 +29,11 @@ import {
 } from "../types";
 
 export function useAdminUsers() {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const { role, isPending, isAuthenticated } = useCurrentUser();
+  const { isOffline } = useNetworkStatus();
 
-  // Role Protection
-  useEffect(() => {
-    if (!isPending && (!isAuthenticated || role !== "ADMIN")) {
-      router.replace("/(tabs)");
-    }
-  }, [isPending, isAuthenticated, role, router]);
+  const isAuthorizedAdmin = !isPending && isAuthenticated && role === "ADMIN";
 
   // Tab & Filter States
   const [activeTab, setActiveTab] = useState<TabType>("TEACHER");
@@ -48,11 +52,13 @@ export function useAdminUsers() {
     return () => clearTimeout(handler);
   }, [searchQuery]);
 
-  // Server-side Infinite Query
+  // Server-side Infinite Query (enabled only once confirmed ADMIN)
   const {
     data,
     isLoading,
+    isError,
     isFetchingNextPage,
+    isFetchNextPageError,
     hasNextPage,
     fetchNextPage,
     refetch,
@@ -68,77 +74,65 @@ export function useAdminUsers() {
         search: debouncedSearch,
       },
     ],
-    queryFn: async ({ pageParam = 1 }) => {
-      const params: Record<string, any> = {
+    queryFn: ({ pageParam = 1, signal }) =>
+      getAdminUsers({
         page: pageParam,
         limit: 20,
         role: activeTab,
-      };
-      if (selectedDepartment && selectedDepartment !== "All") {
-        params.department = selectedDepartment;
-      }
-      if (activeTab === "STUDENT" && filterRoleTag !== "ALL") {
-        params.tag = filterRoleTag;
-      }
-      if (debouncedSearch) {
-        params.search = debouncedSearch;
-      }
-
-      const response = await api.get("/users", { params });
-      return {
-        users: (response.data?.data || []) as AdminUser[],
-        meta: response.data?.meta || {
-          page: pageParam,
-          total: 0,
-          totalPages: 1,
-          hasMore: false,
-        },
-      };
-    },
+        department: selectedDepartment,
+        tag: activeTab === "STUDENT" ? filterRoleTag : "ALL",
+        search: debouncedSearch,
+        signal,
+      }),
     initialPageParam: 1,
-    getNextPageParam: (lastPage) => {
-      if (lastPage.meta?.hasMore) {
-        return (lastPage.meta.page as number) + 1;
-      }
-      return undefined;
+    getNextPageParam: (lastPage) =>
+      lastPage.meta?.hasMore ? lastPage.meta.page + 1 : undefined,
+    enabled: isAuthorizedAdmin,
+    staleTime: 1000 * 60 * 2,
+    gcTime: 1000 * 60 * 10,
+    placeholderData: (previousData, previousQuery) => {
+      const prevParams = previousQuery?.queryKey?.[2] as
+        | { role?: TabType }
+        | undefined;
+      return prevParams?.role === activeTab ? previousData : undefined;
     },
-    staleTime: 1000 * 60 * 2, // 2 minutes
-    gcTime: 1000 * 60 * 10, // 10 minutes
-    placeholderData: (previousData) => previousData,
   });
 
-  // Flattened users list
+  // Flattened and deduplicated users list
   const users = useMemo(() => {
-    return data?.pages.flatMap((page) => page.users) || [];
+    const flattened = data?.pages.flatMap((page) => page.users) || [];
+    return deduplicateUsersById(flattened);
   }, [data]);
 
-  const extractErrorMessage = (
-    err: any,
-    fallback: string = "An unexpected error occurred.",
-  ): string => {
-    return (
-      err?.response?.data?.message ||
-      err?.response?.data?.error ||
-      err?.response?.data?.errorSources?.[0]?.message ||
-      err?.message ||
-      fallback
-    );
-  };
+  const invalidateSharedCaches = useCallback(() => {
+    void Promise.allSettled([
+      queryClient.invalidateQueries({ queryKey: ["adminUsers"] }),
+      queryClient.invalidateQueries({ queryKey: ["teachersDirectory"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin-dashboard-stats"] }),
+    ]);
+  }, [queryClient]);
+
+  const ensureOnline = useCallback((): boolean => {
+    if (!isOffline) return true;
+    Toast.show({
+      type: "error",
+      text1: "You're Offline",
+      text2: "Reconnect to the internet to update user accounts.",
+    });
+    return false;
+  }, [isOffline]);
 
   // Mutations
   const restrictUserMutation = useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       userId,
       isRestricted,
     }: {
       userId: string;
       isRestricted: boolean;
-    }) => {
-      return await api.patch(`/users/${userId}/restrict`, { isRestricted });
-    },
+    }) => restrictAdminUser(userId, isRestricted),
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["adminUsers"] });
-      queryClient.invalidateQueries({ queryKey: ["directory"] });
+      invalidateSharedCaches();
       Toast.show({
         type: "success",
         text1: variables.isRestricted
@@ -148,32 +142,34 @@ export function useAdminUsers() {
           ? "User has been restricted and logged out."
           : "User access has been restored.",
       });
-      setSelectedUser(null);
+      setSelectedUser((prev) =>
+        prev && prev.id === variables.userId ? null : prev,
+      );
     },
-    onError: (err: any) =>
+    onError: (err: unknown) =>
       Toast.show({
         type: "error",
         text1: "Action Failed",
-        text2: extractErrorMessage(err, "Failed to update account restriction status."),
+        text2: extractApiErrorMessage(
+          err,
+          "Failed to update account restriction status.",
+        ),
       }),
   });
 
   const updateRoleMutation = useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       userId,
       action,
     }: {
       userId: string;
       action: RoleAction;
-    }) => {
-      return await api.patch(`/users/${userId}/role`, { action });
-    },
+    }) => updateStudentSpecialRole(userId, action),
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["adminUsers"] });
-      queryClient.invalidateQueries({ queryKey: ["directory"] });
+      invalidateSharedCaches();
       const isCR = variables.action === "MAKE_CR";
       setSelectedUser((prev) => {
-        if (!prev) return null;
+        if (!prev || prev.id !== variables.userId) return prev;
         return {
           ...prev,
           studentProfile: prev.studentProfile
@@ -192,16 +188,16 @@ export function useAdminUsers() {
           : "Class Representative status was cleared.",
       });
     },
-    onError: (err: any) =>
+    onError: (err: unknown) =>
       Toast.show({
         type: "error",
         text1: "Update Failed",
-        text2: extractErrorMessage(err, "Failed to update student role."),
+        text2: extractApiErrorMessage(err, "Failed to update student role."),
       }),
   });
 
   const updateTeacherPositionMutation = useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       userId,
       designation,
       administrativeRole,
@@ -209,19 +205,12 @@ export function useAdminUsers() {
       userId: string;
       designation?: string;
       administrativeRole?: string | null;
-    }) => {
-      return await api.patch(`/users/${userId}/teacher-position`, {
-        designation,
-        administrativeRole,
-      });
-    },
-    onSuccess: (response, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["adminUsers"] });
-      queryClient.invalidateQueries({ queryKey: ["directory"] });
-      const updatedTeacher = response.data?.data;
-      if (updatedTeacher && selectedUser) {
+    }) => updateTeacherPosition(userId, { designation, administrativeRole }),
+    onSuccess: (updatedTeacher, variables) => {
+      invalidateSharedCaches();
+      if (updatedTeacher) {
         setSelectedUser((prev) =>
-          prev
+          prev && prev.id === variables.userId
             ? {
                 ...prev,
                 teacherProfile: {
@@ -229,7 +218,7 @@ export function useAdminUsers() {
                   ...updatedTeacher,
                 },
               }
-            : null,
+            : prev,
         );
       }
       Toast.show({
@@ -238,40 +227,42 @@ export function useAdminUsers() {
         text2: variables.designation
           ? `Designation set to ${variables.designation}`
           : variables.administrativeRole
-          ? `Leadership role set to ${variables.administrativeRole}`
-          : "Leadership role cleared",
+            ? `Leadership role set to ${variables.administrativeRole}`
+            : "Leadership role cleared",
       });
     },
-    onError: (err: any) =>
+    onError: (err: unknown) =>
       Toast.show({
         type: "error",
         text1: "Update Failed",
-        text2: extractErrorMessage(err, "Failed to update faculty position."),
+        text2: extractApiErrorMessage(err, "Failed to update faculty position."),
       }),
   });
 
   const updateTeacherProfileMutation = useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       userId,
-      data,
+      data: payload,
     }: {
       userId: string;
       data: UpdateAdminTeacherProfilePayload;
-    }) => {
-      const response = await api.patch(`/users/${userId}/teacher-profile`, data);
-      return response.data?.data;
-    },
-    onSuccess: (updatedUser: any) => {
-      queryClient.invalidateQueries({ queryKey: ["adminUsers"] });
-      queryClient.invalidateQueries({ queryKey: ["directory"] });
+    }) => updateAdminTeacherProfile(userId, payload),
+    onSuccess: (updatedUser, variables) => {
+      invalidateSharedCaches();
       if (updatedUser) {
         setSelectedUser((prev) => {
-          if (!prev) return null;
+          if (!prev || prev.id !== variables.userId) return prev;
           return {
             ...prev,
             name: updatedUser.name ?? prev.name,
-            phoneNumber: updatedUser.phoneNumber ?? prev.phoneNumber,
-            bloodGroup: updatedUser.bloodGroup ?? prev.bloodGroup,
+            phoneNumber:
+              "phoneNumber" in updatedUser
+                ? (updatedUser.phoneNumber ?? null)
+                : prev.phoneNumber,
+            bloodGroup:
+              "bloodGroup" in updatedUser
+                ? (updatedUser.bloodGroup ?? null)
+                : prev.bloodGroup,
             teacherProfile: {
               ...prev.teacherProfile,
               ...(updatedUser.teacherProfile || {}),
@@ -285,36 +276,32 @@ export function useAdminUsers() {
         text2: "Changes saved successfully.",
       });
     },
-    onError: (err: any) =>
-      Toast.show({
-        type: "error",
-        text1: "Update Failed",
-        text2: extractErrorMessage(err, "Failed to update faculty profile."),
-      }),
   });
 
   const updateStudentProfileMutation = useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       userId,
-      data,
+      data: payload,
     }: {
       userId: string;
       data: UpdateAdminStudentProfilePayload;
-    }) => {
-      const response = await api.patch(`/users/${userId}/student-profile`, data);
-      return response.data?.data;
-    },
-    onSuccess: (updatedUser: any) => {
-      queryClient.invalidateQueries({ queryKey: ["adminUsers"] });
-      queryClient.invalidateQueries({ queryKey: ["directory"] });
+    }) => updateAdminStudentProfile(userId, payload),
+    onSuccess: (updatedUser, variables) => {
+      invalidateSharedCaches();
       if (updatedUser) {
         setSelectedUser((prev) => {
-          if (!prev) return null;
+          if (!prev || prev.id !== variables.userId) return prev;
           return {
             ...prev,
             name: updatedUser.name ?? prev.name,
-            phoneNumber: updatedUser.phoneNumber ?? prev.phoneNumber,
-            bloodGroup: updatedUser.bloodGroup ?? prev.bloodGroup,
+            phoneNumber:
+              "phoneNumber" in updatedUser
+                ? (updatedUser.phoneNumber ?? null)
+                : prev.phoneNumber,
+            bloodGroup:
+              "bloodGroup" in updatedUser
+                ? (updatedUser.bloodGroup ?? null)
+                : prev.bloodGroup,
             studentProfile: {
               ...prev.studentProfile,
               ...(updatedUser.studentProfile || {}),
@@ -328,53 +315,79 @@ export function useAdminUsers() {
         text2: "Changes saved successfully.",
       });
     },
-    onError: (err: any) =>
-      Toast.show({
-        type: "error",
-        text1: "Update Failed",
-        text2: extractErrorMessage(err, "Failed to update student profile."),
-      }),
   });
+
+  const { mutateAsync: mutateRestrictUser } = restrictUserMutation;
+  const { mutate: mutateUpdateRole } = updateRoleMutation;
+  const { mutate: mutateTeacherPosition } = updateTeacherPositionMutation;
+  const { mutateAsync: mutateTeacherProfile } = updateTeacherProfileMutation;
+  const { mutateAsync: mutateStudentProfile } = updateStudentProfileMutation;
 
   // Handlers
   const handleToggleRestrict = useCallback(
-    (userId: string, _name?: string, currentlyRestricted?: boolean) => {
-      const willRestrict = !currentlyRestricted;
-      restrictUserMutation.mutate({ userId, isRestricted: willRestrict });
+    async (userId: string, currentlyRestricted?: boolean) => {
+      if (!ensureOnline()) return;
+      await mutateRestrictUser({
+        userId,
+        isRestricted: !currentlyRestricted,
+      });
     },
-    [restrictUserMutation],
+    [ensureOnline, mutateRestrictUser],
   );
 
   const handleUpdateRole = useCallback(
     (userId: string, action: RoleAction) => {
-      updateRoleMutation.mutate({ userId, action });
+      if (!ensureOnline()) return;
+      mutateUpdateRole({ userId, action });
     },
-    [updateRoleMutation],
+    [ensureOnline, mutateUpdateRole],
   );
 
   const handleUpdateTeacherPosition = useCallback(
     (
       userId: string,
-      data: { designation?: string; administrativeRole?: string | null },
+      positionPayload: { designation?: string; administrativeRole?: string | null },
     ) => {
-      updateTeacherPositionMutation.mutate({ userId, ...data });
+      if (!ensureOnline()) return;
+      mutateTeacherPosition({ userId, ...positionPayload });
     },
-    [updateTeacherPositionMutation],
+    [ensureOnline, mutateTeacherPosition],
   );
 
   const handleUpdateTeacherProfile = useCallback(
-    async (userId: string, data: UpdateAdminTeacherProfilePayload) => {
-      return await updateTeacherProfileMutation.mutateAsync({ userId, data });
+    async (userId: string, profilePayload: UpdateAdminTeacherProfilePayload) => {
+      if (isOffline) {
+        throw new Error(
+          "You appear to be offline. Reconnect to the internet before saving changes.",
+        );
+      }
+      return mutateTeacherProfile({
+        userId,
+        data: profilePayload,
+      });
     },
-    [updateTeacherProfileMutation],
+    [isOffline, mutateTeacherProfile],
   );
 
   const handleUpdateStudentProfile = useCallback(
-    async (userId: string, data: UpdateAdminStudentProfilePayload) => {
-      return await updateStudentProfileMutation.mutateAsync({ userId, data });
+    async (userId: string, profilePayload: UpdateAdminStudentProfilePayload) => {
+      if (isOffline) {
+        throw new Error(
+          "You appear to be offline. Reconnect to the internet before saving changes.",
+        );
+      }
+      return mutateStudentProfile({
+        userId,
+        data: profilePayload,
+      });
     },
-    [updateStudentProfileMutation],
+    [isOffline, mutateStudentProfile],
   );
+
+  const clearActiveFilters = useCallback(() => {
+    setSelectedDepartment(null);
+    setFilterRoleTag("ALL");
+  }, []);
 
   const resetFilters = useCallback(() => {
     setSearchQuery("");
@@ -391,6 +404,7 @@ export function useAdminUsers() {
     isPending,
     isAuthenticated,
     role,
+    isOffline,
     activeTab,
     setActiveTab,
     searchQuery,
@@ -406,17 +420,19 @@ export function useAdminUsers() {
     setSelectedUser,
     users,
     isLoading,
+    isError,
     isFetchingNextPage,
+    isFetchNextPageError,
     hasNextPage,
     fetchNextPage,
     refetch,
     isRefetching,
     handleToggleRestrict,
-    handleDelete: handleToggleRestrict,
     handleUpdateRole,
     handleUpdateTeacherPosition,
     handleUpdateTeacherProfile,
     handleUpdateStudentProfile,
+    clearActiveFilters,
     resetFilters,
     isStudentTab,
     primaryThemeColor,
@@ -425,6 +441,5 @@ export function useAdminUsers() {
     isUpdatingTeacherProfile: updateTeacherProfileMutation.isPending,
     isUpdatingStudentProfile: updateStudentProfileMutation.isPending,
     isRestrictingUser: restrictUserMutation.isPending,
-    isDeletingUser: restrictUserMutation.isPending,
   };
 }

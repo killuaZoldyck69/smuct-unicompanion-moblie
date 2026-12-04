@@ -39,7 +39,7 @@ export interface TeacherProfileData {
   academicQualifications?: AcademicQualificationItem[] | null;
   researchInterests?: string[];
   education?: string[] | string;
-  officeHours?: any[];
+  officeHours?: Array<ConsultationSlot | string>;
   consultationSlots?: ConsultationSlot[] | null;
   linkedInUrl?: string | null;
   linkedinUrl?: string | null;

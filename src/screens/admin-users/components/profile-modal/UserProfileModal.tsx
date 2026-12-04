@@ -1,17 +1,17 @@
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
   Modal,
   ScrollView,
   TouchableOpacity,
-  StatusBar,
   StyleSheet,
   Alert,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
 
-import { THEME, fontFamily, titleFontFamily } from "../../constants";
+import { THEME, titleFontFamily } from "../../constants";
 import {
   AdminUser,
   RoleAction,
@@ -21,9 +21,9 @@ import {
 import { ProfileHeroCard } from "./ProfileHeroCard";
 import { ContactPersonalCard } from "./ContactPersonalCard";
 import { StudentAcademicCard } from "./StudentAcademicCard";
-import { TeacherAcademicCard } from "./TeacherAcademicCard";
-import { TeacherOfficeAvailabilityCard } from "./TeacherOfficeAvailabilityCard";
-import { TeacherProfessionalProfileCard } from "./TeacherProfessionalProfileCard";
+import { TeacherAcademicCard } from "@/components/teacher-profile/TeacherAcademicCard";
+import { TeacherOfficeAvailabilityCard } from "@/components/teacher-profile/TeacherOfficeAvailabilityCard";
+import { TeacherProfessionalProfileCard } from "@/components/teacher-profile/TeacherProfessionalProfileCard";
 import { FacultyAdminActionsCard } from "./FacultyAdminActionsCard";
 import { AdministrativeActionsCard } from "./AdministrativeActionsCard";
 import { RestrictConfirmationModal } from "./RestrictConfirmationModal";
@@ -41,18 +41,19 @@ interface UserProfileModalProps {
   onUpdateTeacherProfile?: (
     userId: string,
     data: UpdateAdminTeacherProfilePayload,
-  ) => Promise<any> | void;
+  ) => Promise<unknown> | void;
   onUpdateStudentProfile?: (
     userId: string,
     data: UpdateAdminStudentProfilePayload,
-  ) => Promise<any> | void;
-  onDelete?: (userId: string, name: string, isRestricted?: boolean) => void;
-  onToggleRestrict?: (userId: string, name: string, isRestricted?: boolean) => void;
+  ) => Promise<unknown> | void;
+  onToggleRestrict?: (
+    userId: string,
+    currentlyRestricted?: boolean,
+  ) => Promise<void> | void;
   isUpdatingRole: boolean;
   isUpdatingTeacherPosition?: boolean;
   isUpdatingTeacherProfile?: boolean;
   isUpdatingStudentProfile?: boolean;
-  isDeletingUser?: boolean;
   isRestrictingUser?: boolean;
   topInset: number;
   bottomInset: number;
@@ -66,24 +67,25 @@ export const UserProfileModal = React.memo(
     onUpdateTeacherPosition,
     onUpdateTeacherProfile,
     onUpdateStudentProfile,
-    onDelete,
     onToggleRestrict,
     isUpdatingRole,
     isUpdatingTeacherPosition,
     isUpdatingTeacherProfile,
     isUpdatingStudentProfile = false,
-    isDeletingUser,
-    isRestrictingUser,
+    isRestrictingUser = false,
     topInset,
     bottomInset,
   }: UserProfileModalProps) => {
     const [isRestrictConfirmVisible, setIsRestrictConfirmVisible] =
-      React.useState(false);
+      useState(false);
 
-    const handleRestrict = onToggleRestrict || onDelete;
-    const isBusy = isRestrictingUser ?? isDeletingUser;
+    useModalStatusBar(Boolean(user), "dark-content", "dark-content");
 
-    const handlePromptRestrict = React.useCallback(() => {
+    useEffect(() => {
+      setIsRestrictConfirmVisible(false);
+    }, [user?.id]);
+
+    const handlePromptRestrict = useCallback(() => {
       if (user?.role === "ADMIN") {
         Alert.alert(
           "Action Prohibited",
@@ -94,15 +96,32 @@ export const UserProfileModal = React.memo(
       setIsRestrictConfirmVisible(true);
     }, [user?.role]);
 
-    const handleExecuteRestrict = React.useCallback(() => {
-      if (!user) return;
-      handleRestrict?.(user.id, user.name, user.isRestricted);
-      setIsRestrictConfirmVisible(false);
-    }, [user, handleRestrict]);
+    const handleCloseRestrictConfirm = useCallback(() => {
+      if (!isRestrictingUser) {
+        setIsRestrictConfirmVisible(false);
+      }
+    }, [isRestrictingUser]);
+
+    const handleExecuteRestrict = useCallback(async () => {
+      if (!user || isRestrictingUser) return;
+      try {
+        await onToggleRestrict?.(user.id, user.isRestricted);
+        setIsRestrictConfirmVisible(false);
+      } catch {
+        // Upstream mutation handler surfaces the error toast
+      }
+    }, [user, isRestrictingUser, onToggleRestrict]);
+
+    const handleModalRequestClose = useCallback(() => {
+      if (!isRestrictingUser) {
+        onClose();
+      }
+    }, [isRestrictingUser, onClose]);
 
     if (!user) return null;
 
     const isTeacher = user.role === "TEACHER";
+    const isStudent = user.role === "STUDENT";
 
     return (
       <Modal
@@ -110,29 +129,23 @@ export const UserProfileModal = React.memo(
         animationType="slide"
         presentationStyle="fullScreen"
         statusBarTranslucent={true}
-        onRequestClose={onClose}
+        accessibilityViewIsModal={true}
+        onRequestClose={handleModalRequestClose}
       >
         <View
           style={[
             styles.detailModalContainer,
-            {
-              paddingTop: topInset,
-              paddingBottom: bottomInset,
-            },
+            { paddingTop: topInset },
           ]}
         >
-          <StatusBar
-            barStyle="dark-content"
-            backgroundColor={THEME.bg}
-            translucent={true}
-          />
-
           {/* Detail Modal Header */}
           <View style={styles.detailModalHeader}>
             <Text style={styles.detailModalHeaderTitle}>User Profile</Text>
             <TouchableOpacity
               onPress={onClose}
+              disabled={isRestrictingUser}
               style={styles.detailModalCloseBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Close user profile"
@@ -151,45 +164,38 @@ export const UserProfileModal = React.memo(
             {/* 1. Profile Hero Card */}
             <ProfileHeroCard user={user} />
 
-            {/* Teacher Profile Layout */}
             {isTeacher ? (
               <>
-                {/* 2. Academic Position Card (Yellow) */}
                 <TeacherAcademicCard profile={user.teacherProfile} />
-
-                {/* 3. Office & Availability Card (Mint) */}
                 <TeacherOfficeAvailabilityCard
                   profile={user.teacherProfile}
                   phoneNumber={user.phoneNumber}
                 />
-
-                {/* 4. Professional Profile Card (Lavender) */}
                 <TeacherProfessionalProfileCard profile={user.teacherProfile} />
-
-                {/* 5. Faculty Admin Actions Card */}
                 <FacultyAdminActionsCard
                   user={user}
                   onUpdateTeacherPosition={onUpdateTeacherPosition}
                   onUpdateTeacherProfile={onUpdateTeacherProfile}
                   isUpdatingPosition={isUpdatingTeacherPosition}
                   isUpdatingProfile={isUpdatingTeacherProfile}
-                  onToggleRestrict={handlePromptRestrict}
-                  isRestrictingUser={isBusy}
+                  onRequestToggleRestrict={handlePromptRestrict}
+                  isRestrictingUser={isRestrictingUser}
                 />
               </>
             ) : (
               <>
-                {/* Student Profile Layout */}
-                <StudentAcademicCard profile={user.studentProfile} />
+                {isStudent && (
+                  <StudentAcademicCard profile={user.studentProfile} />
+                )}
                 <ContactPersonalCard user={user} />
                 <AdministrativeActionsCard
                   user={user}
                   onUpdateRole={onUpdateRole}
                   onUpdateStudentProfile={onUpdateStudentProfile}
                   isUpdatingProfile={isUpdatingStudentProfile}
-                  onToggleRestrict={handlePromptRestrict}
+                  onRequestToggleRestrict={handlePromptRestrict}
                   isUpdatingRole={isUpdatingRole}
-                  isRestrictingUser={isBusy}
+                  isRestrictingUser={isRestrictingUser}
                 />
               </>
             )}
@@ -199,9 +205,9 @@ export const UserProfileModal = React.memo(
           <RestrictConfirmationModal
             visible={isRestrictConfirmVisible}
             user={user}
-            onClose={() => setIsRestrictConfirmVisible(false)}
+            onClose={handleCloseRestrictConfirm}
             onConfirm={handleExecuteRestrict}
-            isLoading={isBusy}
+            isLoading={isRestrictingUser}
           />
 
           {/* Toast Notification for Profile Modal */}

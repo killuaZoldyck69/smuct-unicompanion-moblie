@@ -1,9 +1,17 @@
-import React, { useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import React, { useCallback, useState } from "react";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { Ionicons, Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 
 import { AdminUser, RoleAction, UpdateAdminStudentProfilePayload } from "../../types";
 import { EditStudentProfileModal } from "./EditStudentProfileModal";
+import { RestrictAccountButton } from "./RestrictAccountButton";
 import { fontFamily, titleFontFamily } from "../../constants";
 
 interface AdministrativeActionsCardProps {
@@ -12,12 +20,10 @@ interface AdministrativeActionsCardProps {
   onUpdateStudentProfile?: (
     userId: string,
     data: UpdateAdminStudentProfilePayload,
-  ) => Promise<any> | void;
+  ) => Promise<unknown> | void;
   isUpdatingProfile?: boolean;
-  onDelete?: (userId: string, name: string, isRestricted?: boolean) => void;
-  onToggleRestrict?: (userId: string, name: string, isRestricted?: boolean) => void;
+  onRequestToggleRestrict?: () => void;
   isUpdatingRole: boolean;
-  isDeletingUser?: boolean;
   isRestrictingUser?: boolean;
 }
 
@@ -27,26 +33,32 @@ export const AdministrativeActionsCard = React.memo(
     onUpdateRole,
     onUpdateStudentProfile,
     isUpdatingProfile = false,
-    onDelete,
-    onToggleRestrict,
+    onRequestToggleRestrict,
     isUpdatingRole,
-    isDeletingUser,
-    isRestrictingUser,
+    isRestrictingUser = false,
   }: AdministrativeActionsCardProps) => {
     const isStudent = user.role === "STUDENT";
     const isCR = user.studentProfile?.isCR;
-    const handleRestrict = onToggleRestrict || onDelete;
-    const isBusy = isRestrictingUser ?? isDeletingUser;
+    const isAnyPending = isRestrictingUser || isUpdatingProfile || isUpdatingRole;
 
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
+    const handleCloseEditModal = useCallback(() => {
+      setIsEditModalOpen(false);
+    }, []);
+
+    const handleSaveStudentProfile = useCallback(
+      (userId: string, data: UpdateAdminStudentProfilePayload) =>
+        onUpdateStudentProfile?.(userId, data),
+      [onUpdateStudentProfile],
+    );
+
     return (
       <View style={styles.detailSectionCard}>
-        {/* Section Header */}
         <View style={styles.detailSectionHeader}>
           <View style={styles.detailSectionHeaderLeft}>
             <View style={styles.detailSectionIconBoxDark}>
-              <Ionicons name="shield" size={13} color="#0F172A" />
+              <Ionicons name="shield" size={13} color={colors.navyInk} />
             </View>
             <Text style={styles.detailSectionTitle}>
               ADMINISTRATIVE ACTIONS
@@ -54,15 +66,15 @@ export const AdministrativeActionsCard = React.memo(
           </View>
         </View>
 
-        {/* 1. Edit Student Profile Button (Primary Dark Slate with emerald/cyan accent) */}
         {isStudent && (
           <TouchableOpacity
-            style={styles.actionBtnPrimary}
+            style={[styles.actionBtnPrimary, isAnyPending && styles.disabledBtn]}
             activeOpacity={0.85}
             onPress={() => setIsEditModalOpen(true)}
-            disabled={isBusy || isUpdatingProfile || isUpdatingRole}
+            disabled={isAnyPending}
             accessible={true}
             accessibilityRole="button"
+            accessibilityState={{ disabled: isAnyPending }}
             accessibilityLabel="Edit Student Profile"
           >
             <View style={styles.btnContentRow}>
@@ -78,33 +90,41 @@ export const AdministrativeActionsCard = React.memo(
                 </View>
               </View>
               <View style={styles.actionArrowBadge}>
-                <Feather name="chevron-right" size={15} color="#94A3B8" />
+                <Feather name="chevron-right" size={15} color={colors.slate400} />
               </View>
             </View>
           </TouchableOpacity>
         )}
 
-        {/* 2. Student Special Roles (CR) */}
         {isStudent && (
           <TouchableOpacity
-            style={styles.adminActionBtnNavy}
+            style={[styles.adminActionBtnNavy, isAnyPending && styles.disabledBtn]}
             activeOpacity={0.85}
             onPress={() =>
               onUpdateRole(user.id, isCR ? "REMOVE_ROLE" : "MAKE_CR")
             }
-            disabled={isUpdatingRole || isUpdatingProfile}
+            disabled={isAnyPending}
             accessible={true}
             accessibilityRole="button"
+            accessibilityState={{ disabled: isAnyPending, busy: isUpdatingRole }}
             accessibilityLabel={
               isCR ? "Remove Class Representative" : "Make Class Representative"
             }
           >
-            <Ionicons
-              name="ribbon"
-              size={18}
-              color="#FBBF24"
-              style={{ marginRight: 8 }}
-            />
+            {isUpdatingRole ? (
+              <ActivityIndicator
+                size="small"
+                color="#FBBF24"
+                style={{ marginRight: 8 }}
+              />
+            ) : (
+              <Ionicons
+                name="ribbon"
+                size={18}
+                color="#FBBF24"
+                style={{ marginRight: 8 }}
+              />
+            )}
             <Text style={styles.adminActionBtnNavyText}>
               {isCR
                 ? "Remove Class Representative"
@@ -113,56 +133,19 @@ export const AdministrativeActionsCard = React.memo(
           </TouchableOpacity>
         )}
 
-        {/* 3. Restrict / Unrestrict Account */}
-        {user.isRestricted ? (
-          <TouchableOpacity
-            style={styles.adminActionBtnEmerald}
-            activeOpacity={0.85}
-            onPress={() => handleRestrict?.(user.id, user.name, user.isRestricted)}
-            disabled={isBusy || isUpdatingRole || isUpdatingProfile}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel="Unrestrict Account"
-          >
-            <Feather
-              name="check-circle"
-              size={17}
-              color="#059669"
-              style={{ marginRight: 8 }}
-            />
-            <Text style={styles.adminActionBtnEmeraldText}>
-              Unrestrict Account
-            </Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={styles.adminActionBtnRose}
-            activeOpacity={0.85}
-            onPress={() => handleRestrict?.(user.id, user.name, user.isRestricted)}
-            disabled={isBusy || isUpdatingRole || isUpdatingProfile}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel="Restrict Account"
-          >
-            <Feather
-              name="slash"
-              size={17}
-              color="#E11D48"
-              style={{ marginRight: 8 }}
-            />
-            <Text style={styles.adminActionBtnRoseText}>
-              Restrict Account
-            </Text>
-          </TouchableOpacity>
-        )}
+        <RestrictAccountButton
+          isRestricted={Boolean(user.isRestricted)}
+          onPress={onRequestToggleRestrict}
+          disabled={isAnyPending}
+          isLoading={isRestrictingUser}
+        />
 
-        {/* Edit Student Profile Modal */}
         {isStudent && (
           <EditStudentProfileModal
             visible={isEditModalOpen}
             user={user}
-            onClose={() => setIsEditModalOpen(false)}
-            onSave={onUpdateStudentProfile || (() => {})}
+            onClose={handleCloseEditModal}
+            onSave={handleSaveStudentProfile}
             isSaving={isUpdatingProfile}
           />
         )}
@@ -231,37 +214,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#FFFFFF",
   },
-  adminActionBtnRose: {
-    backgroundColor: "#FFF1F2",
-    borderWidth: 1,
-    borderColor: "#FECDD3",
-    borderRadius: 14,
-    paddingVertical: 15,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  adminActionBtnRoseText: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#E11D48",
-  },
-  adminActionBtnEmerald: {
-    backgroundColor: "#ECFDF5",
-    borderWidth: 1,
-    borderColor: "#A7F3D0",
-    borderRadius: 14,
-    paddingVertical: 15,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  adminActionBtnEmeraldText: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#059669",
+  disabledBtn: {
+    opacity: 0.6,
   },
   actionBtnPrimary: {
     backgroundColor: "#0F172A",

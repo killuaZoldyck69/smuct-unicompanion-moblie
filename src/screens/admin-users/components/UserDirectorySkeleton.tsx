@@ -5,7 +5,12 @@ import { THEME } from "../constants";
 export const UserDirectorySkeleton = React.memo(
   function UserDirectorySkeleton() {
     return (
-      <View style={styles.container}>
+      <View
+        style={styles.container}
+        accessible={true}
+        accessibilityRole="progressbar"
+        accessibilityLabel="Loading user directory"
+      >
         {[0, 1, 2, 3, 4].map((item) => (
           <View key={item} style={styles.card}>
             <View style={styles.avatar} />

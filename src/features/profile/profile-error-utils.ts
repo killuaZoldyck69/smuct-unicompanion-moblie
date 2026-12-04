@@ -6,6 +6,7 @@ interface ApiErrorShape {
     data?: {
       message?: string;
       error?: string;
+      errorSources?: Array<{ message?: string }>;
     };
   };
 }
@@ -49,7 +50,10 @@ export function extractApiErrorMessage(
 
   if (error && typeof error === "object") {
     const err = error as ApiErrorShape;
-    const serverMessage = err.response?.data?.message || err.response?.data?.error;
+    const serverMessage =
+      err.response?.data?.message ||
+      err.response?.data?.error ||
+      err.response?.data?.errorSources?.[0]?.message;
     if (typeof serverMessage === "string" && serverMessage.trim().length > 0) {
       return serverMessage.trim();
     }

@@ -9,6 +9,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 
 import { AdminUser } from "../../types";
 import { fontFamily, titleFontFamily } from "../../constants";
@@ -21,27 +25,41 @@ interface RestrictConfirmationModalProps {
   isLoading?: boolean;
 }
 
-export const RestrictConfirmationModal: React.FC<
-  RestrictConfirmationModalProps
-> = React.memo(({ visible, user, onClose, onConfirm, isLoading = false }) => {
-  const insets = useSafeAreaInsets();
+export const RestrictConfirmationModal = React.memo(
+  ({
+    visible,
+    user,
+    onClose,
+    onConfirm,
+    isLoading = false,
+  }: RestrictConfirmationModalProps) => {
+    const insets = useSafeAreaInsets();
+    useModalStatusBar(Boolean(visible && user), "light-content", "dark-content");
+    const modalVisible = useStatusBarSyncedModalVisible(Boolean(visible && user));
 
-  if (!user) return null;
+    if (!user) return null;
 
-  const isCurrentlyRestricted = Boolean(user.isRestricted);
-  const willRestrict = !isCurrentlyRestricted;
+    const isCurrentlyRestricted = Boolean(user.isRestricted);
+    const willRestrict = !isCurrentlyRestricted;
 
-  const title = willRestrict ? "Restrict Account?" : "Restore Access?";
-  const actionText = willRestrict ? "Restrict Account" : "Restore Access";
+    const title = willRestrict ? "Restrict Account?" : "Restore Access?";
+    const actionText = willRestrict ? "Restrict Account" : "Restore Access";
 
-  return (
-    <Modal
-      visible={visible}
-      transparent={true}
-      animationType="fade"
-      statusBarTranslucent={true}
-      onRequestClose={isLoading ? undefined : onClose}
-    >
+    const handleRequestClose = () => {
+      if (!isLoading) {
+        onClose();
+      }
+    };
+
+    return (
+      <Modal
+        visible={modalVisible}
+        transparent={true}
+        animationType="fade"
+        statusBarTranslucent={true}
+        accessibilityViewIsModal={true}
+        onRequestClose={handleRequestClose}
+      >
       <View
         style={[
           styles.backdrop,

@@ -68,6 +68,39 @@ function loadAdminAddFacultyUtils() {
   return utilsMod.exports;
 }
 
+function loadAddFacultyFormHelpers() {
+  const errSrc = readMobileFile("src/features/profile/profile-error-utils.ts");
+  const errOut = ts.transpileModule(errSrc, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText;
+  const errMod = { exports: {} };
+  new Function("exports", "module", errOut)(errMod.exports, errMod);
+
+  const utils = loadAdminAddFacultyUtils();
+  const helpersSrc = readMobileFile("src/screens/admin-add-faculty/form-helpers.ts");
+  const helpersOut = ts.transpileModule(helpersSrc, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText;
+  const helpersMod = { exports: {} };
+  new Function("exports", "module", "require", helpersOut)(
+    helpersMod.exports,
+    helpersMod,
+    (id) => {
+      if (id === "@/data/programs") return programsModule;
+      if (id === "@/features/profile/profile-error-utils") return errMod.exports;
+      if (id === "./utils") return utils;
+      throw new Error(`Unexpected import in form-helpers: ${id}`);
+    },
+  );
+  return helpersMod.exports;
+}
+
 test("admin-add-faculty utils enforce optional custom password complexity without Math.random fallback", () => {
   const utils = loadAdminAddFacultyUtils();
   const utilsSrc = readMobileFile("src/screens/admin-add-faculty/utils.ts");
@@ -177,4 +210,79 @@ test("Sub-cycle 2 remediation source guards: S1 Option A, S3 notice TTL/blur, U1
   const selectionSrc = readMobileFile("src/screens/admin-add-faculty/components/selection-modal.tsx");
   assert.equal(selectionSrc.includes("useWindowDimensions"), true);
   assert.equal(selectionSrc.includes('Dimensions.get("window")'), false);
+
+  const hookLines = hookSrc.split(/\r?\n/).length;
+  assert.equal(hookLines < 480, true, `use-add-faculty-form.ts exceeds 480 lines (${hookLines})`);
+});
+
+test("admin-add-faculty form-helpers validates payloads and extracts registration errors", () => {
+  const helpers = loadAddFacultyFormHelpers();
+  const base = {
+    ...helpers.createInitialFormData(),
+    teacherId: "10042",
+    name: "Dr. Rahman",
+    email: "rahman@smuct.ac.bd",
+    faculty: helpers.UNIQUE_FACULTIES[0] || "FACULTY OF ENGINEERING & TECHNOLOGY",
+    department: "CSE",
+    designation: "Professor",
+  };
+
+  // Missing required field
+  const missing = helpers.validateAndBuildRegisterTeacherPayload({ ...base, department: "" });
+  assert.equal(missing.payload, undefined);
+  assert.equal(missing.errorTitle, "Missing Required Fields");
+
+  // Invalid teacherId
+  const badId = helpers.validateAndBuildRegisterTeacherPayload({ ...base, teacherId: "abc" });
+  assert.equal(badId.payload, undefined);
+  assert.equal(badId.errorTitle, "Invalid Teacher ID");
+
+  // Invalid email
+  const badEmail = helpers.validateAndBuildRegisterTeacherPayload({ ...base, email: "invalid-email" });
+  assert.equal(badEmail.payload, undefined);
+  assert.equal(badEmail.errorTitle, "Invalid Email");
+
+  // Weak custom password
+  const weakPwd = helpers.validateAndBuildRegisterTeacherPayload({ ...base, password: "weak" });
+  assert.equal(weakPwd.payload, undefined);
+  assert.equal(weakPwd.errorTitle, "Password Requirement");
+
+  // Blank password leaves payload.password undefined (server CSPRNG fallback)
+  const autoPwd = helpers.validateAndBuildRegisterTeacherPayload({ ...base, password: "" });
+  assert.ok(autoPwd.payload);
+  assert.equal(autoPwd.payload.password, undefined);
+
+  // Invalid advisoryBatch
+  const badBatch = helpers.validateAndBuildRegisterTeacherPayload({ ...base, advisoryBatch: "0" });
+  assert.equal(badBatch.payload, undefined);
+  assert.equal(badBatch.errorTitle, "Invalid Advisory Batch");
+
+  // Unsafe LinkedIn URL
+  const badUrl = helpers.validateAndBuildRegisterTeacherPayload({ ...base, linkedInUrl: "javascript:alert(1)" });
+  assert.equal(badUrl.payload, undefined);
+  assert.equal(badUrl.errorTitle, "Invalid LinkedIn URL");
+
+  // Valid full payload
+  const valid = helpers.validateAndBuildRegisterTeacherPayload({
+    ...base,
+    password: "Strong!Password1",
+    officeRoom: "1803",
+    dayOff: "Friday",
+    advisoryBatch: "30",
+    consultationSlots: [{ id: "s1", day: "Sunday", startTime: "10:00 AM", endTime: "11:00 AM" }],
+    expertiseFields: ["AI"],
+    qualifications: [{ id: "q1", degree: "Ph.D.", field: "CSE", institution: "MIT" }],
+    linkedInUrl: "linkedin.com/in/rahman",
+  });
+  assert.ok(valid.payload);
+  assert.equal(valid.payload.advisoryBatch, 30);
+  assert.equal(valid.payload.linkedInUrl, "https://linkedin.com/in/rahman");
+  assert.equal(valid.payload.consultationSlots.length, 1);
+
+  assert.deepEqual(
+    helpers.extractRegistrationApiError({
+      response: { status: 409, data: { errorSources: [{ message: "Teacher ID duplicate" }] } },
+    }),
+    { status: 409, message: "Teacher ID duplicate" },
+  );
 });

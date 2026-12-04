@@ -1,31 +1,51 @@
 import React from "react";
-import { View, Text, TouchableOpacity, Image, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { getDepartmentShortName } from "@/data/programs";
 
 import { THEME, AVATAR_PASTELS, fontFamily, titleFontFamily } from "../constants";
-import { TabType, AdminUser } from "../types";
+import { AdminUser } from "../types";
 
 export interface UserCardProps {
   item: AdminUser;
   index: number;
-  activeTab: TabType;
   onPress: (user: AdminUser) => void;
 }
 
 export const UserCard = React.memo(
-  ({ item, index, activeTab, onPress }: UserCardProps) => {
-    const isStudent = activeTab === "STUDENT";
+  ({ item, index, onPress }: UserCardProps) => {
+    const isStudent = item.role === "STUDENT";
     const identifier = isStudent
       ? item.studentProfile?.studentId
       : item.teacherProfile?.teacherId;
     const department = isStudent
       ? item.studentProfile?.department
       : item.teacherProfile?.department;
-    const isCR = item.studentProfile?.isCR;
+    const isCR = Boolean(isStudent && item.studentProfile?.isCR);
+    const adminRole = !isStudent
+      ? item.teacherProfile?.administrativeRole
+      : null;
     const pastel = AVATAR_PASTELS[index % AVATAR_PASTELS.length];
     const [imageError, setImageError] = React.useState(false);
-    const hasValidImage = Boolean(item.image && !imageError);
+    const imageUri =
+      typeof item.image === "string" && item.image.trim().length > 0
+        ? item.image.trim()
+        : null;
+
+    React.useEffect(() => {
+      setImageError(false);
+    }, [imageUri]);
+
+    const hasValidImage = Boolean(imageUri && !imageError);
+
+    const statusTags = [
+      item.isRestricted ? "Restricted" : null,
+      isCR ? "Class Representative" : null,
+      adminRole || null,
+    ]
+      .filter(Boolean)
+      .join(", ");
 
     return (
       <TouchableOpacity
@@ -34,7 +54,7 @@ export const UserCard = React.memo(
         onPress={() => onPress(item)}
         accessible={true}
         accessibilityRole="button"
-        accessibilityLabel={`User: ${item.name}, ${department || "No Dept"}`}
+        accessibilityLabel={`${item.name}, ${identifier || "No ID"}, ${getDepartmentShortName(department)}${statusTags ? `, ${statusTags}` : ""}`}
       >
         {/* Pastel Avatar Container */}
         <View
@@ -43,14 +63,15 @@ export const UserCard = React.memo(
             { backgroundColor: pastel.bg, borderColor: pastel.border },
           ]}
         >
-          {hasValidImage ? (
+          {hasValidImage && imageUri ? (
             <View style={styles.avatarImageWrapper}>
               <Image
-                source={{ uri: item.image! }}
+                source={{ uri: imageUri }}
                 style={styles.avatarImage}
+                contentFit="cover"
+                cachePolicy="memory-disk"
                 onError={() => setImageError(true)}
-                accessible={true}
-                accessibilityLabel={`${item.name}'s profile photo`}
+                accessible={false}
               />
             </View>
           ) : (
@@ -78,10 +99,10 @@ export const UserCard = React.memo(
                 <Text style={styles.badgeTextCR}>CR</Text>
               </View>
             )}
-            {Boolean(item.teacherProfile?.administrativeRole) && (
+            {Boolean(adminRole) && (
               <View style={styles.badgeAdminRole}>
-                <Text style={styles.badgeTextAdminRole}>
-                  {item.teacherProfile?.administrativeRole}
+                <Text style={styles.badgeTextAdminRole} numberOfLines={1}>
+                  {adminRole}
                 </Text>
               </View>
             )}
@@ -160,6 +181,7 @@ const styles = StyleSheet.create({
   nameRow: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 6,
     marginBottom: 3,
   },
@@ -204,6 +226,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1,
     borderColor: "#FDE68A",
+    flexShrink: 1,
   },
   badgeTextAdminRole: {
     fontFamily,
