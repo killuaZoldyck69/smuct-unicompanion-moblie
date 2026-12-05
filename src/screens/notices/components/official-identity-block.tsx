@@ -20,11 +20,13 @@ export const OfficialIdentityBlock = React.memo(
         </View>
 
         <View style={styles.textColumn}>
-          <Text style={styles.univNamePrimary}>SHANTO-MARIAM</Text>
-          <Text style={styles.univNameSecondary}>
+          <Text style={styles.univNamePrimary} maxFontSizeMultiplier={1.25}>
+            SHANTO-MARIAM
+          </Text>
+          <Text style={styles.univNameSecondary} maxFontSizeMultiplier={1.25}>
             UNIVERSITY OF CREATIVE TECHNOLOGY
           </Text>
-          <Text style={styles.officeSub}>
+          <Text style={styles.officeSub} maxFontSizeMultiplier={1.25}>
             Office of the Registrar · Dhaka, Bangladesh
           </Text>
         </View>
@@ -40,7 +42,7 @@ const styles = StyleSheet.create({
     backgroundColor: NOTICE_COLORS.white,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(186, 230, 253, 0.5)",
+    borderColor: NOTICE_COLORS.skyBorder,
     paddingHorizontal: 14,
     paddingVertical: 14,
     marginBottom: 18,
@@ -49,7 +51,7 @@ const styles = StyleSheet.create({
   logoBox: {
     width: 52,
     height: 52,
-    backgroundColor: "#ffffff",
+    backgroundColor: NOTICE_COLORS.white,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,

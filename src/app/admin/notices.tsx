@@ -1,12 +1,13 @@
 import React from "react";
-import { Redirect } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 
 /**
  * Admin Campus Notice Management Screen Redirect
  *
  * Redirects to the unified noticeboard tab screen (/(tabs)/notices)
- * which renders within the app's main tab layout with bottom navigation bar.
+ * while preserving any deep-link query params (noticeId, category, search).
  */
 export default function AdminNoticesManageScreen() {
-  return <Redirect href="/(tabs)/notices" />;
+  const params = useLocalSearchParams();
+  return <Redirect href={{ pathname: "/(tabs)/notices", params }} />;
 }

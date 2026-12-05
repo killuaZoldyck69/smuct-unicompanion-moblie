@@ -1,31 +1,53 @@
-// src/screens/notices/constants.ts
-import { Platform } from "react-native";
+import { colors } from "@/theme/colors";
+import { fontFamily, titleFontFamily } from "@/theme/typography";
+import { NoticeCategory } from "@/features/notices/notice-logic";
 import { NoticeCategoryKey, NoticeCategoryTheme } from "./types";
 
 export const NOTICE_COLORS = {
-  background: "#f7f9fb",
-  surface: "#ffffff",
-  surfaceMuted: "#f1f5f9",
-  deepNavy: "#131b2e",
-  neutralText: "#191c1d",
-  bodyText: "#334155",
-  subtleText: "#64748b",
-  mutedBorder: "rgba(15, 23, 42, 0.06)",
-  subtleBorder: "rgba(15, 23, 42, 0.06)",
-  divider: "rgba(15, 23, 42, 0.06)",
-  white: "#ffffff",
-  activeDot: "#22c55e",
+  background: colors.homeBackground,
+  surface: colors.white,
+  surfaceMuted: colors.slate100,
+  surfaceSubtle: colors.slate50,
+  deepNavy: colors.navyDeep,
+  neutralText: colors.onSurface,
+  bodyText: colors.slate700,
+  subtleText: colors.slate500,
+  mutedBorder: colors.inkAlpha08,
+  subtleBorder: colors.borderCard,
+  divider: colors.inkAlpha08,
+  white: colors.white,
+  black: colors.black,
+  whiteAlpha20: colors.whiteAlpha20,
+  skyTint: colors.semantic.sky.tint,
+  skyBorder: colors.semantic.sky.border,
+  skyAccent: colors.semantic.sky.solid,
+  blueTint: colors.semantic.blue.tint,
+  blueAccent: colors.semantic.blue.accent,
+  blueAlpha15: colors.semantic.blue.alpha15,
+  redTint: colors.semantic.red.tint,
+  redBorder: colors.semantic.red.border,
+  redAccent: colors.semantic.red.accent,
+  redText: colors.semantic.red.deep,
+  redAlpha15: colors.semantic.red.alpha20,
+  emeraldTint: colors.semantic.emerald.tint,
+  emeraldText: colors.semantic.emerald.darkText,
+  emeraldAlpha20: colors.semantic.emerald.alpha15,
+  amberTint: colors.semantic.amber.tint,
+  amberBorder: colors.semantic.amber.border,
+  amberText: colors.semantic.amber.deep,
+  slate300: colors.slate300,
+  slate400: colors.slate400,
   cardRadius: 18,
   pillRadius: 9999,
   shadow: {
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
     shadowRadius: 16,
     elevation: 2,
   },
   heroShadow: {
-    shadowColor: "#0f172a",
+    shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.05,
     shadowRadius: 20,
@@ -33,107 +55,89 @@ export const NOTICE_COLORS = {
   },
 } as const;
 
-// Backward-compatible alias
-export const BENTO_COLORS = NOTICE_COLORS;
-
-export const CATEGORY_THEMES: Record<
-  Exclude<NoticeCategoryKey, "ALL">,
-  NoticeCategoryTheme
-> = {
-  TRANSPORT: {
-    key: "TRANSPORT",
-    label: "Transport",
-    badgeBg: "#e0f2fe",
-    badgeText: "#0284c7",
-    badgeBorder: "rgba(2, 132, 199, 0.15)",
-    accentBarColor: "#0ea5e9",
-    icon: "truck",
-    iconBg: "rgba(2, 132, 199, 0.12)",
+export const CATEGORY_THEMES: Record<NoticeCategory, NoticeCategoryTheme> = {
+  ACADEMIC: {
+    key: "ACADEMIC",
+    label: "Academic",
+    description: "Exams, class routines, registration, and academic circulars",
+    badgeBg: colors.semantic.indigo.border,
+    badgeText: colors.semantic.indigo.darker,
+    badgeBorder: colors.semantic.indigo.alpha14,
+    accentBarColor: colors.semantic.indigo.soft,
+    icon: "book-open",
+    iconBg: colors.semantic.indigo.alpha14,
   },
   HOLIDAY: {
     key: "HOLIDAY",
     label: "Holiday",
-    badgeBg: "#d1fae5",
-    badgeText: "#059669",
-    badgeBorder: "rgba(5, 150, 105, 0.15)",
-    accentBarColor: "#10b981",
+    description: "Campus closures, national holidays, and semester breaks",
+    badgeBg: colors.semantic.emerald.border,
+    badgeText: colors.semantic.emerald.darkText,
+    badgeBorder: colors.semantic.emerald.alpha15,
+    accentBarColor: colors.semantic.emerald.solid,
     icon: "sun",
-    iconBg: "rgba(5, 150, 105, 0.12)",
+    iconBg: colors.semantic.emerald.alpha15,
   },
-  ACADEMIC: {
-    key: "ACADEMIC",
-    label: "Academic",
-    badgeBg: "#e0e7ff",
-    badgeText: "#3730a3",
-    badgeBorder: "rgba(55, 48, 163, 0.15)",
-    accentBarColor: "#6366f1",
-    icon: "book-open",
-    iconBg: "rgba(55, 48, 163, 0.12)",
+  TRANSPORT: {
+    key: "TRANSPORT",
+    label: "Transport",
+    description: "University shuttle routes, bus schedules, and transit updates",
+    badgeBg: colors.semantic.sky.soft,
+    badgeText: colors.semantic.sky.deep,
+    badgeBorder: colors.semantic.sky.border,
+    accentBarColor: colors.semantic.sky.solid,
+    icon: "truck",
+    iconBg: colors.semantic.sky.tint,
   },
   GENERAL: {
     key: "GENERAL",
     label: "General",
-    badgeBg: "#f1f5f9",
-    badgeText: "#475569",
-    badgeBorder: "rgba(71, 85, 105, 0.15)",
-    accentBarColor: "#64748b",
+    description: "Administrative circulars, events, and general campus updates",
+    badgeBg: colors.slate100,
+    badgeText: colors.slate600,
+    badgeBorder: colors.slate200,
+    accentBarColor: colors.slate500,
     icon: "file-text",
-    iconBg: "rgba(71, 85, 105, 0.12)",
-  },
-  ADMIN: {
-    key: "ADMIN",
-    label: "Admin",
-    badgeBg: "#f3e8ff",
-    badgeText: "#7e22ce",
-    badgeBorder: "rgba(126, 34, 206, 0.15)",
-    accentBarColor: "#a855f7",
-    icon: "shield",
-    iconBg: "rgba(126, 34, 206, 0.12)",
-  },
-  EXAM: {
-    key: "EXAM",
-    label: "Exam",
-    badgeBg: "#fef3c7",
-    badgeText: "#b45309",
-    badgeBorder: "rgba(180, 83, 9, 0.15)",
-    accentBarColor: "#f59e0b",
-    icon: "award",
-    iconBg: "rgba(180, 83, 9, 0.12)",
-  },
-  EMERGENCY: {
-    key: "EMERGENCY",
-    label: "Emergency",
-    badgeBg: "#fee2e2",
-    badgeText: "#b91c1c",
-    badgeBorder: "rgba(185, 28, 28, 0.15)",
-    accentBarColor: "#ef4444",
-    icon: "alert-circle",
-    iconBg: "rgba(185, 28, 28, 0.12)",
+    iconBg: colors.slate100,
   },
 };
 
-export const DEFAULT_CATEGORY_THEME: NoticeCategoryTheme = {
-  key: "ADMIN",
-  label: "Notice",
-  badgeBg: "#f1f5f9",
-  badgeText: "#475569",
-  badgeBorder: "rgba(71, 85, 105, 0.15)",
-  accentBarColor: "#64748b",
-  icon: "file-text",
-  iconBg: "rgba(71, 85, 105, 0.12)",
-};
+export const DEFAULT_CATEGORY_THEME: NoticeCategoryTheme = CATEGORY_THEMES.GENERAL;
 
-export const ORDERED_CATEGORIES: NoticeCategoryKey[] = [
-  "ALL",
-  "ACADEMIC",
-  "HOLIDAY",
-  "TRANSPORT",
-  "GENERAL",
-  "EXAM",
+export const NOTICE_FILTER_OPTIONS: Array<{
+  key: NoticeCategoryKey;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: "ALL",
+    label: "All Notices",
+    description: "View every official campus notice and circular",
+  },
+  {
+    key: "ACADEMIC",
+    label: CATEGORY_THEMES.ACADEMIC.label,
+    description: CATEGORY_THEMES.ACADEMIC.description,
+  },
+  {
+    key: "HOLIDAY",
+    label: CATEGORY_THEMES.HOLIDAY.label,
+    description: CATEGORY_THEMES.HOLIDAY.description,
+  },
+  {
+    key: "TRANSPORT",
+    label: CATEGORY_THEMES.TRANSPORT.label,
+    description: CATEGORY_THEMES.TRANSPORT.description,
+  },
+  {
+    key: "GENERAL",
+    label: CATEGORY_THEMES.GENERAL.label,
+    description: CATEGORY_THEMES.GENERAL.description,
+  },
 ];
 
 export const NOTICE_CREATION_CATEGORIES: Array<{
-  key: "ACADEMIC" | "HOLIDAY" | "TRANSPORT" | "GENERAL";
+  key: NoticeCategory;
   label: string;
   theme: NoticeCategoryTheme;
 }> = [
@@ -143,5 +147,4 @@ export const NOTICE_CREATION_CATEGORIES: Array<{
   { key: "GENERAL", label: "General", theme: CATEGORY_THEMES.GENERAL },
 ];
 
-import { fontFamily, titleFontFamily } from "@/theme/typography";
 export { fontFamily, titleFontFamily };

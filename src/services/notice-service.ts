@@ -1,24 +1,24 @@
 import api from "./api";
+import {
+  NoticeCategory,
+  NoticeFilterCategory,
+  NOTICE_REQUEST_TIMEOUT_MS,
+  buildNoticesQueryParams,
+  isValidNoticeUuid,
+} from "@/features/notices/notice-logic";
 
 export interface NoticeItem {
   id: string;
   referenceNo?: string | null;
   title: string;
-  body?: string;
-  description?: string;
-  issuerName?: string;
-  issuerDesignation?: string;
-  copyTo?: string[];
-  fileUrl?: string | null;
-  category?: string;
+  body: string;
+  issuerName: string;
+  issuerDesignation: string;
+  copyTo: string[];
+  category: NoticeCategory | string;
   issueDate?: string | null;
-  priority?: string | null;
   createdAt: string;
   updatedAt?: string;
-  authorId?: string;
-  author?: {
-    name: string;
-  };
 }
 
 export interface NoticesPagination {
@@ -40,97 +40,154 @@ export interface GetNoticesQueryParams {
   page?: number;
   limit?: number;
   search?: string;
-  category?: string;
+  category?: NoticeFilterCategory | string;
   sortBy?: "createdAt" | "issueDate" | "title";
   sortOrder?: "asc" | "desc";
 }
 
 export interface CreateNoticeInput {
-  referenceNo?: string;
+  referenceNo: string;
   title: string;
-  body?: string;
-  description?: string;
-  issuerName?: string;
-  issuerDesignation?: string;
+  body: string;
+  issuerName: string;
+  issuerDesignation: string;
   copyTo?: string[];
-  fileUrl?: string;
-  category?: string;
+  category?: NoticeCategory;
+  idempotencyKey?: string;
 }
 
 export interface UpdateNoticeInput {
-  referenceNo?: string | null;
+  referenceNo?: string;
   title?: string;
   body?: string;
-  description?: string;
   issuerName?: string;
   issuerDesignation?: string;
   copyTo?: string[];
-  fileUrl?: string;
-  category?: string;
+  category?: NoticeCategory;
+}
+
+const ALLOWED_SORT_BY = new Set(["createdAt", "issueDate", "title"]);
+const ALLOWED_SORT_ORDER = new Set(["asc", "desc"]);
+
+function sanitizeQueryParams(params?: GetNoticesQueryParams) {
+  const built = buildNoticesQueryParams({
+    page: params?.page,
+    limit: params?.limit,
+    category: params?.category,
+    search: params?.search,
+  });
+
+  return {
+    ...built,
+    ...(params?.sortBy && ALLOWED_SORT_BY.has(params.sortBy)
+      ? { sortBy: params.sortBy }
+      : {}),
+    ...(params?.sortOrder && ALLOWED_SORT_ORDER.has(params.sortOrder)
+      ? { sortOrder: params.sortOrder }
+      : {}),
+  };
+}
+
+function extractNoticeItemsOrThrow(payload: unknown): NoticeItem[] {
+  if (!payload || typeof payload !== "object") {
+    throw new Error("Malformed notices response");
+  }
+  const data = (payload as { data?: unknown }).data;
+  if (Array.isArray(data)) {
+    return data as NoticeItem[];
+  }
+  if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items)) {
+    return (data as { items: NoticeItem[] }).items;
+  }
+  throw new Error("Malformed notices response");
 }
 
 /**
- * High-performance paginated notice fetcher with server-side pagination metadata
+ * Paginated notice fetcher with server-side pagination metadata and cold-start timeout.
  */
-export const getNoticesPaginatedAPI = async (
+export const getNoticesPaginated = async (
   params?: GetNoticesQueryParams,
+  signal?: AbortSignal,
 ): Promise<PaginatedNoticesResponse> => {
-  const res = await api.get("/notices", { params });
-  const data = res.data?.data;
-  const pagination: NoticesPagination = res.data?.pagination || {
-    page: params?.page || 1,
-    limit: params?.limit || 20,
-    totalCount: Array.isArray(data) ? data.length : 0,
-    totalPages: 1,
-    hasNextPage: false,
-    hasPrevPage: false,
-    nextPage: null,
-  };
+  const safeParams = sanitizeQueryParams(params);
+  const res = await api.get("/notices", {
+    params: safeParams,
+    signal,
+    timeout: NOTICE_REQUEST_TIMEOUT_MS,
+  });
+  const items = extractNoticeItemsOrThrow(res.data);
 
-  const items: NoticeItem[] = Array.isArray(data)
-    ? data
-    : Array.isArray(data?.items)
-      ? data.items
-      : [];
+  const rawPagination = (res.data as { pagination?: NoticesPagination } | undefined)?.pagination;
+  const pagination: NoticesPagination = rawPagination && typeof rawPagination === "object"
+    ? rawPagination
+    : {
+        page: safeParams.page,
+        limit: safeParams.limit,
+        totalCount: items.length,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPrevPage: false,
+        nextPage: null,
+      };
 
   return { items, pagination };
 };
 
 /**
- * Standard notice array fetcher (100% backward-compatible with legacy callers)
+ * Notice array fetcher used by Home Recent Notices preview.
  */
 export const getNotices = async (
   params?: GetNoticesQueryParams,
+  signal?: AbortSignal,
 ): Promise<NoticeItem[]> => {
-  const res = await api.get("/notices", { params });
-  const data = res.data?.data;
-  if (data && Array.isArray(data.items)) {
-    return data.items;
+  const safeParams = sanitizeQueryParams(params);
+  const res = await api.get("/notices", {
+    params: safeParams,
+    signal,
+    timeout: NOTICE_REQUEST_TIMEOUT_MS,
+  });
+  return extractNoticeItemsOrThrow(res.data);
+};
+
+export const getNoticeById = async (
+  id: string,
+  signal?: AbortSignal,
+): Promise<NoticeItem> => {
+  if (!isValidNoticeUuid(id)) {
+    throw new Error("Invalid notice ID");
   }
-  return Array.isArray(data) ? data : [];
+  const res = await api.get(`/notices/${id.trim()}`, {
+    signal,
+    timeout: NOTICE_REQUEST_TIMEOUT_MS,
+  });
+  const detail = (res.data as { data?: unknown } | undefined)?.data;
+  if (!detail || typeof detail !== "object" || typeof (detail as { id?: unknown }).id !== "string") {
+    throw new Error("Malformed notice detail response");
+  }
+  return detail as NoticeItem;
 };
-export const getNoticesAPI = getNotices;
 
-export const getNoticeById = async (id: string): Promise<NoticeItem> => {
-  const res = await api.get(`/notices/${id}`);
+export const createNotice = async (
+  data: CreateNoticeInput,
+): Promise<NoticeItem> => {
+  const res = await api.post("/notices", data, {
+    timeout: NOTICE_REQUEST_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
-export const getNoticeByIdAPI = getNoticeById;
 
-export const createNotice = async (data: CreateNoticeInput) => {
-  const res = await api.post("/notices", data);
+export const updateNotice = async (
+  id: string,
+  data: UpdateNoticeInput,
+): Promise<NoticeItem> => {
+  const res = await api.patch(`/notices/${id}`, data, {
+    timeout: NOTICE_REQUEST_TIMEOUT_MS,
+  });
   return res.data?.data;
 };
-export const createNoticeAPI = createNotice;
 
-export const updateNotice = async (id: string, data: UpdateNoticeInput) => {
-  const res = await api.patch(`/notices/${id}`, data);
-  return res.data?.data;
+export const deleteNotice = async (id: string): Promise<void> => {
+  await api.delete(`/notices/${id}`, {
+    timeout: NOTICE_REQUEST_TIMEOUT_MS,
+  });
 };
-export const updateNoticeAPI = updateNotice;
-
-export const deleteNotice = async (id: string) => {
-  const res = await api.delete(`/notices/${id}`);
-  return res.data?.data;
-};
-export const deleteNoticeAPI = deleteNotice;

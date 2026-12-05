@@ -72,6 +72,10 @@ export function getHubQueryKeysToInvalidateForRoute(
   if (typeof route !== "string") return [];
   const keys: Array<readonly unknown[]> = [];
 
+  if (route.includes("/notices")) {
+    keys.push(["notices"]);
+  }
+
   if (
     route.includes("my-schedule") ||
     route.includes("exams") ||

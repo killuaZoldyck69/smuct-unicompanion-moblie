@@ -1,4 +1,3 @@
-// src/screens/notices/components/notice-detail-view.tsx
 import React from "react";
 import {
   View,
@@ -8,8 +7,17 @@ import {
   ScrollView,
   TouchableOpacity,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { NOTICE_COLORS, fontFamily } from "../constants";
 import { NormalizedNotice } from "../types";
 import { resolveNoticeVisualTheme } from "../theme/notice-visual-theme-resolver";
@@ -34,24 +42,31 @@ export const NoticeDetailView = React.memo(function NoticeDetailView({
   onDelete,
 }: NoticeDetailViewProps) {
   const insets = useSafeAreaInsets();
+  useModalStatusBar(!!notice, "dark-content", "dark-content");
+  const modalVisible = useStatusBarSyncedModalVisible(!!notice);
+
   if (!notice) return null;
 
   const theme = resolveNoticeVisualTheme(notice.category);
 
   return (
     <Modal
-      visible={!!notice}
+      visible={modalVisible}
       animationType="slide"
       presentationStyle="fullScreen"
       statusBarTranslucent={true}
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        {/* Header Bar */}
+      <SafeAreaView
+        style={styles.container}
+        edges={["top", "left", "right"]}
+        accessibilityViewIsModal={true}
+      >
         <View style={styles.header}>
           <TouchableOpacity
             onPress={onClose}
             style={styles.circleBtn}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Close official notice"
@@ -60,45 +75,63 @@ export const NoticeDetailView = React.memo(function NoticeDetailView({
             <Feather name="x" size={20} color={NOTICE_COLORS.deepNavy} />
           </TouchableOpacity>
 
-          <Text style={styles.headerTitle}>Official Notice</Text>
+          <Text
+            style={styles.headerTitle}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.3}
+          >
+            Official Notice
+          </Text>
 
           <View style={styles.headerRightActions}>
             {isAdmin && (
               <>
                 <TouchableOpacity
-                  onPress={() => {
-                    onClose();
-                    onEdit?.(notice);
-                  }}
-                  style={[styles.circleBtn, { marginRight: 6 }]}
+                  onPress={() => onEdit?.(notice)}
+                  style={[styles.circleBtn, styles.actionSpacing]}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel="Edit notice"
                   activeOpacity={0.75}
                 >
-                  <Feather name="edit-2" size={16} color="#2563eb" />
+                  <Feather
+                    name="edit-2"
+                    size={16}
+                    color={NOTICE_COLORS.blueAccent}
+                  />
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => onDelete?.(notice)}
-                  style={[styles.circleBtn, { marginRight: 6 }]}
+                  style={[styles.circleBtn, styles.actionSpacing]}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel="Delete notice"
                   activeOpacity={0.75}
                 >
-                  <Feather name="trash-2" size={16} color="#dc2626" />
+                  <Feather
+                    name="trash-2"
+                    size={16}
+                    color={NOTICE_COLORS.redAccent}
+                  />
                 </TouchableOpacity>
               </>
             )}
             <TouchableOpacity
               onPress={() => shareNoticeContent(notice)}
               style={styles.circleBtn}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 6 }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Share official notice"
               activeOpacity={0.75}
             >
-              <Feather name="share-2" size={18} color={NOTICE_COLORS.deepNavy} />
+              <Feather
+                name="share-2"
+                size={18}
+                color={NOTICE_COLORS.deepNavy}
+              />
             </TouchableOpacity>
           </View>
         </View>
@@ -110,7 +143,6 @@ export const NoticeDetailView = React.memo(function NoticeDetailView({
           ]}
           showsVerticalScrollIndicator={false}
         >
-          {/* 1. Category Tag + Date Row */}
           <View style={styles.metaRow}>
             <View
               style={[
@@ -128,10 +160,8 @@ export const NoticeDetailView = React.memo(function NoticeDetailView({
                 style={{ marginRight: 5 }}
               />
               <Text
-                style={[
-                  styles.categoryBadgeText,
-                  { color: theme.badgeText },
-                ]}
+                style={[styles.categoryBadgeText, { color: theme.badgeText }]}
+                maxFontSizeMultiplier={1.3}
               >
                 {theme.label.toUpperCase()}
               </Text>
@@ -144,17 +174,16 @@ export const NoticeDetailView = React.memo(function NoticeDetailView({
                 color={NOTICE_COLORS.subtleText}
                 style={{ marginRight: 6 }}
               />
-              <Text style={styles.dateText}>{notice.formattedDate}</Text>
+              <Text style={styles.dateText} maxFontSizeMultiplier={1.3}>
+                {notice.formattedDate}
+              </Text>
             </View>
           </View>
 
-          {/* 2. Official Institutional Letterhead Block */}
           <OfficialIdentityBlock />
 
-          {/* 3. Official Notice Title */}
           <Text style={styles.noticeTitle}>{notice.title}</Text>
 
-          {/* 4. Memo / Reference Block */}
           {notice.referenceNo ? (
             <View style={styles.refBox}>
               <Text style={styles.refText}>
@@ -163,12 +192,10 @@ export const NoticeDetailView = React.memo(function NoticeDetailView({
             </View>
           ) : null}
 
-          {/* 5. Official Notice Body Paragraphs */}
           <View style={styles.bodyWrapper}>
             <RichNoticeText content={notice.body} />
           </View>
 
-          {/* 6. Issuer Signatory Block */}
           <View style={styles.signatoryCard}>
             <View style={styles.signatoryAvatar}>
               <Feather name="user" size={16} color={NOTICE_COLORS.deepNavy} />
@@ -181,12 +208,13 @@ export const NoticeDetailView = React.memo(function NoticeDetailView({
             </View>
           </View>
 
-          {/* 7. Copy-To (CC) if present */}
           {notice.copyTo.length > 0 && (
             <View style={styles.ccBox}>
-              <Text style={styles.ccHeader}>Copy forwarded for information to:</Text>
+              <Text style={styles.ccHeader}>
+                Copy forwarded for information to:
+              </Text>
               {notice.copyTo.map((recipient, i) => (
-                <View key={i} style={styles.ccRow}>
+                <View key={`${i}-${recipient}`} style={styles.ccRow}>
                   <Text style={styles.ccBullet}>{i + 1}.</Text>
                   <Text style={styles.ccText}>{recipient}</Text>
                 </View>
@@ -194,7 +222,6 @@ export const NoticeDetailView = React.memo(function NoticeDetailView({
             </View>
           )}
 
-          {/* 8. Copy Content Action Button */}
           <TouchableOpacity
             style={styles.copyBtn}
             onPress={() => copyNoticeContent(notice)}
@@ -209,14 +236,17 @@ export const NoticeDetailView = React.memo(function NoticeDetailView({
               color={NOTICE_COLORS.deepNavy}
               style={{ marginRight: 8 }}
             />
-            <Text style={styles.copyBtnText}>Copy Notice Text</Text>
+            <Text style={styles.copyBtnText} maxFontSizeMultiplier={1.3}>
+              Copy Notice Text
+            </Text>
           </TouchableOpacity>
 
-          {/* 9. Bottom Campus Watermark Illustration */}
           <View style={styles.watermarkWrap} pointerEvents="none">
             <CampusWatermarkSvg width="100%" height={80} />
           </View>
         </ScrollView>
+
+        <Toast config={toastConfig} topOffset={insets.top + 12} />
       </SafeAreaView>
     </Modal>
   );
@@ -231,16 +261,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 8,
     borderBottomWidth: 1,
     borderBottomColor: NOTICE_COLORS.divider,
     backgroundColor: NOTICE_COLORS.background,
   },
   circleBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: NOTICE_COLORS.white,
     borderWidth: 1,
     borderColor: NOTICE_COLORS.mutedBorder,
@@ -248,9 +279,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     ...NOTICE_COLORS.shadow,
   },
+  actionSpacing: {
+    marginRight: 6,
+  },
   headerTitle: {
+    flex: 1,
+    flexShrink: 1,
+    textAlign: "center",
     fontFamily,
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: "800",
     color: NOTICE_COLORS.deepNavy,
     letterSpacing: -0.3,
@@ -307,13 +344,13 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   refBox: {
-    backgroundColor: "rgba(241, 245, 249, 0.9)",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: "rgba(203, 213, 225, 0.4)",
+    borderColor: NOTICE_COLORS.mutedBorder,
   },
   refText: {
     fontFamily,
@@ -324,14 +361,6 @@ const styles = StyleSheet.create({
   },
   bodyWrapper: {
     marginBottom: 24,
-  },
-  bodyParagraph: {
-    fontFamily,
-    fontSize: 15.5,
-    color: NOTICE_COLORS.bodyText,
-    lineHeight: 26,
-    marginBottom: 14,
-    letterSpacing: 0.1,
   },
   signatoryCard: {
     flexDirection: "row",
@@ -348,7 +377,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
@@ -370,7 +399,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   ccBox: {
-    backgroundColor: "rgba(248, 250, 252, 0.9)",
+    backgroundColor: NOTICE_COLORS.surfaceSubtle,
     borderRadius: 12,
     padding: 14,
     marginBottom: 20,

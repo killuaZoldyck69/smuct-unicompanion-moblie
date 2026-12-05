@@ -1,24 +1,10 @@
-// src/screens/notices/theme/notice-visual-theme-resolver.ts
+import { normalizeNoticeCategory } from "@/features/notices/notice-logic";
 import { CATEGORY_THEMES, DEFAULT_CATEGORY_THEME } from "../constants";
-import { NoticeCategoryKey, NoticeCategoryTheme } from "../types";
+import { NoticeCategoryTheme } from "../types";
 
 export function resolveNoticeVisualTheme(
-  categoryKey?: string | null
+  categoryKey?: string | null,
 ): NoticeCategoryTheme {
-  if (!categoryKey) return DEFAULT_CATEGORY_THEME;
-
-  const normalized = categoryKey.trim().toUpperCase() as Exclude<
-    NoticeCategoryKey,
-    "ALL"
-  >;
-
-  if (CATEGORY_THEMES[normalized]) {
-    return CATEGORY_THEMES[normalized];
-  }
-
-  // Graceful fallback for dynamic backend-added categories
-  return {
-    ...DEFAULT_CATEGORY_THEME,
-    label: categoryKey.trim(),
-  };
+  const normalized = normalizeNoticeCategory(categoryKey);
+  return CATEGORY_THEMES[normalized] ?? DEFAULT_CATEGORY_THEME;
 }

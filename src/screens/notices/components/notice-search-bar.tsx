@@ -1,7 +1,7 @@
-// src/screens/notices/components/notice-search-bar.tsx
 import React from "react";
 import { View, TextInput, StyleSheet, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { NOTICE_SEARCH_MAX_LENGTH } from "@/features/notices/notice-logic";
 import { NOTICE_COLORS, fontFamily } from "../constants";
 
 interface Props {
@@ -21,7 +21,6 @@ export const NoticeSearchBar = React.memo(function NoticeSearchBar({
 }: Props) {
   return (
     <View style={styles.container}>
-      {/* 1. Main Search Input Box */}
       <View style={styles.inputWrapper}>
         <Feather
           name="search"
@@ -35,6 +34,8 @@ export const NoticeSearchBar = React.memo(function NoticeSearchBar({
           placeholderTextColor={NOTICE_COLORS.subtleText}
           value={searchQuery}
           onChangeText={onChangeSearchQuery}
+          maxLength={NOTICE_SEARCH_MAX_LENGTH}
+          maxFontSizeMultiplier={1.25}
           returnKeyType="search"
           accessible={true}
           accessibilityLabel="Search notices input"
@@ -43,6 +44,7 @@ export const NoticeSearchBar = React.memo(function NoticeSearchBar({
           <TouchableOpacity
             onPress={() => onChangeSearchQuery("")}
             style={styles.clearBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Clear search text"
@@ -57,7 +59,6 @@ export const NoticeSearchBar = React.memo(function NoticeSearchBar({
         )}
       </View>
 
-      {/* 2. Filter Icon Button */}
       <TouchableOpacity
         onPress={onToggleFilters}
         style={[
@@ -138,8 +139,8 @@ const styles = StyleSheet.create({
     borderColor: NOTICE_COLORS.deepNavy,
   },
   filterBtnToggled: {
-    borderColor: "rgba(19, 27, 46, 0.2)",
-    backgroundColor: "#f8fafc",
+    borderColor: NOTICE_COLORS.mutedBorder,
+    backgroundColor: NOTICE_COLORS.surfaceSubtle,
   },
   activeDot: {
     position: "absolute",
@@ -148,6 +149,6 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: "#38bdf8",
+    backgroundColor: NOTICE_COLORS.skyAccent,
   },
 });

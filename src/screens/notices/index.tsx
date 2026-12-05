@@ -1,5 +1,4 @@
-// src/screens/notices/index.tsx
-import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import React, { useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -7,21 +6,19 @@ import {
   FlatList,
   RefreshControl,
   TouchableOpacity,
-  BackHandler,
   Platform,
   ListRenderItem,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useRouter, useLocalSearchParams } from "expo-router";
-import Toast from "react-native-toast-message";
 
-import { useNotices, useDeleteNotice } from "@/features/notices/useNotices";
-import { getNoticeByIdAPI } from "@/services/notice-service";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import { NOTICE_COLORS, fontFamily } from "./constants";
-import { NoticeCategoryKey, NormalizedNotice } from "./types";
-import { normalizeNotice } from "./utils";
+import { NormalizedNotice } from "./types";
+import { useNoticeboardController } from "./hooks/use-noticeboard-controller";
 import { NoticeHeader } from "./components/notice-header";
 import { NoticeSearchBar } from "./components/notice-search-bar";
 import { NoticeFilterModal } from "./components/notice-filter-modal";
@@ -29,420 +26,130 @@ import { NoticeCard } from "./components/notice-card";
 import { NoticeDetailView } from "./components/notice-detail-view";
 import { CreateNoticeModal } from "./components/create-notice-modal";
 import { DeleteNoticeModal } from "./components/delete-notice-modal";
+import { NoticeStatusBanners } from "./components/notice-status-banners";
 import {
   NoticeSkeleton,
   NoticeErrorState,
   NoticeEmptyState,
+  NoticeListFooter,
 } from "./components/notice-states";
-
-export { NOTICE_COLORS, BENTO_COLORS, CATEGORY_THEMES } from "./constants";
-export {
-  normalizeNotice,
-  detectNoticeCategory,
-  isImportantNotice,
-  isNewNotice,
-  copyNoticeContent,
-  shareNoticeContent,
-} from "./utils";
 
 export interface NoticeboardScreenProps {
   hasBackButton?: boolean;
   isStackScreen?: boolean;
-  forceAdmin?: boolean;
   headerTitle?: string;
   headerSubtitle?: string;
 }
 
+const noticeKeyExtractor = (item: NormalizedNotice) => item.id;
+
 export function NoticeboardScreen({
   hasBackButton = false,
   isStackScreen = false,
-  forceAdmin = false,
   headerTitle,
   headerSubtitle,
 }: NoticeboardScreenProps = {}) {
-  const router = useRouter();
-  const searchParams = useLocalSearchParams<{
-    category?: string;
-    search?: string;
-    noticeId?: string;
-  }>();
   const insets = useSafeAreaInsets();
-  const { role, user } = useCurrentUser();
-  const isAdmin = forceAdmin || role === "ADMIN" || user?.role === "ADMIN";
-
-  // State initialization with URL search params support
-  const initialCategory: NoticeCategoryKey = useMemo(() => {
-    if (searchParams.category) {
-      const upper = searchParams.category.toUpperCase() as NoticeCategoryKey;
-      if (
-        [
-          "ALL",
-          "ACADEMIC",
-          "HOLIDAY",
-          "TRANSPORT",
-          "GENERAL",
-          "ADMIN",
-          "EXAM",
-          "EMERGENCY",
-        ].includes(upper)
-      ) {
-        return upper === "ADMIN" ? "GENERAL" : upper;
-      }
-    }
-    return "ALL";
-  }, [searchParams.category]);
-
-  const [selectedCategory, setSelectedCategory] =
-    useState<NoticeCategoryKey>(initialCategory);
-  const [searchQuery, setSearchQuery] = useState(searchParams.search || "");
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(
-    searchParams.search || "",
-  );
-  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
-  const [selectedNotice, setSelectedNotice] = useState<NormalizedNotice | null>(
-    null,
-  );
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [editingNotice, setEditingNotice] = useState<NormalizedNotice | null>(
-    null,
-  );
-  const [noticeToDelete, setNoticeToDelete] = useState<NormalizedNotice | null>(
-    null,
-  );
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  // Debounce search query to prevent high-frequency recalculations during typing
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearchQuery(searchQuery);
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  // Sync state if URL params change externally
-  useEffect(() => {
-    if (searchParams.category && searchParams.category.toUpperCase() !== selectedCategory) {
-      const upper = searchParams.category.toUpperCase() as NoticeCategoryKey;
-      if (
-        [
-          "ALL",
-          "ACADEMIC",
-          "HOLIDAY",
-          "TRANSPORT",
-          "GENERAL",
-          "ADMIN",
-          "EXAM",
-          "EMERGENCY",
-        ].includes(upper)
-      ) {
-        setSelectedCategory(upper === "ADMIN" ? "GENERAL" : upper);
-      }
-    }
-    if (searchParams.search !== undefined && searchParams.search !== searchQuery) {
-      setSearchQuery(searchParams.search);
-    }
-  }, [searchParams.category, searchParams.search]);
-
-  // Data fetching via TanStack Query with caching
-  const { data: rawNotices, isLoading, isError, refetch } = useNotices();
-  const deleteNoticeMutation = useDeleteNotice();
-
-  const onRefresh = useCallback(async () => {
-    setIsRefreshing(true);
-    try {
-      await refetch();
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [refetch]);
-
-  const lastOpenedNoticeIdRef = useRef<string | null>(null);
-
-  const handleCloseDetail = useCallback(() => {
-    setSelectedNotice(null);
-    lastOpenedNoticeIdRef.current = null;
-    router.setParams({ noticeId: "" });
-  }, [router]);
-
-  const handleOpenCreate = useCallback(() => {
-    setEditingNotice(null);
-    setIsCreateOpen(true);
-  }, []);
-
-  const handleEditNotice = useCallback((item: NormalizedNotice) => {
-    handleCloseDetail();
-    setEditingNotice(item);
-    setIsCreateOpen(true);
-  }, [handleCloseDetail]);
-
-  const handleDeleteNotice = useCallback((item: NormalizedNotice) => {
-    setNoticeToDelete(item);
-  }, []);
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!noticeToDelete) return;
-    setIsDeleting(true);
-    try {
-      await deleteNoticeMutation.mutateAsync(noticeToDelete.id);
-      Toast.show({
-        type: "success",
-        text1: "Notice Deleted",
-        text2: `"${noticeToDelete.title}" has been removed from noticeboard.`,
-      });
-      setNoticeToDelete(null);
-      if (selectedNotice?.id === noticeToDelete.id) {
-        handleCloseDetail();
-      }
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: "Delete Failed",
-        text2: "Unable to delete notice. Please try again.",
-      });
-    } finally {
-      setIsDeleting(false);
-    }
-  }, [noticeToDelete, deleteNoticeMutation, selectedNotice?.id, handleCloseDetail]);
-
-  const handleBack = useCallback(() => {
-    if (isCreateOpen) {
-      setIsCreateOpen(false);
-      setEditingNotice(null);
-      return;
-    }
-    if (noticeToDelete) {
-      setNoticeToDelete(null);
-      return;
-    }
-    if (selectedNotice) {
-      handleCloseDetail();
-      return;
-    }
-    if (isFilterModalOpen) {
-      setIsFilterModalOpen(false);
-      return;
-    }
-    if (searchQuery.length > 0) {
-      setSearchQuery("");
-      return;
-    }
-    if (selectedCategory !== "ALL") {
-      setSelectedCategory("ALL");
-      return;
-    }
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/(tabs)/menu");
-    }
-  }, [
+  const {
+    isAdmin,
+    isOffline,
+    selectedCategory,
+    setSelectedCategory,
+    searchQuery,
+    setSearchQuery,
+    debouncedSearchQuery,
+    isFilterModalOpen,
+    activeSelectedNotice,
     isCreateOpen,
+    editingNotice,
     noticeToDelete,
-    selectedNotice,
+    isDeleting,
+    isRefreshing,
+    normalizedNotices,
+    totalNoticeCount,
+    activeCategoryLabel,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    showFullLoading,
+    showFullError,
+    showCachedRefreshError,
+    onRefresh,
+    handleOpenFilterModal,
+    handleCloseFilterModal,
+    handleClearCategoryFilter,
+    handleCloseCreateModal,
+    handleNoticeSaved,
+    handleCancelDelete,
+    handleRetryRefetch,
+    handleRetryNextPage,
+    handleOpenCreate,
+    handleEditNotice,
+    handleDeleteNotice,
+    handleConfirmDelete,
+    handleResetFilters,
+    handleOpenNotice,
     handleCloseDetail,
-    isFilterModalOpen,
-    searchQuery,
-    selectedCategory,
-    router,
-  ]);
-
-  useEffect(() => {
-    const onHardwareBack = () => {
-      if (
-        isCreateOpen ||
-        noticeToDelete ||
-        selectedNotice ||
-        isFilterModalOpen ||
-        searchQuery.length > 0 ||
-        selectedCategory !== "ALL"
-      ) {
-        handleBack();
-        return true;
-      }
-      return false;
-    };
-    const sub = BackHandler.addEventListener("hardwareBackPress", onHardwareBack);
-    return () => sub.remove();
-  }, [
-    isCreateOpen,
-    noticeToDelete,
-    selectedNotice,
-    isFilterModalOpen,
-    searchQuery,
-    selectedCategory,
+    handleEndReached,
     handleBack,
-  ]);
-
-  // 1. Normalization layer: strictly transforms backend items to domain models
-  const normalizedNotices = useMemo(() => {
-    const list = Array.isArray(rawNotices) ? rawNotices : [];
-    return list.map(normalizeNotice);
-  }, [rawNotices]);
-
-  // Deep-link direct notice selection
-  useEffect(() => {
-    const targetNoticeId = searchParams.noticeId?.trim();
-    if (
-      targetNoticeId &&
-      targetNoticeId !== lastOpenedNoticeIdRef.current
-    ) {
-      if (normalizedNotices.length > 0) {
-        const match = normalizedNotices.find((n) => n.id === targetNoticeId);
-        if (match) {
-          setSelectedNotice(match);
-          lastOpenedNoticeIdRef.current = targetNoticeId;
-          return;
-        }
-      }
-
-      // If notices are already loaded and targetNoticeId is not found in the list, fetch by ID directly
-      if (!isLoading) {
-        getNoticeByIdAPI(targetNoticeId)
-          .then((res) => {
-            if (res) {
-              setSelectedNotice(normalizeNotice(res));
-              lastOpenedNoticeIdRef.current = targetNoticeId;
-            }
-          })
-          .catch(() => {
-            // Notice ID not found or could not be loaded
-          });
-      }
-    } else if (!targetNoticeId) {
-      lastOpenedNoticeIdRef.current = null;
-    }
-  }, [searchParams.noticeId, normalizedNotices, isLoading]);
-
-  // 2. Compute dynamic category counts and filter options
-  const { categoryCounts, availableCategories } = useMemo(() => {
-    const counts: Record<string, number> = {
-      ALL: normalizedNotices.length,
-      ACADEMIC: 0,
-      HOLIDAY: 0,
-      TRANSPORT: 0,
-      GENERAL: 0,
-      EXAM: 0,
-    };
-
-    normalizedNotices.forEach((item) => {
-      const key = item.category === "ADMIN" ? "GENERAL" : item.category;
-      counts[key] = (counts[key] || 0) + 1;
-    });
-
-    const categories: Array<{ key: NoticeCategoryKey; label: string }> = [
-      { key: "ALL", label: "All Notices" },
-      { key: "ACADEMIC", label: "Academic" },
-      { key: "HOLIDAY", label: "Holiday" },
-      { key: "TRANSPORT", label: "Transport" },
-      { key: "GENERAL", label: "General" },
-    ];
-
-    if ((counts.EXAM || 0) > 0) {
-      categories.push({ key: "EXAM", label: "Exam" });
-    }
-
-    return {
-      categoryCounts: counts,
-      availableCategories: categories,
-    };
-  }, [normalizedNotices]);
-
-  // 3. Filtered notices based on selected category and debounced search query
-  const filteredNotices = useMemo(() => {
-    const query = debouncedSearchQuery.toLowerCase().trim();
-
-    return normalizedNotices.filter((item) => {
-      const matchesCategory =
-        selectedCategory === "ALL" || item.category === selectedCategory;
-      if (!matchesCategory) return false;
-      if (!query) return true;
-
-      const titleMatch = item.title.toLowerCase().includes(query);
-      const bodyMatch = item.body.toLowerCase().includes(query);
-      const refMatch = (item.referenceNo || "").toLowerCase().includes(query);
-      const issuerMatch = item.issuerName.toLowerCase().includes(query);
-
-      return titleMatch || bodyMatch || refMatch || issuerMatch;
-    });
-  }, [normalizedNotices, selectedCategory, debouncedSearchQuery]);
-
-  const activeCategoryLabel = useMemo(() => {
-    const found = availableCategories.find((c) => c.key === selectedCategory);
-    return found ? found.label : selectedCategory;
-  }, [availableCategories, selectedCategory]);
-
-  const handleResetFilters = useCallback(() => {
-    setSelectedCategory("ALL");
-    setSearchQuery("");
-    setDebouncedSearchQuery("");
-  }, []);
+  } = useNoticeboardController();
 
   const renderNoticeItem: ListRenderItem<NormalizedNotice> = useCallback(
     ({ item }) => (
       <NoticeCard
         item={item}
-        onPress={(notice) => {
-          setSelectedNotice(notice);
-          lastOpenedNoticeIdRef.current = notice.id;
-        }}
+        onPress={handleOpenNotice}
         isAdmin={isAdmin}
         onEdit={handleEditNotice}
         onDelete={handleDeleteNotice}
       />
     ),
-    [isAdmin, handleEditNotice, handleDeleteNotice],
+    [handleOpenNotice, isAdmin, handleEditNotice, handleDeleteNotice],
   );
 
   const listHeaderComponent = useMemo(
     () => (
       <View style={styles.headerContainer}>
-        {/* Search Box & Filter Icon Row */}
+        <NoticeStatusBanners
+          isOffline={isOffline}
+          showCachedRefreshError={showCachedRefreshError}
+          onRetryRefresh={handleRetryRefetch}
+          selectedCategory={selectedCategory}
+          activeCategoryLabel={activeCategoryLabel}
+          totalNoticeCount={totalNoticeCount}
+          onClearCategory={handleClearCategoryFilter}
+        />
+
         <NoticeSearchBar
           searchQuery={searchQuery}
           onChangeSearchQuery={setSearchQuery}
           isFiltersVisible={isFilterModalOpen}
-          onToggleFilters={() => setIsFilterModalOpen(true)}
+          onToggleFilters={handleOpenFilterModal}
           hasActiveFilter={selectedCategory !== "ALL"}
         />
-
-        {/* Active Filter Badge */}
-        {selectedCategory !== "ALL" && (
-          <View style={styles.activeFilterRow}>
-            <View style={styles.activeFilterPill}>
-              <Text style={styles.activeFilterPillText}>
-                Category: {activeCategoryLabel} ({filteredNotices.length})
-              </Text>
-              <TouchableOpacity
-                onPress={() => setSelectedCategory("ALL")}
-                style={styles.clearFilterChip}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel="Clear category filter"
-                activeOpacity={0.7}
-              >
-                <Feather name="x" size={13} color={NOTICE_COLORS.white} />
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
       </View>
     ),
     [
-      searchQuery,
-      isFilterModalOpen,
+      isOffline,
+      showCachedRefreshError,
+      handleRetryRefetch,
       selectedCategory,
       activeCategoryLabel,
-      filteredNotices.length,
+      totalNoticeCount,
+      handleClearCategoryFilter,
+      searchQuery,
+      setSearchQuery,
+      isFilterModalOpen,
+      handleOpenFilterModal,
     ],
   );
 
   const listEmptyComponent = useMemo(() => {
-    if (isLoading) {
+    if (showFullLoading) {
       return <NoticeSkeleton />;
     }
-    if (isError) {
-      return <NoticeErrorState onRetry={refetch} />;
+    if (showFullError) {
+      return <NoticeErrorState onRetry={handleRetryRefetch} />;
     }
     return (
       <NoticeEmptyState
@@ -451,11 +158,52 @@ export function NoticeboardScreen({
         onReset={handleResetFilters}
       />
     );
-  }, [isLoading, isError, debouncedSearchQuery, selectedCategory, refetch, handleResetFilters]);
+  }, [
+    showFullLoading,
+    showFullError,
+    debouncedSearchQuery,
+    selectedCategory,
+    handleRetryRefetch,
+    handleResetFilters,
+  ]);
+
+  const listFooterComponent = useMemo(() => {
+    if (showFullLoading || showFullError) return null;
+    return (
+      <NoticeListFooter
+        isFetchingNextPage={isFetchingNextPage}
+        isFetchNextPageError={isFetchNextPageError}
+        hasNextPage={hasNextPage}
+        itemCount={normalizedNotices.length}
+        onRetryNextPage={handleRetryNextPage}
+      />
+    );
+  }, [
+    showFullLoading,
+    showFullError,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    hasNextPage,
+    normalizedNotices.length,
+    handleRetryNextPage,
+  ]);
+
+  const listPaddingBottom = isAdmin
+    ? isStackScreen
+      ? insets.bottom > 0
+        ? insets.bottom + 92
+        : 104
+      : insets.bottom > 0
+        ? insets.bottom + 156
+        : 168
+    : insets.bottom > 0
+      ? insets.bottom + 120
+      : 132;
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      {/* ── Editorial Header ── */}
+      <ExpoStatusBar style="dark" />
+
       <NoticeHeader
         title={headerTitle || "Noticeboard"}
         badgeText={
@@ -466,21 +214,24 @@ export function NoticeboardScreen({
         }
         hasBackButton={hasBackButton}
         onBack={handleBack}
-        isAdmin={isAdmin}
       />
 
-      {/* ── Virtualized High-Performance List ── */}
       <FlatList
-        data={isLoading || isError ? [] : filteredNotices}
-        keyExtractor={(item) => item.id}
+        data={showFullLoading || showFullError ? [] : normalizedNotices}
+        keyExtractor={noticeKeyExtractor}
         renderItem={renderNoticeItem}
         ListHeaderComponent={listHeaderComponent}
         ListEmptyComponent={listEmptyComponent}
+        ListFooterComponent={listFooterComponent}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: insets.bottom > 0 ? insets.bottom + 120 : 132 },
+          { paddingBottom: listPaddingBottom },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        onEndReached={handleEndReached}
+        onEndReachedThreshold={0.4}
         initialNumToRender={8}
         maxToRenderPerBatch={8}
         windowSize={7}
@@ -495,7 +246,6 @@ export function NoticeboardScreen({
         }
       />
 
-      {/* ── Floating Action Button (FAB) - Admin Only ── */}
       {isAdmin && (
         <TouchableOpacity
           style={[
@@ -519,50 +269,44 @@ export function NoticeboardScreen({
           <Feather
             name="plus"
             size={18}
-            color="#ffffff"
+            color={NOTICE_COLORS.white}
             style={{ marginRight: 6 }}
           />
-          <Text style={styles.fabText}>Create Notice</Text>
+          <Text style={styles.fabText} maxFontSizeMultiplier={1.25}>
+            Create Notice
+          </Text>
         </TouchableOpacity>
       )}
 
-      {/* ── Category Filter Modal (Bottom Sheet Dialog) ── */}
       <NoticeFilterModal
         visible={isFilterModalOpen}
-        onClose={() => setIsFilterModalOpen(false)}
+        onClose={handleCloseFilterModal}
         selectedCategory={selectedCategory}
         onApplyCategory={setSelectedCategory}
-        categoryCounts={categoryCounts}
-        categories={availableCategories}
       />
 
-      {/* ── Official Notice Detail Canvas ── */}
       <NoticeDetailView
-        notice={selectedNotice}
+        notice={activeSelectedNotice}
         onClose={handleCloseDetail}
         isAdmin={isAdmin}
         onEdit={handleEditNotice}
         onDelete={handleDeleteNotice}
       />
 
-      {/* ── Create / Edit Notice Modal - Admin Only ── */}
-      {isCreateOpen && (
+      {isAdmin && isCreateOpen && (
         <CreateNoticeModal
           visible={isCreateOpen}
-          onClose={() => {
-            setIsCreateOpen(false);
-            setEditingNotice(null);
-          }}
+          onClose={handleCloseCreateModal}
+          onSuccess={handleNoticeSaved}
           noticeToEdit={editingNotice}
         />
       )}
 
-      {/* ── Delete Confirmation Modal ── */}
       <DeleteNoticeModal
         visible={!!noticeToDelete}
         notice={noticeToDelete}
         isDeleting={isDeleting}
-        onClose={() => setNoticeToDelete(null)}
+        onClose={handleCancelDelete}
         onConfirm={handleConfirmDelete}
       />
     </SafeAreaView>
@@ -577,38 +321,12 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 4,
+    maxWidth: 780,
+    width: "100%",
+    alignSelf: "center",
   },
   headerContainer: {
     width: "100%",
-  },
-  activeFilterRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 14,
-  },
-  activeFilterPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: NOTICE_COLORS.deepNavy,
-    paddingVertical: 6,
-    paddingLeft: 12,
-    paddingRight: 6,
-    borderRadius: NOTICE_COLORS.pillRadius,
-  },
-  activeFilterPillText: {
-    fontFamily,
-    fontSize: 12,
-    fontWeight: "700",
-    color: NOTICE_COLORS.white,
-    marginRight: 6,
-  },
-  clearFilterChip: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: "rgba(255, 255, 255, 0.25)",
-    alignItems: "center",
-    justifyContent: "center",
   },
   fab: {
     position: "absolute",
@@ -622,7 +340,7 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: NOTICE_COLORS.black,
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.25,
         shadowRadius: 10,
@@ -636,7 +354,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14,
     fontWeight: "800",
-    color: "#ffffff",
+    color: NOTICE_COLORS.white,
     letterSpacing: 0.2,
   },
 });

@@ -1,4 +1,3 @@
-// src/screens/notices/components/notice-filter-modal.tsx
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -12,7 +11,16 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { NOTICE_COLORS, fontFamily } from "../constants";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
+import {
+  NOTICE_COLORS,
+  NOTICE_FILTER_OPTIONS,
+  fontFamily,
+} from "../constants";
 import { NoticeCategoryKey } from "../types";
 import { resolveNoticeVisualTheme } from "../theme/notice-visual-theme-resolver";
 
@@ -21,8 +29,6 @@ interface Props {
   onClose: () => void;
   selectedCategory: NoticeCategoryKey;
   onApplyCategory: (category: NoticeCategoryKey) => void;
-  categoryCounts: Record<string, number>;
-  categories: Array<{ key: NoticeCategoryKey; label: string }>;
 }
 
 export const NoticeFilterModal = React.memo(function NoticeFilterModal({
@@ -30,13 +36,14 @@ export const NoticeFilterModal = React.memo(function NoticeFilterModal({
   onClose,
   selectedCategory,
   onApplyCategory,
-  categoryCounts,
-  categories,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const [tempCategory, setTempCategory] =
+    useState<NoticeCategoryKey>(selectedCategory);
 
-  const [tempCategory, setTempCategory] = useState<NoticeCategoryKey>(selectedCategory);
+  useModalStatusBar(visible, "light-content", "dark-content");
+  const modalVisible = useStatusBarSyncedModalVisible(visible);
 
   useEffect(() => {
     if (visible) {
@@ -51,23 +58,21 @@ export const NoticeFilterModal = React.memo(function NoticeFilterModal({
 
   const handleReset = () => {
     setTempCategory("ALL");
-    onApplyCategory("ALL");
-    onClose();
   };
 
-  const bottomPadding = Math.max(insets.bottom, 16) + (Platform.OS === "android" ? 4 : 0);
+  const bottomPadding =
+    Math.max(insets.bottom, 16) + (Platform.OS === "android" ? 4 : 0);
   const maxSheetHeight = Math.min(windowHeight - insets.top - 24, 620);
 
   return (
     <Modal
-      visible={visible}
+      visible={modalVisible}
       transparent={true}
       statusBarTranslucent={true}
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
-        {/* Backdrop tap to dismiss */}
+      <View style={styles.backdrop} accessibilityViewIsModal={true}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
@@ -84,139 +89,138 @@ export const NoticeFilterModal = React.memo(function NoticeFilterModal({
             },
           ]}
         >
-          {/* Drag Handle */}
           <View style={styles.dragHandle} />
 
-              {/* Header */}
-              <View style={styles.header}>
-                <View style={styles.headerTitleCol}>
-                  <Text style={styles.title}>Filter Notices</Text>
-                  <Text style={styles.subtitle}>
-                    Select a category to filter announcements
-                  </Text>
-                </View>
+          <View style={styles.header}>
+            <View style={styles.headerTitleCol}>
+              <Text style={styles.title} maxFontSizeMultiplier={1.3}>
+                Filter Notices
+              </Text>
+              <Text style={styles.subtitle}>
+                Select a category to filter campus announcements
+              </Text>
+            </View>
 
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Close filter modal"
+              activeOpacity={0.7}
+            >
+              <Feather name="x" size={18} color={NOTICE_COLORS.deepNavy} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            style={styles.optionsList}
+            showsVerticalScrollIndicator={false}
+          >
+            {NOTICE_FILTER_OPTIONS.map((cat) => {
+              const isSelected = tempCategory === cat.key;
+              const theme =
+                cat.key === "ALL" ? null : resolveNoticeVisualTheme(cat.key);
+
+              return (
                 <TouchableOpacity
-                  onPress={onClose}
-                  style={styles.closeBtn}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close filter modal"
-                  activeOpacity={0.7}
-                >
-                  <Feather name="x" size={18} color={NOTICE_COLORS.deepNavy} />
-                </TouchableOpacity>
-              </View>
-
-              {/* Category Options List */}
-              <ScrollView
-                style={styles.optionsList}
-                showsVerticalScrollIndicator={false}
-              >
-                {categories.map((cat) => {
-                  const isSelected = tempCategory === cat.key;
-                  const theme =
-                    cat.key === "ALL"
-                      ? null
-                      : resolveNoticeVisualTheme(cat.key);
-                  const count = categoryCounts[cat.key] ?? 0;
-
-                  return (
-                    <TouchableOpacity
-                      key={cat.key}
-                      onPress={() => setTempCategory(cat.key)}
-                      style={[
-                        styles.optionRow,
-                        isSelected && styles.optionRowSelected,
-                      ]}
-                      activeOpacity={0.75}
-                      accessible={true}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${cat.label}, ${count} notices`}
-                    >
-                      {/* Left Category Icon */}
-                      <View
-                        style={[
-                          styles.iconBox,
-                          isSelected
-                            ? styles.iconBoxSelected
-                            : theme
-                              ? { backgroundColor: theme.badgeBg }
-                              : styles.iconBoxDefault,
-                        ]}
-                      >
-                        <Feather
-                          name={theme ? theme.icon : "layers"}
-                          size={16}
-                          color={
-                            isSelected
-                              ? NOTICE_COLORS.white
-                              : theme
-                                ? theme.badgeText
-                                : NOTICE_COLORS.deepNavy
-                          }
-                        />
-                      </View>
-
-                      {/* Label & Count text */}
-                      <View style={styles.optionTextCol}>
-                        <Text
-                          style={[
-                            styles.optionLabel,
-                            isSelected && styles.optionLabelSelected,
-                          ]}
-                        >
-                          {cat.label}
-                        </Text>
-                        <Text style={styles.optionCountText}>
-                          {count} {count === 1 ? "notice" : "notices"} available
-                        </Text>
-                      </View>
-
-                      {/* Right Check / Radio Mark */}
-                      <View
-                        style={[
-                          styles.checkCircle,
-                          isSelected && styles.checkCircleSelected,
-                        ]}
-                      >
-                        {isSelected && (
-                          <Feather
-                            name="check"
-                            size={13}
-                            color={NOTICE_COLORS.white}
-                          />
-                        )}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {/* Action Buttons */}
-              <View style={styles.footerRow}>
-                <TouchableOpacity
-                  onPress={handleReset}
-                  style={styles.resetBtn}
+                  key={cat.key}
+                  onPress={() => setTempCategory(cat.key)}
+                  style={[
+                    styles.optionRow,
+                    isSelected && styles.optionRowSelected,
+                  ]}
                   activeOpacity={0.75}
                   accessible={true}
                   accessibilityRole="button"
-                  accessibilityLabel="Reset all filters"
+                  accessibilityLabel={`${cat.label}. ${cat.description}`}
+                  accessibilityState={{ selected: isSelected }}
                 >
-                  <Text style={styles.resetBtnText}>Reset</Text>
-                </TouchableOpacity>
+                  <View
+                    style={[
+                      styles.iconBox,
+                      isSelected
+                        ? styles.iconBoxSelected
+                        : theme
+                          ? { backgroundColor: theme.badgeBg }
+                          : styles.iconBoxDefault,
+                    ]}
+                  >
+                    <Feather
+                      name={theme ? theme.icon : "layers"}
+                      size={16}
+                      color={
+                        isSelected
+                          ? NOTICE_COLORS.white
+                          : theme
+                            ? theme.badgeText
+                            : NOTICE_COLORS.deepNavy
+                      }
+                    />
+                  </View>
 
-                <TouchableOpacity
-                  onPress={handleApply}
-                  style={styles.applyBtn}
-                  activeOpacity={0.85}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel="Apply selected filter"
-                >
-                  <Text style={styles.applyBtnText}>Apply Filter</Text>
+                  <View style={styles.optionTextCol}>
+                    <Text
+                      style={[
+                        styles.optionLabel,
+                        isSelected && styles.optionLabelSelected,
+                      ]}
+                      maxFontSizeMultiplier={1.3}
+                    >
+                      {cat.label}
+                    </Text>
+                    <Text style={styles.optionDescText} numberOfLines={2}>
+                      {cat.description}
+                    </Text>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.checkCircle,
+                      isSelected && styles.checkCircleSelected,
+                    ]}
+                  >
+                    {isSelected && (
+                      <Feather
+                        name="check"
+                        size={13}
+                        color={NOTICE_COLORS.white}
+                      />
+                    )}
+                  </View>
                 </TouchableOpacity>
-              </View>
+              );
+            })}
+          </ScrollView>
+
+          <View style={styles.footerRow}>
+            <TouchableOpacity
+              onPress={handleReset}
+              style={styles.resetBtn}
+              activeOpacity={0.75}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Reset all filters"
+            >
+              <Text style={styles.resetBtnText} maxFontSizeMultiplier={1.3}>
+                Reset
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleApply}
+              style={styles.applyBtn}
+              activeOpacity={0.85}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Apply selected filter"
+            >
+              <Text style={styles.applyBtnText} maxFontSizeMultiplier={1.3}>
+                Apply Filter
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     </Modal>
@@ -226,7 +230,7 @@ export const NoticeFilterModal = React.memo(function NoticeFilterModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    backgroundColor: colors.inkAlpha40,
     justifyContent: "flex-end",
   },
   sheetContainer: {
@@ -241,7 +245,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 4.5,
     borderRadius: 2.5,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: NOTICE_COLORS.slate300,
     alignSelf: "center",
     marginBottom: 16,
   },
@@ -256,6 +260,7 @@ const styles = StyleSheet.create({
   },
   headerTitleCol: {
     flex: 1,
+    paddingRight: 8,
   },
   title: {
     fontFamily,
@@ -275,12 +280,12 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
   },
   optionsList: {
-    maxHeight: 340,
+    flexShrink: 1,
     marginBottom: 16,
   },
   optionRow: {
@@ -290,13 +295,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 14,
     marginBottom: 8,
-    backgroundColor: "#f8fafc",
+    backgroundColor: NOTICE_COLORS.surfaceSubtle,
     borderWidth: 1,
     borderColor: "transparent",
   },
   optionRowSelected: {
-    backgroundColor: "#f0f9ff",
-    borderColor: "rgba(56, 189, 248, 0.4)",
+    backgroundColor: NOTICE_COLORS.skyTint,
+    borderColor: NOTICE_COLORS.skyBorder,
   },
   iconBox: {
     width: 38,
@@ -307,13 +312,14 @@ const styles = StyleSheet.create({
     marginRight: 14,
   },
   iconBoxDefault: {
-    backgroundColor: "#f1f5f9",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
   },
   iconBoxSelected: {
     backgroundColor: NOTICE_COLORS.deepNavy,
   },
   optionTextCol: {
     flex: 1,
+    paddingRight: 8,
   },
   optionLabel: {
     fontFamily,
@@ -325,18 +331,19 @@ const styles = StyleSheet.create({
     color: NOTICE_COLORS.deepNavy,
     fontWeight: "800",
   },
-  optionCountText: {
+  optionDescText: {
     fontFamily,
     fontSize: 11.5,
     color: NOTICE_COLORS.subtleText,
-    marginTop: 1,
+    marginTop: 2,
+    lineHeight: 16,
   },
   checkCircle: {
     width: 22,
     height: 22,
     borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: "#cbd5e1",
+    borderColor: NOTICE_COLORS.slate300,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: NOTICE_COLORS.white,
@@ -355,7 +362,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 48,
     borderRadius: 14,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
   },

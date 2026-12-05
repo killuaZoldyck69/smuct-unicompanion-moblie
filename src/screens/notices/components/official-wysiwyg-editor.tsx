@@ -7,6 +7,8 @@ export interface OfficialWysiwygEditorProps {
   onChange: (content: string) => void;
   placeholder?: string;
   minHeight?: number;
+  maxLength?: number;
+  onLengthChange?: (length: number) => void;
 }
 
 export const OfficialWysiwygEditor = React.memo(function OfficialWysiwygEditor({
@@ -14,6 +16,8 @@ export const OfficialWysiwygEditor = React.memo(function OfficialWysiwygEditor({
   onChange,
   placeholder = "Enter the official announcement body text... Select any text to apply Bold, Italic, Underline, Bullet Lists, and Justify alignment.",
   minHeight = 240,
+  maxLength,
+  onLengthChange,
 }: OfficialWysiwygEditorProps) {
   return (
     <RichTextEditor
@@ -21,6 +25,8 @@ export const OfficialWysiwygEditor = React.memo(function OfficialWysiwygEditor({
       onChange={onChange}
       placeholder={placeholder}
       minHeight={minHeight}
+      maxLength={maxLength}
+      onLengthChange={onLengthChange}
       accentColor={NOTICE_COLORS.deepNavy}
     />
   );

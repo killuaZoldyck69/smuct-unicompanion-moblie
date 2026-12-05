@@ -5,40 +5,43 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
-  getNoticesAPI,
-  getNoticesPaginatedAPI,
-  getNoticeByIdAPI,
-  createNoticeAPI,
-  updateNoticeAPI,
-  deleteNoticeAPI,
+  getNotices,
+  getNoticesPaginated,
+  getNoticeById,
+  createNotice,
+  updateNotice,
+  deleteNotice,
   GetNoticesQueryParams,
   PaginatedNoticesResponse,
 } from "@/services/notice-service";
+import { isValidNoticeUuid } from "./notice-logic";
 import { CreateNoticeInput, UpdateNoticeInput } from "./types";
 
 /**
- * Standard query for campus notices (used across home widgets and noticeboard list)
+ * Standard query for campus notices (used across home preview widget).
  */
 export const useNotices = (params?: GetNoticesQueryParams) => {
   return useQuery({
     queryKey: ["notices", params],
-    queryFn: () => getNoticesAPI(params),
-    staleTime: 1000 * 60, // 60s fresh
+    queryFn: ({ signal }) => getNotices(params, signal),
+    staleTime: 1000 * 60,
   });
 };
 
 /**
- * Infinite query for smooth pagination, infinite scrolling, and lazy loading
+ * Infinite query for paginated campus notices with server-side search and filtering.
  */
 export const useInfiniteNotices = (
   params?: Omit<GetNoticesQueryParams, "page">,
 ) => {
   return useInfiniteQuery<PaginatedNoticesResponse>({
     queryKey: ["notices", "infinite", params],
-    queryFn: ({ pageParam = 1 }) =>
-      getNoticesPaginatedAPI({ ...params, page: pageParam as number }),
+    queryFn: ({ pageParam = 1, signal }) =>
+      getNoticesPaginated({ ...params, page: pageParam as number }, signal),
     getNextPageParam: (lastPage) =>
-      lastPage.pagination.hasNextPage ? lastPage.pagination.page + 1 : undefined,
+      lastPage.pagination.hasNextPage
+        ? lastPage.pagination.page + 1
+        : undefined,
     initialPageParam: 1,
     staleTime: 1000 * 60,
   });
@@ -47,8 +50,8 @@ export const useInfiniteNotices = (
 export const useNoticeById = (id: string) => {
   return useQuery({
     queryKey: ["notice", id],
-    queryFn: () => getNoticeByIdAPI(id),
-    enabled: !!id,
+    queryFn: ({ signal }) => getNoticeById(id, signal),
+    enabled: isValidNoticeUuid(id),
     staleTime: 1000 * 60,
   });
 };
@@ -56,9 +59,10 @@ export const useNoticeById = (id: string) => {
 export const useCreateNotice = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: CreateNoticeInput) => createNoticeAPI(data),
+    mutationFn: (data: CreateNoticeInput) => createNotice(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["notices"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-dashboard-stats"] });
     },
   });
 };
@@ -67,10 +71,11 @@ export const useUpdateNotice = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateNoticeInput }) =>
-      updateNoticeAPI(id, data),
+      updateNotice(id, data),
     onSuccess: (_, { id }) => {
       queryClient.invalidateQueries({ queryKey: ["notices"] });
       queryClient.invalidateQueries({ queryKey: ["notice", id] });
+      queryClient.invalidateQueries({ queryKey: ["admin-dashboard-stats"] });
     },
   });
 };
@@ -78,10 +83,11 @@ export const useUpdateNotice = () => {
 export const useDeleteNotice = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => deleteNoticeAPI(id),
+    mutationFn: (id: string) => deleteNotice(id),
     onSuccess: (_, id) => {
       queryClient.invalidateQueries({ queryKey: ["notices"] });
       queryClient.invalidateQueries({ queryKey: ["notice", id] });
+      queryClient.invalidateQueries({ queryKey: ["admin-dashboard-stats"] });
     },
   });
 };

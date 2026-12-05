@@ -1,7 +1,10 @@
 // src/screens/notices/components/rich-notice-text.tsx
 import React, { useMemo } from "react";
 import { View, Text, StyleSheet, TextStyle, ViewStyle } from "react-native";
+import { decodeHtmlEntities } from "@/features/notices/notice-logic";
 import { NOTICE_COLORS, fontFamily } from "../constants";
+
+export { decodeHtmlEntities };
 
 export interface RichNoticeTextProps {
   content: string;
@@ -24,102 +27,13 @@ interface TagPattern {
   bothFlags?: ("bold" | "italic" | "underline")[];
 }
 
-const HTML_ENTITIES_MAP: Record<string, string> = {
-  amp: "&",
-  nbsp: " ",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  rsquo: "'",
-  lsquo: "'",
-  rdquo: '"',
-  ldquo: '"',
-  ndash: "–",
-  mdash: "—",
-  bull: "•",
-  hellip: "…",
-  copy: "©",
-  reg: "®",
-  trade: "™",
-  deg: "°",
-  plusmn: "±",
-  times: "×",
-  divide: "÷",
-  euro: "€",
-  pound: "£",
-  yen: "¥",
-  cent: "¢",
-  eacute: "é",
-  Eacute: "É",
-  egrave: "è",
-  Egrave: "È",
-  ecirc: "ê",
-  Ecirc: "Ê",
-  euml: "ë",
-  Euml: "Ë",
-  aacute: "á",
-  Aacute: "Á",
-  agrave: "à",
-  Agrave: "À",
-  acirc: "â",
-  Acirc: "Â",
-  auml: "ä",
-  Auml: "Ä",
-  iacute: "í",
-  Iacute: "Í",
-  igrave: "ì",
-  Igrave: "Ì",
-  icirc: "î",
-  Icirc: "Î",
-  iuml: "ï",
-  Iuml: "Ï",
-  oacute: "ó",
-  Oacute: "Ó",
-  ograve: "ò",
-  Ograve: "Ò",
-  ocirc: "ô",
-  Ocirc: "Ô",
-  ouml: "ö",
-  Ouml: "Ö",
-  uacute: "ú",
-  Uacute: "Ú",
-  ugrave: "ù",
-  Ugrave: "Ù",
-  ucirc: "û",
-  Ucirc: "Û",
-  uuml: "ü",
-  Uuml: "Ü",
-  ntilde: "ñ",
-  Ntilde: "Ñ",
-  ccedil: "ç",
-  Ccedil: "Ç",
-};
-
-/**
- * Fully decodes all common HTML and XML numeric / named entities.
- */
-export const decodeHtmlEntities = (raw?: string | null): string => {
-  if (!raw) return "";
-  return raw
-    .replace(/&#(\d+);/g, (_, dec) => {
-      const code = parseInt(dec, 10);
-      return !isNaN(code) ? String.fromCharCode(code) : _;
-    })
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
-      const code = parseInt(hex, 16);
-      return !isNaN(code) ? String.fromCharCode(code) : _;
-    })
-    .replace(/&([a-zA-Z0-9]+);/g, (match, entity) => {
-      return HTML_ENTITIES_MAP[entity] ?? match;
-    });
-};
+const MAX_INLINE_DEPTH = 12;
 
 /**
  * Strips any remaining unhandled or stray HTML tags so they never leak as raw markup in React Native Text.
  */
 function stripStrayTags(text: string): string {
-  return text.replace(/<[^>]+>/g, "");
+  return text.replace(/<!--[\s\S]*?-->/g, "").replace(/<\/?[a-zA-Z][^>]*>/g, "");
 }
 
 const TAG_PATTERNS: TagPattern[] = [
@@ -205,9 +119,13 @@ const TAG_PATTERNS: TagPattern[] = [
  */
 function parseInlineFormatting(
   raw: string,
-  flags: { bold?: boolean; italic?: boolean; underline?: boolean } = {}
+  flags: { bold?: boolean; italic?: boolean; underline?: boolean } = {},
+  depth = 0,
 ): InlineToken[] {
   if (!raw) return [];
+  if (depth >= MAX_INLINE_DEPTH) {
+    return [{ text: decodeHtmlEntities(stripStrayTags(raw)), ...flags }];
+  }
 
   // Find the earliest matching pattern in raw
   let earliestMatch: {
@@ -242,7 +160,7 @@ function parseInlineFormatting(
 
   // Add text before match
   if (beforeText.length > 0) {
-    tokens.push(...parseInlineFormatting(beforeText, flags));
+    tokens.push(...parseInlineFormatting(beforeText, flags, depth + 1));
   }
 
   // Update flags for inner content
@@ -256,11 +174,11 @@ function parseInlineFormatting(
   }
 
   // Recurse inside the tag
-  tokens.push(...parseInlineFormatting(innerContent, updatedFlags));
+  tokens.push(...parseInlineFormatting(innerContent, updatedFlags, depth + 1));
 
   // Recurse after the match
   if (afterText.length > 0) {
-    tokens.push(...parseInlineFormatting(afterText, flags));
+    tokens.push(...parseInlineFormatting(afterText, flags, depth + 1));
   }
 
   return tokens;
@@ -330,12 +248,13 @@ export const RichNoticeText = React.memo(function RichNoticeText({
         /^\s*(?:[•\-*]|\d+[\.\)])\s+/.test(l)
       );
 
-      const cleanListStyle = style
-        ? (() => {
-            const { marginBottom, marginTop, marginVertical, ...rest } =
-              style as any;
-            return rest;
-          })()
+      const cleanListStyle: TextStyle | null = style
+        ? {
+            ...style,
+            marginBottom: undefined,
+            marginTop: undefined,
+            marginVertical: undefined,
+          }
         : null;
 
       if (hasListLines) {

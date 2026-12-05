@@ -1,7 +1,13 @@
-// src/screens/notices/components/notice-states.tsx
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { NOTICE_COLORS, fontFamily } from "../constants";
 
 export const NoticeSkeleton = React.memo(function NoticeSkeleton() {
@@ -36,11 +42,12 @@ export const NoticeErrorState = React.memo(function NoticeErrorState({
   return (
     <View style={styles.errorCard}>
       <View style={styles.errorIconCircle}>
-        <Feather name="alert-circle" size={30} color="#dc2626" />
+        <Feather name="alert-circle" size={30} color={NOTICE_COLORS.redAccent} />
       </View>
       <Text style={styles.errorTitle}>Unable to load notices</Text>
       <Text style={styles.errorDesc}>
-        Could not connect to the campus server. Please verify your connection and try again.
+        Could not connect to the campus server. Please verify your connection and
+        try again.
       </Text>
       <TouchableOpacity
         style={styles.retryButton}
@@ -73,7 +80,8 @@ export const NoticeEmptyState = React.memo(function NoticeEmptyState({
   selectedCategory,
   onReset,
 }: NoticeEmptyStateProps) {
-  const isFiltered = selectedCategory !== "ALL" || searchQuery.trim().length > 0;
+  const isFiltered =
+    selectedCategory !== "ALL" || searchQuery.trim().length > 0;
 
   return (
     <View style={styles.emptyCard}>
@@ -108,6 +116,67 @@ export const NoticeEmptyState = React.memo(function NoticeEmptyState({
   );
 });
 
+interface NoticeListFooterProps {
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  hasNextPage: boolean;
+  itemCount: number;
+  onRetryNextPage: () => void;
+}
+
+export const NoticeListFooter = React.memo(function NoticeListFooter({
+  isFetchingNextPage,
+  isFetchNextPageError,
+  hasNextPage,
+  itemCount,
+  onRetryNextPage,
+}: NoticeListFooterProps) {
+  if (isFetchingNextPage) {
+    return (
+      <View style={styles.footerWrap}>
+        <ActivityIndicator size="small" color={NOTICE_COLORS.deepNavy} />
+        <Text style={styles.footerText}>Loading more notices...</Text>
+      </View>
+    );
+  }
+
+  if (isFetchNextPageError) {
+    return (
+      <View style={styles.footerWrap}>
+        <Text style={styles.footerErrorText}>
+          Could not load additional notices.
+        </Text>
+        <TouchableOpacity
+          style={styles.footerRetryBtn}
+          onPress={onRetryNextPage}
+          activeOpacity={0.8}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading more notices"
+        >
+          <Feather
+            name="refresh-cw"
+            size={12}
+            color={NOTICE_COLORS.deepNavy}
+            style={{ marginRight: 6 }}
+          />
+          <Text style={styles.footerRetryText}>Tap to retry</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (itemCount > 0 && !hasNextPage) {
+    return (
+      <View style={styles.footerWrap}>
+        <Text style={styles.footerEndText}>You&apos;re all caught up</Text>
+      </View>
+    );
+  }
+
+  return null;
+});
+
 const styles = StyleSheet.create({
   stateContainer: {
     paddingHorizontal: 20,
@@ -128,7 +197,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 3.5,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
   },
   skeletonContent: {
     paddingLeft: 18,
@@ -145,55 +214,31 @@ const styles = StyleSheet.create({
     width: 80,
     height: 18,
     borderRadius: 5,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
   },
   skeletonCatBadge: {
     width: 75,
     height: 18,
     borderRadius: 5,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
   },
   skeletonTitle: {
     height: 18,
     borderRadius: 6,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.slate200,
     marginBottom: 8,
   },
   skeletonRef: {
     width: "45%",
     height: 12,
     borderRadius: 4,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
     marginBottom: 12,
   },
   skeletonDivider: {
     height: 1,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
     marginBottom: 10,
-  },
-  skeletonIssuerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  skeletonAvatar: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: "#f1f5f9",
-    marginRight: 9,
-  },
-  skeletonIssuerName: {
-    width: "50%",
-    height: 12,
-    borderRadius: 4,
-    backgroundColor: "#e2e8f0",
-    marginBottom: 4,
-  },
-  skeletonIssuerRole: {
-    width: "35%",
-    height: 10,
-    borderRadius: 4,
-    backgroundColor: "#f1f5f9",
   },
   errorCard: {
     backgroundColor: NOTICE_COLORS.white,
@@ -202,14 +247,14 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "rgba(220, 38, 38, 0.12)",
+    borderColor: NOTICE_COLORS.redAlpha15,
     ...NOTICE_COLORS.shadow,
   },
   errorIconCircle: {
     width: 58,
     height: 58,
     borderRadius: 29,
-    backgroundColor: "#fef2f2",
+    backgroundColor: NOTICE_COLORS.redTint,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
@@ -257,7 +302,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
@@ -278,7 +323,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   emptyActionBtn: {
-    backgroundColor: "#f1f5f9",
+    backgroundColor: NOTICE_COLORS.surfaceMuted,
     paddingVertical: 9,
     paddingHorizontal: 18,
     borderRadius: NOTICE_COLORS.pillRadius,
@@ -288,5 +333,45 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: "700",
     color: NOTICE_COLORS.deepNavy,
+  },
+  footerWrap: {
+    paddingVertical: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  footerText: {
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: NOTICE_COLORS.subtleText,
+  },
+  footerErrorText: {
+    fontFamily,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: NOTICE_COLORS.redText,
+  },
+  footerRetryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: NOTICE_COLORS.pillRadius,
+    backgroundColor: NOTICE_COLORS.white,
+    borderWidth: 1,
+    borderColor: NOTICE_COLORS.mutedBorder,
+  },
+  footerRetryText: {
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "700",
+    color: NOTICE_COLORS.deepNavy,
+  },
+  footerEndText: {
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: NOTICE_COLORS.subtleText,
   },
 });

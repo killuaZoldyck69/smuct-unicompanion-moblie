@@ -1,19 +1,15 @@
-// src/screens/notices/types.ts
 import { Feather } from "@expo/vector-icons";
+import {
+  NoticeCategory,
+  NoticeFilterCategory,
+} from "@/features/notices/notice-logic";
 
-export type NoticeCategoryKey =
-  | "ALL"
-  | "ACADEMIC"
-  | "HOLIDAY"
-  | "TRANSPORT"
-  | "GENERAL"
-  | "ADMIN"
-  | "EXAM"
-  | "EMERGENCY";
+export type NoticeCategoryKey = NoticeFilterCategory;
 
 export interface NoticeCategoryTheme {
-  key: NoticeCategoryKey;
+  key: NoticeCategory;
   label: string;
+  description: string;
   badgeBg: string;
   badgeText: string;
   badgeBorder: string;
@@ -26,17 +22,14 @@ export interface NormalizedNotice {
   id: string;
   title: string;
   body: string;
-  bodyParagraphs: string[];
   referenceNo: string | null;
-  category: NoticeCategoryKey;
+  category: NoticeCategory;
   categoryLabel: string;
   issuerName: string;
   issuerDesignation: string;
   copyTo: string[];
   issueDate: string;
   formattedDate: string;
-  rawDate: string;
   isImportant: boolean;
   isNew: boolean;
-  fileUrl?: string | null;
 }

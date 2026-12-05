@@ -1,5 +1,4 @@
-// src/screens/notices/components/delete-notice-modal.tsx
-import React from "react";
+import React, { useCallback } from "react";
 import {
   View,
   Text,
@@ -9,6 +8,11 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { colors } from "@/theme/colors";
 import { NormalizedNotice } from "../types";
 import { fontFamily, NOTICE_COLORS } from "../constants";
 
@@ -27,46 +31,62 @@ export const DeleteNoticeModal = React.memo(function DeleteNoticeModal({
   onClose,
   onConfirm,
 }: DeleteNoticeModalProps) {
+  useModalStatusBar(visible, "light-content", "dark-content");
+  const modalVisible = useStatusBarSyncedModalVisible(visible);
+
+  const handleDismiss = useCallback(() => {
+    if (!isDeleting) {
+      onClose();
+    }
+  }, [isDeleting, onClose]);
+
   if (!visible || !notice) return null;
 
   return (
     <Modal
-      visible={visible}
+      visible={modalVisible}
       transparent={true}
       animationType="fade"
-      onRequestClose={() => !isDeleting && onClose()}
+      onRequestClose={handleDismiss}
       statusBarTranslucent={true}
     >
-      <View style={styles.confirmOverlay}>
+      <View style={styles.confirmOverlay} accessibilityViewIsModal={true}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={() => !isDeleting && onClose()}
+          onPress={handleDismiss}
           accessible={false}
         />
 
         <View style={styles.confirmCard}>
-          {/* Top Warning Icon Halo */}
           <View style={styles.confirmIconHalo}>
             <View style={styles.confirmIconCircle}>
-              <Feather name="trash-2" size={24} color="#dc2626" />
+              <Feather
+                name="trash-2"
+                size={24}
+                color={colors.semantic.red.accent}
+              />
             </View>
           </View>
 
-          {/* Title & Description */}
-          <Text style={styles.confirmTitle}>Delete Official Notice?</Text>
+          <Text style={styles.confirmTitle} maxFontSizeMultiplier={1.3}>
+            Delete Official Notice?
+          </Text>
           <Text style={styles.confirmMessage}>
             Are you sure you want to permanently delete this notice? This action
-            will remove it from the digital noticeboard for all students and faculty
-            and cannot be undone.
+            will remove it from the digital noticeboard for all students and
+            faculty and cannot be undone.
           </Text>
 
-          {/* Notice Snapshot Card Preview */}
           <View style={styles.confirmNoticePreview}>
             <View style={styles.confirmNoticeIconBox}>
-              <Feather name="file-text" size={14} color="#2563eb" />
+              <Feather
+                name="file-text"
+                size={14}
+                color={colors.semantic.blue.accent}
+              />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={styles.previewTextCol}>
               <Text style={styles.confirmNoticeTitle} numberOfLines={1}>
                 {notice.title}
               </Text>
@@ -77,18 +97,22 @@ export const DeleteNoticeModal = React.memo(function DeleteNoticeModal({
             </View>
           </View>
 
-          {/* Action Buttons */}
           <View style={styles.confirmActionsRow}>
             <TouchableOpacity
               style={styles.confirmCancelBtn}
-              onPress={onClose}
+              onPress={handleDismiss}
               disabled={isDeleting}
               activeOpacity={0.7}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Cancel delete notice"
             >
-              <Text style={styles.confirmCancelBtnText}>Cancel</Text>
+              <Text
+                style={styles.confirmCancelBtnText}
+                maxFontSizeMultiplier={1.3}
+              >
+                Cancel
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -101,16 +125,21 @@ export const DeleteNoticeModal = React.memo(function DeleteNoticeModal({
               accessibilityLabel="Confirm delete notice"
             >
               {isDeleting ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={NOTICE_COLORS.white} />
               ) : (
                 <>
                   <Feather
                     name="trash-2"
                     size={15}
-                    color="#ffffff"
+                    color={NOTICE_COLORS.white}
                     style={{ marginRight: 6 }}
                   />
-                  <Text style={styles.confirmDeleteBtnText}>Delete Notice</Text>
+                  <Text
+                    style={styles.confirmDeleteBtnText}
+                    maxFontSizeMultiplier={1.3}
+                  >
+                    Delete Notice
+                  </Text>
                 </>
               )}
             </TouchableOpacity>
@@ -124,10 +153,9 @@ export const DeleteNoticeModal = React.memo(function DeleteNoticeModal({
 const styles = StyleSheet.create({
   confirmOverlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "center",
     alignItems: "center",
-    zIndex: 999,
     paddingHorizontal: 24,
   },
   confirmCard: {
@@ -139,17 +167,17 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 22,
     alignItems: "center",
-    shadowColor: "#000000",
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.2,
     shadowRadius: 20,
-    elevation: 15,
+    elevation: 6,
   },
   confirmIconHalo: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#fee2e2",
+    backgroundColor: colors.semantic.red.softBorder,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -158,11 +186,11 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#fef2f2",
+    backgroundColor: colors.semantic.red.tint,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: "#fecaca",
+    borderColor: colors.semantic.red.border,
   },
   confirmTitle: {
     fontFamily,
@@ -184,9 +212,9 @@ const styles = StyleSheet.create({
   confirmNoticePreview: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.slate200,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -197,10 +225,13 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 8,
-    backgroundColor: "#eff6ff",
+    backgroundColor: colors.semantic.blue.tint,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
+  },
+  previewTextCol: {
+    flex: 1,
   },
   confirmNoticeTitle: {
     fontFamily,
@@ -225,7 +256,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 13,
     borderRadius: 14,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -233,17 +264,17 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.slate600,
   },
   confirmDeleteBtn: {
     flex: 1.25,
     flexDirection: "row",
     paddingVertical: 13,
     borderRadius: 14,
-    backgroundColor: "#dc2626",
+    backgroundColor: colors.semantic.red.accent,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#dc2626",
+    shadowColor: colors.semantic.red.accent,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,
@@ -253,6 +284,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "800",
-    color: "#ffffff",
+    color: NOTICE_COLORS.white,
   },
 });

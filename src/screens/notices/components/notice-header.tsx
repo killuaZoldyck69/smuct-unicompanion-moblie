@@ -1,4 +1,3 @@
-// src/screens/notices/components/notice-header.tsx
 import React from "react";
 import { View, Text, StyleSheet, Image, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -11,7 +10,6 @@ export interface NoticeHeaderProps {
   badgeText?: string;
   hasBackButton?: boolean;
   onBack?: () => void;
-  isAdmin?: boolean;
 }
 
 export const NoticeHeader = React.memo(function NoticeHeader({
@@ -19,7 +17,6 @@ export const NoticeHeader = React.memo(function NoticeHeader({
   badgeText = "Official University Announcements",
   hasBackButton = false,
   onBack,
-  isAdmin = false,
 }: NoticeHeaderProps) {
   return (
     <View style={styles.container}>
@@ -28,6 +25,7 @@ export const NoticeHeader = React.memo(function NoticeHeader({
           <TouchableOpacity
             onPress={onBack}
             style={styles.backButton}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Go back"
@@ -41,15 +39,17 @@ export const NoticeHeader = React.memo(function NoticeHeader({
           </TouchableOpacity>
         )}
 
-        {/* Left: Title + Subtitle */}
         <View style={styles.titleGroup}>
-          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.title} maxFontSizeMultiplier={1.3}>
+            {title}
+          </Text>
           <View style={styles.badgeRow}>
-            <Text style={styles.badgeText}>{badgeText}</Text>
+            <Text style={styles.badgeText} maxFontSizeMultiplier={1.3}>
+              {badgeText}
+            </Text>
           </View>
         </View>
 
-        {/* Right: Notice Screen Illustration */}
         <View style={styles.illustrationWrap} pointerEvents="none">
           <Image
             source={NOTICE_HEADER_BG}
@@ -121,8 +121,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginRight: 12,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
+    borderColor: NOTICE_COLORS.subtleBorder,
     ...NOTICE_COLORS.shadow,
   },
-
 });

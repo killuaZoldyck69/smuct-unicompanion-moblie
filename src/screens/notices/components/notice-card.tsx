@@ -1,4 +1,3 @@
-// src/screens/notices/components/notice-card.tsx
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -35,7 +34,6 @@ export const NoticeCard = React.memo(function NoticeCard({
 
   return (
     <View style={styles.card}>
-      {/* 1. Left Color-Coded Vertical Accent Bar */}
       <View
         style={[
           styles.leftAccentBar,
@@ -52,35 +50,38 @@ export const NoticeCard = React.memo(function NoticeCard({
           accessibilityRole="button"
           accessibilityLabel={`Notice: ${item.title}. Category: ${theme.label}. Published: ${item.formattedDate}. Tap to read official document.`}
         >
-          {/* Row 1: Notice Title with NEW / IMPORTANT badge beside it */}
           <View style={styles.titleRow}>
             <Text style={styles.title} numberOfLines={3}>
               {item.title}
             </Text>
             {item.isImportant ? (
               <View style={styles.importantPill}>
-                <Text style={styles.importantPillText}>★ IMPORTANT</Text>
+                <Text
+                  style={styles.importantPillText}
+                  maxFontSizeMultiplier={1.3}
+                >
+                  ★ IMPORTANT
+                </Text>
               </View>
             ) : item.isNew ? (
               <View style={styles.newPill}>
                 <View style={styles.newDot} />
-                <Text style={styles.newPillText}>NEW</Text>
+                <Text style={styles.newPillText} maxFontSizeMultiplier={1.3}>
+                  NEW
+                </Text>
               </View>
             ) : null}
           </View>
 
-          {/* Row 2: Reference / Memo */}
           {item.referenceNo ? (
             <Text style={styles.referenceText} numberOfLines={1}>
               Ref: {item.referenceNo}
             </Text>
           ) : null}
 
-          {/* Row 3: Subtle Divider */}
           <View style={styles.divider} />
         </TouchableOpacity>
 
-        {/* Row 4: Bottom Meta Row (Category Badge + Published Date + Actions) */}
         <View style={styles.bottomRow}>
           <TouchableOpacity
             style={styles.bottomMetaLeft}
@@ -90,7 +91,6 @@ export const NoticeCard = React.memo(function NoticeCard({
             accessibilityRole="button"
             accessibilityLabel={`Open notice: ${item.title}`}
           >
-            {/* Category Tag */}
             <View
               style={[
                 styles.categoryBadge,
@@ -107,16 +107,13 @@ export const NoticeCard = React.memo(function NoticeCard({
                 style={{ marginRight: 4 }}
               />
               <Text
-                style={[
-                  styles.categoryBadgeText,
-                  { color: theme.badgeText },
-                ]}
+                style={[styles.categoryBadgeText, { color: theme.badgeText }]}
+                maxFontSizeMultiplier={1.3}
               >
                 {theme.label.toUpperCase()}
               </Text>
             </View>
 
-            {/* Published Date */}
             <View style={styles.dateGroup}>
               <Feather
                 name="calendar"
@@ -124,7 +121,9 @@ export const NoticeCard = React.memo(function NoticeCard({
                 color={NOTICE_COLORS.subtleText}
                 style={{ marginRight: 5 }}
               />
-              <Text style={styles.dateText}>{item.formattedDate}</Text>
+              <Text style={styles.dateText} maxFontSizeMultiplier={1.3}>
+                {item.formattedDate}
+              </Text>
             </View>
           </TouchableOpacity>
 
@@ -140,7 +139,11 @@ export const NoticeCard = React.memo(function NoticeCard({
                   activeOpacity={0.7}
                   hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                 >
-                  <Feather name="edit-2" size={13} color="#2563eb" />
+                  <Feather
+                    name="edit-2"
+                    size={13}
+                    color={NOTICE_COLORS.blueAccent}
+                  />
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -152,7 +155,11 @@ export const NoticeCard = React.memo(function NoticeCard({
                   activeOpacity={0.7}
                   hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
                 >
-                  <Feather name="trash-2" size={13} color="#dc2626" />
+                  <Feather
+                    name="trash-2"
+                    size={13}
+                    color={NOTICE_COLORS.redAccent}
+                  />
                 </TouchableOpacity>
               </View>
             )}
@@ -165,7 +172,11 @@ export const NoticeCard = React.memo(function NoticeCard({
               activeOpacity={0.7}
               hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
             >
-              <Feather name="chevron-right" size={16} color="#94a3b8" />
+              <Feather
+                name="chevron-right"
+                size={16}
+                color={NOTICE_COLORS.slate400}
+              />
             </TouchableOpacity>
           </View>
         </View>
@@ -266,9 +277,9 @@ const styles = StyleSheet.create({
     color: NOTICE_COLORS.subtleText,
   },
   importantPill: {
-    backgroundColor: "#fee2e2",
+    backgroundColor: NOTICE_COLORS.redTint,
     borderWidth: 1,
-    borderColor: "rgba(220, 38, 38, 0.2)",
+    borderColor: NOTICE_COLORS.redAlpha15,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
@@ -278,14 +289,14 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#b91c1c",
+    color: NOTICE_COLORS.redText,
   },
   newPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ecfdf5",
+    backgroundColor: NOTICE_COLORS.emeraldTint,
     borderWidth: 1,
-    borderColor: "rgba(5, 150, 105, 0.2)",
+    borderColor: NOTICE_COLORS.emeraldAlpha20,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
@@ -295,14 +306,14 @@ const styles = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 2.5,
-    backgroundColor: "#059669",
+    backgroundColor: NOTICE_COLORS.emeraldText,
     marginRight: 4,
   },
   newPillText: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#059669",
+    color: NOTICE_COLORS.emeraldText,
     letterSpacing: 0.3,
   },
   rightActionCluster: {
@@ -321,20 +332,20 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   adminBtnCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
   },
   adminEditBtn: {
-    backgroundColor: "#eff6ff",
+    backgroundColor: NOTICE_COLORS.blueTint,
     borderWidth: 1,
-    borderColor: "rgba(37, 99, 235, 0.15)",
+    borderColor: NOTICE_COLORS.blueAlpha15,
   },
   adminDeleteBtn: {
-    backgroundColor: "#fef2f2",
+    backgroundColor: NOTICE_COLORS.redTint,
     borderWidth: 1,
-    borderColor: "rgba(220, 38, 38, 0.15)",
+    borderColor: NOTICE_COLORS.redAlpha15,
   },
 });
