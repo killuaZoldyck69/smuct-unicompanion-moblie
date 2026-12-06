@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -7,10 +7,16 @@ import {
   TouchableOpacity,
   ActivityIndicator,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { CampusEventItem } from "@/services/event-service";
-import { fontFamily } from "../constants";
-import { formatEventTime } from "../utils";
+import { colors } from "@/theme/colors";
+import { BENTO_COLORS, fontFamily } from "../constants";
+import { formatEventFullDate, formatEventTime } from "../utils";
 
 export interface DeleteEventModalProps {
   visible: boolean;
@@ -27,74 +33,112 @@ export const DeleteEventModal = React.memo(function DeleteEventModal({
   onClose,
   onConfirm,
 }: DeleteEventModalProps) {
-  if (!visible || !event) return null;
+  useModalStatusBar(visible, "light-content", "dark-content");
+  const modalVisible = useStatusBarSyncedModalVisible(visible);
+  const lastEventRef = useRef<CampusEventItem | null>(null);
+  if (event) {
+    lastEventRef.current = event;
+  }
 
-  const eventDateStr = event.eventDate || event.date || event.createdAt;
-  const eventDate = new Date(eventDateStr);
-  const day = eventDate.getDate();
-  const month = eventDate.toLocaleDateString("en-US", { month: "long" });
-  const year = eventDate.getFullYear();
-  const dayMonthYear = `${day} ${month}, ${year}`;
+  useEffect(() => {
+    if (!modalVisible && !event) {
+      lastEventRef.current = null;
+    }
+  }, [modalVisible, event]);
+
+  const handleDismiss = useCallback(() => {
+    if (!isDeleting) {
+      onClose();
+    }
+  }, [isDeleting, onClose]);
+
+  const displayEvent = event ?? lastEventRef.current;
+  if (!modalVisible || !displayEvent) return null;
+
+  const eventDateStr = displayEvent.eventDate || displayEvent.createdAt;
+  const { dayMonthYear } = formatEventFullDate(eventDateStr);
   const formattedStartTime = formatEventTime(eventDateStr);
 
   return (
     <Modal
-      visible={visible}
+      visible={modalVisible}
       transparent={true}
       animationType="fade"
-      onRequestClose={() => !isDeleting && onClose()}
+      onRequestClose={handleDismiss}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
+      accessibilityViewIsModal={true}
     >
+      {visible && <ExpoStatusBar style="light" />}
       <View style={styles.confirmOverlay}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={() => !isDeleting && onClose()}
+          onPress={handleDismiss}
           accessible={false}
         />
 
         <View style={styles.confirmCard}>
-          {/* Top Warning Icon Halo */}
           <View style={styles.confirmIconHalo}>
             <View style={styles.confirmIconCircle}>
-              <Feather name="trash-2" size={24} color="#dc2626" />
+              <Feather
+                name="trash-2"
+                size={24}
+                color={BENTO_COLORS.redAccent}
+              />
             </View>
           </View>
 
-          {/* Title & Description */}
-          <Text style={styles.confirmTitle}>Delete Campus Event?</Text>
-          <Text style={styles.confirmMessage}>
+          <Text style={styles.confirmTitle} maxFontSizeMultiplier={1.3}>
+            Delete Campus Event?
+          </Text>
+          <Text style={styles.confirmMessage} maxFontSizeMultiplier={1.25}>
             Are you sure you want to permanently delete this event? This action
             will remove it for all students and faculty and cannot be undone.
           </Text>
 
-          {/* Event Snapshot Card Preview */}
           <View style={styles.confirmEventPreview}>
             <View style={styles.confirmEventIconBox}>
-              <Feather name="calendar" size={14} color="#2563eb" />
+              <Feather
+                name="calendar"
+                size={14}
+                color={BENTO_COLORS.blueAccent}
+              />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.confirmEventTitle} numberOfLines={1}>
-                {event.title}
+            <View style={styles.previewTextCol}>
+              <Text
+                style={styles.confirmEventTitle}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+              >
+                {displayEvent.title}
               </Text>
-              <Text style={styles.confirmEventSub} numberOfLines={1}>
+              <Text
+                style={styles.confirmEventSub}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+              >
                 {dayMonthYear} • {formattedStartTime}
               </Text>
             </View>
           </View>
 
-          {/* Action Buttons */}
           <View style={styles.confirmActionsRow}>
             <TouchableOpacity
               style={styles.confirmCancelBtn}
-              onPress={onClose}
+              onPress={handleDismiss}
               disabled={isDeleting}
               activeOpacity={0.7}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Cancel delete event"
             >
-              <Text style={styles.confirmCancelBtnText}>Cancel</Text>
+              <Text
+                style={styles.confirmCancelBtnText}
+                maxFontSizeMultiplier={1.25}
+              >
+                Cancel
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -107,16 +151,21 @@ export const DeleteEventModal = React.memo(function DeleteEventModal({
               accessibilityLabel="Confirm delete event"
             >
               {isDeleting ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={BENTO_COLORS.white} />
               ) : (
                 <>
                   <Feather
                     name="trash-2"
                     size={15}
-                    color="#ffffff"
-                    style={{ marginRight: 6 }}
+                    color={BENTO_COLORS.white}
+                    style={styles.confirmDeleteIcon}
                   />
-                  <Text style={styles.confirmDeleteBtnText}>Delete Event</Text>
+                  <Text
+                    style={styles.confirmDeleteBtnText}
+                    maxFontSizeMultiplier={1.25}
+                  >
+                    Delete Event
+                  </Text>
                 </>
               )}
             </TouchableOpacity>
@@ -130,32 +179,31 @@ export const DeleteEventModal = React.memo(function DeleteEventModal({
 const styles = StyleSheet.create({
   confirmOverlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    backgroundColor: BENTO_COLORS.scrimDark,
     justifyContent: "center",
     alignItems: "center",
-    zIndex: 999,
     paddingHorizontal: 24,
   },
   confirmCard: {
     width: "100%",
     maxWidth: 340,
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO_COLORS.white,
     borderRadius: 24,
     paddingHorizontal: 22,
     paddingTop: 24,
     paddingBottom: 22,
     alignItems: "center",
-    shadowColor: "#000000",
+    shadowColor: BENTO_COLORS.black,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.2,
     shadowRadius: 20,
-    elevation: 15,
+    elevation: 6,
   },
   confirmIconHalo: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#fee2e2",
+    backgroundColor: BENTO_COLORS.redSoftBorder,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -164,24 +212,24 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#fef2f2",
+    backgroundColor: BENTO_COLORS.redTint,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: "#fecaca",
+    borderColor: BENTO_COLORS.redBorder,
   },
   confirmTitle: {
     fontFamily,
     fontSize: 18,
     fontWeight: "900",
-    color: "#0f172a",
+    color: BENTO_COLORS.ink,
     marginBottom: 8,
     textAlign: "center",
   },
   confirmMessage: {
     fontFamily,
     fontSize: 13,
-    color: "#64748b",
+    color: BENTO_COLORS.subtleText,
     textAlign: "center",
     lineHeight: 19,
     marginBottom: 16,
@@ -190,9 +238,9 @@ const styles = StyleSheet.create({
   confirmEventPreview: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f8fafc",
+    backgroundColor: BENTO_COLORS.slate50,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: BENTO_COLORS.slate200,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -203,22 +251,25 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 8,
-    backgroundColor: "#eff6ff",
+    backgroundColor: BENTO_COLORS.blueTint,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
+  },
+  previewTextCol: {
+    flex: 1,
   },
   confirmEventTitle: {
     fontFamily,
     fontSize: 13,
     fontWeight: "800",
-    color: "#0f172a",
+    color: BENTO_COLORS.ink,
   },
   confirmEventSub: {
     fontFamily,
     fontSize: 11,
     fontWeight: "600",
-    color: "#64748b",
+    color: BENTO_COLORS.subtleText,
     marginTop: 2,
   },
   confirmActionsRow: {
@@ -231,7 +282,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 13,
     borderRadius: 14,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BENTO_COLORS.slate100,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -239,26 +290,29 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "700",
-    color: "#475569",
+    color: BENTO_COLORS.slate600,
   },
   confirmDeleteBtn: {
     flex: 1.25,
     flexDirection: "row",
     paddingVertical: 13,
     borderRadius: 14,
-    backgroundColor: "#dc2626",
+    backgroundColor: BENTO_COLORS.redAccent,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#dc2626",
+    shadowColor: colors.semantic.red.accent,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 3,
   },
+  confirmDeleteIcon: {
+    marginRight: 6,
+  },
   confirmDeleteBtnText: {
     fontFamily,
     fontSize: 13.5,
     fontWeight: "800",
-    color: "#ffffff",
+    color: BENTO_COLORS.white,
   },
 });

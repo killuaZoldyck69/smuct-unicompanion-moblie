@@ -1,12 +1,7 @@
 import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-} from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO_COLORS, fontFamily } from "../constants";
+import { BENTO_COLORS, fontFamily, getCategoryConfig } from "../constants";
 
 interface EventSkeletonProps {
   count?: number;
@@ -52,16 +47,18 @@ export const EventError = React.memo(function EventError({
   return (
     <View style={styles.card}>
       <View style={styles.errorIconCircle}>
-        <Feather name="alert-circle" size={32} color="#dc2626" />
+        <Feather name="alert-circle" size={32} color={BENTO_COLORS.redAccent} />
       </View>
       <Text style={styles.title}>Failed to Load Events</Text>
       <Text style={styles.desc}>
-        An error occurred while fetching campus events. Please check your connection and try again.
+        An error occurred while fetching campus events. Please check your
+        connection and try again.
       </Text>
       <TouchableOpacity
         style={styles.retryBtn}
         onPress={onRetry}
         activeOpacity={0.8}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
         accessible={true}
         accessibilityRole="button"
         accessibilityLabel="Retry loading events"
@@ -69,10 +66,12 @@ export const EventError = React.memo(function EventError({
         <Feather
           name="refresh-cw"
           size={14}
-          color="#ffffff"
+          color={BENTO_COLORS.white}
           style={{ marginRight: 8 }}
         />
-        <Text style={styles.retryBtnText}>Try Again</Text>
+        <Text style={styles.retryBtnText} maxFontSizeMultiplier={1.25}>
+          Try Again
+        </Text>
       </TouchableOpacity>
     </View>
   );
@@ -91,10 +90,14 @@ export const EventEmpty = React.memo(function EventEmpty({
   activeTab,
   onReset,
 }: EventEmptyProps) {
+  const hasCategoryFilter = Boolean(category && category.toUpperCase() !== "ALL");
+  const categoryLabel = hasCategoryFilter
+    ? getCategoryConfig(category).label
+    : "";
   const hasFilter =
     activeTab !== "all" ||
     searchQuery.trim().length > 0 ||
-    (category && category.toUpperCase() !== "ALL");
+    hasCategoryFilter;
 
   return (
     <View style={styles.card}>
@@ -104,8 +107,8 @@ export const EventEmpty = React.memo(function EventEmpty({
       <Text style={styles.title}>
         {searchQuery.trim()
           ? "No matching events"
-          : category && category.toUpperCase() !== "ALL"
-            ? `No ${category} Events`
+          : hasCategoryFilter
+            ? `No ${categoryLabel} Events`
             : activeTab === "today"
               ? "No Events Today"
               : activeTab === "upcoming"
@@ -115,8 +118,8 @@ export const EventEmpty = React.memo(function EventEmpty({
       <Text style={styles.desc}>
         {searchQuery.trim()
           ? `No events matched "${searchQuery}". Try a different keyword.`
-          : category && category.toUpperCase() !== "ALL"
-            ? `There are currently no events under the ${category} category.`
+          : hasCategoryFilter
+            ? `There are currently no events under the ${categoryLabel} category.`
             : "Check back later for new programs, seminars, and campus activities."}
       </Text>
       {hasFilter && (
@@ -124,15 +127,89 @@ export const EventEmpty = React.memo(function EventEmpty({
           style={styles.resetBtn}
           onPress={onReset}
           activeOpacity={0.8}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Reset all filters and view all events"
         >
-          <Text style={styles.resetBtnText}>Reset Filters & View All</Text>
+          <Text style={styles.resetBtnText} maxFontSizeMultiplier={1.25}>
+            Reset Filters & View All
+          </Text>
         </TouchableOpacity>
       )}
     </View>
   );
+});
+
+interface EventListFooterProps {
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  hasNextPage: boolean;
+  hasEvents: boolean;
+  bottomInset: number;
+  isAdmin: boolean;
+  onRetryNextPage: () => void;
+}
+
+export const EventListFooter = React.memo(function EventListFooter({
+  isFetchingNextPage,
+  isFetchNextPageError,
+  hasNextPage,
+  hasEvents,
+  bottomInset,
+  isAdmin,
+  onRetryNextPage,
+}: EventListFooterProps) {
+  const spacerHeight =
+    (bottomInset > 0 ? bottomInset + 96 : 110) + (isAdmin ? 48 : 0);
+
+  if (isFetchingNextPage) {
+    return <EventSkeleton count={1} />;
+  }
+
+  if (isFetchNextPageError) {
+    return (
+      <View style={styles.footerErrorBox}>
+        <Text style={styles.footerErrorText}>
+          Could not load more events.
+        </Text>
+        <TouchableOpacity
+          style={styles.footerRetryBtn}
+          onPress={onRetryNextPage}
+          activeOpacity={0.8}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading more events"
+        >
+          <Feather
+            name="refresh-cw"
+            size={13}
+            color={BENTO_COLORS.white}
+            style={{ marginRight: 6 }}
+          />
+          <Text style={styles.footerRetryText} maxFontSizeMultiplier={1.2}>
+            Retry
+          </Text>
+        </TouchableOpacity>
+        <View style={{ height: spacerHeight }} />
+      </View>
+    );
+  }
+
+  if (!hasNextPage && hasEvents) {
+    return (
+      <View style={styles.endOfListContainer}>
+        <View style={styles.endOfListDot} />
+        <Text style={styles.endOfListText} maxFontSizeMultiplier={1.25}>
+          You&apos;re all caught up
+        </Text>
+        <View style={{ height: spacerHeight }} />
+      </View>
+    );
+  }
+
+  return <View style={{ height: spacerHeight }} />;
 });
 
 const styles = StyleSheet.create({
@@ -149,7 +226,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#fef2f2",
+    backgroundColor: BENTO_COLORS.redTint,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -158,7 +235,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BENTO_COLORS.slate100,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -192,7 +269,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BENTO_COLORS.white,
   },
   resetBtn: {
     backgroundColor: BENTO_COLORS.deepNavy,
@@ -204,7 +281,50 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BENTO_COLORS.white,
+  },
+  footerErrorBox: {
+    alignItems: "center",
+    paddingTop: 14,
+  },
+  footerErrorText: {
+    fontFamily,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: BENTO_COLORS.redText,
+    marginBottom: 10,
+  },
+  footerRetryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: BENTO_COLORS.deepNavy,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: BENTO_COLORS.pillRadius,
+  },
+  footerRetryText: {
+    fontFamily,
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: BENTO_COLORS.white,
+  },
+  endOfListContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: 18,
+  },
+  endOfListDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: BENTO_COLORS.slate300,
+    marginBottom: 6,
+  },
+  endOfListText: {
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: BENTO_COLORS.subtleText,
   },
   skeletonContainer: {
     paddingTop: 4,
@@ -223,7 +343,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 68,
     borderRadius: 14,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BENTO_COLORS.slate100,
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
@@ -232,19 +352,19 @@ const styles = StyleSheet.create({
     width: 24,
     height: 7,
     borderRadius: 4,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: BENTO_COLORS.slate200,
   },
   skeletonDateNumber: {
     width: 20,
     height: 18,
     borderRadius: 5,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: BENTO_COLORS.slate200,
   },
   skeletonWeekday: {
     width: 30,
     height: 7,
     borderRadius: 4,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: BENTO_COLORS.slate200,
   },
   skeletonContent: {
     flex: 1,
@@ -254,7 +374,7 @@ const styles = StyleSheet.create({
   skeletonTitleBar: {
     width: "90%",
     height: 16,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: BENTO_COLORS.slate200,
     borderRadius: 6,
   },
   skeletonTitleBarShort: {
@@ -270,12 +390,12 @@ const styles = StyleSheet.create({
     width: 72,
     height: 9,
     borderRadius: 4,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BENTO_COLORS.slate100,
   },
   skeletonMetaItemShort: {
     width: 88,
     height: 9,
     borderRadius: 4,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BENTO_COLORS.slate100,
   },
 });

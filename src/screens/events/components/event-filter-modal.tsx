@@ -1,4 +1,3 @@
-// src/screens/events/components/event-filter-modal.tsx
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -10,11 +9,17 @@ import {
   useWindowDimensions,
   Platform,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import {
   BENTO_COLORS,
   EVENT_CATEGORIES,
+  FeatherIconName,
   fontFamily,
 } from "../constants";
 
@@ -31,6 +36,8 @@ export const EventFilterModal = React.memo(function EventFilterModal({
   selectedCategory,
   onApplyCategory,
 }: EventFilterModalProps) {
+  useModalStatusBar(visible, "light-content", "dark-content");
+  const modalVisible = useStatusBarSyncedModalVisible(visible);
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
 
@@ -53,20 +60,27 @@ export const EventFilterModal = React.memo(function EventFilterModal({
     onClose();
   };
 
-  const handleReset = () => {
+  const handleResetDraft = () => {
     setTempCategory("ALL");
-    onApplyCategory("ALL");
-    onClose();
   };
 
-  const categories = [
+  const isResetDisabled = (tempCategory || "ALL").toUpperCase() === "ALL";
+
+  const categories: Array<{
+    key: string;
+    label: string;
+    icon: FeatherIconName;
+    badgeBg: string;
+    badgeText: string;
+    badgeBorder: string;
+  }> = [
     {
       key: "ALL",
       label: "All Categories",
       icon: "layers",
-      badgeBg: "#f1f5f9",
+      badgeBg: BENTO_COLORS.slate100,
       badgeText: BENTO_COLORS.deepNavy,
-      badgeBorder: "rgba(0,0,0,0.06)",
+      badgeBorder: BENTO_COLORS.cardBorder,
     },
     ...EVENT_CATEGORIES,
   ];
@@ -77,12 +91,15 @@ export const EventFilterModal = React.memo(function EventFilterModal({
 
   return (
     <Modal
-      visible={visible}
+      visible={modalVisible}
       transparent={true}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
+      accessibilityViewIsModal={true}
       animationType="fade"
       onRequestClose={onClose}
     >
+      {visible && <ExpoStatusBar style="light" />}
       <View style={styles.backdrop}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
@@ -100,10 +117,8 @@ export const EventFilterModal = React.memo(function EventFilterModal({
             },
           ]}
         >
-          {/* Top Drag Indicator */}
           <View style={styles.dragHandle} />
 
-          {/* Modal Header */}
           <View style={styles.header}>
             <View style={styles.headerTitleCol}>
               <Text style={styles.title}>Filter by Category</Text>
@@ -115,6 +130,7 @@ export const EventFilterModal = React.memo(function EventFilterModal({
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Close filter modal"
@@ -124,7 +140,6 @@ export const EventFilterModal = React.memo(function EventFilterModal({
             </TouchableOpacity>
           </View>
 
-          {/* Category Items List */}
           <ScrollView
             style={styles.optionsList}
             contentContainerStyle={styles.optionsListContent}
@@ -146,44 +161,39 @@ export const EventFilterModal = React.memo(function EventFilterModal({
                   ]}
                   activeOpacity={0.75}
                   accessible={true}
-                  accessibilityRole="button"
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isSelected }}
                   accessibilityLabel={cat.label}
                 >
-                  {/* Category Colored Icon Pill */}
                   <View
                     style={[
                       styles.iconBox,
-                      isSelected
-                        ? isAll
-                          ? styles.iconBoxSelectedAll
-                          : { backgroundColor: cat.badgeBg }
+                      isSelected && isAll
+                        ? styles.iconBoxSelectedAll
                         : { backgroundColor: cat.badgeBg },
                     ]}
                   >
                     <Feather
-                      name={cat.icon as any}
+                      name={cat.icon}
                       size={16}
                       color={
-                        isSelected && isAll
-                          ? "#ffffff"
-                          : cat.badgeText
+                        isSelected && isAll ? BENTO_COLORS.white : cat.badgeText
                       }
                     />
                   </View>
 
-                  {/* Label */}
                   <View style={styles.optionTextCol}>
                     <Text
                       style={[
                         styles.optionLabel,
                         isSelected && styles.optionLabelSelected,
                       ]}
+                      maxFontSizeMultiplier={1.25}
                     >
                       {cat.label}
                     </Text>
                   </View>
 
-                  {/* Radio / Selection Indicator */}
                   <View
                     style={[
                       styles.checkCircle,
@@ -191,7 +201,11 @@ export const EventFilterModal = React.memo(function EventFilterModal({
                     ]}
                   >
                     {isSelected && (
-                      <Feather name="check" size={13} color="#ffffff" />
+                      <Feather
+                        name="check"
+                        size={13}
+                        color={BENTO_COLORS.white}
+                      />
                     )}
                   </View>
                 </TouchableOpacity>
@@ -199,17 +213,29 @@ export const EventFilterModal = React.memo(function EventFilterModal({
             })}
           </ScrollView>
 
-          {/* Bottom Action Footer */}
           <View style={styles.footer}>
             <TouchableOpacity
-              onPress={handleReset}
-              style={styles.resetBtn}
+              onPress={handleResetDraft}
+              disabled={isResetDisabled}
+              style={[
+                styles.resetBtn,
+                isResetDisabled && styles.resetBtnDisabled,
+              ]}
               activeOpacity={0.7}
               accessible={true}
               accessibilityRole="button"
-              accessibilityLabel="Reset category filters"
+              accessibilityState={{ disabled: isResetDisabled }}
+              accessibilityLabel="Reset category selection"
             >
-              <Text style={styles.resetBtnText}>Reset to All</Text>
+              <Text
+                style={[
+                  styles.resetBtnText,
+                  isResetDisabled && styles.resetBtnTextDisabled,
+                ]}
+                maxFontSizeMultiplier={1.25}
+              >
+                Reset
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -220,7 +246,9 @@ export const EventFilterModal = React.memo(function EventFilterModal({
               accessibilityRole="button"
               accessibilityLabel="Apply category filter"
             >
-              <Text style={styles.applyBtnText}>Apply Filter</Text>
+              <Text style={styles.applyBtnText} maxFontSizeMultiplier={1.25}>
+                Apply Filter
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -232,7 +260,7 @@ export const EventFilterModal = React.memo(function EventFilterModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(19, 27, 46, 0.45)",
+    backgroundColor: BENTO_COLORS.navyScrim,
     justifyContent: "flex-end",
   },
   sheetContainer: {
@@ -243,13 +271,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: BENTO_COLORS.black,
         shadowOffset: { width: 0, height: -8 },
         shadowOpacity: 0.12,
         shadowRadius: 20,
       },
       android: {
-        elevation: 16,
+        elevation: 6,
       },
     }),
   },
@@ -257,7 +285,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4.5,
     borderRadius: 3,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: BENTO_COLORS.slate200,
     alignSelf: "center",
     marginBottom: 12,
   },
@@ -267,7 +295,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: BENTO_COLORS.slate100,
   },
   headerTitleCol: {
     flex: 1,
@@ -288,10 +316,10 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#f1f5f9",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: BENTO_COLORS.slate100,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -308,13 +336,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 14,
-    backgroundColor: "#fafafa",
+    backgroundColor: BENTO_COLORS.slate50,
     borderWidth: 1.5,
     borderColor: "transparent",
   },
   optionRowSelected: {
-    backgroundColor: "#f0fdf4",
-    borderColor: "#86efac",
+    backgroundColor: BENTO_COLORS.emeraldSoftTint,
+    borderColor: BENTO_COLORS.emeraldBorder,
   },
   iconBox: {
     width: 36,
@@ -345,10 +373,10 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     borderWidth: 1.8,
-    borderColor: "#cbd5e1",
+    borderColor: BENTO_COLORS.slate300,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO_COLORS.white,
   },
   checkCircleSelected: {
     backgroundColor: BENTO_COLORS.deepNavy,
@@ -360,21 +388,27 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
+    borderTopColor: BENTO_COLORS.slate100,
   },
   resetBtn: {
     flex: 1,
     height: 46,
     borderRadius: 14,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BENTO_COLORS.slate100,
     alignItems: "center",
     justifyContent: "center",
+  },
+  resetBtnDisabled: {
+    opacity: 0.5,
   },
   resetBtnText: {
     fontFamily,
     fontSize: 13.5,
     fontWeight: "700",
-    color: BENTO_COLORS.subtleText,
+    color: BENTO_COLORS.slate600,
+  },
+  resetBtnTextDisabled: {
+    color: BENTO_COLORS.slate400,
   },
   applyBtn: {
     flex: 1.6,
@@ -399,6 +433,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BENTO_COLORS.white,
   },
 });

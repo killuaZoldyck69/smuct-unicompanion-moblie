@@ -7,6 +7,8 @@ export interface EventWysiwygEditorProps {
   onChange: (content: string) => void;
   placeholder?: string;
   minHeight?: number;
+  maxLength?: number;
+  onLengthChange?: (length: number) => void;
 }
 
 export const EventWysiwygEditor = React.memo(function EventWysiwygEditor({
@@ -14,6 +16,8 @@ export const EventWysiwygEditor = React.memo(function EventWysiwygEditor({
   onChange,
   placeholder = "Provide a brief overview, agenda, eligibility, rules, or key highlights... Select any text to apply Bold, Italic, Underline, Bullet Lists, and Justify alignment.",
   minHeight = 220,
+  maxLength,
+  onLengthChange,
 }: EventWysiwygEditorProps) {
   return (
     <RichTextEditor
@@ -21,6 +25,8 @@ export const EventWysiwygEditor = React.memo(function EventWysiwygEditor({
       onChange={onChange}
       placeholder={placeholder}
       minHeight={minHeight}
+      maxLength={maxLength}
+      onLengthChange={onLengthChange}
       accentColor={BENTO_COLORS.deepNavy}
     />
   );

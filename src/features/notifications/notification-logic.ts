@@ -76,6 +76,19 @@ export function getHubQueryKeysToInvalidateForRoute(
     keys.push(["notices"]);
   }
 
+  if (route.includes("/events")) {
+    keys.push(["campusEvents"]);
+    const queryIndex = route.indexOf("?");
+    if (queryIndex !== -1) {
+      const eventId = new URLSearchParams(route.slice(queryIndex + 1))
+        .get("eventId")
+        ?.trim();
+      if (eventId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(eventId)) {
+        keys.push(["campusEvent", eventId]);
+      }
+    }
+  }
+
   if (
     route.includes("my-schedule") ||
     route.includes("exams") ||

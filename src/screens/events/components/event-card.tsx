@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { CampusEventItem } from "@/services/event-service";
+import { classifyEventStatusInDhaka } from "@/features/events/event-logic";
 import { BENTO_COLORS, fontFamily, getCategoryConfig } from "../constants";
 import { formatEventTime, getEventDateComponents } from "../utils";
 
@@ -22,16 +23,16 @@ export interface EventCardProps {
 
 const THEME_PALETTES = [
   {
-    bg: "#e6f9f0", // mint/teal
-    monthColor: "#0d9488",
+    bg: BENTO_COLORS.tealTint,
+    monthColor: BENTO_COLORS.tealSolid,
   },
   {
-    bg: "#eff6ff", // soft blue
-    monthColor: "#2563eb",
+    bg: BENTO_COLORS.blueTint,
+    monthColor: BENTO_COLORS.blueAccent,
   },
   {
-    bg: "#f5f3ff", // soft lavender
-    monthColor: "#7c3aed",
+    bg: BENTO_COLORS.violetTint,
+    monthColor: BENTO_COLORS.violetAccent,
   },
 ];
 
@@ -43,26 +44,22 @@ export const EventCard = React.memo(function EventCard({
   onEdit,
   onDelete,
 }: EventCardProps) {
-  const eventDateStr = item.eventDate || item.date || item.createdAt;
-  const eventDate = new Date(eventDateStr);
-  const now = new Date();
-  const isToday = eventDate.toDateString() === now.toDateString();
-  const isPast = eventDate.getTime() < now.getTime() && !isToday;
+  const eventDateStr = item.eventDate || item.createdAt;
+  const { isToday, isPast } = classifyEventStatusInDhaka(eventDateStr);
 
   const { month, dayNumber, weekday } = getEventDateComponents(eventDateStr);
   const formattedTime = formatEventTime(eventDateStr);
   const categoryConfig = getCategoryConfig(item.category);
 
-  // Palette assignment for left date block
   const palette = isPast
     ? {
-        bg: "#f1f5f9",
-        monthColor: "#64748b",
+        bg: BENTO_COLORS.slate100,
+        monthColor: BENTO_COLORS.subtleText,
       }
     : isToday
       ? {
-          bg: "#ecfdf5",
-          monthColor: "#059669",
+          bg: BENTO_COLORS.emeraldTint,
+          monthColor: BENTO_COLORS.emeraldDarkText,
         }
       : THEME_PALETTES[index % THEME_PALETTES.length];
 
@@ -80,11 +77,18 @@ export const EventCard = React.memo(function EventCard({
       {/* Left Column: Date Block + Admin Edit/Delete Options Underneath */}
       <View style={styles.leftCol}>
         <View style={[styles.dateBlock, { backgroundColor: palette.bg }]}>
-          <Text style={[styles.dateMonth, { color: palette.monthColor }]}>
+          <Text
+            style={[styles.dateMonth, { color: palette.monthColor }]}
+            maxFontSizeMultiplier={1.2}
+          >
             {month}
           </Text>
-          <Text style={styles.dateNumber}>{dayNumber}</Text>
-          <Text style={styles.dateWeekday}>{weekday}</Text>
+          <Text style={styles.dateNumber} maxFontSizeMultiplier={1.2}>
+            {dayNumber}
+          </Text>
+          <Text style={styles.dateWeekday} maxFontSizeMultiplier={1.2}>
+            {weekday}
+          </Text>
         </View>
 
         {isAdmin && (
@@ -98,7 +102,11 @@ export const EventCard = React.memo(function EventCard({
               activeOpacity={0.7}
               hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
             >
-              <Feather name="edit-2" size={13} color="#2563eb" />
+              <Feather
+                name="edit-2"
+                size={14}
+                color={BENTO_COLORS.blueAccent}
+              />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -108,9 +116,13 @@ export const EventCard = React.memo(function EventCard({
               accessibilityRole="button"
               accessibilityLabel={`Delete event ${item.title}`}
               activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
             >
-              <Feather name="trash-2" size={13} color="#dc2626" />
+              <Feather
+                name="trash-2"
+                size={14}
+                color={BENTO_COLORS.redAccent}
+              />
             </TouchableOpacity>
           </View>
         )}
@@ -118,23 +130,31 @@ export const EventCard = React.memo(function EventCard({
 
       {/* Right Content Column */}
       <View style={styles.contentCol}>
-        {/* Full-width Title */}
-        <Text style={styles.titleText}>
+        <Text style={styles.titleText} maxFontSizeMultiplier={1.35}>
           {item.title}
         </Text>
 
-        {/* Bottom Row: Time & Venue on Left, Chevron Arrow on Right */}
         <View style={styles.bottomRow}>
           <View style={styles.metaGroup}>
             <View style={styles.metaItem}>
-              <Feather name="clock" size={13} color="#64748b" />
-              <Text style={styles.metaText}>{formattedTime}</Text>
+              <Feather name="clock" size={13} color={BENTO_COLORS.subtleText} />
+              <Text style={styles.metaText} maxFontSizeMultiplier={1.25}>
+                {formattedTime}
+              </Text>
             </View>
 
             {item.location ? (
               <View style={styles.metaItem}>
-                <Feather name="map-pin" size={13} color="#64748b" />
-                <Text style={styles.metaText} numberOfLines={1}>
+                <Feather
+                  name="map-pin"
+                  size={13}
+                  color={BENTO_COLORS.subtleText}
+                />
+                <Text
+                  style={styles.metaText}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.25}
+                >
                   {item.location}
                 </Text>
               </View>
@@ -143,16 +163,18 @@ export const EventCard = React.memo(function EventCard({
             {item.category && item.category !== "GENERAL" ? (
               <View style={styles.metaItem}>
                 <Feather
-                  name={categoryConfig.icon as any}
+                  name={categoryConfig.icon}
                   size={12}
                   color={categoryConfig.badgeText}
                 />
                 <Text
                   style={[
                     styles.metaText,
-                    { color: categoryConfig.badgeText, fontWeight: "600" },
+                    styles.categoryMetaText,
+                    { color: categoryConfig.badgeText },
                   ]}
                   numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
                 >
                   {categoryConfig.label}
                 </Text>
@@ -161,7 +183,11 @@ export const EventCard = React.memo(function EventCard({
           </View>
 
           <View style={styles.arrowCircle}>
-            <Feather name="chevron-right" size={17} color="#64748b" />
+            <Feather
+              name="chevron-right"
+              size={17}
+              color={BENTO_COLORS.subtleText}
+            />
           </View>
         </View>
       </View>
@@ -176,12 +202,12 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.05)",
+    borderColor: BENTO_COLORS.subtleBorder,
     flexDirection: "row",
     alignItems: "flex-start",
     ...Platform.select({
       ios: {
-        shadowColor: "#0f172a",
+        shadowColor: BENTO_COLORS.ink,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.04,
         shadowRadius: 8,
@@ -215,14 +241,14 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 22,
     fontWeight: "900",
-    color: "#0f172a",
+    color: BENTO_COLORS.ink,
     lineHeight: 25,
   },
   dateWeekday: {
     fontFamily,
     fontSize: 11,
     fontWeight: "600",
-    color: "#64748b",
+    color: BENTO_COLORS.subtleText,
     marginTop: 1,
   },
   leftAdminRow: {
@@ -230,25 +256,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginTop: 8,
-    gap: 6,
-    width: 60,
+    gap: 4,
+    minWidth: 68,
   },
   adminBtnCircle: {
-    width: 27,
-    height: 27,
-    borderRadius: 13.5,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
   },
   adminEditBtn: {
-    backgroundColor: "#eff6ff",
+    backgroundColor: BENTO_COLORS.blueTint,
     borderWidth: 1,
-    borderColor: "rgba(37, 99, 235, 0.15)",
+    borderColor: BENTO_COLORS.blueAlpha15,
   },
   adminDeleteBtn: {
-    backgroundColor: "#fef2f2",
+    backgroundColor: BENTO_COLORS.redTint,
     borderWidth: 1,
-    borderColor: "rgba(220, 38, 38, 0.15)",
+    borderColor: BENTO_COLORS.redBorder,
   },
   contentCol: {
     flex: 1,
@@ -258,7 +284,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 16,
     fontWeight: "800",
-    color: "#0f172a",
+    color: BENTO_COLORS.ink,
     lineHeight: 22,
     width: "100%",
   },
@@ -286,14 +312,17 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11.5,
     fontWeight: "600",
-    color: "#64748b",
+    color: BENTO_COLORS.subtleText,
     marginLeft: 4,
+  },
+  categoryMetaText: {
+    fontWeight: "600",
   },
   arrowCircle: {
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BENTO_COLORS.slate100,
     alignItems: "center",
     justifyContent: "center",
   },

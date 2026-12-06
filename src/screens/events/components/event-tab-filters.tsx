@@ -8,7 +8,13 @@ import {
   Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO_COLORS, EventTabCounts, EventTabType, fontFamily } from "../constants";
+import {
+  BENTO_COLORS,
+  EventTabCounts,
+  EventTabType,
+  FeatherIconName,
+  fontFamily,
+} from "../constants";
 
 interface EventTabFiltersProps {
   activeTab: EventTabType;
@@ -25,7 +31,7 @@ export const EventTabFilters = React.memo(function EventTabFilters({
     key: EventTabType;
     label: string;
     count: number;
-    icon: keyof typeof Feather.glyphMap;
+    icon: FeatherIconName;
   }[] = [
     { key: "upcoming", label: "Upcoming", count: counts.upcoming, icon: "calendar" },
     { key: "today", label: "Today", count: counts.today, icon: "calendar" },
@@ -43,7 +49,6 @@ export const EventTabFilters = React.memo(function EventTabFilters({
       >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key;
-          // In the reference screenshot, active tab shows clean text without icon
           const showIcon = !isActive;
 
           return (
@@ -54,6 +59,7 @@ export const EventTabFilters = React.memo(function EventTabFilters({
               activeOpacity={0.8}
               accessible={true}
               accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
               accessibilityLabel={`${tab.label} events, ${tab.count} available`}
             >
               {showIcon && (
@@ -64,7 +70,10 @@ export const EventTabFilters = React.memo(function EventTabFilters({
                   style={styles.pillIcon}
                 />
               )}
-              <Text style={[styles.pillText, isActive && styles.pillTextActive]}>
+              <Text
+                style={[styles.pillText, isActive && styles.pillTextActive]}
+                maxFontSizeMultiplier={1.2}
+              >
                 {tab.label} ({tab.count})
               </Text>
             </TouchableOpacity>
@@ -96,13 +105,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: BENTO_COLORS.white,
     paddingHorizontal: 14,
-    paddingVertical: 9.5,
+    paddingVertical: 10,
     borderRadius: BENTO_COLORS.pillRadius,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
+    borderColor: BENTO_COLORS.cardBorder,
     ...Platform.select({
       ios: {
-        shadowColor: "#0f172a",
+        shadowColor: BENTO_COLORS.ink,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.04,
         shadowRadius: 6,
@@ -138,6 +147,6 @@ const styles = StyleSheet.create({
     color: BENTO_COLORS.neutralText,
   },
   pillTextActive: {
-    color: "#ffffff",
+    color: BENTO_COLORS.white,
   },
 });
