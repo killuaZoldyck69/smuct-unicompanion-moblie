@@ -1,21 +1,16 @@
-import React, { useState, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Image,
-  ActivityIndicator,
-} from "react-native";
+import React, { useCallback, useState } from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image as ExpoImage } from "expo-image";
 import { Feather } from "@expo/vector-icons";
+import { getDepartmentShortName } from "@/data/programs";
+import { isSafeComplaintImageUrl } from "@/features/complaints/complaint-logic";
 import {
-  CAMPUS_HUB_COLORS,
   fontFamily,
   timeAgo,
 } from "@/screens/campus-hub/shared/design-tokens";
-import { formatCardDateTime } from "@/utils/date-formatter";
-import { getDepartmentShortName } from "@/data/programs";
 import type { ComplaintItem } from "@/services/complaint-service";
+import { formatCardDateTime } from "@/utils/date-formatter";
+import { COMPLAINT_THEME } from "../constants";
 
 export interface ComplaintCardProps {
   item: ComplaintItem;
@@ -27,8 +22,6 @@ export interface ComplaintCardProps {
   onAccept?: (item: ComplaintItem) => void;
   onReject?: (item: ComplaintItem) => void;
   onResolve?: (item: ComplaintItem) => void;
-  isActionLoading?: boolean;
-  activeActionId?: string | null;
 }
 
 export const ComplaintCard = React.memo(function ComplaintCard({
@@ -39,10 +32,9 @@ export const ComplaintCard = React.memo(function ComplaintCard({
   onAccept,
   onReject,
   onResolve,
-  isActionLoading = false,
-  activeActionId = null,
 }: ComplaintCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
 
   const toggleExpand = useCallback(() => {
     setIsExpanded((prev) => !prev);
@@ -53,7 +45,11 @@ export const ComplaintCard = React.memo(function ComplaintCard({
   const isResolved = item.status === "RESOLVED";
   const isRejected = item.status === "REJECTED";
 
-  const isCurrentItemLoading = isActionLoading && activeActionId === item.id;
+  const safeAvatarUrl = isSafeComplaintImageUrl(item.user?.image)
+    ? item.user.image.trim()
+    : null;
+  const showAvatarImage =
+    Boolean(safeAvatarUrl) && failedImageUrl !== safeAvatarUrl;
 
   return (
     <View style={styles.card}>
@@ -66,7 +62,11 @@ export const ComplaintCard = React.memo(function ComplaintCard({
 
           {item.isAnonymous && (
             <View style={styles.anonymousBadge}>
-              <Feather name="eye-off" size={11} color="#6366f1" />
+              <Feather
+                name="eye-off"
+                size={11}
+                color={COMPLAINT_THEME.anonymousSolid}
+              />
               <Text style={styles.anonymousText}>Anonymous</Text>
             </View>
           )}
@@ -75,7 +75,11 @@ export const ComplaintCard = React.memo(function ComplaintCard({
         {/* Status Badge */}
         {isResolved && (
           <View style={[styles.statusBadge, styles.statusResolved]}>
-            <Feather name="check-circle" size={12} color="#047857" />
+            <Feather
+              name="check-circle"
+              size={12}
+              color={COMPLAINT_THEME.statusResolved.color}
+            />
             <Text style={[styles.statusText, styles.statusResolvedText]}>
               Resolved
             </Text>
@@ -83,7 +87,11 @@ export const ComplaintCard = React.memo(function ComplaintCard({
         )}
         {isAccepted && (
           <View style={[styles.statusBadge, styles.statusAccepted]}>
-            <Feather name="check" size={12} color="#0284c7" />
+            <Feather
+              name="check"
+              size={12}
+              color={COMPLAINT_THEME.statusAccepted.color}
+            />
             <Text style={[styles.statusText, styles.statusAcceptedText]}>
               Accepted
             </Text>
@@ -91,7 +99,11 @@ export const ComplaintCard = React.memo(function ComplaintCard({
         )}
         {isRejected && (
           <View style={[styles.statusBadge, styles.statusRejected]}>
-            <Feather name="x-circle" size={12} color="#b91c1c" />
+            <Feather
+              name="x-circle"
+              size={12}
+              color={COMPLAINT_THEME.statusRejected.color}
+            />
             <Text style={[styles.statusText, styles.statusRejectedText]}>
               Rejected
             </Text>
@@ -99,7 +111,11 @@ export const ComplaintCard = React.memo(function ComplaintCard({
         )}
         {isPending && (
           <View style={[styles.statusBadge, styles.statusPending]}>
-            <Feather name="clock" size={12} color="#b45309" />
+            <Feather
+              name="clock"
+              size={12}
+              color={COMPLAINT_THEME.statusPending.color}
+            />
             <Text style={[styles.statusText, styles.statusPendingText]}>
               Pending
             </Text>
@@ -113,7 +129,11 @@ export const ComplaintCard = React.memo(function ComplaintCard({
           {item.isAnonymous ? (
             <View style={styles.anonymousBanner}>
               <View style={styles.anonymousIconCircle}>
-                <Feather name="eye-off" size={13} color="#6366f1" />
+                <Feather
+                  name="eye-off"
+                  size={13}
+                  color={COMPLAINT_THEME.anonymousSolid}
+                />
               </View>
               <View style={styles.anonymousTextCol}>
                 <Text style={styles.anonymousBannerTitle}>
@@ -126,10 +146,14 @@ export const ComplaintCard = React.memo(function ComplaintCard({
             </View>
           ) : (
             <View style={styles.userBanner}>
-              {item.user?.image ? (
-                <Image
-                  source={{ uri: item.user.image }}
+              {showAvatarImage && safeAvatarUrl ? (
+                <ExpoImage
+                  source={{ uri: safeAvatarUrl }}
                   style={styles.userAvatar}
+                  cachePolicy="memory-disk"
+                  contentFit="cover"
+                  transition={150}
+                  onError={() => setFailedImageUrl(safeAvatarUrl)}
                 />
               ) : (
                 <View style={styles.userAvatarFallback}>
@@ -190,7 +214,11 @@ export const ComplaintCard = React.memo(function ComplaintCard({
             <View style={styles.adminRemarksBox}>
               <View style={styles.adminRemarksHeader}>
                 <View style={styles.adminIconCircle}>
-                  <Feather name="shield" size={13} color="#0369a1" />
+                  <Feather
+                    name="shield"
+                    size={13}
+                    color={COMPLAINT_THEME.statusAccepted.text}
+                  />
                 </View>
                 <Text style={styles.adminRemarksTitle}>
                   Official Administration Response
@@ -203,12 +231,12 @@ export const ComplaintCard = React.memo(function ComplaintCard({
               <Feather
                 name="check-circle"
                 size={13}
-                color="#0284c7"
-                style={{ marginTop: 2 }}
+                color={COMPLAINT_THEME.statusAccepted.color}
+                style={styles.noticeIconOffset}
               />
               <Text style={styles.acceptedNoticeText}>
-                This grievance has been accepted by administration and is actively
-                queued for resolution.
+                This grievance has been accepted by administration and is
+                actively queued for resolution.
               </Text>
             </View>
           ) : (
@@ -217,12 +245,12 @@ export const ComplaintCard = React.memo(function ComplaintCard({
                 <Feather
                   name="info"
                   size={13}
-                  color="#b45309"
-                  style={{ marginTop: 2 }}
+                  color={COMPLAINT_THEME.statusPending.color}
+                  style={styles.noticeIconOffset}
                 />
                 <Text style={styles.pendingNoticeText}>
-                  This grievance has been queued for review by the campus affairs
-                  committee.
+                  This grievance has been queued for review by the campus
+                  affairs committee.
                 </Text>
               </View>
             )
@@ -237,6 +265,7 @@ export const ComplaintCard = React.memo(function ComplaintCard({
         activeOpacity={0.7}
         accessible={true}
         accessibilityRole="button"
+        accessibilityState={{ expanded: isExpanded }}
         accessibilityLabel={
           isExpanded ? "Collapse complaint details" : "Expand complaint details"
         }
@@ -247,7 +276,7 @@ export const ComplaintCard = React.memo(function ComplaintCard({
         <Feather
           name={isExpanded ? "chevron-up" : "chevron-down"}
           size={14}
-          color={CAMPUS_HUB_COLORS.complaintAccent}
+          color={COMPLAINT_THEME.accent}
         />
       </TouchableOpacity>
 
@@ -263,7 +292,7 @@ export const ComplaintCard = React.memo(function ComplaintCard({
             <Feather
               name="calendar"
               size={11}
-              color={CAMPUS_HUB_COLORS.subtleText}
+              color={COMPLAINT_THEME.textMuted}
             />
             <Text style={styles.timeText} numberOfLines={1}>
               {timeAgo(item.createdAt)}
@@ -276,93 +305,94 @@ export const ComplaintCard = React.memo(function ComplaintCard({
           {isAdmin ? (
             /* Admin Mode Actions */
             <View style={styles.adminActionsContainer}>
-              {isCurrentItemLoading ? (
-                <View style={styles.inlineLoading}>
-                  <ActivityIndicator
-                    size="small"
-                    color={CAMPUS_HUB_COLORS.deepNavy}
-                  />
-                </View>
-              ) : (
+              {isPending && (
                 <>
-                  {/* Contextual Action: Pending -> Accept & Reject */}
-                  {isPending && (
-                    <>
-                      <TouchableOpacity
-                        style={[styles.adminBtn, styles.acceptBtn]}
-                        onPress={() => onAccept?.(item)}
-                        disabled={isActionLoading}
-                        activeOpacity={0.8}
-                        accessible={true}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Accept complaint: ${item.title}`}
-                      >
-                        <Feather name="check" size={11} color="#ffffff" />
-                        <Text style={styles.adminBtnText}>Accept</Text>
-                      </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.adminBtn, styles.acceptBtn]}
+                    onPress={() => onAccept?.(item)}
+                    activeOpacity={0.8}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Accept complaint: ${item.title}`}
+                  >
+                    <Feather
+                      name="check"
+                      size={11}
+                      color={COMPLAINT_THEME.white}
+                    />
+                    <Text style={styles.adminBtnText}>Accept</Text>
+                  </TouchableOpacity>
 
-                      <TouchableOpacity
-                        style={[styles.adminBtn, styles.rejectBtn]}
-                        onPress={() => onReject?.(item)}
-                        disabled={isActionLoading}
-                        activeOpacity={0.8}
-                        accessible={true}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Reject complaint: ${item.title}`}
-                      >
-                        <Feather name="x" size={11} color="#ffffff" />
-                        <Text style={styles.adminBtnText}>Reject</Text>
-                      </TouchableOpacity>
-                    </>
-                  )}
-
-                  {/* Contextual Action: Accepted -> Resolve & Reject */}
-                  {isAccepted && (
-                    <>
-                      <TouchableOpacity
-                        style={[styles.adminBtn, styles.resolveBtn]}
-                        onPress={() => onResolve?.(item)}
-                        disabled={isActionLoading}
-                        activeOpacity={0.8}
-                        accessible={true}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Resolve complaint: ${item.title}`}
-                      >
-                        <Feather name="check-circle" size={11} color="#ffffff" />
-                        <Text style={styles.adminBtnText}>Resolve</Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={[styles.adminBtn, styles.rejectBtn]}
-                        onPress={() => onReject?.(item)}
-                        disabled={isActionLoading}
-                        activeOpacity={0.8}
-                        accessible={true}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Reject complaint: ${item.title}`}
-                      >
-                        <Feather name="x" size={11} color="#ffffff" />
-                        <Text style={styles.adminBtnText}>Reject</Text>
-                      </TouchableOpacity>
-                    </>
-                  )}
-
-                  {/* Delete Button (Available for all statuses per retention strategy) */}
-                  {onDelete && (
-                    <TouchableOpacity
-                      style={[styles.actionIconBtn, styles.deleteBtn]}
-                      onPress={() => onDelete(item)}
-                      disabled={isActionLoading}
-                      activeOpacity={0.7}
-                      accessible={true}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Delete complaint: ${item.title}`}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Feather name="trash-2" size={12} color="#e11d48" />
-                    </TouchableOpacity>
-                  )}
+                  <TouchableOpacity
+                    style={[styles.adminBtn, styles.rejectBtn]}
+                    onPress={() => onReject?.(item)}
+                    activeOpacity={0.8}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Reject complaint: ${item.title}`}
+                  >
+                    <Feather
+                      name="x"
+                      size={11}
+                      color={COMPLAINT_THEME.white}
+                    />
+                    <Text style={styles.adminBtnText}>Reject</Text>
+                  </TouchableOpacity>
                 </>
+              )}
+
+              {isAccepted && (
+                <>
+                  <TouchableOpacity
+                    style={[styles.adminBtn, styles.resolveBtn]}
+                    onPress={() => onResolve?.(item)}
+                    activeOpacity={0.8}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Resolve complaint: ${item.title}`}
+                  >
+                    <Feather
+                      name="check-circle"
+                      size={11}
+                      color={COMPLAINT_THEME.white}
+                    />
+                    <Text style={styles.adminBtnText}>Resolve</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.adminBtn, styles.rejectBtn]}
+                    onPress={() => onReject?.(item)}
+                    activeOpacity={0.8}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Reject complaint: ${item.title}`}
+                  >
+                    <Feather
+                      name="x"
+                      size={11}
+                      color={COMPLAINT_THEME.white}
+                    />
+                    <Text style={styles.adminBtnText}>Reject</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+
+              {onDelete && (
+                <TouchableOpacity
+                  style={[styles.actionIconBtn, styles.deleteBtn]}
+                  onPress={() => onDelete(item)}
+                  activeOpacity={0.7}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete complaint: ${item.title}`}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Feather
+                    name="trash-2"
+                    size={12}
+                    color={COMPLAINT_THEME.danger}
+                  />
+                </TouchableOpacity>
               )}
             </View>
           ) : (
@@ -381,7 +411,7 @@ export const ComplaintCard = React.memo(function ComplaintCard({
                   <Feather
                     name="edit-2"
                     size={14}
-                    color={CAMPUS_HUB_COLORS.deepNavy}
+                    color={COMPLAINT_THEME.textPrimary}
                   />
                 </TouchableOpacity>
               )}
@@ -396,7 +426,11 @@ export const ComplaintCard = React.memo(function ComplaintCard({
                   accessibilityLabel="Delete complaint"
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Feather name="trash-2" size={14} color="#e11d48" />
+                  <Feather
+                    name="trash-2"
+                    size={14}
+                    color={COMPLAINT_THEME.danger}
+                  />
                 </TouchableOpacity>
               )}
             </>
@@ -409,13 +443,13 @@ export const ComplaintCard = React.memo(function ComplaintCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: CAMPUS_HUB_COLORS.white,
+    backgroundColor: COMPLAINT_THEME.surface,
     borderRadius: 20,
-    paddingHorizontal: 13,
+    paddingHorizontal: 14,
     paddingVertical: 14,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.05)",
-    ...CAMPUS_HUB_COLORS.shadow,
+    borderColor: COMPLAINT_THEME.borderSubtle,
+    ...COMPLAINT_THEME.shadow,
     marginBottom: 12,
   },
   headerRow: {
@@ -433,7 +467,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   categoryPill: {
-    backgroundColor: CAMPUS_HUB_COLORS.complaintAccentLight,
+    backgroundColor: COMPLAINT_THEME.accentLight,
     paddingHorizontal: 9,
     paddingVertical: 3.5,
     borderRadius: 8,
@@ -442,25 +476,25 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.complaintAccentText,
+    color: COMPLAINT_THEME.accentText,
     letterSpacing: 0.2,
   },
   anonymousBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#eef2ff",
+    backgroundColor: COMPLAINT_THEME.anonymousBg,
     paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#e0e7ff",
+    borderColor: COMPLAINT_THEME.anonymousBorder,
   },
   anonymousText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "700",
-    color: "#6366f1",
+    color: COMPLAINT_THEME.anonymousSolid,
   },
   statusBadge: {
     flexDirection: "row",
@@ -468,61 +502,59 @@ const styles = StyleSheet.create({
     gap: 4.5,
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: CAMPUS_HUB_COLORS.pillRadius,
+    borderRadius: COMPLAINT_THEME.pillRadius,
   },
   statusPending: {
-    backgroundColor: "#fef3c7",
+    backgroundColor: COMPLAINT_THEME.statusPending.bg,
   },
   statusPendingText: {
-    color: "#b45309",
+    color: COMPLAINT_THEME.statusPending.color,
   },
   statusAccepted: {
-    backgroundColor: "#e0f2fe",
+    backgroundColor: COMPLAINT_THEME.statusAccepted.bg,
   },
   statusAcceptedText: {
-    color: "#0284c7",
+    color: COMPLAINT_THEME.statusAccepted.color,
   },
   statusResolved: {
-    backgroundColor: "#d1fae5",
+    backgroundColor: COMPLAINT_THEME.statusResolved.bg,
   },
   statusResolvedText: {
-    color: "#047857",
+    color: COMPLAINT_THEME.statusResolved.color,
   },
   statusRejected: {
-    backgroundColor: "#fee2e2",
+    backgroundColor: COMPLAINT_THEME.statusRejected.bg,
   },
   statusRejectedText: {
-    color: "#b91c1c",
+    color: COMPLAINT_THEME.statusRejected.color,
   },
   statusText: {
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
   },
-
-  // Admin Complainant Identity Block
   complainantSection: {
     marginBottom: 10,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: COMPLAINT_THEME.skeletonDivider,
   },
   anonymousBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#f5f3ff",
+    backgroundColor: COMPLAINT_THEME.anonymousBannerBg,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#ede9fe",
+    borderColor: COMPLAINT_THEME.anonymousBannerBorder,
   },
   anonymousIconCircle: {
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: "#ede9fe",
+    backgroundColor: COMPLAINT_THEME.anonymousBannerBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -533,36 +565,36 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "800",
-    color: "#5b21b6",
+    color: COMPLAINT_THEME.anonymousBannerTitle,
   },
   anonymousBannerDesc: {
     fontFamily,
     fontSize: 10.5,
-    color: "#7c3aed",
+    color: COMPLAINT_THEME.anonymousBannerDesc,
     fontWeight: "500",
   },
   userBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#f8fafc",
+    backgroundColor: COMPLAINT_THEME.surfaceSubtle,
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#f1f5f9",
+    borderColor: COMPLAINT_THEME.skeletonDivider,
   },
   userAvatar: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
   },
   userAvatarFallback: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: CAMPUS_HUB_COLORS.deepNavy,
+    backgroundColor: COMPLAINT_THEME.navyDeep,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -570,7 +602,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "800",
-    color: "#ffffff",
+    color: COMPLAINT_THEME.white,
   },
   userInfoCol: {
     flex: 1,
@@ -584,11 +616,11 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
     flexShrink: 1,
   },
   roleBadge: {
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 4,
@@ -597,21 +629,20 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
     letterSpacing: 0.3,
   },
   userMeta: {
     fontFamily,
     fontSize: 11,
-    color: CAMPUS_HUB_COLORS.subtleText,
+    color: COMPLAINT_THEME.textMuted,
     marginTop: 1,
   },
-
   title: {
     fontFamily,
     fontSize: 16,
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
     marginBottom: 6,
     letterSpacing: -0.2,
     lineHeight: 22,
@@ -620,7 +651,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "400",
-    color: CAMPUS_HUB_COLORS.neutralText,
+    color: COMPLAINT_THEME.textBody,
     lineHeight: 20,
     marginBottom: 8,
   },
@@ -630,11 +661,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   adminRemarksBox: {
-    backgroundColor: "#f0f9ff",
+    backgroundColor: COMPLAINT_THEME.statusAccepted.surface,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#bae6fd",
+    borderColor: COMPLAINT_THEME.statusAccepted.border,
     gap: 6,
   },
   adminRemarksHeader: {
@@ -646,7 +677,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: "#e0f2fe",
+    backgroundColor: COMPLAINT_THEME.statusAccepted.bg,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -654,13 +685,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11.5,
     fontWeight: "800",
-    color: "#0369a1",
+    color: COMPLAINT_THEME.statusAccepted.text,
     letterSpacing: 0.2,
   },
   adminRemarksText: {
     fontFamily,
     fontSize: 13,
-    color: "#0c4a6e",
+    color: COMPLAINT_THEME.statusAccepted.darkText,
     lineHeight: 18,
     fontWeight: "500",
   },
@@ -668,16 +699,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 8,
-    backgroundColor: "#f0f9ff",
+    backgroundColor: COMPLAINT_THEME.statusAccepted.surface,
     borderRadius: 12,
     padding: 10,
     borderWidth: 1,
-    borderColor: "#bae6fd",
+    borderColor: COMPLAINT_THEME.statusAccepted.border,
   },
   acceptedNoticeText: {
     fontFamily,
     fontSize: 11.5,
-    color: "#0369a1",
+    color: COMPLAINT_THEME.statusAccepted.text,
     flex: 1,
     lineHeight: 16,
     fontWeight: "500",
@@ -686,32 +717,35 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 8,
-    backgroundColor: "#fffbeb",
+    backgroundColor: COMPLAINT_THEME.statusPending.surface,
     borderRadius: 12,
     padding: 10,
     borderWidth: 1,
-    borderColor: "#fde68a",
+    borderColor: COMPLAINT_THEME.statusPending.border,
   },
   pendingNoticeText: {
     fontFamily,
     fontSize: 11.5,
-    color: "#92400e",
+    color: COMPLAINT_THEME.statusPending.text,
     flex: 1,
     lineHeight: 16,
+  },
+  noticeIconOffset: {
+    marginTop: 2,
   },
   expandToggleBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingVertical: 4,
+    paddingVertical: 6,
     alignSelf: "flex-start",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   expandToggleText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: CAMPUS_HUB_COLORS.complaintAccent,
+    color: COMPLAINT_THEME.accent,
   },
   cardFooter: {
     flexDirection: "row",
@@ -719,72 +753,66 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: CAMPUS_HUB_COLORS.subtleBorder,
+    borderTopColor: COMPLAINT_THEME.borderSubtle,
     flexWrap: "nowrap",
-    gap: 4,
+    gap: 6,
   },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 6,
     flexShrink: 1,
   },
   idPill: {
-    backgroundColor: "#f1f5f9",
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 5,
+    backgroundColor: COMPLAINT_THEME.surfaceMuted,
+    paddingHorizontal: 6,
+    paddingVertical: 2.5,
+    borderRadius: 6,
   },
   idText: {
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.subtleText,
+    color: COMPLAINT_THEME.textMuted,
     letterSpacing: 0.2,
   },
   timeRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
+    gap: 4,
     flexShrink: 1,
   },
   timeText: {
     fontFamily,
-    fontSize: 10,
-    color: CAMPUS_HUB_COLORS.subtleText,
+    fontSize: 10.5,
+    color: COMPLAINT_THEME.textMuted,
     fontWeight: "600",
   },
   actionButtonsRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 6,
     flexShrink: 0,
   },
   actionIconBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: "#f8fafc",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: COMPLAINT_THEME.surfaceSubtle,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
+    borderColor: COMPLAINT_THEME.borderCard,
   },
   deleteBtn: {
-    backgroundColor: "#fff1f2",
-    borderColor: "#ffe4e6",
+    backgroundColor: COMPLAINT_THEME.dangerBg,
+    borderColor: COMPLAINT_THEME.dangerBorder,
   },
-
-  // Admin Actions Styles
   adminActionsContainer: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     flexShrink: 0,
-  },
-  inlineLoading: {
-    paddingHorizontal: 6,
-    paddingVertical: 4,
   },
   adminBtn: {
     flexDirection: "row",
@@ -795,19 +823,19 @@ const styles = StyleSheet.create({
     borderRadius: 7,
   },
   acceptBtn: {
-    backgroundColor: "#0284c7",
+    backgroundColor: COMPLAINT_THEME.statusAccepted.color,
   },
   resolveBtn: {
-    backgroundColor: "#059669",
+    backgroundColor: COMPLAINT_THEME.statusResolved.fill,
   },
   rejectBtn: {
-    backgroundColor: "#dc2626",
+    backgroundColor: COMPLAINT_THEME.statusRejected.accent,
   },
   adminBtnText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "800",
-    color: "#ffffff",
+    color: COMPLAINT_THEME.white,
     letterSpacing: 0.1,
   },
 });

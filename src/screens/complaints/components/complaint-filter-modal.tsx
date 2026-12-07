@@ -1,66 +1,72 @@
-// src/screens/complaints/components/complaint-filter-modal.tsx
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
   Modal,
-  TouchableOpacity,
-  ScrollView,
-  useWindowDimensions,
   Platform,
-  StatusBar,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  CAMPUS_HUB_COLORS,
-  fontFamily,
-} from "@/screens/campus-hub/shared/design-tokens";
+  COMPLAINT_CATEGORIES,
+  type ComplaintCategory,
+} from "@/features/complaints/complaint-logic";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { fontFamily } from "@/screens/campus-hub/shared/design-tokens";
+import { COMPLAINT_THEME } from "../constants";
+
+type CategoryMeta = {
+  description: string;
+  icon: React.ComponentProps<typeof Feather>["name"];
+};
+
+const CATEGORY_METADATA: Record<ComplaintCategory, CategoryMeta> = {
+  Facilities: {
+    description: "Campus maintenance, classrooms & physical spaces",
+    icon: "tool",
+  },
+  Academic: {
+    description: "Courses, examinations, grading & scheduling",
+    icon: "book-open",
+  },
+  Hostel: {
+    description: "Accommodation, dormitory & residential affairs",
+    icon: "home",
+  },
+  "IT Support": {
+    description: "Lab PCs, network, portal & campus technology",
+    icon: "monitor",
+  },
+  Administrative: {
+    description: "Accounts, admissions, registrar & official campus offices",
+    icon: "briefcase",
+  },
+  Other: {
+    description: "General campus concerns & inquiries",
+    icon: "help-circle",
+  },
+};
 
 export const COMPLAINT_CATEGORY_OPTIONS = [
   {
-    key: "ALL",
+    key: "ALL" as const,
     label: "All Categories",
-    description: "Display all submitted student grievances",
+    description: "Display all submitted campus grievances",
     icon: "layers" as const,
   },
-  {
-    key: "Facilities",
-    label: "Facilities",
-    description: "Campus maintenance, classrooms & physical spaces",
-    icon: "tool" as const,
-  },
-  {
-    key: "Academic",
-    label: "Academic",
-    description: "Courses, examinations, grading & scheduling",
-    icon: "book-open" as const,
-  },
-  {
-    key: "Hostel",
-    label: "Hostel",
-    description: "Accommodation, dormitory & residential affairs",
-    icon: "home" as const,
-  },
-  {
-    key: "IT Support",
-    label: "IT Support",
-    description: "Lab PCs, network, portal & campus technology",
-    icon: "monitor" as const,
-  },
-  {
-    key: "Administrative",
-    label: "Administrative",
-    description: "Accounts, admissions, registrar & official campus offices",
-    icon: "briefcase" as const,
-  },
-  {
-    key: "Other",
-    label: "Other",
-    description: "General campus concerns & inquiries",
-    icon: "help-circle" as const,
-  },
+  ...COMPLAINT_CATEGORIES.map((category) => ({
+    key: category,
+    label: category,
+    description: CATEGORY_METADATA[category].description,
+    icon: CATEGORY_METADATA[category].icon,
+  })),
 ] as const;
 
 export interface ComplaintFilterModalProps {
@@ -80,6 +86,9 @@ export const ComplaintFilterModal = React.memo(function ComplaintFilterModal({
 }: ComplaintFilterModalProps) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+
+  useModalStatusBar(visible, "light-content", "dark-content");
+  const syncedVisible = useStatusBarSyncedModalVisible(visible);
 
   const [tempCategory, setTempCategory] = useState<string>(
     selectedCategory || "ALL",
@@ -102,29 +111,32 @@ export const ComplaintFilterModal = React.memo(function ComplaintFilterModal({
 
   const handleReset = () => {
     setTempCategory("ALL");
-    onApplyCategory("ALL");
-    onClose();
   };
 
+  const isResetDisabled = tempCategory === "ALL";
   const bottomPadding =
     Math.max(insets.bottom, 16) + (Platform.OS === "android" ? 10 : 4);
-  const maxSheetHeight = Math.min(windowHeight - insets.top - 20, 620);
+  const maxSheetHeight = Math.max(
+    240,
+    Math.min(windowHeight - insets.top - 20, 620),
+  );
 
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       transparent={true}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
+      accessibilityViewIsModal={true}
       animationType="fade"
       onRequestClose={onClose}
     >
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
-      <View style={styles.backdrop}>
-        {/* Backdrop tap dismiss */}
+      <View
+        style={[
+          styles.backdrop,
+          { paddingTop: Math.max(insets.top, 16) },
+        ]}
+      >
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
@@ -132,20 +144,19 @@ export const ComplaintFilterModal = React.memo(function ComplaintFilterModal({
           accessible={false}
         />
 
-        {/* Bottom Sheet Container */}
         <View
           style={[
             styles.sheetContainer,
             {
               maxHeight: maxSheetHeight,
               paddingBottom: bottomPadding,
+              paddingLeft: Math.max(insets.left, 20),
+              paddingRight: Math.max(insets.right, 20),
             },
           ]}
         >
-          {/* Grab Handle */}
           <View style={styles.dragHandle} />
 
-          {/* Modal Header */}
           <View style={styles.header}>
             <View style={styles.headerTextCol}>
               <Text style={styles.title}>Filter by Category</Text>
@@ -156,105 +167,124 @@ export const ComplaintFilterModal = React.memo(function ComplaintFilterModal({
 
             <TouchableOpacity
               onPress={handleReset}
-              style={styles.resetButton}
+              disabled={isResetDisabled}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={[
+                styles.resetButton,
+                isResetDisabled && styles.resetButtonDisabled,
+              ]}
               accessible={true}
               accessibilityRole="button"
-              accessibilityLabel="Reset category filter to all"
+              accessibilityState={{ disabled: isResetDisabled }}
+              accessibilityLabel="Reset category selection to all"
               activeOpacity={0.7}
             >
-              <Text style={styles.resetButtonText}>Reset</Text>
+              <Text
+                style={[
+                  styles.resetButtonText,
+                  isResetDisabled && styles.resetButtonTextDisabled,
+                ]}
+              >
+                Reset
+              </Text>
             </TouchableOpacity>
           </View>
 
-          {/* Category List */}
           <ScrollView
             style={styles.scrollView}
-            contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
-            {COMPLAINT_CATEGORY_OPTIONS.map((item) => {
-              const isSelected = tempCategory === item.key;
-              const count = categoryCounts[item.key];
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Complaint categories"
+              style={styles.scrollContent}
+            >
+              {COMPLAINT_CATEGORY_OPTIONS.map((item) => {
+                const isSelected = tempCategory === item.key;
+                const count = categoryCounts[item.key];
+                const accessibilityLabel =
+                  count !== undefined
+                    ? `${item.label} category filter, ${count} complaints`
+                    : `${item.label} category filter`;
 
-              return (
-                <TouchableOpacity
-                  key={item.key}
-                  style={[
-                    styles.categoryCard,
-                    isSelected && styles.categoryCardSelected,
-                  ]}
-                  onPress={() => handleSelectOption(item.key)}
-                  activeOpacity={0.7}
-                  accessible={true}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={`${item.label} category filter`}
-                >
-                  <View
+                return (
+                  <TouchableOpacity
+                    key={item.key}
                     style={[
-                      styles.iconCircle,
-                      isSelected && styles.iconCircleSelected,
+                      styles.categoryCard,
+                      isSelected && styles.categoryCardSelected,
                     ]}
+                    onPress={() => handleSelectOption(item.key)}
+                    activeOpacity={0.7}
+                    accessible={true}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isSelected }}
+                    accessibilityLabel={accessibilityLabel}
                   >
-                    <Feather
-                      name={item.icon}
-                      size={18}
-                      color={
-                        isSelected
-                          ? "#ffffff"
-                          : CAMPUS_HUB_COLORS.deepNavy
-                      }
-                    />
-                  </View>
+                    <View
+                      style={[
+                        styles.iconCircle,
+                        isSelected && styles.iconCircleSelected,
+                      ]}
+                    >
+                      <Feather
+                        name={item.icon}
+                        size={18}
+                        color={
+                          isSelected
+                            ? COMPLAINT_THEME.white
+                            : COMPLAINT_THEME.navyDeep
+                        }
+                      />
+                    </View>
 
-                  <View style={styles.categoryInfoCol}>
-                    <View style={styles.categoryNameRow}>
-                      <Text
-                        style={[
-                          styles.categoryName,
-                          isSelected && styles.categoryNameSelected,
-                        ]}
-                      >
-                        {item.label}
-                      </Text>
-                      {count !== undefined && (
-                        <View
+                    <View style={styles.categoryInfoCol}>
+                      <View style={styles.categoryNameRow}>
+                        <Text
                           style={[
-                            styles.countBadge,
-                            isSelected && styles.countBadgeSelected,
+                            styles.categoryName,
+                            isSelected && styles.categoryNameSelected,
                           ]}
                         >
-                          <Text
+                          {item.label}
+                        </Text>
+                        {count !== undefined && (
+                          <View
                             style={[
-                              styles.countBadgeText,
-                              isSelected && styles.countBadgeTextSelected,
+                              styles.countBadge,
+                              isSelected && styles.countBadgeSelected,
                             ]}
                           >
-                            {count}
-                          </Text>
-                        </View>
-                      )}
+                            <Text
+                              style={[
+                                styles.countBadgeText,
+                                isSelected && styles.countBadgeTextSelected,
+                              ]}
+                            >
+                              {count}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={styles.categoryDesc} numberOfLines={1}>
+                        {item.description}
+                      </Text>
                     </View>
-                    <Text style={styles.categoryDesc} numberOfLines={1}>
-                      {item.description}
-                    </Text>
-                  </View>
 
-                  {/* Radio Indicator */}
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      isSelected && styles.radioCircleSelected,
-                    ]}
-                  >
-                    {isSelected && <View style={styles.radioInnerDot} />}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
+                    <View
+                      style={[
+                        styles.radioCircle,
+                        isSelected && styles.radioCircleSelected,
+                      ]}
+                    >
+                      {isSelected && <View style={styles.radioInnerDot} />}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </ScrollView>
 
-          {/* Action Row */}
           <View style={styles.actionsContainer}>
             <TouchableOpacity
               style={styles.cancelBtn}
@@ -287,22 +317,24 @@ export const ComplaintFilterModal = React.memo(function ComplaintFilterModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(11, 21, 40, 0.55)",
+    backgroundColor: COMPLAINT_THEME.scrim,
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    backgroundColor: CAMPUS_HUB_COLORS.white,
+    backgroundColor: COMPLAINT_THEME.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingTop: 10,
-    paddingHorizontal: 20,
-    ...CAMPUS_HUB_COLORS.heroShadow,
+    maxWidth: COMPLAINT_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
+    ...COMPLAINT_THEME.heroShadow,
   },
   dragHandle: {
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: COMPLAINT_THEME.borderStrong,
     alignSelf: "center",
     marginBottom: 12,
   },
@@ -312,7 +344,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: COMPLAINT_THEME.surfaceMuted,
   },
   headerTextCol: {
     flex: 1,
@@ -321,13 +353,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
     letterSpacing: -0.2,
   },
   subtitle: {
     fontFamily,
     fontSize: 12,
-    color: CAMPUS_HUB_COLORS.subtleText,
+    color: COMPLAINT_THEME.textMuted,
     marginTop: 2,
     fontWeight: "500",
   },
@@ -335,16 +367,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: COMPLAINT_THEME.surfaceMuted,
+  },
+  resetButtonDisabled: {
+    opacity: 0.5,
   },
   resetButtonText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
+  },
+  resetButtonTextDisabled: {
+    color: COMPLAINT_THEME.textMuted,
   },
   scrollView: {
     flexGrow: 0,
+    flexShrink: 1,
     marginVertical: 12,
   },
   scrollContent: {
@@ -353,31 +392,31 @@ const styles = StyleSheet.create({
   categoryCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f8fafc",
+    backgroundColor: COMPLAINT_THEME.surfaceSubtle,
     paddingHorizontal: 12,
     paddingVertical: 11,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+    borderColor: COMPLAINT_THEME.borderInput,
   },
   categoryCardSelected: {
-    backgroundColor: "#f0f9ff",
-    borderColor: CAMPUS_HUB_COLORS.deepNavy,
+    backgroundColor: COMPLAINT_THEME.statusAccepted.surface,
+    borderColor: COMPLAINT_THEME.navyDeep,
   },
   iconCircle: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#ffffff",
+    backgroundColor: COMPLAINT_THEME.surface,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.06)",
+    borderColor: COMPLAINT_THEME.borderCard,
     marginRight: 12,
   },
   iconCircleSelected: {
-    backgroundColor: CAMPUS_HUB_COLORS.deepNavy,
-    borderColor: CAMPUS_HUB_COLORS.deepNavy,
+    backgroundColor: COMPLAINT_THEME.navyDeep,
+    borderColor: COMPLAINT_THEME.navyDeep,
   },
   categoryInfoCol: {
     flex: 1,
@@ -392,34 +431,34 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
   },
   categoryNameSelected: {
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
   },
   countBadge: {
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.borderInput,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 6,
   },
   countBadgeSelected: {
-    backgroundColor: "#bae6fd",
+    backgroundColor: COMPLAINT_THEME.statusAccepted.border,
   },
   countBadgeText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
   },
   countBadgeTextSelected: {
-    color: "#0369a1",
+    color: COMPLAINT_THEME.statusAccepted.text,
   },
   categoryDesc: {
     fontFamily,
     fontSize: 11.5,
-    color: CAMPUS_HUB_COLORS.subtleText,
+    color: COMPLAINT_THEME.textMuted,
     marginTop: 2,
   },
   radioCircle: {
@@ -427,18 +466,18 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 10,
     borderWidth: 2,
-    borderColor: "#cbd5e1",
+    borderColor: COMPLAINT_THEME.borderStrong,
     alignItems: "center",
     justifyContent: "center",
   },
   radioCircleSelected: {
-    borderColor: CAMPUS_HUB_COLORS.deepNavy,
+    borderColor: COMPLAINT_THEME.navyDeep,
   },
   radioInnerDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: CAMPUS_HUB_COLORS.deepNavy,
+    backgroundColor: COMPLAINT_THEME.navyDeep,
   },
   actionsContainer: {
     flexDirection: "row",
@@ -446,13 +485,13 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
+    borderTopColor: COMPLAINT_THEME.surfaceMuted,
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: COMPLAINT_THEME.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -460,21 +499,21 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
   },
   applyBtn: {
     flex: 1.4,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: CAMPUS_HUB_COLORS.deepNavy,
+    backgroundColor: COMPLAINT_THEME.navyDeep,
     alignItems: "center",
     justifyContent: "center",
-    ...CAMPUS_HUB_COLORS.shadow,
+    ...COMPLAINT_THEME.shadow,
   },
   applyBtnText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "800",
-    color: "#ffffff",
+    color: COMPLAINT_THEME.white,
   },
 });

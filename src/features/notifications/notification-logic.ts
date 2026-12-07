@@ -76,6 +76,10 @@ export function getHubQueryKeysToInvalidateForRoute(
     keys.push(["notices"]);
   }
 
+  if (route.includes("/complaints") || route.includes("/admin_complaints")) {
+    keys.push(["complaints"]);
+  }
+
   if (route.includes("/events")) {
     keys.push(["campusEvents"]);
     const queryIndex = route.indexOf("?");

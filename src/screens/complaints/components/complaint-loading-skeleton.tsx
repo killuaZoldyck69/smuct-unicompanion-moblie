@@ -1,6 +1,6 @@
 import React from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { CAMPUS_HUB_COLORS } from "@/screens/campus-hub/shared/design-tokens";
+import { COMPLAINT_THEME } from "../constants";
 
 export const ComplaintStatsLoadingSkeleton = React.memo(
   function ComplaintStatsLoadingSkeleton() {
@@ -79,6 +79,9 @@ const styles = StyleSheet.create({
     height: 94,
     flexGrow: 0,
     flexShrink: 0,
+    maxWidth: COMPLAINT_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   statCard: {
     width: 84,
@@ -86,9 +89,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 10,
     justifyContent: "space-between",
-    backgroundColor: CAMPUS_HUB_COLORS.white,
+    backgroundColor: COMPLAINT_THEME.surface,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
+    borderColor: COMPLAINT_THEME.borderCard,
   },
   statTopRow: {
     flexDirection: "row",
@@ -99,32 +102,35 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
   },
   statCount: {
     width: 18,
     height: 16,
     borderRadius: 4,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: COMPLAINT_THEME.skeletonStrong,
   },
   statLabel: {
     width: 50,
     height: 10,
     borderRadius: 4,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
   },
   list: {
     flex: 1,
     paddingHorizontal: 20,
     paddingTop: 4,
+    maxWidth: COMPLAINT_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   card: {
     padding: 16,
     marginBottom: 12,
     borderRadius: 18,
-    backgroundColor: CAMPUS_HUB_COLORS.white,
+    backgroundColor: COMPLAINT_THEME.surface,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
+    borderColor: COMPLAINT_THEME.borderCard,
   },
   headerRow: {
     flexDirection: "row",
@@ -135,13 +141,13 @@ const styles = StyleSheet.create({
     width: 88,
     height: 22,
     borderRadius: 11,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
   },
   statusBadge: {
     width: 78,
     height: 22,
     borderRadius: 11,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
   },
   identityRow: {
     flexDirection: "row",
@@ -153,7 +159,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
   },
   identityText: {
     flex: 1,
@@ -163,39 +169,39 @@ const styles = StyleSheet.create({
     width: "52%",
     height: 13,
     borderRadius: 4,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: COMPLAINT_THEME.skeletonStrong,
   },
   identityMeta: {
     width: "45%",
     height: 10,
     borderRadius: 4,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
     marginBottom: 12,
   },
   title: {
     width: "76%",
     height: 17,
     borderRadius: 4,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: COMPLAINT_THEME.skeletonStrong,
     marginBottom: 10,
   },
   description: {
     width: "100%",
     height: 12,
     borderRadius: 4,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
     marginBottom: 7,
   },
   descriptionShort: {
     width: "68%",
     height: 12,
     borderRadius: 4,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
     marginBottom: 16,
   },
   separator: {
     height: 1,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: COMPLAINT_THEME.skeletonDivider,
     marginBottom: 12,
   },
   footerRow: {
@@ -206,13 +212,13 @@ const styles = StyleSheet.create({
     width: 94,
     height: 20,
     borderRadius: 10,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
   },
   date: {
     width: 82,
     height: 12,
     borderRadius: 4,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
     marginTop: 4,
   },
   actionsRow: {
@@ -224,6 +230,6 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 34,
     borderRadius: 10,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: COMPLAINT_THEME.skeletonBase,
   },
 });

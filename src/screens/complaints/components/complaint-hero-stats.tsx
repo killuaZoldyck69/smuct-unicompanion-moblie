@@ -1,14 +1,15 @@
 import React from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
   ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { CAMPUS_HUB_COLORS, fontFamily } from "@/screens/campus-hub/shared/design-tokens";
+import { fontFamily } from "@/screens/campus-hub/shared/design-tokens";
 import type { ComplaintStats } from "@/services/complaint-service";
+import { COMPLAINT_THEME } from "../constants";
 
 export type ComplaintFilter =
   | "ALL"
@@ -40,45 +41,45 @@ const STAT_TABS: StatTabConfig[] = [
     label: "All",
     countKey: "all",
     icon: "layers",
-    color: CAMPUS_HUB_COLORS.deepNavy,
-    bgColor: "#f1f5f9",
-    borderColor: "#cbd5e1",
+    color: COMPLAINT_THEME.statusAll.color,
+    bgColor: COMPLAINT_THEME.statusAll.bg,
+    borderColor: COMPLAINT_THEME.statusAll.border,
   },
   {
     key: "PENDING",
     label: "Pending",
     countKey: "pending",
     icon: "clock",
-    color: "#b45309",
-    bgColor: "#fffbeb",
-    borderColor: "#fde68a",
+    color: COMPLAINT_THEME.statusPending.color,
+    bgColor: COMPLAINT_THEME.statusPending.surface,
+    borderColor: COMPLAINT_THEME.statusPending.border,
   },
   {
     key: "ACCEPTED",
     label: "Accepted",
     countKey: "accepted",
     icon: "check",
-    color: "#0284c7",
-    bgColor: "#f0f9ff",
-    borderColor: "#bae6fd",
+    color: COMPLAINT_THEME.statusAccepted.color,
+    bgColor: COMPLAINT_THEME.statusAccepted.surface,
+    borderColor: COMPLAINT_THEME.statusAccepted.border,
   },
   {
     key: "RESOLVED",
     label: "Resolved",
     countKey: "resolved",
     icon: "check-circle",
-    color: "#047857",
-    bgColor: "#ecfdf5",
-    borderColor: "#a7f3d0",
+    color: COMPLAINT_THEME.statusResolved.color,
+    bgColor: COMPLAINT_THEME.statusResolved.surface,
+    borderColor: COMPLAINT_THEME.statusResolved.border,
   },
   {
     key: "REJECTED",
     label: "Rejected",
     countKey: "rejected",
     icon: "x-circle",
-    color: "#b91c1c",
-    bgColor: "#fef2f2",
-    borderColor: "#fecaca",
+    color: COMPLAINT_THEME.statusRejected.color,
+    bgColor: COMPLAINT_THEME.statusRejected.surface,
+    borderColor: COMPLAINT_THEME.statusRejected.border,
   },
 ];
 
@@ -89,7 +90,7 @@ export const ComplaintHeroStats = React.memo(function ComplaintHeroStats({
   horizontalScroll = true,
 }: ComplaintHeroStatsProps) {
   const content = (
-    <View style={styles.tabsRow}>
+    <View style={styles.tabsRow} accessibilityRole="tablist">
       {STAT_TABS.map((tab) => {
         const isActive = activeFilter === tab.key;
         const count = stats[tab.countKey] || 0;
@@ -103,7 +104,7 @@ export const ComplaintHeroStats = React.memo(function ComplaintHeroStats({
                 backgroundColor: tab.bgColor,
                 borderColor: tab.color,
                 borderWidth: 1.5,
-                ...CAMPUS_HUB_COLORS.shadow,
+                ...COMPLAINT_THEME.shadow,
               },
             ]}
             onPress={() => onSelectFilter(tab.key)}
@@ -117,7 +118,11 @@ export const ComplaintHeroStats = React.memo(function ComplaintHeroStats({
               <View
                 style={[
                   styles.iconBadge,
-                  { backgroundColor: isActive ? "#ffffff" : tab.bgColor },
+                  {
+                    backgroundColor: isActive
+                      ? COMPLAINT_THEME.white
+                      : tab.bgColor,
+                  },
                 ]}
               >
                 <Feather name={tab.icon} size={14} color={tab.color} />
@@ -125,7 +130,7 @@ export const ComplaintHeroStats = React.memo(function ComplaintHeroStats({
               <Text
                 style={[
                   styles.countText,
-                  { color: isActive ? tab.color : CAMPUS_HUB_COLORS.deepNavy },
+                  { color: isActive ? tab.color : COMPLAINT_THEME.textPrimary },
                 ]}
               >
                 {count}
@@ -143,7 +148,9 @@ export const ComplaintHeroStats = React.memo(function ComplaintHeroStats({
             </Text>
 
             {isActive && (
-              <View style={[styles.activeIndicator, { backgroundColor: tab.color }]} />
+              <View
+                style={[styles.activeIndicator, { backgroundColor: tab.color }]}
+              />
             )}
           </TouchableOpacity>
         );
@@ -171,6 +178,9 @@ export const ComplaintHeroStats = React.memo(function ComplaintHeroStats({
 const styles = StyleSheet.create({
   container: {
     marginBottom: 16,
+    maxWidth: COMPLAINT_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -182,12 +192,12 @@ const styles = StyleSheet.create({
   tabCard: {
     minWidth: 84,
     flex: 1,
-    backgroundColor: CAMPUS_HUB_COLORS.white,
+    backgroundColor: COMPLAINT_THEME.surface,
     borderRadius: 16,
     paddingVertical: 12,
     paddingHorizontal: 10,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
+    borderColor: COMPLAINT_THEME.borderCard,
     position: "relative",
     overflow: "hidden",
   },
@@ -215,7 +225,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: CAMPUS_HUB_COLORS.subtleText,
+    color: COMPLAINT_THEME.textMuted,
   },
   activeIndicator: {
     position: "absolute",

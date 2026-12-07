@@ -1,18 +1,15 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Keyboard,
   Modal,
-  View,
+  ScrollView,
+  StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  Platform,
-  ScrollView,
-  Keyboard,
-  KeyboardAvoidingView,
-  StatusBar,
-  Switch,
+  View,
 } from "react-native";
 import {
   SafeAreaView,
@@ -20,65 +17,92 @@ import {
 } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
+import {
+  ModalKeyboardAvoidingView,
+  useSoftKeyboardOpen,
+} from "@/components/ui/modal-keyboard-avoider";
 import { toastConfig } from "@/components/ui/toast-config";
+import {
+  COMPLAINT_CATEGORIES,
+  COMPLAINT_LIMITS,
+  extractComplaintErrorMessage,
+  hasComplaintDraftChanged,
+  normalizeComplaintCategory,
+  validateComplaintDraft,
+  type ComplaintCategory,
+} from "@/features/complaints/complaint-logic";
 import {
   useCreateComplaint,
   useUpdateComplaint,
 } from "@/features/complaints/useComplaints";
 import {
-  CAMPUS_HUB_COLORS,
-  fontFamily,
-} from "@/screens/campus-hub/shared/design-tokens";
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { fontFamily } from "@/screens/campus-hub/shared/design-tokens";
 import type { ComplaintItem } from "@/services/complaint-service";
+import { COMPLAINT_THEME } from "../constants";
+import type { PostCloseToastPayload } from "../hooks/use-complaints-controller";
 
 interface ComplaintComposeModalProps {
   visible: boolean;
   complaintToEdit?: ComplaintItem | null;
   onClose: () => void;
+  onSuccessToast?: (payload: PostCloseToastPayload) => void;
 }
-
-const CATEGORIES = [
-  "Facilities",
-  "Academic",
-  "Hostel",
-  "IT Support",
-  "Administrative",
-  "Other",
-] as const;
 
 export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
   visible,
   complaintToEdit,
   onClose,
+  onSuccessToast,
 }: ComplaintComposeModalProps) {
   const insets = useSafeAreaInsets();
+  const { isOffline } = useNetworkStatus();
+  const isKeyboardOpen = useSoftKeyboardOpen(visible);
+
+  useModalStatusBar(visible, "dark-content", "dark-content");
+  const syncedVisible = useStatusBarSyncedModalVisible(visible);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<string>("Facilities");
+  const [category, setCategory] = useState<ComplaintCategory>("Facilities");
   const [isAnonymous, setIsAnonymous] = useState(false);
 
-  const scrollViewRef = useRef<ScrollView>(null);
-  const createMutation = useCreateComplaint();
-  const updateMutation = useUpdateComplaint();
+  const submittingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const { mutateAsync: createComplaintAsync, isPending: isCreating } =
+    useCreateComplaint();
+  const { mutateAsync: updateComplaintAsync, isPending: isUpdating } =
+    useUpdateComplaint();
 
   const isEditMode = Boolean(complaintToEdit);
-  const isSaving = createMutation.isPending || updateMutation.isPending;
+  const isSaving = isCreating || isUpdating;
 
-  // Sync form state when editing or opening modal
   useEffect(() => {
-    if (visible) {
-      if (complaintToEdit) {
-        setTitle(complaintToEdit.title || "");
-        setDescription(complaintToEdit.description || "");
-        setCategory(complaintToEdit.category || "Facilities");
-        setIsAnonymous(complaintToEdit.isAnonymous || false);
-      } else {
-        setTitle("");
-        setDescription("");
-        setCategory("Facilities");
-        setIsAnonymous(false);
-      }
+    if (!visible) return;
+    submittingRef.current = false;
+    if (complaintToEdit) {
+      setTitle(complaintToEdit.title || "");
+      setDescription(complaintToEdit.description || "");
+      setCategory(
+        normalizeComplaintCategory(complaintToEdit.category) ?? "Facilities",
+      );
+      setIsAnonymous(Boolean(complaintToEdit.isAnonymous));
+    } else {
+      setTitle("");
+      setDescription("");
+      setCategory("Facilities");
+      setIsAnonymous(false);
     }
   }, [visible, complaintToEdit]);
 
@@ -90,184 +114,126 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
   }, []);
 
   const handleModalClose = useCallback(() => {
-    if (isSaving) return;
+    if (isSaving || submittingRef.current) return;
     Keyboard.dismiss();
     onClose();
   }, [isSaving, onClose]);
 
-  const handleSubmit = useCallback(() => {
-    const trimmedTitle = title.trim();
-    const trimmedDescription = description.trim();
-    const wasAnonymous = isAnonymous;
+  const handleSubmit = useCallback(async () => {
+    if (isSaving || submittingRef.current) return;
 
-    if (!trimmedTitle) {
+    if (isOffline) {
       Toast.hide();
       Toast.show({
         type: "error",
-        text1: "Title Required",
-        text2: "Please provide a short summary of the grievance.",
+        text1: "You're Offline",
+        text2: "Reconnect to the internet before submitting your complaint.",
         visibilityTime: 3500,
       });
       return;
     }
 
-    if (trimmedTitle.length < 3) {
-      Toast.hide();
-      Toast.show({
-        type: "error",
-        text1: "Title Too Short",
-        text2: "Please provide a more descriptive title (at least 3 characters).",
-        visibilityTime: 3500,
-      });
-      return;
-    }
+    const validation = validateComplaintDraft({
+      title,
+      description,
+      category,
+      isAnonymous,
+    });
 
-    if (!trimmedDescription) {
+    if (!validation.ok) {
       Toast.hide();
       Toast.show({
         type: "error",
-        text1: "Details Required",
-        text2: "Please describe the grievance with context or location.",
-        visibilityTime: 3500,
-      });
-      return;
-    }
-
-    if (trimmedDescription.length < 10) {
-      Toast.hide();
-      Toast.show({
-        type: "error",
-        text1: "Details Too Brief",
-        text2: "Please provide sufficient detail (at least 10 characters).",
+        text1: validation.title,
+        text2: validation.message,
         visibilityTime: 3500,
       });
       return;
     }
 
     Keyboard.dismiss();
+    submittingRef.current = true;
 
-    const parseError = (err: any): string => {
-      if (typeof err === "string") return err;
-      if (err?.response?.data?.message) {
-        if (Array.isArray(err.response.data.message)) {
-          return err.response.data.message.join(", ");
+    try {
+      if (isEditMode && complaintToEdit) {
+        if (!hasComplaintDraftChanged(complaintToEdit, validation.payload)) {
+          resetForm();
+          onClose();
+          onSuccessToast?.({
+            type: "info",
+            text1: "No Changes",
+            text2: "Your complaint details are already up to date.",
+          });
+          return;
         }
-        return String(err.response.data.message);
-      }
-      if (err?.message) return String(err.message);
-      return "Could not connect to the campus service. Please try again.";
-    };
-
-    if (isEditMode && complaintToEdit) {
-      updateMutation.mutate(
-        {
+        await updateComplaintAsync({
           id: complaintToEdit.id,
-          data: {
-            title: trimmedTitle,
-            description: trimmedDescription,
-            category,
-            isAnonymous: wasAnonymous,
-          },
-        },
-        {
-          onSuccess: () => {
-            // 1. Clear form state
-            resetForm();
-            // 2. Close modal screen
-            onClose();
-            // 3. Show success toast safely on parent screen
-            setTimeout(() => {
-              Toast.hide();
-              Toast.show({
-                type: "success",
-                text1: "Complaint Updated ✨",
-                text2: "Your grievance details have been updated successfully.",
-                visibilityTime: 4000,
-              });
-            }, 200);
-          },
-          onError: (err: any) => {
-            const message = parseError(err);
-            Toast.hide();
-            Toast.show({
-              type: "error",
-              text1: "Update Failed",
-              text2: message,
-              visibilityTime: 4500,
-            });
-          },
-        },
-      );
-    } else {
-      createMutation.mutate(
-        {
-          title: trimmedTitle,
-          description: trimmedDescription,
-          category,
-          isAnonymous: wasAnonymous,
-        },
-        {
-          onSuccess: () => {
-            // 1. Clear form state
-            resetForm();
-            // 2. Close modal screen
-            onClose();
-            // 3. Show success toast safely on parent screen
-            setTimeout(() => {
-              Toast.hide();
-              Toast.show({
-                type: "success",
-                text1: "Complaint Submitted 🎉",
-                text2: wasAnonymous
-                  ? "Submitted anonymously to university administration."
-                  : "Your grievance has been filed successfully.",
-                visibilityTime: 4000,
-              });
-            }, 200);
-          },
-          onError: (err: any) => {
-            const message = parseError(err);
-            Toast.hide();
-            Toast.show({
-              type: "error",
-              text1: "Submission Failed",
-              text2: message,
-              visibilityTime: 4500,
-            });
-          },
-        },
-      );
+          data: validation.payload,
+        });
+        if (!isMountedRef.current) return;
+        resetForm();
+        onClose();
+        onSuccessToast?.({
+          type: "success",
+          text1: "Complaint Updated",
+          text2: "Your grievance details have been updated successfully.",
+        });
+      } else {
+        await createComplaintAsync(validation.payload);
+        if (!isMountedRef.current) return;
+        resetForm();
+        onClose();
+        onSuccessToast?.({
+          type: "success",
+          text1: "Complaint Submitted",
+          text2: validation.payload.isAnonymous
+            ? "Submitted anonymously to university administration."
+            : "Your grievance has been filed successfully.",
+        });
+      }
+    } catch (err: unknown) {
+      if (!isMountedRef.current) return;
+      Toast.hide();
+      Toast.show({
+        type: "error",
+        text1: isEditMode ? "Update Failed" : "Submission Failed",
+        text2: extractComplaintErrorMessage(err),
+        visibilityTime: 4500,
+      });
+    } finally {
+      submittingRef.current = false;
     }
   }, [
-    title,
-    description,
     category,
+    complaintToEdit,
+    createComplaintAsync,
+    description,
     isAnonymous,
     isEditMode,
-    complaintToEdit,
-    createMutation,
-    updateMutation,
-    resetForm,
+    isOffline,
+    isSaving,
     onClose,
+    onSuccessToast,
+    resetForm,
+    title,
+    updateComplaintAsync,
   ]);
 
-  if (!visible) return null;
+  const footerBottomPadding = isKeyboardOpen
+    ? 12
+    : Math.max(insets.bottom, 12) + 6;
 
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       animationType="slide"
       presentationStyle="fullScreen"
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
+      accessibilityViewIsModal={true}
       onRequestClose={handleModalClose}
     >
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <StatusBar
-          barStyle="dark-content"
-          backgroundColor="transparent"
-          translucent={true}
-        />
-
+      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
         {/* Modal Top Header */}
         <View style={styles.header}>
           <View style={styles.headerTitleRow}>
@@ -275,7 +241,7 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
               <Feather
                 name={isEditMode ? "edit-2" : "file-text"}
                 size={18}
-                color={CAMPUS_HUB_COLORS.complaintAccent}
+                color={COMPLAINT_THEME.accent}
               />
             </View>
             <View style={styles.headerTextCol}>
@@ -299,27 +265,47 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
             accessibilityRole="button"
             accessibilityLabel="Close form"
           >
-            <Feather name="x" size={20} color={CAMPUS_HUB_COLORS.deepNavy} />
+            <Feather
+              name="x"
+              size={20}
+              color={COMPLAINT_THEME.textPrimary}
+            />
           </TouchableOpacity>
         </View>
 
-        {/* Form Body with Keyboard Avoiding */}
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={styles.keyboardAvoid}
-        >
+        <ModalKeyboardAvoidingView style={styles.keyboardAvoid}>
           <ScrollView
-            ref={scrollViewRef}
             style={styles.scrollView}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
+            {isOffline && (
+              <View
+                style={styles.offlineBanner}
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+              >
+                <Feather
+                  name="wifi-off"
+                  size={14}
+                  color={COMPLAINT_THEME.offlineAccent}
+                />
+                <Text style={styles.offlineBannerText}>
+                  You are offline. Reconnect before submitting.
+                </Text>
+              </View>
+            )}
+
             {/* Category Pills */}
             <View style={styles.formGroup}>
               <Text style={styles.inputLabel}>CATEGORY</Text>
-              <View style={styles.categorySelectRow}>
-                {CATEGORIES.map((cat) => {
+              <View
+                style={styles.categorySelectRow}
+                accessibilityRole="radiogroup"
+                accessibilityLabel="Complaint category"
+              >
+                {COMPLAINT_CATEGORIES.map((cat) => {
                   const isSelected = category === cat;
                   return (
                     <TouchableOpacity
@@ -329,6 +315,7 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
                         isSelected && styles.categoryChoiceActive,
                       ]}
                       onPress={() => setCategory(cat)}
+                      disabled={isSaving}
                       activeOpacity={0.75}
                       accessible={true}
                       accessibilityRole="radio"
@@ -339,8 +326,8 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
                         <Feather
                           name="check"
                           size={12}
-                          color="#ffffff"
-                          style={{ marginRight: 4 }}
+                          color={COMPLAINT_THEME.white}
+                          style={styles.checkIconGap}
                         />
                       )}
                       <Text
@@ -370,15 +357,17 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
                     name={isAnonymous ? "eye-off" : "user"}
                     size={16}
                     color={
-                      isAnonymous ? "#6366f1" : CAMPUS_HUB_COLORS.subtleText
+                      isAnonymous
+                        ? COMPLAINT_THEME.anonymousSolid
+                        : COMPLAINT_THEME.textMuted
                     }
                   />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={styles.anonymousTextWrap}>
                   <Text style={styles.anonymousTitle}>Submit Anonymously</Text>
                   <Text style={styles.anonymousSubtitle}>
                     {isAnonymous
-                      ? "Your identity and student ID will remain hidden."
+                      ? "Your identity and profile details will remain hidden."
                       : "Your profile details will be attached."}
                   </Text>
                 </View>
@@ -387,8 +376,17 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
               <Switch
                 value={isAnonymous}
                 onValueChange={setIsAnonymous}
-                trackColor={{ false: "#e2e8f0", true: "#c7d2fe" }}
-                thumbColor={isAnonymous ? "#6366f1" : "#ffffff"}
+                disabled={isSaving}
+                trackColor={{
+                  false: COMPLAINT_THEME.borderInput,
+                  true: COMPLAINT_THEME.anonymousBorder,
+                }}
+                thumbColor={
+                  isAnonymous
+                    ? COMPLAINT_THEME.anonymousSolid
+                    : COMPLAINT_THEME.white
+                }
+                accessibilityLabel="Submit complaint anonymously"
               />
             </View>
 
@@ -396,15 +394,17 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
             <View style={styles.formGroup}>
               <View style={styles.labelRow}>
                 <Text style={styles.inputLabel}>TITLE</Text>
-                <Text style={styles.charCount}>{title.length}/150</Text>
+                <Text style={styles.charCount}>
+                  {title.length}/{COMPLAINT_LIMITS.titleMax}
+                </Text>
               </View>
               <TextInput
                 style={styles.textInput}
                 placeholder="Summary of the grievance..."
-                placeholderTextColor={CAMPUS_HUB_COLORS.subtleText}
+                placeholderTextColor={COMPLAINT_THEME.textMuted}
                 value={title}
                 onChangeText={setTitle}
-                maxLength={150}
+                maxLength={COMPLAINT_LIMITS.titleMax}
                 editable={!isSaving}
                 accessible={true}
                 accessibilityLabel="Complaint title"
@@ -416,19 +416,19 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
               <View style={styles.labelRow}>
                 <Text style={styles.inputLabel}>DETAILS & LOCATION</Text>
                 <Text style={styles.charCount}>
-                  {description.length}/1000
+                  {description.length}/{COMPLAINT_LIMITS.descriptionMax}
                 </Text>
               </View>
               <TextInput
                 style={[styles.textInput, styles.textArea]}
                 placeholder="Describe the complaint with specific room numbers, dates, and context..."
-                placeholderTextColor={CAMPUS_HUB_COLORS.subtleText}
+                placeholderTextColor={COMPLAINT_THEME.textMuted}
                 value={description}
                 onChangeText={setDescription}
                 multiline={true}
                 numberOfLines={8}
                 textAlignVertical="top"
-                maxLength={1000}
+                maxLength={COMPLAINT_LIMITS.descriptionMax}
                 editable={!isSaving}
                 accessible={true}
                 accessibilityLabel="Complaint description"
@@ -438,16 +438,16 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
 
           {/* Pinned Bottom Action Bar */}
           <View
-            style={[
-              styles.footer,
-              { paddingBottom: Math.max(insets.bottom, 12) + 6 },
-            ]}
+            style={[styles.footer, { paddingBottom: footerBottomPadding }]}
           >
             <TouchableOpacity
               style={styles.cancelBtn}
               onPress={handleModalClose}
               disabled={isSaving}
               activeOpacity={0.7}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
             >
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
@@ -455,7 +455,7 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
             <TouchableOpacity
               style={[
                 styles.submitBtn,
-                isSaving && styles.submitBtnDisabled,
+                (isSaving || isOffline) && styles.submitBtnDisabled,
               ]}
               onPress={handleSubmit}
               disabled={isSaving}
@@ -467,13 +467,13 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
               }
             >
               {isSaving ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={COMPLAINT_THEME.white} />
               ) : (
                 <View style={styles.btnContentRow}>
                   <Feather
                     name={isEditMode ? "check" : "send"}
                     size={15}
-                    color="#ffffff"
+                    color={COMPLAINT_THEME.white}
                   />
                   <Text style={styles.submitBtnText}>
                     {isEditMode ? "Save Changes" : "Submit Complaint"}
@@ -482,9 +482,11 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
               )}
             </TouchableOpacity>
           </View>
-        </KeyboardAvoidingView>
+        </ModalKeyboardAvoidingView>
       </SafeAreaView>
-      <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+      {syncedVisible ? (
+        <Toast config={toastConfig} topOffset={Math.max(insets.top + 12, 44)} />
+      ) : null}
     </Modal>
   );
 });
@@ -492,7 +494,7 @@ export const ComplaintComposeModal = React.memo(function ComplaintComposeModal({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: COMPLAINT_THEME.surface,
   },
   header: {
     flexDirection: "row",
@@ -502,8 +504,11 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
-    backgroundColor: "#ffffff",
+    borderBottomColor: COMPLAINT_THEME.skeletonDivider,
+    backgroundColor: COMPLAINT_THEME.surface,
+    maxWidth: COMPLAINT_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   headerTitleRow: {
     flexDirection: "row",
@@ -516,7 +521,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#fff1f2",
+    backgroundColor: COMPLAINT_THEME.accentLight,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -527,21 +532,21 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 18,
     fontWeight: "900",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
     letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontFamily,
     fontSize: 11.5,
-    color: CAMPUS_HUB_COLORS.subtleText,
+    color: COMPLAINT_THEME.textMuted,
     fontWeight: "500",
     marginTop: 2,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#f1f5f9",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COMPLAINT_THEME.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -550,13 +555,34 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: COMPLAINT_THEME.surface,
   },
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 24,
     gap: 18,
+    maxWidth: COMPLAINT_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
+  },
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: COMPLAINT_THEME.offlineBg,
+    borderWidth: 1,
+    borderColor: COMPLAINT_THEME.offlineBorder,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    fontWeight: "600",
+    color: COMPLAINT_THEME.offlineText,
   },
   formGroup: {
     gap: 7,
@@ -570,13 +596,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.subtleText,
+    color: COMPLAINT_THEME.textMuted,
     letterSpacing: 0.5,
   },
   charCount: {
     fontFamily,
     fontSize: 11,
-    color: CAMPUS_HUB_COLORS.subtleText,
+    color: COMPLAINT_THEME.textMuted,
     fontWeight: "600",
   },
   categorySelectRow: {
@@ -589,34 +615,37 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 13,
-    paddingVertical: 7.5,
-    borderRadius: CAMPUS_HUB_COLORS.pillRadius,
-    backgroundColor: "#f8fafc",
+    paddingVertical: 8,
+    borderRadius: COMPLAINT_THEME.pillRadius,
+    backgroundColor: COMPLAINT_THEME.surfaceSubtle,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.08)",
+    borderColor: COMPLAINT_THEME.borderInput,
   },
   categoryChoiceActive: {
-    backgroundColor: "#6366f1",
-    borderColor: "#6366f1",
+    backgroundColor: COMPLAINT_THEME.anonymousSolid,
+    borderColor: COMPLAINT_THEME.anonymousSolid,
+  },
+  checkIconGap: {
+    marginRight: 4,
   },
   categoryChoiceText: {
     fontFamily,
     fontSize: 12.5,
     fontWeight: "700",
-    color: CAMPUS_HUB_COLORS.neutralText,
+    color: COMPLAINT_THEME.textBody,
   },
   categoryChoiceTextActive: {
-    color: "#ffffff",
+    color: COMPLAINT_THEME.white,
   },
   anonymousCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#f8fafc",
+    backgroundColor: COMPLAINT_THEME.surfaceSubtle,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
+    borderColor: COMPLAINT_THEME.borderCard,
   },
   anonymousLeft: {
     flexDirection: "row",
@@ -629,39 +658,42 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#ffffff",
+    backgroundColor: COMPLAINT_THEME.surface,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.06)",
+    borderColor: COMPLAINT_THEME.borderCard,
   },
   anonymousIconBadgeActive: {
-    backgroundColor: "#eef2ff",
-    borderColor: "#c7d2fe",
+    backgroundColor: COMPLAINT_THEME.anonymousBg,
+    borderColor: COMPLAINT_THEME.anonymousBorder,
+  },
+  anonymousTextWrap: {
+    flex: 1,
   },
   anonymousTitle: {
     fontFamily,
     fontSize: 13.5,
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
   },
   anonymousSubtitle: {
     fontFamily,
     fontSize: 11,
-    color: CAMPUS_HUB_COLORS.subtleText,
+    color: COMPLAINT_THEME.textMuted,
     marginTop: 2,
     lineHeight: 15,
   },
   textInput: {
-    backgroundColor: "#f8fafc",
+    backgroundColor: COMPLAINT_THEME.surfaceSubtle,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontFamily,
     fontSize: 14,
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: COMPLAINT_THEME.borderInput,
   },
   textArea: {
     minHeight: 200,
@@ -675,14 +707,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
-    backgroundColor: "#ffffff",
+    borderTopColor: COMPLAINT_THEME.skeletonDivider,
+    backgroundColor: COMPLAINT_THEME.surface,
+    maxWidth: COMPLAINT_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 13,
-    borderRadius: CAMPUS_HUB_COLORS.pillRadius,
-    backgroundColor: "#f1f5f9",
+    borderRadius: COMPLAINT_THEME.pillRadius,
+    backgroundColor: COMPLAINT_THEME.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -690,16 +725,16 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "700",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
   },
   submitBtn: {
     flex: 1.8,
     paddingVertical: 13,
-    borderRadius: CAMPUS_HUB_COLORS.pillRadius,
-    backgroundColor: "#6366f1",
+    borderRadius: COMPLAINT_THEME.pillRadius,
+    backgroundColor: COMPLAINT_THEME.anonymousSolid,
     alignItems: "center",
     justifyContent: "center",
-    ...CAMPUS_HUB_COLORS.shadow,
+    ...COMPLAINT_THEME.shadow,
   },
   submitBtnDisabled: {
     opacity: 0.6,
@@ -713,6 +748,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "800",
-    color: "#ffffff",
+    color: COMPLAINT_THEME.white,
   },
 });

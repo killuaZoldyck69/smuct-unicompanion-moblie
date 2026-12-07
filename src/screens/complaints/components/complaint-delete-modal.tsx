@@ -1,100 +1,158 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import {
-  Modal,
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
   ActivityIndicator,
-  StatusBar,
+  Modal,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
+import { extractComplaintErrorMessage } from "@/features/complaints/complaint-logic";
 import { useDeleteComplaint } from "@/features/complaints/useComplaints";
-import { CAMPUS_HUB_COLORS, fontFamily } from "@/screens/campus-hub/shared/design-tokens";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import { fontFamily } from "@/screens/campus-hub/shared/design-tokens";
 import type { ComplaintItem } from "@/services/complaint-service";
+import { COMPLAINT_THEME } from "../constants";
+import type { PostCloseToastPayload } from "../hooks/use-complaints-controller";
 
 interface ComplaintDeleteModalProps {
   visible: boolean;
   complaint: ComplaintItem | null;
   onClose: () => void;
+  onSuccessToast?: (payload: PostCloseToastPayload) => void;
 }
 
 export const ComplaintDeleteModal = React.memo(function ComplaintDeleteModal({
   visible,
   complaint,
   onClose,
+  onSuccessToast,
 }: ComplaintDeleteModalProps) {
   const insets = useSafeAreaInsets();
-  const deleteMutation = useDeleteComplaint();
+  const { isOffline } = useNetworkStatus();
+  const isModalVisible = visible && Boolean(complaint);
 
-  const isDeleting = deleteMutation.isPending;
+  useModalStatusBar(isModalVisible, "light-content", "dark-content");
+  const syncedVisible = useStatusBarSyncedModalVisible(isModalVisible);
 
-  const handleDelete = useCallback(() => {
-    if (!complaint) return;
+  const deletingRef = useRef(false);
+  const isMountedRef = useRef(true);
 
-    deleteMutation.mutate(complaint.id, {
-      onSuccess: () => {
-        // 1. Close modal
-        onClose();
-        // 2. Trigger parent toast after modal dismiss
-        setTimeout(() => {
-          Toast.hide();
-          Toast.show({
-            type: "success",
-            text1: "Complaint Deleted",
-            text2: `Ticket #${complaint.id.slice(0, 8).toUpperCase()} has been removed.`,
-            visibilityTime: 4000,
-          });
-        }, 200);
-      },
-      onError: (err: any) => {
-        const errorMsg =
-          err?.response?.data?.message || err?.message || "Could not delete complaint.";
-        Toast.hide();
-        Toast.show({
-          type: "error",
-          text1: "Deletion Failed",
-          text2: Array.isArray(errorMsg) ? errorMsg.join(", ") : String(errorMsg),
-          visibilityTime: 4500,
-        });
-      },
-    });
-  }, [complaint, deleteMutation, onClose]);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
-  if (!visible || !complaint) return null;
+  const { mutateAsync: deleteComplaintAsync, isPending: isDeleting } =
+    useDeleteComplaint();
+
+  useEffect(() => {
+    if (isModalVisible) {
+      deletingRef.current = false;
+    }
+  }, [isModalVisible]);
+
+  const handleRequestClose = useCallback(() => {
+    if (isDeleting || deletingRef.current) return;
+    onClose();
+  }, [isDeleting, onClose]);
+
+  const handleDelete = useCallback(async () => {
+    if (!complaint || isDeleting || deletingRef.current) return;
+
+    if (isOffline) {
+      Toast.hide();
+      Toast.show({
+        type: "error",
+        text1: "You're Offline",
+        text2: "Reconnect to the internet before deleting this complaint.",
+        visibilityTime: 3500,
+      });
+      return;
+    }
+
+    deletingRef.current = true;
+    const ticketTag = complaint.id.slice(0, 8).toUpperCase();
+
+    try {
+      await deleteComplaintAsync(complaint.id);
+      if (!isMountedRef.current) return;
+      onClose();
+      onSuccessToast?.({
+        type: "success",
+        text1: "Complaint Deleted",
+        text2: `Ticket #${ticketTag} has been removed.`,
+      });
+    } catch (err: unknown) {
+      if (!isMountedRef.current) return;
+      Toast.hide();
+      Toast.show({
+        type: "error",
+        text1: "Deletion Failed",
+        text2: extractComplaintErrorMessage(
+          err,
+          "Could not delete complaint.",
+        ),
+        visibilityTime: 4500,
+      });
+    } finally {
+      deletingRef.current = false;
+    }
+  }, [
+    complaint,
+    deleteComplaintAsync,
+    isDeleting,
+    isOffline,
+    onClose,
+    onSuccessToast,
+  ]);
 
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       transparent={true}
       animationType="fade"
       statusBarTranslucent={true}
-      onRequestClose={onClose}
+      navigationBarTranslucent={true}
+      accessibilityViewIsModal={true}
+      onRequestClose={handleRequestClose}
     >
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent={true} />
       <View
         style={[
           styles.overlay,
           {
             paddingTop: Math.max(insets.top, 20) + 12,
             paddingBottom: Math.max(insets.bottom, 20) + 12,
+            paddingLeft: Math.max(insets.left, 24),
+            paddingRight: Math.max(insets.right, 24),
           },
         ]}
       >
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={onClose}
+          disabled={isDeleting}
+          onPress={handleRequestClose}
           accessible={false}
         />
 
         <View style={styles.dialogCard}>
-          {/* Warning Icon Badge */}
           <View style={styles.iconCircle}>
-            <Feather name="trash-2" size={24} color="#e11d48" />
+            <Feather
+              name="trash-2"
+              size={24}
+              color={COMPLAINT_THEME.danger}
+            />
           </View>
 
           <Text style={styles.title}>Delete Complaint?</Text>
@@ -104,33 +162,62 @@ export const ComplaintDeleteModal = React.memo(function ComplaintDeleteModal({
 
           <View style={styles.titlePreviewBox}>
             <Text style={styles.titlePreviewText} numberOfLines={2}>
-              "{complaint.title}"
+              &ldquo;{complaint?.title ?? ""}&rdquo;
             </Text>
           </View>
 
           <Text style={styles.warningNote}>
-            This action cannot be undone and will remove the complaint from review.
+            This action cannot be undone and will remove the complaint from
+            review.
           </Text>
 
-          {/* Action Buttons */}
+          {isOffline && (
+            <View
+              style={styles.offlineBanner}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+            >
+              <Feather
+                name="wifi-off"
+                size={13}
+                color={COMPLAINT_THEME.offlineAccent}
+              />
+              <Text style={styles.offlineBannerText}>
+                You are offline. Reconnect to delete.
+              </Text>
+            </View>
+          )}
+
           <View style={styles.buttonRow}>
             <TouchableOpacity
               style={styles.cancelBtn}
-              onPress={onClose}
+              onPress={handleRequestClose}
               disabled={isDeleting}
               activeOpacity={0.7}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel deletion"
             >
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.deleteBtn, isDeleting && styles.deleteBtnDisabled]}
+              style={[
+                styles.deleteBtn,
+                (isDeleting || isOffline) && styles.deleteBtnDisabled,
+              ]}
               onPress={handleDelete}
               disabled={isDeleting}
               activeOpacity={0.8}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Confirm delete complaint"
             >
               {isDeleting ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator
+                  size="small"
+                  color={COMPLAINT_THEME.white}
+                />
               ) : (
                 <Text style={styles.deleteBtnText}>Delete</Text>
               )}
@@ -138,7 +225,9 @@ export const ComplaintDeleteModal = React.memo(function ComplaintDeleteModal({
           </View>
         </View>
       </View>
-      <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+      {syncedVisible ? (
+        <Toast config={toastConfig} topOffset={Math.max(insets.top + 12, 44)} />
+      ) : null}
     </Modal>
   );
 });
@@ -146,7 +235,7 @@ export const ComplaintDeleteModal = React.memo(function ComplaintDeleteModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(10, 15, 29, 0.65)",
+    backgroundColor: COMPLAINT_THEME.scrim,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 24,
@@ -154,17 +243,17 @@ const styles = StyleSheet.create({
   dialogCard: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: CAMPUS_HUB_COLORS.white,
+    backgroundColor: COMPLAINT_THEME.surface,
     borderRadius: 24,
     padding: 24,
     alignItems: "center",
-    ...CAMPUS_HUB_COLORS.heroShadow,
+    ...COMPLAINT_THEME.heroShadow,
   },
   iconCircle: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: "#ffe4e6",
+    backgroundColor: COMPLAINT_THEME.dangerSoft,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
@@ -173,23 +262,23 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
     marginBottom: 6,
   },
   subtitle: {
     fontFamily,
     fontSize: 13,
-    color: CAMPUS_HUB_COLORS.subtleText,
+    color: COMPLAINT_THEME.textMuted,
     textAlign: "center",
     marginBottom: 10,
   },
   titlePreviewBox: {
-    backgroundColor: "#f8fafc",
+    backgroundColor: COMPLAINT_THEME.surfaceSubtle,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.05)",
+    borderColor: COMPLAINT_THEME.borderSubtle,
     width: "100%",
     marginBottom: 10,
   },
@@ -197,16 +286,36 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: CAMPUS_HUB_COLORS.deepNavy,
+    color: COMPLAINT_THEME.textPrimary,
     textAlign: "center",
   },
   warningNote: {
     fontFamily,
     fontSize: 11.5,
-    color: "#e11d48",
+    color: COMPLAINT_THEME.danger,
     textAlign: "center",
-    marginBottom: 20,
+    marginBottom: 16,
     lineHeight: 16,
+  },
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    width: "100%",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: COMPLAINT_THEME.offlineBg,
+    borderWidth: 1,
+    borderColor: COMPLAINT_THEME.offlineBorder,
+    marginBottom: 14,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: COMPLAINT_THEME.offlineText,
   },
   buttonRow: {
     flexDirection: "row",
@@ -216,8 +325,8 @@ const styles = StyleSheet.create({
   cancelBtn: {
     flex: 1,
     paddingVertical: 13,
-    borderRadius: CAMPUS_HUB_COLORS.pillRadius,
-    backgroundColor: "#f1f5f9",
+    borderRadius: COMPLAINT_THEME.pillRadius,
+    backgroundColor: COMPLAINT_THEME.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -225,16 +334,16 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: CAMPUS_HUB_COLORS.neutralText,
+    color: COMPLAINT_THEME.textBody,
   },
   deleteBtn: {
     flex: 1,
     paddingVertical: 13,
-    borderRadius: CAMPUS_HUB_COLORS.pillRadius,
-    backgroundColor: "#e11d48",
+    borderRadius: COMPLAINT_THEME.pillRadius,
+    backgroundColor: COMPLAINT_THEME.danger,
     alignItems: "center",
     justifyContent: "center",
-    ...CAMPUS_HUB_COLORS.shadow,
+    ...COMPLAINT_THEME.shadow,
   },
   deleteBtnDisabled: {
     opacity: 0.6,
@@ -243,6 +352,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14,
     fontWeight: "800",
-    color: "#ffffff",
+    color: COMPLAINT_THEME.white,
   },
 });
