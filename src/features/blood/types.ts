@@ -3,10 +3,10 @@ export interface BloodAuthor {
   name: string;
   image?: string | null;
   phoneNumber?: string | null;
+  canContact?: boolean;
   bloodGroup?: string | null;
   role?: string;
   studentProfile?: {
-    studentId?: string | null;
     batch?: string | null;
     department?: string | null;
     currentSemester?: string | number | null;
@@ -39,6 +39,7 @@ export interface BloodFeedMeta {
   limit: number;
   total: number;
   totalPages: number;
+  hasMore?: boolean;
   counts: BloodCounts;
 }
 
@@ -72,6 +73,7 @@ export interface BloodPostItem {
   urgency: string;
   contactPhone: string;
   isFulfilled: boolean;
+  isHiddenByModeration?: boolean;
   createdAt: string;
   authorId: string;
   author?: BloodAuthor | null;
@@ -98,4 +100,20 @@ export interface CreateBloodPostInput {
 
 export interface RespondBloodPostInput {
   message?: string;
+}
+
+export interface ReportBloodPostInput {
+  reason:
+    | "SPAM"
+    | "HARASSMENT"
+    | "HATE_SPEECH"
+    | "INAPPROPRIATE"
+    | "ACADEMIC_MISCONDUCT"
+    | "OTHER";
+  details?: string;
+}
+
+export interface ReportBloodPostResult {
+  reportId: string;
+  autoHidden: boolean;
 }

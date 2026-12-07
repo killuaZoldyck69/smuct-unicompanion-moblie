@@ -25,6 +25,7 @@ import {
   useReviewAdminForumReport,
 } from "@/features/ugc/useUgcModeration";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { isValidBloodUuid } from "@/features/blood/blood-logic";
 import { extractApiErrorInfo } from "@/features/forum/forum-logic";
 import {
   resolveMemePreviewFromReport,
@@ -96,6 +97,11 @@ export const AdminModerationModal = memo(function AdminModerationModal({
         return;
       }
       onClose();
+      if (targetType === "BLOOD_POST") {
+        if (!isValidBloodUuid(postId)) return;
+        router.push(`/blood/${postId.trim()}?from=admin` as never);
+        return;
+      }
       if (targetType === "LOST_FOUND_POST") {
         router.push(`/campus-hub/lost-found/${postId}`);
         return;

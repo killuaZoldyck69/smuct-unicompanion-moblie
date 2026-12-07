@@ -1,21 +1,30 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
   Modal,
-  ScrollView,
-  TouchableOpacity,
   Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { BENTO_COLORS, BLOOD_GROUPS, fontFamily } from "../constants";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import {
+  BLOOD_GROUPS,
+  BLOOD_THEME,
+  DEFAULT_BLOOD_FILTERS,
+  fontFamily,
+} from "../constants";
 
 export interface BloodFilterState {
-  urgency: string; // "ALL" | "High" | "Standard"
-  status: string;  // "ALL" | "ACTIVE" | "FULFILLED"
+  urgency: string; // "ALL" | "High" | "Medium" | "Standard"
+  status: string; // "ALL" | "ACTIVE" | "FULFILLED"
   bloodGroup: string; // "ALL" | "A_POSITIVE" | ...
   myPostsOnly: boolean;
 }
@@ -25,7 +34,6 @@ interface BloodFilterModalProps {
   onClose: () => void;
   filters: BloodFilterState;
   onApply: (newFilters: BloodFilterState) => void;
-  onReset: () => void;
   counts?: {
     total?: number;
     active?: number;
@@ -40,11 +48,12 @@ export function BloodFilterModal({
   onClose,
   filters,
   onApply,
-  onReset,
   counts,
 }: BloodFilterModalProps) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const syncedVisible = useStatusBarSyncedModalVisible(visible);
+  useModalStatusBar(visible, "light-content", "dark-content");
 
   const [urgency, setUrgency] = useState(filters.urgency);
   const [status, setStatus] = useState(filters.status);
@@ -61,17 +70,16 @@ export function BloodFilterModal({
   }, [visible, filters]);
 
   const activeCount =
-    (urgency !== "ALL" ? 1 : 0) +
-    (status !== "ALL" ? 1 : 0) +
-    (bloodGroup !== "ALL" ? 1 : 0) +
+    (urgency !== DEFAULT_BLOOD_FILTERS.urgency ? 1 : 0) +
+    (status !== DEFAULT_BLOOD_FILTERS.status ? 1 : 0) +
+    (bloodGroup !== DEFAULT_BLOOD_FILTERS.bloodGroup ? 1 : 0) +
     (myPostsOnly ? 1 : 0);
 
-  const handleReset = () => {
-    setUrgency("ALL");
-    setStatus("ALL");
-    setBloodGroup("ALL");
-    setMyPostsOnly(false);
-    onReset();
+  const handleResetStaged = () => {
+    setUrgency(DEFAULT_BLOOD_FILTERS.urgency);
+    setStatus(DEFAULT_BLOOD_FILTERS.status);
+    setBloodGroup(DEFAULT_BLOOD_FILTERS.bloodGroup);
+    setMyPostsOnly(DEFAULT_BLOOD_FILTERS.myPostsOnly);
   };
 
   const handleApply = () => {
@@ -81,7 +89,6 @@ export function BloodFilterModal({
       bloodGroup,
       myPostsOnly,
     });
-    onClose();
   };
 
   const bottomPadding =
@@ -89,13 +96,20 @@ export function BloodFilterModal({
 
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       transparent
       statusBarTranslucent
+      navigationBarTranslucent
+      accessibilityViewIsModal={true}
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <View
+        style={[
+          styles.overlay,
+          { paddingTop: Math.max(insets.top, 16) },
+        ]}
+      >
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
@@ -106,14 +120,16 @@ export function BloodFilterModal({
         <View
           style={[
             styles.sheet,
-            { maxHeight: Math.min(windowHeight * 0.88, 640) },
+            {
+              maxHeight: Math.max(280, Math.min(windowHeight * 0.88, 660)),
+            },
           ]}
         >
           <View style={styles.handle} />
 
           {/* Header */}
           <View style={styles.header}>
-            <View>
+            <View style={styles.headerTextWrap}>
               <Text style={styles.title}>Filter Requests</Text>
               <Text style={styles.subtitle}>Refine emergency blood bank</Text>
             </View>
@@ -122,8 +138,12 @@ export function BloodFilterModal({
               {activeCount > 0 && (
                 <TouchableOpacity
                   style={styles.resetHeaderBtn}
-                  onPress={handleReset}
+                  onPress={handleResetStaged}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   activeOpacity={0.7}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Reset staged filters"
                 >
                   <Text style={styles.resetHeaderBtnText}>Reset</Text>
                 </TouchableOpacity>
@@ -131,17 +151,23 @@ export function BloodFilterModal({
               <TouchableOpacity
                 style={styles.closeBtn}
                 onPress={onClose}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 activeOpacity={0.7}
-                accessible
+                accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Close filters"
               >
-                <Feather name="x" size={18} color={BENTO_COLORS.neutralText} />
+                <Feather
+                  name="x"
+                  size={18}
+                  color={BLOOD_THEME.neutralText}
+                />
               </TouchableOpacity>
             </View>
           </View>
 
           <ScrollView
+            style={styles.scrollView}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
@@ -150,11 +176,19 @@ export function BloodFilterModal({
             {/* Status Section */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Request Status</Text>
-              <View style={styles.optionsGrid}>
+              <View style={styles.optionsGrid} accessibilityRole="radiogroup">
                 {[
                   { key: "ALL", label: "All Requests", count: counts?.total },
-                  { key: "ACTIVE", label: "Active Need", count: counts?.active },
-                  { key: "FULFILLED", label: "Fulfilled", count: counts?.fulfilled },
+                  {
+                    key: "ACTIVE",
+                    label: "Active Need",
+                    count: counts?.active,
+                  },
+                  {
+                    key: "FULFILLED",
+                    label: "Fulfilled",
+                    count: counts?.fulfilled,
+                  },
                 ].map((item) => {
                   const isSelected = status === item.key;
                   return (
@@ -166,6 +200,9 @@ export function BloodFilterModal({
                       ]}
                       onPress={() => setStatus(item.key)}
                       activeOpacity={0.75}
+                      accessible={true}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: isSelected }}
                     >
                       <Text
                         style={[
@@ -201,10 +238,15 @@ export function BloodFilterModal({
             {/* Urgency Section */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Urgency Level</Text>
-              <View style={styles.optionsGrid}>
+              <View style={styles.optionsGrid} accessibilityRole="radiogroup">
                 {[
                   { key: "ALL", label: "Any Urgency" },
-                  { key: "High", label: "Urgent Only", icon: "alert-circle" },
+                  {
+                    key: "High",
+                    label: "Urgent Only",
+                    icon: "alert-circle" as const,
+                  },
+                  { key: "Medium", label: "Medium Need" },
                   { key: "Standard", label: "Standard Need" },
                 ].map((item) => {
                   const isSelected = urgency === item.key;
@@ -217,13 +259,20 @@ export function BloodFilterModal({
                       ]}
                       onPress={() => setUrgency(item.key)}
                       activeOpacity={0.75}
+                      accessible={true}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: isSelected }}
                     >
                       {item.icon && (
                         <Feather
-                          name={item.icon as any}
+                          name={item.icon}
                           size={13}
-                          color={isSelected ? "#ffffff" : BENTO_COLORS.crimson}
-                          style={{ marginRight: 4 }}
+                          color={
+                            isSelected
+                              ? BLOOD_THEME.white
+                              : BLOOD_THEME.crimson
+                          }
+                          style={styles.urgencyIcon}
                         />
                       )}
                       <Text
@@ -243,7 +292,10 @@ export function BloodFilterModal({
             {/* Blood Group Grid */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Blood Group</Text>
-              <View style={styles.bloodGroupGrid}>
+              <View
+                style={styles.bloodGroupGrid}
+                accessibilityRole="radiogroup"
+              >
                 <TouchableOpacity
                   style={[
                     styles.bloodGroupTile,
@@ -251,11 +303,15 @@ export function BloodFilterModal({
                   ]}
                   onPress={() => setBloodGroup("ALL")}
                   activeOpacity={0.75}
+                  accessible={true}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: bloodGroup === "ALL" }}
                 >
                   <Text
                     style={[
                       styles.bloodGroupTileText,
-                      bloodGroup === "ALL" && styles.bloodGroupTileTextSelected,
+                      bloodGroup === "ALL" &&
+                        styles.bloodGroupTileTextSelected,
                     ]}
                   >
                     All Groups
@@ -273,6 +329,9 @@ export function BloodFilterModal({
                       ]}
                       onPress={() => setBloodGroup(bg.value)}
                       activeOpacity={0.75}
+                      accessible={true}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: isSelected }}
                     >
                       <Text
                         style={[
@@ -297,17 +356,31 @@ export function BloodFilterModal({
                 ]}
                 onPress={() => setMyPostsOnly((prev) => !prev)}
                 activeOpacity={0.8}
+                accessible={true}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: myPostsOnly }}
               >
                 <View style={styles.toggleCardLeft}>
-                  <View style={[styles.iconCircle, myPostsOnly && styles.iconCircleActive]}>
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      myPostsOnly && styles.iconCircleActive,
+                    ]}
+                  >
                     <Feather
                       name="user"
                       size={16}
-                      color={myPostsOnly ? "#ffffff" : BENTO_COLORS.deepNavy}
+                      color={
+                        myPostsOnly
+                          ? BLOOD_THEME.white
+                          : BLOOD_THEME.deepNavy
+                      }
                     />
                   </View>
-                  <View>
-                    <Text style={styles.toggleCardTitle}>My Blood Requests</Text>
+                  <View style={styles.toggleTextWrap}>
+                    <Text style={styles.toggleCardTitle}>
+                      My Blood Requests
+                    </Text>
                     <Text style={styles.toggleCardSub}>
                       Show requests submitted by your account
                     </Text>
@@ -319,7 +392,13 @@ export function BloodFilterModal({
                     myPostsOnly && styles.checkboxSelected,
                   ]}
                 >
-                  {myPostsOnly && <Feather name="check" size={13} color="#ffffff" />}
+                  {myPostsOnly && (
+                    <Feather
+                      name="check"
+                      size={13}
+                      color={BLOOD_THEME.white}
+                    />
+                  )}
                 </View>
               </TouchableOpacity>
             </View>
@@ -331,14 +410,14 @@ export function BloodFilterModal({
               style={styles.applyBtn}
               onPress={handleApply}
               activeOpacity={0.85}
-              accessible
+              accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Apply selected filters"
             >
               <Text style={styles.applyBtnText}>
                 {activeCount > 0
                   ? `Apply Filters (${activeCount} active)`
-                  : "Show All Requests"}
+                  : "Apply Default View"}
               </Text>
             </TouchableOpacity>
           </View>
@@ -351,20 +430,24 @@ export function BloodFilterModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    backgroundColor: BLOOD_THEME.scrim,
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: BENTO_COLORS.white,
+    backgroundColor: BLOOD_THEME.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     overflow: "hidden",
+    flexShrink: 1,
+    width: "100%",
+    maxWidth: BLOOD_THEME.contentMaxWidth,
+    alignSelf: "center",
   },
   handle: {
     width: 44,
     height: 5,
     borderRadius: 2.5,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: BLOOD_THEME.borderStrong,
     alignSelf: "center",
     marginTop: 12,
     marginBottom: 6,
@@ -376,19 +459,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.06)",
+    borderBottomColor: BLOOD_THEME.borderCard,
+  },
+  headerTextWrap: {
+    flex: 1,
+    marginRight: 12,
   },
   title: {
     fontSize: 18,
     fontFamily,
     fontWeight: "800",
-    color: BENTO_COLORS.deepNavy,
+    color: BLOOD_THEME.deepNavy,
   },
   subtitle: {
     fontSize: 12,
     fontFamily,
     fontWeight: "500",
-    color: BENTO_COLORS.subtleText,
+    color: BLOOD_THEME.subtleText,
     marginTop: 2,
   },
   headerActions: {
@@ -400,21 +487,24 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 8,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
   },
   resetHeaderBtnText: {
     fontSize: 13,
     fontFamily,
     fontWeight: "700",
-    color: BENTO_COLORS.subtleText,
+    color: BLOOD_THEME.subtleText,
   },
   closeBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
+  },
+  scrollView: {
+    flexShrink: 1,
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -428,7 +518,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily,
     fontWeight: "700",
-    color: BENTO_COLORS.deepNavy,
+    color: BLOOD_THEME.deepNavy,
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 10,
@@ -444,41 +534,44 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: "#f8fafc",
+    backgroundColor: BLOOD_THEME.surfaceSubtle,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: BLOOD_THEME.borderInput,
   },
   chipBtnSelected: {
-    backgroundColor: BENTO_COLORS.deepNavy,
-    borderColor: BENTO_COLORS.deepNavy,
+    backgroundColor: BLOOD_THEME.deepNavy,
+    borderColor: BLOOD_THEME.deepNavy,
+  },
+  urgencyIcon: {
+    marginRight: 4,
   },
   chipBtnText: {
     fontSize: 13,
     fontFamily,
     fontWeight: "700",
-    color: BENTO_COLORS.deepNavy,
+    color: BLOOD_THEME.deepNavy,
   },
   chipBtnTextSelected: {
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
   chipCountPill: {
-    backgroundColor: "#e2e8f0",
+    backgroundColor: BLOOD_THEME.borderInput,
     borderRadius: 10,
     paddingHorizontal: 6,
     paddingVertical: 1,
     marginLeft: 6,
   },
   chipCountPillSelected: {
-    backgroundColor: "rgba(255,255,255,0.25)",
+    backgroundColor: BLOOD_THEME.whiteSoft,
   },
   chipCountText: {
     fontSize: 11,
     fontFamily,
     fontWeight: "800",
-    color: BENTO_COLORS.subtleText,
+    color: BLOOD_THEME.subtleText,
   },
   chipCountTextSelected: {
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
   bloodGroupGrid: {
     flexDirection: "row",
@@ -489,38 +582,38 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 12,
-    backgroundColor: "#f8fafc",
+    backgroundColor: BLOOD_THEME.surfaceSubtle,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: BLOOD_THEME.borderInput,
     minWidth: 62,
     alignItems: "center",
   },
   bloodGroupTileSelected: {
-    backgroundColor: BENTO_COLORS.crimson,
-    borderColor: BENTO_COLORS.crimson,
+    backgroundColor: BLOOD_THEME.crimson,
+    borderColor: BLOOD_THEME.crimson,
   },
   bloodGroupTileText: {
     fontSize: 13,
     fontFamily,
     fontWeight: "800",
-    color: BENTO_COLORS.deepNavy,
+    color: BLOOD_THEME.deepNavy,
   },
   bloodGroupTileTextSelected: {
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
   toggleCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#f8fafc",
+    backgroundColor: BLOOD_THEME.surfaceSubtle,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: BLOOD_THEME.borderInput,
     borderRadius: 16,
     padding: 14,
   },
   toggleCardSelected: {
-    backgroundColor: "#fff1f2",
-    borderColor: "#fecdd3",
+    backgroundColor: BLOOD_THEME.roseBg,
+    borderColor: BLOOD_THEME.roseBorder,
   },
   toggleCardLeft: {
     flexDirection: "row",
@@ -528,28 +621,31 @@ const styles = StyleSheet.create({
     gap: 12,
     flex: 1,
   },
+  toggleTextWrap: {
+    flex: 1,
+  },
   iconCircle: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: BLOOD_THEME.borderInput,
     justifyContent: "center",
     alignItems: "center",
   },
   iconCircleActive: {
-    backgroundColor: BENTO_COLORS.crimson,
+    backgroundColor: BLOOD_THEME.crimson,
   },
   toggleCardTitle: {
     fontSize: 14,
     fontFamily,
     fontWeight: "700",
-    color: BENTO_COLORS.deepNavy,
+    color: BLOOD_THEME.deepNavy,
   },
   toggleCardSub: {
     fontSize: 11,
     fontFamily,
     fontWeight: "500",
-    color: BENTO_COLORS.subtleText,
+    color: BLOOD_THEME.subtleText,
     marginTop: 1,
   },
   checkbox: {
@@ -557,23 +653,23 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: "#cbd5e1",
+    borderColor: BLOOD_THEME.borderStrong,
     justifyContent: "center",
     alignItems: "center",
   },
   checkboxSelected: {
-    backgroundColor: BENTO_COLORS.crimson,
-    borderColor: BENTO_COLORS.crimson,
+    backgroundColor: BLOOD_THEME.crimson,
+    borderColor: BLOOD_THEME.crimson,
   },
   footer: {
     paddingHorizontal: 20,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "rgba(0,0,0,0.06)",
-    backgroundColor: BENTO_COLORS.white,
+    borderTopColor: BLOOD_THEME.borderCard,
+    backgroundColor: BLOOD_THEME.white,
   },
   applyBtn: {
-    backgroundColor: BENTO_COLORS.deepNavy,
+    backgroundColor: BLOOD_THEME.deepNavy,
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: "center",
@@ -583,6 +679,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily,
     fontWeight: "800",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
 });

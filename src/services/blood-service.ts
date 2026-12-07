@@ -1,77 +1,181 @@
 import api from "./api";
+import {
+  BLOOD_LIMITS,
+  buildBloodFeedQueryParams,
+  isValidBloodUuid,
+  sanitizeBloodCounts,
+} from "@/features/blood/blood-logic";
 import type {
   BloodAuthor,
-  BloodResponseItem,
   BloodCounts,
   BloodFeedMeta,
   BloodFeedResponse,
-  GetBloodFeedParams,
   BloodPostItem,
+  BloodResponseItem,
   CreateBloodPostInput,
+  GetBloodFeedParams,
+  ReportBloodPostInput,
+  ReportBloodPostResult,
   RespondBloodPostInput,
 } from "@/features/blood/types";
 
 export type {
   BloodAuthor,
-  BloodResponseItem,
   BloodCounts,
   BloodFeedMeta,
   BloodFeedResponse,
-  GetBloodFeedParams,
   BloodPostItem,
+  BloodResponseItem,
   CreateBloodPostInput,
+  GetBloodFeedParams,
+  ReportBloodPostInput,
+  ReportBloodPostResult,
   RespondBloodPostInput,
 };
+
+function assertValidBloodId(id: string): string {
+  const trimmed = typeof id === "string" ? id.trim() : "";
+  if (!isValidBloodUuid(trimmed)) {
+    throw new Error("Invalid blood request ID format.");
+  }
+  return trimmed;
+}
 
 export const getBloodFeedPaginated = async (
   params?: GetBloodFeedParams,
   signal?: AbortSignal,
 ): Promise<BloodFeedResponse> => {
-  const res = await api.get("/blood", { params, signal });
+  const queryParams = buildBloodFeedQueryParams(params);
+  const res = await api.get("/blood", {
+    params: queryParams,
+    signal,
+    timeout: BLOOD_LIMITS.requestTimeoutMs,
+  });
+
+  if (!res?.data || !Array.isArray(res.data.data)) {
+    throw new Error("Invalid blood feed response.");
+  }
+
+  const posts: BloodPostItem[] = res.data.data.filter(
+    (item: unknown): item is BloodPostItem =>
+      Boolean(
+        item &&
+          typeof item === "object" &&
+          typeof (item as { id?: unknown }).id === "string" &&
+          (item as { id: string }).id.trim().length > 0,
+      ),
+  );
+
+  const rawMeta = res.data?.meta;
+  const page = Math.max(1, Math.trunc(Number(rawMeta?.page) || 1));
+  const limit = Math.max(
+    1,
+    Math.min(
+      BLOOD_LIMITS.maxLimit,
+      Math.trunc(Number(rawMeta?.limit) || BLOOD_LIMITS.defaultLimit),
+    ),
+  );
+  const total = Math.max(0, Math.trunc(Number(rawMeta?.total) || 0));
+  const totalPages = Math.max(
+    0,
+    Math.trunc(Number(rawMeta?.totalPages) || 0),
+  );
+  const hasMore =
+    typeof rawMeta?.hasMore === "boolean"
+      ? rawMeta.hasMore
+      : page < totalPages;
+
   return {
-    posts: res.data?.data || [],
-    meta: res.data?.meta,
+    posts,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages,
+      hasMore,
+      counts: sanitizeBloodCounts(rawMeta?.counts),
+    },
   };
 };
-
-export const getBloodFeed = async (): Promise<BloodPostItem[]> => {
-  const res = await api.get("/blood");
-  return res.data?.data || [];
-};
-export const getBloodFeedAPI = getBloodFeed;
 
 export const getBloodPostById = async (
   id: string,
   signal?: AbortSignal,
 ): Promise<BloodPostItem> => {
-  const res = await api.get(`/blood/${id}`, { signal });
-  return res.data?.data;
+  const safeId = assertValidBloodId(id);
+  const res = await api.get(`/blood/${safeId}`, {
+    signal,
+    timeout: BLOOD_LIMITS.requestTimeoutMs,
+  });
+  const post = res.data?.data;
+  if (!post || typeof post !== "object" || typeof post.id !== "string") {
+    throw new Error("Invalid blood request response.");
+  }
+  return post as BloodPostItem;
 };
-export const getBloodPostByIdAPI = getBloodPostById;
 
 export const createBloodPost = async (data: CreateBloodPostInput) => {
-  const res = await api.post("/blood", data);
-  return res.data?.data;
+  const res = await api.post("/blood", data, {
+    timeout: BLOOD_LIMITS.requestTimeoutMs,
+  });
+  if (!res?.data || !res.data.data || typeof res.data.data !== "object") {
+    throw new Error("Invalid server response.");
+  }
+  return res.data.data;
 };
-export const createBloodPostAPI = createBloodPost;
 
 export const respondBloodPost = async (
   postId: string,
   data: RespondBloodPostInput,
 ) => {
-  const res = await api.post(`/blood/${postId}/respond`, data);
-  return res.data?.data;
+  const safeId = assertValidBloodId(postId);
+  const res = await api.post(`/blood/${safeId}/respond`, data, {
+    timeout: BLOOD_LIMITS.requestTimeoutMs,
+  });
+  if (!res?.data || !res.data.data || typeof res.data.data !== "object") {
+    throw new Error("Invalid server response.");
+  }
+  return res.data.data;
 };
-export const respondBloodPostAPI = respondBloodPost;
 
 export const resolveBloodPost = async (id: string) => {
-  const res = await api.patch(`/blood/${id}/resolve`);
-  return res.data?.data;
+  const safeId = assertValidBloodId(id);
+  const res = await api.patch(`/blood/${safeId}/resolve`, undefined, {
+    timeout: BLOOD_LIMITS.requestTimeoutMs,
+  });
+  if (!res?.data || !res.data.data || typeof res.data.data !== "object") {
+    throw new Error("Invalid server response.");
+  }
+  return res.data.data;
 };
-export const resolveBloodPostAPI = resolveBloodPost;
 
 export const deleteBloodPost = async (id: string) => {
-  const res = await api.delete(`/blood/${id}`);
-  return res.data?.data;
+  const safeId = assertValidBloodId(id);
+  const res = await api.delete(`/blood/${safeId}`, {
+    timeout: BLOOD_LIMITS.requestTimeoutMs,
+  });
+  if (!res?.data || typeof res.data !== "object") {
+    throw new Error("Invalid server response.");
+  }
+  return res.data.data;
 };
-export const deleteBloodPostAPI = deleteBloodPost;
+
+export const reportBloodPost = async (
+  postId: string,
+  input: ReportBloodPostInput,
+): Promise<ReportBloodPostResult> => {
+  const safeId = assertValidBloodId(postId);
+  const trimmedDetails = input.details?.trim().slice(0, BLOOD_LIMITS.messageMax);
+  const res = await api.post(
+    `/blood/${safeId}/reports`,
+    {
+      reason: input.reason,
+      ...(trimmedDetails ? { details: trimmedDetails } : {}),
+    },
+    { timeout: BLOOD_LIMITS.requestTimeoutMs },
+  );
+  if (!res?.data || !res.data.data || typeof res.data.data !== "object") {
+    throw new Error("Invalid server response.");
+  }
+  return res.data.data as ReportBloodPostResult;
+};

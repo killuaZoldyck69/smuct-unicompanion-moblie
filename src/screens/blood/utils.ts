@@ -1,9 +1,8 @@
 import { getDepartmentShortName } from "@/data/programs";
+import { extractBloodErrorMessage } from "@/features/blood/blood-logic";
 import {
-  BloodFeedCounts,
-  BloodFilterType,
-  NewBloodPostForm,
   HospitalLocationItem,
+  NewBloodPostForm,
   POPULAR_HOSPITALS,
 } from "./constants";
 
@@ -55,8 +54,8 @@ export const getAuthorRoleAndDept = (author?: {
   if (!author) return "Campus Member";
   const roleName = formatRole(
     author.role,
-    !!author.studentProfile,
-    !!author.teacherProfile,
+    Boolean(author.studentProfile),
+    Boolean(author.teacherProfile),
   );
   const rawDept =
     author.studentProfile?.department ||
@@ -83,7 +82,7 @@ export interface BloodFormValidationResult {
 }
 
 export const validateBloodPostInput = (
-  form: NewBloodPostForm
+  form: NewBloodPostForm,
 ): BloodFormValidationResult => {
   const fieldErrors: Record<string, string> = {};
 
@@ -140,103 +139,9 @@ export const validateBloodPostInput = (
 };
 
 export const extractErrorMessage = (
-  err: any,
-  fallback = "Network error. Please check your connection and try again."
-): string => {
-  if (!err) return fallback;
-
-  if (err.response?.data) {
-    const data = err.response.data;
-    if (Array.isArray(data.errorSources) && data.errorSources.length > 0) {
-      const messages = data.errorSources
-        .map((s: any) => s.message)
-        .filter(Boolean);
-      if (messages.length > 0) {
-        return messages.join(". ");
-      }
-    }
-    if (typeof data.message === "string" && data.message.trim()) {
-      return data.message.trim();
-    }
-    if (typeof data.error === "string" && data.error.trim()) {
-      return data.error.trim();
-    }
-  }
-
-  if (typeof err.message === "string" && err.message.trim()) {
-    if (
-      err.message.includes("Network Error") ||
-      err.message.includes("Network error")
-    ) {
-      return "Cannot connect to server. Please check your network connection.";
-    }
-    if (!err.message.includes("status code")) {
-      return err.message.trim();
-    }
-  }
-
-  return fallback;
-};
-
-export const filterAndCountBloodPosts = (
-  posts: any[] | null | undefined,
-  activeFilter: BloodFilterType,
-  searchQuery: string
-): {
-  filteredPosts: any[];
-  counts: BloodFeedCounts;
-} => {
-  const list = Array.isArray(posts) ? posts : [];
-
-  let urgent = 0;
-  let active = 0;
-  let fulfilled = 0;
-
-  list.forEach((p: any) => {
-    if (p.isFulfilled) {
-      fulfilled++;
-    } else {
-      active++;
-      if (p.urgency === "High") {
-        urgent++;
-      }
-    }
-  });
-
-  let filtered = list;
-  if (activeFilter === "URGENT") {
-    filtered = filtered.filter((p: any) => !p.isFulfilled && p.urgency === "High");
-  } else if (activeFilter === "ALL") {
-    filtered = filtered.filter((p: any) => !p.isFulfilled);
-  } else if (activeFilter === "FULFILLED") {
-    filtered = filtered.filter((p: any) => p.isFulfilled);
-  }
-
-  const query = searchQuery.toLowerCase().trim();
-  if (query) {
-    filtered = filtered.filter((p: any) => {
-      const bgMatch = (p.bloodGroup || "")
-        .replace(/_/g, " ")
-        .toLowerCase()
-        .includes(query);
-      const locMatch = (p.location || "").toLowerCase().includes(query);
-      const patientMatch = (p.patientName || "").toLowerCase().includes(query);
-      const conditionMatch = (p.patientCondition || "").toLowerCase().includes(query);
-      const detailsMatch = (p.details || "").toLowerCase().includes(query);
-      return bgMatch || locMatch || patientMatch || conditionMatch || detailsMatch;
-    });
-  }
-
-  return {
-    filteredPosts: filtered,
-    counts: {
-      urgent,
-      active,
-      fulfilled,
-      total: list.length,
-    },
-  };
-};
+  err: unknown,
+  fallback = "Network error. Please check your connection and try again.",
+): string => extractBloodErrorMessage(err, fallback);
 
 export interface ParsedHospitalLocation {
   name: string;
@@ -262,7 +167,7 @@ export const parseHospitalLocation = (
   postLat?: number | null,
   postLng?: number | null,
   postHospName?: string | null,
-  postHospAddress?: string | null
+  postHospAddress?: string | null,
 ): ParsedHospitalLocation => {
   const loc = (rawLocation || "").trim();
 
@@ -331,8 +236,8 @@ export const parseHospitalLocation = (
   const primaryName = postHospName?.trim()
     ? postHospName.trim()
     : matchedHospital
-    ? matchedHospital.name
-    : segments[0] || "Hospital";
+      ? matchedHospital.name
+      : segments[0] || "Hospital";
 
   let shortName = "";
   if (primaryName.includes("(DMCH)") || /dmch/i.test(primaryName)) {
@@ -448,4 +353,3 @@ export const parseHospitalLocation = (
     distanceText,
   };
 };
-

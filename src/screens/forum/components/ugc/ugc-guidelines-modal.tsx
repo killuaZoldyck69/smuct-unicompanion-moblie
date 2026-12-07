@@ -14,6 +14,8 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
 import { colors } from "@/theme/colors";
 import { BENTO_COLORS, fontFamily, titleFontFamily } from "../../constants";
 
@@ -183,6 +185,9 @@ export const UgcGuidelinesModal = memo(function UgcGuidelinesModal({
       onRequestClose={() => !isSubmitting && onClose()}
     >
       {modalBody}
+      {visible && (
+        <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+      )}
     </Modal>
   );
 });

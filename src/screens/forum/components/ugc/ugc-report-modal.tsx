@@ -14,6 +14,8 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
 import type {
   UgcReportReason,
   UgcReportTargetType,
@@ -149,7 +151,9 @@ export const UgcReportModal = memo(function UgcReportModal({
                           ? "Comment"
                           : targetType === "MEME_POST"
                             ? "Meme"
-                            : "Response"}
+                            : targetType === "BLOOD_POST"
+                              ? "Blood Request"
+                              : "Response"}
                 </Text>
                 {targetTitle ? (
                   <Text style={styles.targetPreview} numberOfLines={1}>
@@ -275,6 +279,9 @@ export const UgcReportModal = memo(function UgcReportModal({
           </View>
         </View>
       </ModalKeyboardAvoidingView>
+      {visible && (
+        <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+      )}
     </Modal>
   );
 });

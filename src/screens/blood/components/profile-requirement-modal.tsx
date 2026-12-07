@@ -1,14 +1,17 @@
 import React, { memo } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
   Modal,
-  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO_COLORS, fontFamily } from "../constants";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { BLOOD_THEME, fontFamily } from "../constants";
 
 export interface ProfileRequirementModalProps {
   visible: boolean;
@@ -25,23 +28,20 @@ export const ProfileRequirementModal = memo(function ProfileRequirementModal({
   onCompleteProfile,
   onClose,
 }: ProfileRequirementModalProps) {
-  if (!visible) return null;
+  const syncedVisible = useStatusBarSyncedModalVisible(visible);
+  useModalStatusBar(visible, "light-content", "dark-content");
 
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       animationType="fade"
       transparent={true}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
+      accessibilityViewIsModal={true}
       onRequestClose={onClose}
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
       <View style={styles.overlay}>
-        {/* Backdrop Dismiss */}
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
@@ -50,22 +50,18 @@ export const ProfileRequirementModal = memo(function ProfileRequirementModal({
         />
 
         <View style={styles.card}>
-          {/* Top Badge Icon */}
           <View style={styles.iconBox}>
-            <Feather name="shield" size={26} color={BENTO_COLORS.crimson} />
+            <Feather name="shield" size={26} color={BLOOD_THEME.crimson} />
           </View>
 
-          {/* Heading */}
           <Text style={styles.title}>Profile Requirements Needed</Text>
           <Text style={styles.subtitle}>
-            To protect campus safety and ensure volunteers can coordinate immediately during
-            emergencies, you must complete the following items in your profile before posting a
-            blood request.
+            To protect campus safety and ensure volunteers can coordinate
+            immediately during emergencies, you must complete the following
+            items in your profile before continuing.
           </Text>
 
-          {/* Checklist */}
           <View style={styles.checklistContainer}>
-            {/* Phone Number Requirement */}
             <View
               style={[
                 styles.checklistItem,
@@ -81,7 +77,9 @@ export const ProfileRequirementModal = memo(function ProfileRequirementModal({
                 <Feather
                   name={missingPhone ? "alert-circle" : "check"}
                   size={15}
-                  color={missingPhone ? BENTO_COLORS.crimson : "#059669"}
+                  color={
+                    missingPhone ? BLOOD_THEME.crimson : BLOOD_THEME.emerald
+                  }
                 />
               </View>
               <View style={styles.itemTextContainer}>
@@ -115,7 +113,6 @@ export const ProfileRequirementModal = memo(function ProfileRequirementModal({
               </View>
             </View>
 
-            {/* Blood Group Requirement */}
             <View
               style={[
                 styles.checklistItem,
@@ -131,7 +128,11 @@ export const ProfileRequirementModal = memo(function ProfileRequirementModal({
                 <Feather
                   name={missingBloodGroup ? "alert-circle" : "check"}
                   size={15}
-                  color={missingBloodGroup ? BENTO_COLORS.crimson : "#059669"}
+                  color={
+                    missingBloodGroup
+                      ? BLOOD_THEME.crimson
+                      : BLOOD_THEME.emerald
+                  }
                 />
               </View>
               <View style={styles.itemTextContainer}>
@@ -166,7 +167,6 @@ export const ProfileRequirementModal = memo(function ProfileRequirementModal({
             </View>
           </View>
 
-          {/* Action Buttons */}
           <View style={styles.actionsContainer}>
             <TouchableOpacity
               style={styles.primaryBtn}
@@ -179,15 +179,15 @@ export const ProfileRequirementModal = memo(function ProfileRequirementModal({
               <Feather
                 name="user"
                 size={16}
-                color="#ffffff"
-                style={{ marginRight: 7 }}
+                color={BLOOD_THEME.white}
+                style={styles.primaryBtnLeftIcon}
               />
               <Text style={styles.primaryBtnText}>Complete Profile</Text>
               <Feather
                 name="arrow-right"
                 size={15}
-                color="#ffffff"
-                style={{ marginLeft: 6 }}
+                color={BLOOD_THEME.white}
+                style={styles.primaryBtnRightIcon}
               />
             </TouchableOpacity>
 
@@ -211,7 +211,7 @@ export const ProfileRequirementModal = memo(function ProfileRequirementModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    backgroundColor: BLOOD_THEME.scrim,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 22,
@@ -219,28 +219,28 @@ const styles = StyleSheet.create({
   card: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: BENTO_COLORS.white,
+    backgroundColor: BLOOD_THEME.white,
     borderRadius: 24,
     padding: 24,
     alignItems: "center",
-    ...BENTO_COLORS.shadow,
+    ...BLOOD_THEME.shadow,
   },
   iconBox: {
     width: 54,
     height: 54,
     borderRadius: 27,
-    backgroundColor: BENTO_COLORS.roseBg,
+    backgroundColor: BLOOD_THEME.roseBg,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: "rgba(190, 18, 60, 0.12)",
+    borderColor: BLOOD_THEME.roseAlpha14,
   },
   title: {
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: BENTO_COLORS.deepNavy,
+    color: BLOOD_THEME.deepNavy,
     marginBottom: 8,
     textAlign: "center",
     letterSpacing: -0.3,
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "500",
-    color: BENTO_COLORS.subtleText,
+    color: BLOOD_THEME.subtleText,
     textAlign: "center",
     lineHeight: 19,
     marginBottom: 18,
@@ -269,12 +269,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   itemMissing: {
-    backgroundColor: "#fff5f5",
-    borderColor: "rgba(225, 29, 72, 0.18)",
+    backgroundColor: BLOOD_THEME.errorTint,
+    borderColor: BLOOD_THEME.roseAlpha14,
   },
   itemComplete: {
-    backgroundColor: "#f0fdf4",
-    borderColor: "rgba(34, 197, 94, 0.18)",
+    backgroundColor: BLOOD_THEME.emeraldTint,
+    borderColor: BLOOD_THEME.emeraldAlpha15,
   },
   itemIconCircle: {
     width: 28,
@@ -285,10 +285,10 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   iconMissing: {
-    backgroundColor: BENTO_COLORS.roseBg,
+    backgroundColor: BLOOD_THEME.roseBg,
   },
   iconComplete: {
-    backgroundColor: "#dcfce7",
+    backgroundColor: BLOOD_THEME.emeraldSoft,
   },
   itemTextContainer: {
     flex: 1,
@@ -303,7 +303,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: BENTO_COLORS.deepNavy,
+    color: BLOOD_THEME.deepNavy,
   },
   statusBadge: {
     paddingHorizontal: 7,
@@ -311,10 +311,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   statusBadgeMissing: {
-    backgroundColor: "rgba(190, 18, 60, 0.1)",
+    backgroundColor: BLOOD_THEME.roseAlpha08,
   },
   statusBadgeComplete: {
-    backgroundColor: "rgba(5, 150, 105, 0.1)",
+    backgroundColor: BLOOD_THEME.emeraldAlpha15,
   },
   statusBadgeText: {
     fontFamily,
@@ -323,16 +323,16 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   statusBadgeTextMissing: {
-    color: BENTO_COLORS.crimson,
+    color: BLOOD_THEME.crimson,
   },
   statusBadgeTextComplete: {
-    color: "#059669",
+    color: BLOOD_THEME.emerald,
   },
   itemDescription: {
     fontFamily,
     fontSize: 11.5,
     fontWeight: "500",
-    color: BENTO_COLORS.subtleText,
+    color: BLOOD_THEME.subtleText,
     lineHeight: 16,
   },
   actionsContainer: {
@@ -344,29 +344,35 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 46,
     borderRadius: 14,
-    backgroundColor: BENTO_COLORS.crimson,
+    backgroundColor: BLOOD_THEME.crimson,
     alignItems: "center",
     justifyContent: "center",
-    ...BENTO_COLORS.shadow,
+    ...BLOOD_THEME.shadow,
+  },
+  primaryBtnLeftIcon: {
+    marginRight: 7,
+  },
+  primaryBtnRightIcon: {
+    marginLeft: 6,
   },
   primaryBtnText: {
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
   secondaryBtn: {
     width: "100%",
-    height: 42,
+    height: 44,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
   },
   secondaryBtnText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "600",
-    color: BENTO_COLORS.subtleText,
+    color: BLOOD_THEME.subtleText,
   },
 });

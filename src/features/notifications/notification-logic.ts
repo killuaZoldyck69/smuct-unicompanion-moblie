@@ -80,6 +80,21 @@ export function getHubQueryKeysToInvalidateForRoute(
     keys.push(["complaints"]);
   }
 
+  if (route.includes("/blood") || route.includes("/admin_blood")) {
+    keys.push(["bloodPosts"]);
+    const [pathPart] = route.split(/[?#]/);
+    const bloodMatch = pathPart.match(/\/blood\/([^/]+)/);
+    const bloodId = bloodMatch?.[1]?.trim();
+    if (
+      bloodId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        bloodId,
+      )
+    ) {
+      keys.push(["bloodPosts", "detail", bloodId]);
+    }
+  }
+
   if (route.includes("/events")) {
     keys.push(["campusEvents"]);
     const queryIndex = route.indexOf("?");

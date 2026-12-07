@@ -1,17 +1,19 @@
 import React from "react";
-import { View, StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { BENTO_COLORS } from "../constants";
+import { StatusBar } from "expo-status-bar";
+import { BLOOD_THEME } from "../constants";
 
 export const BloodRequestDetailsSkeleton = React.memo(
   function BloodRequestDetailsSkeleton() {
     return (
       <SafeAreaView
         style={styles.container}
-        edges={["top", "bottom"]}
+        edges={["top", "left", "right"]}
         accessibilityLabel="Loading blood request details"
         accessibilityState={{ busy: true }}
       >
+        <StatusBar style="dark" />
         <View style={styles.header}>
           <View style={styles.headerButton} />
           <View style={styles.headerTitle} />
@@ -85,7 +87,7 @@ export const BloodRequestDetailsSkeleton = React.memo(
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: BENTO_COLORS.background,
+    backgroundColor: BLOOD_THEME.background,
   },
   header: {
     flexDirection: "row",
@@ -94,30 +96,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 12,
+    maxWidth: BLOOD_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   headerButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: BLOOD_THEME.borderInput,
   },
   headerTitle: {
     width: 130,
     height: 16,
     borderRadius: 6,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: BLOOD_THEME.borderInput,
   },
   content: {
     flex: 1,
     paddingHorizontal: 20,
     paddingTop: 8,
     gap: 14,
+    maxWidth: BLOOD_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   card: {
-    backgroundColor: BENTO_COLORS.white,
-    borderRadius: BENTO_COLORS.cardRadius,
+    backgroundColor: BLOOD_THEME.white,
+    borderRadius: BLOOD_THEME.cardRadius,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: BLOOD_THEME.subtleBorder,
     padding: 18,
     gap: 12,
   },
@@ -129,29 +137,29 @@ const styles = StyleSheet.create({
     width: 66,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#FFE4E6",
+    backgroundColor: BLOOD_THEME.roseSoftSurface,
   },
   urgencyBadge: {
     width: 78,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
   },
   title: {
     width: "72%",
     height: 22,
     borderRadius: 6,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: BLOOD_THEME.borderInput,
   },
   subtitle: {
     width: "48%",
     height: 13,
     borderRadius: 5,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
   },
   divider: {
     height: 1,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
     marginVertical: 2,
   },
   detailRow: {
@@ -163,25 +171,25 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 6,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
   },
   detailText: {
     width: "68%",
     height: 12,
     borderRadius: 5,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
   },
   detailTextShort: {
     width: "44%",
     height: 10,
     borderRadius: 5,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
   },
   mapCard: {
-    backgroundColor: BENTO_COLORS.white,
-    borderRadius: BENTO_COLORS.cardRadius,
+    backgroundColor: BLOOD_THEME.white,
+    borderRadius: BLOOD_THEME.cardRadius,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: BLOOD_THEME.subtleBorder,
     padding: 18,
     gap: 10,
   },
@@ -189,13 +197,13 @@ const styles = StyleSheet.create({
     width: "45%",
     height: 12,
     borderRadius: 5,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: BLOOD_THEME.borderInput,
     marginBottom: 2,
   },
   mapPlaceholder: {
     height: 105,
     borderRadius: 14,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -203,13 +211,13 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: BLOOD_THEME.borderInput,
   },
   requesterCard: {
-    backgroundColor: BENTO_COLORS.white,
-    borderRadius: BENTO_COLORS.cardRadius,
+    backgroundColor: BLOOD_THEME.white,
+    borderRadius: BLOOD_THEME.cardRadius,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: BLOOD_THEME.subtleBorder,
     padding: 18,
     gap: 14,
   },
@@ -222,7 +230,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: BLOOD_THEME.borderInput,
   },
   requesterInfo: {
     flex: 1,
@@ -232,19 +240,19 @@ const styles = StyleSheet.create({
     width: "58%",
     height: 13,
     borderRadius: 5,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: BLOOD_THEME.borderInput,
   },
   contactButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
   },
   responsesCard: {
-    backgroundColor: BENTO_COLORS.white,
-    borderRadius: BENTO_COLORS.cardRadius,
+    backgroundColor: BLOOD_THEME.white,
+    borderRadius: BLOOD_THEME.cardRadius,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: BLOOD_THEME.subtleBorder,
     padding: 18,
     gap: 14,
   },
@@ -257,16 +265,19 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: BLOOD_THEME.borderInput,
   },
   footer: {
     paddingHorizontal: 20,
     paddingVertical: 14,
-    backgroundColor: BENTO_COLORS.background,
+    backgroundColor: BLOOD_THEME.background,
+    maxWidth: BLOOD_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   footerButton: {
     height: 50,
     borderRadius: 25,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: BLOOD_THEME.borderInput,
   },
 });

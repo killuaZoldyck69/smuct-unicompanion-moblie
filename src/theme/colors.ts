@@ -78,6 +78,8 @@ export const colors = {
   whiteAlpha15: "rgba(255, 255, 255, 0.15)",
   whiteAlpha18: "rgba(255, 255, 255, 0.18)",
   whiteAlpha20: "rgba(255, 255, 255, 0.2)",
+  whiteAlpha92: "rgba(255, 255, 255, 0.92)",
+  homeBgAlpha85: "rgba(247, 249, 251, 0.85)",
 
   // Semantic Bento Hue Tokens (Home, Admin Home & Profile)
   semantic: {
@@ -203,6 +205,7 @@ export const colors = {
       fuchsia: "#c026d3",
       deep: "#be123c",
       darkText: "#9f1239",
+      alpha08: "rgba(225, 29, 72, 0.08)",
       alpha14: "rgba(225, 29, 72, 0.14)",
     },
     red: {

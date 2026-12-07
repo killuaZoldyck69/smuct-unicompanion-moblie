@@ -1,15 +1,14 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
-import { BENTO_COLORS, BloodFeedCounts, fontFamily } from "../constants";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { BLOOD_THEME, type BloodFeedCounts, fontFamily } from "../constants";
 
 export interface BloodHeroCardProps {
   counts: BloodFeedCounts;
   selectedFilter?: string;
   urgentHospital?: string;
   urgentBloodGroup?: string;
-  onPressPledge?: () => void;
   onPressStat?: (type: "ALL" | "ACTIVE" | "FULFILLED" | "URGENT") => void;
 }
 
@@ -18,7 +17,6 @@ export const BloodHeroCard = React.memo(function BloodHeroCard({
   selectedFilter = "ACTIVE",
   urgentHospital,
   urgentBloodGroup,
-  onPressPledge,
   onPressStat,
 }: BloodHeroCardProps) {
   const hasUrgent = counts.urgent > 0;
@@ -44,21 +42,12 @@ export const BloodHeroCard = React.memo(function BloodHeroCard({
   }
 
   const handleEmergencyPress = () => {
-    if (onPressStat) {
-      onPressStat("URGENT");
-    } else if (onPressPledge) {
-      onPressPledge();
-    }
+    onPressStat?.("URGENT");
   };
 
   return (
-    <View
-      style={styles.container}
-      accessible={true}
-      accessibilityRole="summary"
-      accessibilityLabel={`Emergency broadcast: ${criticalTitle}, ${counts.active} requests, ${counts.fulfilled} completed.`}
-    >
-      {/* 1. LEFT FEATURED HERO CARD: EMERGENCY BROADCAST (WIDER) */}
+    <View style={styles.container}>
+      {/* 1. LEFT FEATURED HERO CARD: EMERGENCY BROADCAST */}
       <TouchableOpacity
         style={[
           styles.emergencyCard,
@@ -68,20 +57,33 @@ export const BloodHeroCard = React.memo(function BloodHeroCard({
         activeOpacity={0.88}
         accessible={true}
         accessibilityRole="button"
+        accessibilityState={{ selected: isUrgentSelected }}
         accessibilityLabel={`${criticalTitle}, ${criticalDesc}. Tap to filter urgent requests.`}
       >
         {/* Top Accent Gradient Bar */}
         <View style={styles.emergencyTopBar} pointerEvents="none">
           <Svg height="4" width="100%">
             <Defs>
-              <LinearGradient id="heroEmergencyTopGrad" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0%" stopColor="#e11d48" />
-                <Stop offset="40%" stopColor="#f43f5e" />
-                <Stop offset="75%" stopColor="#f97316" />
-                <Stop offset="100%" stopColor="#f59e0b" />
+              <LinearGradient
+                id="heroEmergencyTopGrad"
+                x1="0"
+                y1="0"
+                x2="1"
+                y2="0"
+              >
+                <Stop offset="0%" stopColor={BLOOD_THEME.crimsonSolid} />
+                <Stop offset="40%" stopColor={BLOOD_THEME.crimsonHighlight} />
+                <Stop offset="75%" stopColor={BLOOD_THEME.orangeSolid} />
+                <Stop offset="100%" stopColor={BLOOD_THEME.amberSolid} />
               </LinearGradient>
             </Defs>
-            <Rect x="0" y="0" width="100%" height="4" fill="url(#heroEmergencyTopGrad)" />
+            <Rect
+              x="0"
+              y="0"
+              width="100%"
+              height="4"
+              fill="url(#heroEmergencyTopGrad)"
+            />
           </Svg>
         </View>
 
@@ -105,7 +107,7 @@ export const BloodHeroCard = React.memo(function BloodHeroCard({
 
       {/* 2. RIGHT STACKED BENTO CELLS: ACTIVE & FULFILLED */}
       <View style={styles.rightStack}>
-        {/* Active Cell (Red Theme) */}
+        {/* Active Cell */}
         <TouchableOpacity
           style={[
             styles.rightCard,
@@ -116,12 +118,17 @@ export const BloodHeroCard = React.memo(function BloodHeroCard({
           activeOpacity={0.78}
           accessible={true}
           accessibilityRole="button"
+          accessibilityState={{ selected: isActiveSelected }}
           accessibilityLabel={`Active requests: ${counts.active} requests`}
         >
           <View style={styles.rightCardHeader}>
             <Text style={styles.rightCardTitle}>Active</Text>
             <View style={styles.dropletIconCircle}>
-              <Feather name="droplet" size={13} color="#e11d48" />
+              <Feather
+                name="droplet"
+                size={13}
+                color={BLOOD_THEME.crimsonSolid}
+              />
             </View>
           </View>
 
@@ -142,12 +149,17 @@ export const BloodHeroCard = React.memo(function BloodHeroCard({
           activeOpacity={0.78}
           accessible={true}
           accessibilityRole="button"
+          accessibilityState={{ selected: isFulfilledSelected }}
           accessibilityLabel={`Fulfilled requests: ${counts.fulfilled} completed`}
         >
           <View style={styles.rightCardHeader}>
             <Text style={styles.rightCardTitle}>Fulfilled</Text>
             <View style={styles.checkIconCircle}>
-              <Feather name="check-circle" size={13} color="#2563eb" />
+              <Feather
+                name="check-circle"
+                size={13}
+                color={BLOOD_THEME.blueAccent}
+              />
             </View>
           </View>
 
@@ -168,28 +180,23 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     alignItems: "stretch",
   },
-  /* LEFT CARD: EMERGENCY BROADCAST (WIDER) */
   emergencyCard: {
     flex: 1.6,
-    backgroundColor: "#fff5f6",
+    backgroundColor: BLOOD_THEME.roseBg,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 14,
     borderWidth: 2,
-    borderColor: "#fb7185",
+    borderColor: BLOOD_THEME.roseStrongBorder,
     justifyContent: "center",
     gap: 8,
     position: "relative",
     overflow: "hidden",
-    shadowColor: "#e11d48",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 3,
+    ...BLOOD_THEME.urgentShadow,
   },
   emergencyCardSelected: {
-    borderColor: BENTO_COLORS.crimson,
-    backgroundColor: "#ffe4e6",
+    borderColor: BLOOD_THEME.crimson,
+    backgroundColor: BLOOD_THEME.roseSoftSurface,
   },
   emergencyTopBar: {
     position: "absolute",
@@ -208,14 +215,14 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#dc2626",
+    backgroundColor: BLOOD_THEME.crimsonHighlight,
     marginRight: 6,
   },
   emergencyTag: {
     fontFamily,
     fontSize: 10,
     fontWeight: "800",
-    color: "#b91c1c",
+    color: BLOOD_THEME.crimsonDeep,
     letterSpacing: 0.5,
     flexShrink: 1,
   },
@@ -227,7 +234,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 19,
     fontWeight: "800",
-    color: "#0f172a",
+    color: BLOOD_THEME.ink,
     letterSpacing: -0.3,
     marginBottom: 4,
   },
@@ -235,11 +242,9 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "500",
-    color: "#475569",
+    color: BLOOD_THEME.textSecondary,
     lineHeight: 17,
   },
-
-  /* RIGHT STACK */
   rightStack: {
     flex: 1,
     gap: 8,
@@ -251,27 +256,27 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     justifyContent: "space-between",
     borderWidth: 1.5,
-    shadowColor: "#0f172a",
+    shadowColor: BLOOD_THEME.ink,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
     shadowRadius: 6,
     elevation: 1,
   },
   activeCard: {
-    backgroundColor: "#fff5f6",
-    borderColor: "#fecdd3",
+    backgroundColor: BLOOD_THEME.roseBg,
+    borderColor: BLOOD_THEME.roseBorder,
   },
   activeCardSelected: {
-    borderColor: BENTO_COLORS.crimson,
-    backgroundColor: "#ffe4e6",
+    borderColor: BLOOD_THEME.crimson,
+    backgroundColor: BLOOD_THEME.roseSoftSurface,
   },
   fulfilledCard: {
-    backgroundColor: "#eff6ff",
-    borderColor: "#dbeafe",
+    backgroundColor: BLOOD_THEME.blueTint,
+    borderColor: BLOOD_THEME.blueSoft,
   },
   fulfilledCardSelected: {
-    borderColor: "#2563eb",
-    backgroundColor: "#e0e7ff",
+    borderColor: BLOOD_THEME.blueAccent,
+    backgroundColor: BLOOD_THEME.blueSoft,
   },
   rightCardHeader: {
     flexDirection: "row",
@@ -283,27 +288,27 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#334155",
+    color: BLOOD_THEME.textBody,
   },
   dropletIconCircle: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#fee2e2",
+    backgroundColor: BLOOD_THEME.roseSoftBorder,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(225, 29, 72, 0.2)",
+    borderColor: BLOOD_THEME.roseAlpha20,
   },
   checkIconCircle: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#dbeafe",
+    backgroundColor: BLOOD_THEME.blueSoft,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(37, 99, 235, 0.2)",
+    borderColor: BLOOD_THEME.blueAlpha20,
   },
   statRow: {
     flexDirection: "row",
@@ -314,13 +319,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 22,
     fontWeight: "800",
-    color: "#0f172a",
+    color: BLOOD_THEME.ink,
     letterSpacing: -0.3,
   },
   statSubText: {
     fontFamily,
     fontSize: 11,
     fontWeight: "600",
-    color: "#64748b",
+    color: BLOOD_THEME.subtleText,
   },
 });

@@ -63,7 +63,8 @@ export const ModerationReportCard = memo(function ModerationReportCard({
   const resolvedPostId =
     report.targetType === "LOST_FOUND_POST" ||
     report.targetType === "MARKETPLACE_POST" ||
-    report.targetType === "MEME_POST"
+    report.targetType === "MEME_POST" ||
+    report.targetType === "BLOOD_POST"
       ? report.targetId || live?.id || null
       : report.postId || live?.postId || snapshot?.postId || null;
   const canOpenThread =
@@ -102,7 +103,9 @@ export const ModerationReportCard = memo(function ModerationReportCard({
                       ? "MP COMMENT"
                       : report.targetType === "MEME_POST"
                         ? "MEME"
-                        : "RESPONSE"}
+                        : report.targetType === "BLOOD_POST"
+                          ? "BLOOD AID"
+                          : "RESPONSE"}
             </Text>
           </View>
           {multiReportCount > 1 && (
@@ -228,11 +231,13 @@ export const ModerationReportCard = memo(function ModerationReportCard({
               accessibilityLabel={
                 report.targetType === "MEME_POST"
                   ? "Open reported meme preview"
-                  : report.targetType === "LOST_FOUND_POST" ||
-                      report.targetType === "MARKETPLACE_POST" ||
-                      report.targetType === "MARKETPLACE_COMMENT"
-                    ? "Open reported listing"
-                    : "Open reported thread"
+                  : report.targetType === "BLOOD_POST"
+                    ? "Open reported blood request"
+                    : report.targetType === "LOST_FOUND_POST" ||
+                        report.targetType === "MARKETPLACE_POST" ||
+                        report.targetType === "MARKETPLACE_COMMENT"
+                      ? "Open reported listing"
+                      : "Open reported thread"
               }
             >
               <Feather
@@ -243,11 +248,13 @@ export const ModerationReportCard = memo(function ModerationReportCard({
               <Text style={styles.viewThreadText} maxFontSizeMultiplier={1.25}>
                 {report.targetType === "MEME_POST"
                   ? "Open Meme"
-                  : report.targetType === "LOST_FOUND_POST" ||
-                      report.targetType === "MARKETPLACE_POST" ||
-                      report.targetType === "MARKETPLACE_COMMENT"
-                    ? "Open Listing"
-                    : "Open Thread"}
+                  : report.targetType === "BLOOD_POST"
+                    ? "Open Blood Request"
+                    : report.targetType === "LOST_FOUND_POST" ||
+                        report.targetType === "MARKETPLACE_POST" ||
+                        report.targetType === "MARKETPLACE_COMMENT"
+                      ? "Open Listing"
+                      : "Open Thread"}
               </Text>
             </Pressable>
           )}

@@ -8,6 +8,10 @@ import {
   removeMemeFromFeedCaches,
 } from "@/features/campus-hub/useMemes";
 import {
+  bloodKeys,
+  removeBloodPostFromFeedCaches,
+} from "@/features/blood/useBlood";
+import {
   acceptUgcTerms,
   createForumReport,
   getAdminForumReports,
@@ -90,6 +94,12 @@ export const useCreateForumReport = () => {
       if (variables.targetType === "MEME_POST") {
         removeMemeFromFeedCaches(queryClient, variables.targetId);
         queryClient.invalidateQueries({ queryKey: memeKeys.all });
+      } else if (variables.targetType === "BLOOD_POST") {
+        removeBloodPostFromFeedCaches(queryClient, variables.targetId);
+        queryClient.removeQueries({
+          queryKey: bloodKeys.detail(variables.targetId),
+        });
+        queryClient.invalidateQueries({ queryKey: bloodKeys.all });
       } else {
         queryClient.invalidateQueries({ queryKey: forumQueryKeys.all });
         if (variables.targetType === "FORUM_POST") {
@@ -136,6 +146,7 @@ export const useReviewAdminForumReport = () => {
       queryClient.invalidateQueries({ queryKey: lostFoundKeys.all });
       queryClient.invalidateQueries({ queryKey: marketplaceKeys.all });
       queryClient.invalidateQueries({ queryKey: memeKeys.all });
+      queryClient.invalidateQueries({ queryKey: bloodKeys.all });
     },
   });
 };

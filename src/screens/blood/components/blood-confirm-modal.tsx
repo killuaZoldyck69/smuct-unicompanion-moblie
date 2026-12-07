@@ -1,14 +1,17 @@
 import React, { memo } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
   Modal,
-  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO_COLORS, fontFamily } from "../constants";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { BLOOD_THEME, fontFamily } from "../constants";
 
 interface BloodConfirmModalProps {
   visible: boolean;
@@ -25,27 +28,25 @@ export const BloodConfirmModal = memo(function BloodConfirmModal({
   title,
   message,
   confirmText,
-  confirmColor = BENTO_COLORS.crimson,
+  confirmColor = BLOOD_THEME.crimson,
   onConfirm,
   onCancel,
 }: BloodConfirmModalProps) {
-  if (!visible) return null;
+  const syncedVisible = useStatusBarSyncedModalVisible(visible);
+  useModalStatusBar(visible, "light-content", "dark-content");
 
-  const isDanger = confirmColor === BENTO_COLORS.crimson;
+  const isDanger = confirmColor === BLOOD_THEME.crimson;
 
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       animationType="fade"
       transparent={true}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
+      accessibilityViewIsModal={true}
       onRequestClose={onCancel}
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
       <View style={styles.overlay}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
@@ -57,13 +58,13 @@ export const BloodConfirmModal = memo(function BloodConfirmModal({
           <View
             style={[
               styles.iconBox,
-              { backgroundColor: isDanger ? "#fff1f2" : "#ecfdf5" },
+              isDanger ? styles.iconBoxDanger : styles.iconBoxSuccess,
             ]}
           >
             <Feather
               name={isDanger ? "trash-2" : "check-circle"}
               size={24}
-              color={isDanger ? BENTO_COLORS.crimson : "#059669"}
+              color={isDanger ? BLOOD_THEME.crimson : BLOOD_THEME.emerald}
             />
           </View>
 
@@ -102,7 +103,7 @@ export const BloodConfirmModal = memo(function BloodConfirmModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.6)",
+    backgroundColor: BLOOD_THEME.scrim,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 24,
@@ -110,11 +111,11 @@ const styles = StyleSheet.create({
   card: {
     width: "100%",
     maxWidth: 340,
-    backgroundColor: BENTO_COLORS.white,
+    backgroundColor: BLOOD_THEME.white,
     borderRadius: 22,
     padding: 22,
     alignItems: "center",
-    ...BENTO_COLORS.shadow,
+    ...BLOOD_THEME.shadow,
   },
   iconBox: {
     width: 50,
@@ -124,11 +125,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 14,
   },
+  iconBoxDanger: {
+    backgroundColor: BLOOD_THEME.roseBg,
+  },
+  iconBoxSuccess: {
+    backgroundColor: BLOOD_THEME.emeraldTint,
+  },
   title: {
     fontFamily,
     fontSize: 17,
     fontWeight: "800",
-    color: BENTO_COLORS.deepNavy,
+    color: BLOOD_THEME.deepNavy,
     marginBottom: 6,
     textAlign: "center",
   },
@@ -136,7 +143,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "500",
-    color: BENTO_COLORS.subtleText,
+    color: BLOOD_THEME.subtleText,
     textAlign: "center",
     lineHeight: 18,
     marginBottom: 18,
@@ -149,9 +156,9 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
-    height: 42,
+    minHeight: 44,
     borderRadius: 12,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -159,20 +166,20 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: BENTO_COLORS.deepNavy,
+    color: BLOOD_THEME.deepNavy,
   },
   submitBtn: {
     flex: 1,
-    height: 42,
+    minHeight: 44,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    ...BENTO_COLORS.shadow,
+    ...BLOOD_THEME.shadow,
   },
   submitBtnText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
 });

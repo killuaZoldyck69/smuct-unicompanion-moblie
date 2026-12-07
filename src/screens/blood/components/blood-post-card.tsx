@@ -1,18 +1,22 @@
-import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Image } from "react-native";
+import React, { useState } from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image as ExpoImage } from "expo-image";
 import { Feather } from "@expo/vector-icons";
-import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useRouter } from "expo-router";
 import { formatCardDateTime } from "@/utils/date-formatter";
-import { BENTO_COLORS, fontFamily } from "../constants";
+import { isSafeBloodImageUrl } from "@/features/blood/blood-logic";
+import type { BloodPostItem } from "@/features/blood/types";
+import { BLOOD_THEME, fontFamily } from "../constants";
 import { formatBloodGroupSymbol, getAuthorRoleAndDept } from "../utils";
 
 interface BloodPostCardProps {
-  item: any;
+  item: BloodPostItem;
   isAdmin?: boolean;
   isAuthor?: boolean;
-  onResolve?: (item: any) => void;
-  onDelete?: (item: any) => void;
+  onResolve?: (item: BloodPostItem) => void;
+  onDelete?: (item: BloodPostItem) => void;
+  onReport?: (item: BloodPostItem) => void;
 }
 
 const getAuthorInitials = (name?: string): string => {
@@ -28,21 +32,38 @@ export const BloodPostCard = React.memo(function BloodPostCard({
   isAuthor = false,
   onResolve,
   onDelete,
+  onReport,
 }: BloodPostCardProps) {
   const router = useRouter();
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const canManage = isAdmin || isAuthor;
   const bloodSymbol = formatBloodGroupSymbol(item.bloodGroup);
   const isUrgent = item.urgency === "High" && !item.isFulfilled;
-  const isFulfilled = !!item.isFulfilled;
+  const isMedium = item.urgency === "Medium" && !item.isFulfilled;
+  const isFulfilled = Boolean(item.isFulfilled);
+  const isHidden = Boolean(item.isHiddenByModeration);
   const volunteerCount = item._count?.responses ?? item.responses?.length ?? 0;
   const bagsNeeded = item.bagsNeeded || 1;
   const authorSubtitle = getAuthorRoleAndDept(item.author);
+
+  const cardAccessibilityLabel = `Blood request for ${bloodSymbol}, ${bagsNeeded} ${
+    bagsNeeded === 1 ? "bag" : "bags"
+  } needed, Patient: ${item.patientName}, ${
+    item.patientCondition ? `Condition: ${item.patientCondition}, ` : ""
+  }Location: ${item.location}. Tap to view details.`;
+
+  const safeAvatarUrl =
+    item.author?.image &&
+    isSafeBloodImageUrl(item.author.image) &&
+    failedImageUrl !== item.author.image
+      ? item.author.image
+      : null;
 
   const handleCardPress = () => {
     const targetUrl = isAdmin
       ? `/blood/${item.id}?from=admin`
       : `/blood/${item.id}`;
-    router.push(targetUrl as any);
+    router.push(targetUrl as never);
   };
 
   return (
@@ -57,7 +78,7 @@ export const BloodPostCard = React.memo(function BloodPostCard({
       <Feather
         name="heart"
         size={110}
-        color={isFulfilled ? "#059669" : "#e11d48"}
+        color={isFulfilled ? BLOOD_THEME.emerald : BLOOD_THEME.crimsonSolid}
         style={styles.watermarkHeart}
         pointerEvents="none"
       />
@@ -67,66 +88,112 @@ export const BloodPostCard = React.memo(function BloodPostCard({
         <View style={styles.urgentTopBar} pointerEvents="none">
           <Svg height="4" width="100%">
             <Defs>
-              <LinearGradient id={`urgentTopGrad_${item.id}`} x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0%" stopColor="#e11d48" />
-                <Stop offset="40%" stopColor="#f43f5e" />
-                <Stop offset="75%" stopColor="#f97316" />
-                <Stop offset="100%" stopColor="#f59e0b" />
+              <LinearGradient
+                id={`urgentTopGrad_${item.id}`}
+                x1="0"
+                y1="0"
+                x2="1"
+                y2="0"
+              >
+                <Stop offset="0%" stopColor={BLOOD_THEME.crimsonSolid} />
+                <Stop offset="40%" stopColor={BLOOD_THEME.crimsonHighlight} />
+                <Stop offset="75%" stopColor={BLOOD_THEME.orangeSolid} />
+                <Stop offset="100%" stopColor={BLOOD_THEME.amberSolid} />
               </LinearGradient>
             </Defs>
-            <Rect x="0" y="0" width="100%" height="4" fill={`url(#urgentTopGrad_${item.id})`} />
+            <Rect
+              x="0"
+              y="0"
+              width="100%"
+              height="4"
+              fill={`url(#urgentTopGrad_${item.id})`}
+            />
           </Svg>
         </View>
       )}
+
+      {/* 1. TOP METADATA ROW */}
+      <View style={styles.topRow}>
+        <TouchableOpacity
+          onPress={handleCardPress}
+          activeOpacity={0.88}
+          style={styles.topLeftGroup}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={cardAccessibilityLabel}
+        >
+          {isUrgent ? (
+            <View style={styles.urgentBadge}>
+              <View style={styles.urgentDot} />
+              <Text style={styles.urgentBadgeText}>URGENT</Text>
+            </View>
+          ) : isMedium ? (
+            <View style={styles.mediumBadge}>
+              <Text style={styles.mediumBadgeText}>MEDIUM</Text>
+            </View>
+          ) : isFulfilled ? (
+            <View style={styles.fulfilledBadge}>
+              <Feather
+                name="check"
+                size={11}
+                color={BLOOD_THEME.white}
+                style={styles.badgeIcon}
+              />
+              <Text style={styles.fulfilledBadgeText}>FULFILLED</Text>
+            </View>
+          ) : null}
+
+          <View
+            style={[
+              styles.bagsBadge,
+              isFulfilled && styles.bagsBadgeFulfilled,
+            ]}
+          >
+            <Text
+              style={[
+                styles.bagsBadgeText,
+                isFulfilled && styles.bagsBadgeTextFulfilled,
+              ]}
+            >
+              {bagsNeeded} {bagsNeeded === 1 ? "Bag Needed" : "Bags Needed"}
+            </Text>
+          </View>
+
+          {isHidden ? (
+            <View style={styles.hiddenModerationBadge}>
+              <Text style={styles.hiddenModerationText}>
+                Hidden by Moderation
+              </Text>
+            </View>
+          ) : null}
+        </TouchableOpacity>
+
+        {!isAdmin && !isAuthor && !isHidden && onReport ? (
+          <TouchableOpacity
+            onPress={() => onReport(item)}
+            style={styles.reportButton}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            activeOpacity={0.75}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={`Report blood request for ${item.patientName}`}
+          >
+            <Feather
+              name="flag"
+              size={13}
+              color={BLOOD_THEME.subtleText}
+            />
+          </TouchableOpacity>
+        ) : null}
+      </View>
 
       <TouchableOpacity
         onPress={handleCardPress}
         activeOpacity={0.88}
         accessible={true}
         accessibilityRole="button"
-        accessibilityLabel={`Blood request for ${bloodSymbol}, ${bagsNeeded} ${
-          bagsNeeded === 1 ? "bag" : "bags"
-        } needed, Patient: ${item.patientName}, ${
-          item.patientCondition ? `Condition: ${item.patientCondition}, ` : ""
-        }Location: ${item.location}. Tap to view details.`}
+        accessibilityLabel={cardAccessibilityLabel}
       >
-        {/* 1. TOP METADATA ROW */}
-        <View style={styles.topRow}>
-          <View style={styles.topLeftGroup}>
-            {isUrgent ? (
-              <View style={styles.urgentBadge}>
-                <View style={styles.urgentDot} />
-                <Text style={styles.urgentBadgeText}>URGENT</Text>
-              </View>
-            ) : isFulfilled ? (
-              <View style={styles.fulfilledBadge}>
-                <Feather
-                  name="check"
-                  size={11}
-                  color="#ffffff"
-                  style={{ marginRight: 3 }}
-                />
-                <Text style={styles.fulfilledBadgeText}>FULFILLED</Text>
-              </View>
-            ) : null}
-
-            <View
-              style={[
-                styles.bagsBadge,
-                isFulfilled && styles.bagsBadgeFulfilled,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.bagsBadgeText,
-                  isFulfilled && styles.bagsBadgeTextFulfilled,
-                ]}
-              >
-                {bagsNeeded} {bagsNeeded === 1 ? "Bag Needed" : "Bags Needed"}
-              </Text>
-            </View>
-          </View>
-        </View>
 
         {/* 2. PATIENT & BLOOD GROUP SECTION */}
         <View style={styles.patientRow}>
@@ -137,7 +204,7 @@ export const BloodPostCard = React.memo(function BloodPostCard({
               isFulfilled && styles.bloodSquircleFulfilled,
             ]}
           >
-            <Feather name="droplet" size={15} color="#ffffff" />
+            <Feather name="droplet" size={15} color={BLOOD_THEME.white} />
             <Text style={styles.bloodSquircleText}>{bloodSymbol}</Text>
           </View>
 
@@ -177,7 +244,9 @@ export const BloodPostCard = React.memo(function BloodPostCard({
               <Feather
                 name="map-pin"
                 size={13}
-                color={isFulfilled ? "#059669" : "#e11d48"}
+                color={
+                  isFulfilled ? BLOOD_THEME.emerald : BLOOD_THEME.crimsonSolid
+                }
                 style={styles.locationIcon}
               />
               <Text style={styles.locationText} numberOfLines={1}>
@@ -195,12 +264,16 @@ export const BloodPostCard = React.memo(function BloodPostCard({
         {/* 4. REQUESTER & VOLUNTEER PARTICIPATION */}
         <View style={styles.requesterRow}>
           <View style={styles.authorSection}>
-            {item.author?.image ? (
-              <Image
-                source={{ uri: item.author.image }}
+            {safeAvatarUrl ? (
+              <ExpoImage
+                source={{ uri: safeAvatarUrl }}
                 style={styles.authorAvatar}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={150}
+                onError={() => setFailedImageUrl(safeAvatarUrl)}
                 accessible={true}
-                accessibilityLabel={`${item.author.name || "Requester"}'s avatar`}
+                accessibilityLabel={`${item.author?.name || "Requester"}'s avatar`}
               />
             ) : (
               <View style={styles.authorAvatarFallback}>
@@ -236,12 +309,18 @@ export const BloodPostCard = React.memo(function BloodPostCard({
                   isFulfilled && styles.volunteerPillTextFulfilled,
                 ]}
               >
-                {volunteerCount} {volunteerCount === 1 ? "Volunteer" : "Volunteers"}
+                {volunteerCount}{" "}
+                {volunteerCount === 1 ? "Volunteer" : "Volunteers"}
               </Text>
             </View>
             {item.createdAt ? (
               <View style={styles.postedTimeRow}>
-                <Feather name="clock" size={10} color="#8a95a5" style={{ marginRight: 3 }} />
+                <Feather
+                  name="clock"
+                  size={10}
+                  color={BLOOD_THEME.mutedTime}
+                  style={styles.clockIcon}
+                />
                 <Text style={styles.postedTimeText} numberOfLines={1}>
                   {formatCardDateTime(item.createdAt)}
                 </Text>
@@ -251,13 +330,14 @@ export const BloodPostCard = React.memo(function BloodPostCard({
         </View>
       </TouchableOpacity>
 
-      {/* 6. ADMIN / AUTHOR ACTIONS BAR */}
+      {/* 5. ADMIN / AUTHOR ACTIONS BAR */}
       {canManage && (
         <View style={styles.adminActionBar}>
-          {!isFulfilled && onResolve && (
+          {!isFulfilled && (!isHidden || isAdmin) && onResolve && (
             <TouchableOpacity
               style={styles.adminResolveBtn}
               onPress={() => onResolve(item)}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               activeOpacity={0.8}
               accessible={true}
               accessibilityRole="button"
@@ -266,8 +346,8 @@ export const BloodPostCard = React.memo(function BloodPostCard({
               <Feather
                 name="check-circle"
                 size={13}
-                color="#ffffff"
-                style={{ marginRight: 5 }}
+                color={BLOOD_THEME.white}
+                style={styles.actionIcon}
               />
               <Text style={styles.adminResolveBtnText}>Mark Fulfilled</Text>
             </TouchableOpacity>
@@ -277,6 +357,7 @@ export const BloodPostCard = React.memo(function BloodPostCard({
             <TouchableOpacity
               style={styles.adminDeleteBtn}
               onPress={() => onDelete(item)}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               activeOpacity={0.8}
               accessible={true}
               accessibilityRole="button"
@@ -285,8 +366,8 @@ export const BloodPostCard = React.memo(function BloodPostCard({
               <Feather
                 name="trash-2"
                 size={13}
-                color={BENTO_COLORS.crimson}
-                style={{ marginRight: 5 }}
+                color={BLOOD_THEME.crimson}
+                style={styles.actionIcon}
               />
               <Text style={styles.adminDeleteBtnText}>Delete</Text>
             </TouchableOpacity>
@@ -299,15 +380,15 @@ export const BloodPostCard = React.memo(function BloodPostCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: "#fff6f7",
+    backgroundColor: BLOOD_THEME.roseWarmSurface,
     borderRadius: 22,
     padding: 16,
     marginBottom: 14,
     borderWidth: 1.5,
-    borderColor: "#fecdd3",
+    borderColor: BLOOD_THEME.roseBorder,
     position: "relative",
     overflow: "hidden",
-    shadowColor: "#e11d48",
+    shadowColor: BLOOD_THEME.crimsonSolid,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.05,
     shadowRadius: 10,
@@ -315,12 +396,8 @@ const styles = StyleSheet.create({
   },
   cardUrgent: {
     borderWidth: 2,
-    borderColor: "#fb7185",
-    shadowColor: "#e11d48",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 3,
+    borderColor: BLOOD_THEME.roseStrongBorder,
+    ...BLOOD_THEME.urgentShadow,
   },
   urgentTopBar: {
     position: "absolute",
@@ -331,8 +408,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   cardFulfilled: {
-    backgroundColor: "#f7fdf9",
-    borderColor: "#bbf7d0",
+    backgroundColor: BLOOD_THEME.emeraldSurface,
+    borderColor: BLOOD_THEME.emeraldBorder,
   },
   watermarkHeart: {
     position: "absolute",
@@ -345,16 +422,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 12,
+    gap: 8,
   },
   topLeftGroup: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
+    flex: 1,
     gap: 8,
+  },
+  reportButton: {
+    width: 28,
+    height: 28,
+    borderRadius: BLOOD_THEME.pillRadius,
+    backgroundColor: BLOOD_THEME.white,
+    borderWidth: 1,
+    borderColor: BLOOD_THEME.borderInput,
+    alignItems: "center",
+    justifyContent: "center",
   },
   urgentBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#dc2626",
+    backgroundColor: BLOOD_THEME.crimsonHighlight,
     paddingHorizontal: 9,
     paddingVertical: 3.5,
     borderRadius: 14,
@@ -363,57 +453,85 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "rgba(255, 255, 255, 0.9)",
+    backgroundColor: BLOOD_THEME.white,
     marginRight: 5,
   },
   urgentBadgeText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "800",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
+    letterSpacing: 0.5,
+  },
+  mediumBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: BLOOD_THEME.amberTint,
+    borderWidth: 1,
+    borderColor: BLOOD_THEME.amberBorder,
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: 14,
+  },
+  mediumBadgeText: {
+    fontFamily,
+    fontSize: 10.5,
+    fontWeight: "800",
+    color: BLOOD_THEME.amberDarkText,
     letterSpacing: 0.5,
   },
   fulfilledBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#059669",
+    backgroundColor: BLOOD_THEME.emerald,
     paddingHorizontal: 9,
     paddingVertical: 3.5,
     borderRadius: 14,
+  },
+  badgeIcon: {
+    marginRight: 3,
   },
   fulfilledBadgeText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "800",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
     letterSpacing: 0.5,
   },
   bagsBadge: {
-    backgroundColor: "#fee2e2",
+    backgroundColor: BLOOD_THEME.roseSoftBorder,
     paddingHorizontal: 10,
     paddingVertical: 3.5,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "rgba(225, 29, 72, 0.12)",
+    borderColor: BLOOD_THEME.roseAlpha14,
   },
   bagsBadgeFulfilled: {
-    backgroundColor: "#dcfce7",
-    borderColor: "rgba(5, 150, 105, 0.15)",
+    backgroundColor: BLOOD_THEME.emeraldSoft,
+    borderColor: BLOOD_THEME.emeraldAlpha15,
   },
   bagsBadgeText: {
     fontFamily,
     fontSize: 11.5,
     fontWeight: "700",
-    color: "#991b1b",
+    color: BLOOD_THEME.crimsonDarkText,
   },
   bagsBadgeTextFulfilled: {
-    color: "#059669",
+    color: BLOOD_THEME.emerald,
   },
-  timestampText: {
+  hiddenModerationBadge: {
+    backgroundColor: BLOOD_THEME.amberTint,
+    borderWidth: 1,
+    borderColor: BLOOD_THEME.amberBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  hiddenModerationText: {
     fontFamily,
-    fontSize: 12,
-    fontWeight: "500",
-    color: "#947880",
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: BLOOD_THEME.amberDarkText,
   },
   patientRow: {
     flexDirection: "row",
@@ -425,24 +543,24 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 16,
-    backgroundColor: "#d91b42",
+    backgroundColor: BLOOD_THEME.crimsonSolid,
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#d91b42",
+    shadowColor: BLOOD_THEME.crimsonSolid,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.25,
     shadowRadius: 5,
     elevation: 3,
   },
   bloodSquircleFulfilled: {
-    backgroundColor: "#059669",
-    shadowColor: "#059669",
+    backgroundColor: BLOOD_THEME.emerald,
+    shadowColor: BLOOD_THEME.emerald,
   },
   bloodSquircleText: {
     fontFamily,
     fontSize: 16,
     fontWeight: "800",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
     marginTop: 1,
     lineHeight: 18,
   },
@@ -461,26 +579,26 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: BLOOD_THEME.ink,
     letterSpacing: -0.3,
   },
   conditionPill: {
-    backgroundColor: "#fce7ea",
+    backgroundColor: BLOOD_THEME.roseSoftSurface,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
     borderRadius: 10,
   },
   conditionPillFulfilled: {
-    backgroundColor: "#dcfce7",
+    backgroundColor: BLOOD_THEME.emeraldSoft,
   },
   conditionPillText: {
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
-    color: "#be123c",
+    color: BLOOD_THEME.crimson,
   },
   conditionPillTextFulfilled: {
-    color: "#059669",
+    color: BLOOD_THEME.emerald,
   },
   locationRow: {
     flexDirection: "row",
@@ -494,16 +612,16 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "500",
-    color: "#475569",
+    color: BLOOD_THEME.textSecondary,
     flex: 1,
   },
   divider: {
     height: 1,
-    backgroundColor: "rgba(225, 29, 72, 0.08)",
+    backgroundColor: BLOOD_THEME.roseAlpha08,
     marginVertical: 12,
   },
   dividerFulfilled: {
-    backgroundColor: "rgba(5, 150, 105, 0.1)",
+    backgroundColor: BLOOD_THEME.emeraldAlpha15,
   },
   requesterRow: {
     flexDirection: "row",
@@ -522,13 +640,13 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#0f172a",
+    backgroundColor: BLOOD_THEME.ink,
   },
   authorAvatarFallback: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#0f172a",
+    backgroundColor: BLOOD_THEME.ink,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -536,7 +654,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11.5,
     fontWeight: "800",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
   authorMeta: {
     flex: 1,
@@ -546,13 +664,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13.5,
     fontWeight: "700",
-    color: "#0f172a",
+    color: BLOOD_THEME.ink,
   },
   authorSubtitleText: {
     fontFamily,
     fontSize: 11.5,
     fontWeight: "600",
-    color: "#64748b",
+    color: BLOOD_THEME.subtleText,
     marginTop: 1.5,
   },
   volunteerCol: {
@@ -560,66 +678,44 @@ const styles = StyleSheet.create({
     gap: 3.5,
   },
   volunteerPill: {
-    backgroundColor: "#ffffff",
+    backgroundColor: BLOOD_THEME.white,
     borderWidth: 1,
-    borderColor: "#fecdd3",
+    borderColor: BLOOD_THEME.roseBorder,
     paddingHorizontal: 10,
     paddingVertical: 3.5,
     borderRadius: 14,
   },
   volunteerPillFulfilled: {
-    borderColor: "#a7f3d0",
+    borderColor: BLOOD_THEME.emeraldStrongBorder,
   },
   volunteerPillText: {
     fontFamily,
     fontSize: 11.5,
     fontWeight: "700",
-    color: "#be123c",
+    color: BLOOD_THEME.crimson,
   },
   volunteerPillTextFulfilled: {
-    color: "#059669",
+    color: BLOOD_THEME.emerald,
   },
   postedTimeRow: {
     flexDirection: "row",
     alignItems: "center",
   },
+  clockIcon: {
+    marginRight: 3,
+  },
   postedTimeText: {
     fontFamily,
     fontSize: 10.5,
     fontWeight: "600",
-    color: "#8a95a5",
+    color: BLOOD_THEME.mutedTime,
     letterSpacing: -0.1,
-  },
-  actionButton: {
-    backgroundColor: "#d91b42",
-    borderRadius: 24,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    shadowColor: "#d91b42",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  actionButtonFulfilled: {
-    backgroundColor: "#059669",
-    shadowColor: "#059669",
-  },
-  actionButtonText: {
-    fontFamily,
-    fontSize: 14.5,
-    fontWeight: "700",
-    color: "#ffffff",
-    letterSpacing: -0.2,
   },
   adminActionBar: {
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "rgba(225, 29, 72, 0.08)",
+    borderTopColor: BLOOD_THEME.roseAlpha08,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
@@ -628,32 +724,37 @@ const styles = StyleSheet.create({
   adminResolveBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#059669",
+    minHeight: 36,
+    backgroundColor: BLOOD_THEME.emerald,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 10,
-    ...BENTO_COLORS.shadow,
+    ...BLOOD_THEME.shadow,
   },
   adminResolveBtnText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
   adminDeleteBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fff1f2",
+    minHeight: 36,
+    backgroundColor: BLOOD_THEME.roseBg,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "rgba(190, 18, 60, 0.2)",
+    borderColor: BLOOD_THEME.roseAlpha14,
   },
   adminDeleteBtnText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: BENTO_COLORS.crimson,
+    color: BLOOD_THEME.crimson,
+  },
+  actionIcon: {
+    marginRight: 5,
   },
 });

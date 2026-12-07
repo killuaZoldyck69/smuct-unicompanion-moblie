@@ -14,7 +14,8 @@ export type UgcReportTargetType =
   | "LOST_FOUND_POST"
   | "MARKETPLACE_POST"
   | "MARKETPLACE_COMMENT"
-  | "MEME_POST";
+  | "MEME_POST"
+  | "BLOOD_POST";
 
 export type UgcReportReason =
   | "SPAM"
@@ -46,7 +47,8 @@ export type AdminReportTargetFilter =
   | "LOST_FOUND_POST"
   | "MARKETPLACE_POST"
   | "MARKETPLACE_COMMENT"
-  | "MEME_POST";
+  | "MEME_POST"
+  | "BLOOD_POST";
 
 export type AdminModerationAction =
   "DISMISS" | "HIDE_CONTENT" | "DELETE_CONTENT" | "RESTRICT_USER";
@@ -182,6 +184,17 @@ export const createForumReport = async (
   if (input.targetType === "MEME_POST") {
     const res = await api.post(
       `/memes/${input.targetId}/reports`,
+      {
+        reason: input.reason,
+        ...(input.details ? { details: input.details } : {}),
+      },
+      { timeout: CAMPUS_HUB_COLD_START_TIMEOUT_MS },
+    );
+    return res.data?.data;
+  }
+  if (input.targetType === "BLOOD_POST") {
+    const res = await api.post(
+      `/blood/${input.targetId}/reports`,
       {
         reason: input.reason,
         ...(input.details ? { details: input.details } : {}),

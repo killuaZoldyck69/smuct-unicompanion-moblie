@@ -1,413 +1,138 @@
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useCallback } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
   FlatList,
-  RefreshControl,
-  BackHandler,
-  ActivityIndicator,
-  ScrollView,
-  Platform,
   Image,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import Toast from "react-native-toast-message";
+import { StatusBar } from "expo-status-bar";
 
-import { useCurrentUser } from "@/hooks/use-current-user";
-import {
-  useInfiniteBloodFeed,
-  useCreateBloodPost,
-  useResolveBloodPost,
-  useDeleteBloodPost,
-} from "@/features/blood/useBlood";
-import { GetBloodFeedParams } from "@/services/blood-service";
+import { BLOOD_LIMITS } from "@/features/blood/blood-logic";
 import type { BloodPostItem } from "@/features/blood/types";
-import {
-  BENTO_COLORS,
-  fontFamily,
-  titleFontFamily,
-  NewBloodPostForm,
-} from "./constants";
-import {
-  formatBloodGroupSymbol,
-  validateBloodPostInput,
-  extractErrorMessage,
-} from "./utils";
+import { UgcGuidelinesModal } from "@/screens/forum/components/ugc/ugc-guidelines-modal";
+import { UgcReportModal } from "@/screens/forum/components/ugc/ugc-report-modal";
+import { BLOOD_THEME, fontFamily, titleFontFamily } from "./constants";
+import { formatBloodGroupSymbol } from "./utils";
+import { useBloodController } from "./hooks/use-blood-controller";
 import { BloodPostCard } from "./components/blood-post-card";
 import { BloodHeroCard } from "./components/blood-hero-card";
-import {
-  BloodFilterModal,
-  BloodFilterState,
-} from "./components/blood-filter-modal";
+import { BloodFilterModal } from "./components/blood-filter-modal";
 import { ComposeBloodModal } from "./components/compose-blood-modal";
 import { BloodConfirmModal } from "./components/blood-confirm-modal";
 import { ProfileRequirementModal } from "./components/profile-requirement-modal";
 import {
-  BloodSkeleton,
-  BloodError,
   BloodEmpty,
+  BloodError,
+  BloodSkeleton,
 } from "./components/blood-states";
+import {
+  BloodListFooter,
+  BloodStatusBanners,
+} from "./components/blood-status-banners";
 
-export { BENTO_COLORS } from "./constants";
 export { formatBloodGroup, formatBloodGroupSymbol } from "./utils";
 
 export interface BloodScreenProps {
-  hasBackButton?: boolean;
   isStackScreen?: boolean;
-  forceAdmin?: boolean;
   headerTitle?: string;
   headerSubtitle?: string;
 }
 
-const DEFAULT_FILTERS: BloodFilterState = {
-  urgency: "ALL",
-  status: "ACTIVE",
-  bloodGroup: "ALL",
-  myPostsOnly: false,
-};
-
 export function Blood(props: BloodScreenProps = {}) {
   const {
-    hasBackButton = false,
     isStackScreen = false,
-    forceAdmin = false,
     headerTitle = "Blood Bank",
     headerSubtitle,
   } = props;
 
-  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user: currentUser } = useCurrentUser();
-  const isAdmin = forceAdmin || currentUser?.role === "ADMIN";
-
-  // Search & Filters state
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [filters, setFilters] = useState<BloodFilterState>(DEFAULT_FILTERS);
-  const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
-
-  // Debounce search query to prevent keyboard auto-closing and reduce queries
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedSearch(searchInput);
-    }, 350);
-    return () => clearTimeout(handler);
-  }, [searchInput]);
-
-  const [isComposeVisible, setIsComposeVisible] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  const [newPost, setNewPost] = useState<NewBloodPostForm>({
-    patientName: "",
-    patientCondition: "",
-    details: "",
-    bloodGroup: "A_POSITIVE",
-    bagsNeeded: 1,
-    location: "",
-    hospitalName: "",
-    hospitalAddress: "",
-    urgency: "High",
-    contactPhone: currentUser?.phoneNumber || "",
-  });
-
-  // Query parameters for server-side infinite pagination
-  const queryParams = useMemo<GetBloodFeedParams>(() => {
-    return {
-      limit: 15,
-      search: debouncedSearch.trim() || undefined,
-      bloodGroup: filters.bloodGroup !== "ALL" ? filters.bloodGroup : undefined,
-      urgency: filters.urgency !== "ALL" ? (filters.urgency as any) : undefined,
-      isFulfilled:
-        filters.status === "ACTIVE"
-          ? false
-          : filters.status === "FULFILLED"
-          ? true
-          : undefined,
-      myPosts: filters.myPostsOnly ? true : undefined,
-    };
-  }, [debouncedSearch, filters]);
-
   const {
-    data,
+    currentUser,
+    isAdmin,
+    isOffline,
+    searchInput,
+    setSearchInput,
+    debouncedSearch,
+    isSearchPending,
+    handleSubmitSearch,
+    handleClearSearch,
+    filters,
+    setFilters,
+    isFilterModalVisible,
+    handleOpenFilterModal,
+    handleCloseFilterModal,
+    isComposeVisible,
+    setIsComposeVisible,
+    isRefreshing,
+    newPost,
+    setNewPost,
+    isProfileModalVisible,
+    setIsProfileModalVisible,
+    profileMissing,
+    confirmModal,
+    setConfirmModal,
+    isGuidelinesVisible,
+    reportTarget,
+    setReportTarget,
+    posts,
+    firstUrgentPost,
+    counts,
+    activeFilterCount,
+    hasActiveFilters,
     isLoading,
     isError,
-    refetch,
-    fetchNextPage,
+    isPlaceholderData,
+    hasCachedError,
+    errorMessage,
+    handleRetryFeed,
+    handleRetryNextPage,
+    handleEndReached,
     hasNextPage,
     isFetchingNextPage,
-  } = useInfiniteBloodFeed(queryParams);
+    isFetchNextPageError,
+    isCreatingPost,
+    isAcceptingGuidelines,
+    isSubmittingReport,
+    onRefresh,
+    verifyProfileAndCompose,
+    handleCompleteProfile,
+    handleResolveRequest,
+    handleDeleteRequest,
+    handlePost,
+    handleAcceptGuidelines,
+    handleCloseGuidelines,
+    handleSubmitReport,
+    handleApplyFilters,
+    handleResetFilters,
+    handleHeroStatPress,
+  } = useBloodController();
 
-  const createPostMutation = useCreateBloodPost();
-  const resolveMutation = useResolveBloodPost();
-  const deleteMutation = useDeleteBloodPost();
-
-  // Profile requirements state & Admin action confirmation state
-  const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
-  const [profileMissing, setProfileMissing] = useState({
-    missingPhone: false,
-    missingBloodGroup: false,
-  });
-
-  const [confirmModal, setConfirmModal] = useState<{
-    visible: boolean;
-    title: string;
-    message: string;
-    confirmText: string;
-    confirmColor?: string;
-    onConfirm: () => void;
-  }>({
-    visible: false,
-    title: "",
-    message: "",
-    confirmText: "Confirm",
-    onConfirm: () => {},
-  });
-
-  const posts = useMemo(() => {
-    return data?.pages.flatMap((page) => page.posts) ?? [];
-  }, [data]);
-
-  const firstUrgentPost = useMemo(() => {
-    return posts.find((p) => p.urgency === "High" && !p.isFulfilled);
-  }, [posts]);
-
-  const counts = data?.pages[0]?.meta?.counts ?? {
-    total: 0,
-    active: 0,
-    urgent: 0,
-    fulfilled: 0,
-    myPosts: 0,
-  };
-
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (filters.urgency !== "ALL") count++;
-    if (filters.status !== "ACTIVE") count++;
-    if (filters.bloodGroup !== "ALL") count++;
-    if (filters.myPostsOnly) count++;
-    return count;
-  }, [filters]);
-
-  const onRefresh = useCallback(async () => {
-    setIsRefreshing(true);
-    try {
-      await refetch();
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [refetch]);
-
-  const verifyProfileAndCompose = useCallback(() => {
-    const hasPhone = !!(currentUser?.phoneNumber && currentUser.phoneNumber.trim());
-    const hasBlood = !!currentUser?.bloodGroup;
-    if (!hasPhone || !hasBlood) {
-      setProfileMissing({
-        missingPhone: !hasPhone,
-        missingBloodGroup: !hasBlood,
-      });
-      setIsProfileModalVisible(true);
-      return;
-    }
-    setIsComposeVisible(true);
-  }, [currentUser]);
-
-  const handleCompleteProfile = useCallback(() => {
-    setIsProfileModalVisible(false);
-    router.push("/(tabs)/profile" as any);
-  }, [router]);
-
-  const handleAdminResolve = useCallback(
-    (item: BloodPostItem) => {
-      const symbol = formatBloodGroupSymbol(item.bloodGroup);
-      setConfirmModal({
-        visible: true,
-        title: "Mark Request as Fulfilled",
-        message: `Are you sure you want to mark the blood request for patient "${item.patientName}" (${symbol}) as fulfilled? It will be updated as resolved for the entire campus community.`,
-        confirmText: "Mark Fulfilled",
-        confirmColor: "#059669",
-        onConfirm: () => {
-          setConfirmModal((prev) => ({ ...prev, visible: false }));
-          resolveMutation.mutate(item.id, {
-            onSuccess: () => {
-              Toast.show({
-                type: "success",
-                text1: "Request Fulfilled",
-                text2: `Blood request for ${item.patientName} marked as fulfilled.`,
-              });
-            },
-            onError: (err: any) => {
-              const msg = extractErrorMessage(
-                err,
-                "Could not mark request as fulfilled."
-              );
-              Toast.show({
-                type: "error",
-                text1: "Failed to Update",
-                text2: msg,
-              });
-            },
-          });
-        },
-      });
-    },
-    [resolveMutation],
+  const renderFooter = useCallback(
+    () => (
+      <BloodListFooter
+        isFetchingNextPage={isFetchingNextPage}
+        isFetchNextPageError={isFetchNextPageError}
+        hasNextPage={hasNextPage}
+        itemCount={posts.length}
+        onRetryNextPage={handleRetryNextPage}
+      />
+    ),
+    [
+      handleRetryNextPage,
+      hasNextPage,
+      isFetchNextPageError,
+      isFetchingNextPage,
+      posts.length,
+    ],
   );
-
-  const handleAdminDelete = useCallback(
-    (item: BloodPostItem) => {
-      const symbol = formatBloodGroupSymbol(item.bloodGroup);
-      setConfirmModal({
-        visible: true,
-        title: "Delete Blood Request",
-        message: `Are you sure you want to permanently delete the emergency blood request for patient "${item.patientName}" (${symbol})? This action cannot be undone.`,
-        confirmText: "Delete Request",
-        confirmColor: BENTO_COLORS.crimson,
-        onConfirm: () => {
-          setConfirmModal((prev) => ({ ...prev, visible: false }));
-          deleteMutation.mutate(item.id, {
-            onSuccess: () => {
-              Toast.show({
-                type: "info",
-                text1: "Request Deleted",
-                text2: "The blood request was removed successfully.",
-              });
-            },
-            onError: (err: any) => {
-              const msg = extractErrorMessage(
-                err,
-                "Could not delete blood request."
-              );
-              Toast.show({
-                type: "error",
-                text1: "Failed to Delete",
-                text2: msg,
-              });
-            },
-          });
-        },
-      });
-    },
-    [deleteMutation],
-  );
-
-  const handlePost = useCallback(() => {
-    const hasPhone = !!(currentUser?.phoneNumber && currentUser.phoneNumber.trim());
-    const hasBlood = !!currentUser?.bloodGroup;
-    if (!hasPhone || !hasBlood) {
-      setIsComposeVisible(false);
-      setProfileMissing({
-        missingPhone: !hasPhone,
-        missingBloodGroup: !hasBlood,
-      });
-      setIsProfileModalVisible(true);
-      return;
-    }
-
-    const { isValid, error } = validateBloodPostInput(newPost);
-    if (!isValid) {
-      Toast.show({
-        type: "error",
-        text1: "Missing Required Information",
-        text2: error || "Please complete all required fields.",
-        visibilityTime: 4000,
-      });
-      return;
-    }
-
-    createPostMutation.mutate(newPost, {
-      onSuccess: () => {
-        setIsComposeVisible(false);
-        setNewPost({
-          patientName: "",
-          patientCondition: "",
-          details: "",
-          bloodGroup: "A_POSITIVE",
-          bagsNeeded: 1,
-          location: "",
-          urgency: "High",
-          contactPhone: currentUser?.phoneNumber || "",
-          hospitalName: "",
-          hospitalAddress: "",
-          floor: "",
-          ward: "",
-          bed: "",
-          additionalLocationNotes: "",
-          latitude: undefined,
-          longitude: undefined,
-        });
-
-        // Delay toast slightly so the full screen modal animation completes
-        setTimeout(() => {
-          Toast.show({
-            type: "success",
-            text1: "Blood Request Published!",
-            text2: "Your request is now live for all donors across campus.",
-            visibilityTime: 4500,
-          });
-        }, 300);
-      },
-      onError: (err: any) => {
-        const errMsg = extractErrorMessage(
-          err,
-          "Failed to publish blood request. Please check your connection and try again."
-        );
-        if (
-          errMsg.toLowerCase().includes("profile incomplete") ||
-          errMsg.toLowerCase().includes("phone number and blood group")
-        ) {
-          setIsComposeVisible(false);
-          setProfileMissing({
-            missingPhone: !(currentUser?.phoneNumber && currentUser.phoneNumber.trim()),
-            missingBloodGroup: !currentUser?.bloodGroup,
-          });
-          setIsProfileModalVisible(true);
-        }
-        Toast.show({
-          type: "error",
-          text1: "Could Not Publish Request",
-          text2: errMsg,
-          visibilityTime: 5000,
-        });
-      },
-    });
-  }, [newPost, createPostMutation, currentUser]);
-
-  useEffect(() => {
-    if (!isComposeVisible) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setIsComposeVisible(false);
-      return true;
-    });
-    return () => sub.remove();
-  }, [isComposeVisible]);
-
-  const handleApplyFilters = useCallback((newFilters: BloodFilterState) => {
-    setFilters(newFilters);
-    setIsFilterModalVisible(false);
-  }, []);
-
-  const handleResetFilters = useCallback(() => {
-    setFilters(DEFAULT_FILTERS);
-    setSearchInput("");
-    setDebouncedSearch("");
-    setIsFilterModalVisible(false);
-  }, []);
-
-  const renderFooter = useCallback(() => {
-    if (isFetchingNextPage) {
-      return (
-        <View style={styles.footerLoader}>
-          <ActivityIndicator size="small" color={BENTO_COLORS.crimson} />
-        </View>
-      );
-    }
-    return null;
-  }, [isFetchingNextPage]);
 
   const renderItem = useCallback(
     ({ item }: { item: BloodPostItem }) => (
@@ -415,15 +140,27 @@ export function Blood(props: BloodScreenProps = {}) {
         item={item}
         isAdmin={isAdmin}
         isAuthor={item.authorId === currentUser?.id}
-        onResolve={handleAdminResolve}
-        onDelete={handleAdminDelete}
+        onResolve={handleResolveRequest}
+        onDelete={handleDeleteRequest}
+        onReport={setReportTarget}
       />
     ),
-    [isAdmin, currentUser?.id, handleAdminResolve, handleAdminDelete],
+    [
+      currentUser?.id,
+      handleDeleteRequest,
+      handleResolveRequest,
+      isAdmin,
+      setReportTarget,
+    ],
   );
 
   return (
-    <SafeAreaView style={styles.safeContainer} edges={["top"]}>
+    <SafeAreaView
+      style={styles.safeContainer}
+      edges={["top", "left", "right"]}
+    >
+      <StatusBar style="dark" />
+
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.headerLeftGroup}>
@@ -438,7 +175,6 @@ export function Blood(props: BloodScreenProps = {}) {
           </View>
         </View>
 
-        {/* Right: Header Illustration */}
         <View style={styles.headerIllustrationWrap} pointerEvents="none">
           <Image
             source={require("@/assets/icons/blood-bag.png")}
@@ -449,21 +185,23 @@ export function Blood(props: BloodScreenProps = {}) {
         </View>
       </View>
 
-      {/* Permanently Hoisted Search Bar & Filter Button (Prevents Keyboard Auto-Close) */}
+      {/* Permanently Hoisted Search Bar & Filter Button */}
       <View style={styles.topControlsContainer}>
         <View style={styles.searchBarWrapper}>
           <Feather
             name="search"
             size={16}
-            color={BENTO_COLORS.subtleText}
-            style={{ marginRight: 8 }}
+            color={BLOOD_THEME.subtleText}
+            style={styles.searchIcon}
           />
           <TextInput
             style={styles.searchInput}
             placeholder="Search location, hospital, patient..."
-            placeholderTextColor={BENTO_COLORS.subtleText}
+            placeholderTextColor={BLOOD_THEME.subtleText}
             value={searchInput}
             onChangeText={setSearchInput}
+            onSubmitEditing={handleSubmitSearch}
+            maxLength={BLOOD_LIMITS.searchMax}
             accessible={true}
             accessibilityLabel="Search blood requests"
             autoCapitalize="none"
@@ -472,11 +210,9 @@ export function Blood(props: BloodScreenProps = {}) {
           />
           {searchInput.length > 0 && (
             <TouchableOpacity
-              onPress={() => {
-                setSearchInput("");
-                setDebouncedSearch("");
-              }}
-              style={{ padding: 4 }}
+              onPress={handleClearSearch}
+              style={styles.clearSearchBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
@@ -484,7 +220,7 @@ export function Blood(props: BloodScreenProps = {}) {
               <Feather
                 name="x-circle"
                 size={16}
-                color={BENTO_COLORS.subtleText}
+                color={BLOOD_THEME.subtleText}
               />
             </TouchableOpacity>
           )}
@@ -495,7 +231,7 @@ export function Blood(props: BloodScreenProps = {}) {
             styles.filterIconButton,
             activeFilterCount > 0 && styles.filterIconButtonActive,
           ]}
-          onPress={() => setIsFilterModalVisible(true)}
+          onPress={handleOpenFilterModal}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel={`Open filters modal, ${activeFilterCount} active filters`}
@@ -505,7 +241,9 @@ export function Blood(props: BloodScreenProps = {}) {
             name="sliders"
             size={18}
             color={
-              activeFilterCount > 0 ? "#ffffff" : BENTO_COLORS.neutralText
+              activeFilterCount > 0
+                ? BLOOD_THEME.white
+                : BLOOD_THEME.neutralText
             }
           />
           {activeFilterCount > 0 && (
@@ -517,7 +255,7 @@ export function Blood(props: BloodScreenProps = {}) {
       </View>
 
       {/* Active Filter Chips Strip */}
-      {(activeFilterCount > 0 || debouncedSearch.length > 0) && (
+      {hasActiveFilters && (
         <View style={styles.activeFiltersStripWrapper}>
           <ScrollView
             horizontal
@@ -527,16 +265,17 @@ export function Blood(props: BloodScreenProps = {}) {
             {debouncedSearch.length > 0 && (
               <TouchableOpacity
                 style={styles.filterChip}
-                onPress={() => {
-                  setSearchInput("");
-                  setDebouncedSearch("");
-                }}
+                onPress={handleClearSearch}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                 activeOpacity={0.7}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove search filter ${debouncedSearch}`}
               >
                 <Text style={styles.filterChipText}>
-                  "{debouncedSearch}"
+                  &ldquo;{debouncedSearch}&rdquo;
                 </Text>
-                <Feather name="x" size={12} color={BENTO_COLORS.subtleText} />
+                <Feather name="x" size={12} color={BLOOD_THEME.subtleText} />
               </TouchableOpacity>
             )}
 
@@ -546,12 +285,16 @@ export function Blood(props: BloodScreenProps = {}) {
                 onPress={() =>
                   setFilters((prev) => ({ ...prev, status: "ACTIVE" }))
                 }
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                 activeOpacity={0.7}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Reset status filter to active"
               >
                 <Text style={styles.filterChipText}>
                   {filters.status === "ALL" ? "All Statuses" : "Fulfilled Only"}
                 </Text>
-                <Feather name="x" size={12} color={BENTO_COLORS.subtleText} />
+                <Feather name="x" size={12} color={BLOOD_THEME.subtleText} />
               </TouchableOpacity>
             )}
 
@@ -561,12 +304,16 @@ export function Blood(props: BloodScreenProps = {}) {
                 onPress={() =>
                   setFilters((prev) => ({ ...prev, urgency: "ALL" }))
                 }
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                 activeOpacity={0.7}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${filters.urgency} urgency filter`}
               >
                 <Text style={styles.filterChipText}>
                   {filters.urgency} Urgency
                 </Text>
-                <Feather name="x" size={12} color={BENTO_COLORS.subtleText} />
+                <Feather name="x" size={12} color={BLOOD_THEME.subtleText} />
               </TouchableOpacity>
             )}
 
@@ -576,12 +323,16 @@ export function Blood(props: BloodScreenProps = {}) {
                 onPress={() =>
                   setFilters((prev) => ({ ...prev, bloodGroup: "ALL" }))
                 }
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                 activeOpacity={0.7}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${formatBloodGroupSymbol(filters.bloodGroup)} filter`}
               >
                 <Text style={styles.filterChipText}>
                   {formatBloodGroupSymbol(filters.bloodGroup)}
                 </Text>
-                <Feather name="x" size={12} color={BENTO_COLORS.subtleText} />
+                <Feather name="x" size={12} color={BLOOD_THEME.subtleText} />
               </TouchableOpacity>
             )}
 
@@ -591,17 +342,25 @@ export function Blood(props: BloodScreenProps = {}) {
                 onPress={() =>
                   setFilters((prev) => ({ ...prev, myPostsOnly: false }))
                 }
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                 activeOpacity={0.7}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Remove my requests filter"
               >
                 <Text style={styles.filterChipText}>My Requests</Text>
-                <Feather name="x" size={12} color={BENTO_COLORS.subtleText} />
+                <Feather name="x" size={12} color={BLOOD_THEME.subtleText} />
               </TouchableOpacity>
             )}
 
             <TouchableOpacity
               style={styles.clearAllChip}
               onPress={handleResetFilters}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
               activeOpacity={0.7}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Reset all filters"
             >
               <Text style={styles.clearAllChipText}>Reset All</Text>
             </TouchableOpacity>
@@ -609,11 +368,20 @@ export function Blood(props: BloodScreenProps = {}) {
         </View>
       )}
 
+      {/* Offline & Cached Error Banners */}
+      <BloodStatusBanners
+        isOffline={isOffline}
+        hasCachedError={hasCachedError}
+        errorMessage={errorMessage}
+        onRetry={handleRetryFeed}
+      />
+
       {/* Virtualized Infinite Feed */}
       <FlatList
         data={posts}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
+        style={isPlaceholderData ? styles.placeholderList : undefined}
         contentContainerStyle={[
           styles.listContent,
           {
@@ -629,7 +397,7 @@ export function Blood(props: BloodScreenProps = {}) {
         showsVerticalScrollIndicator={false}
         initialNumToRender={6}
         maxToRenderPerBatch={8}
-        windowSize={7}
+        windowSize={5}
         removeClippedSubviews={Platform.OS === "android"}
         updateCellsBatchingPeriod={50}
         keyboardShouldPersistTaps="handled"
@@ -651,54 +419,14 @@ export function Blood(props: BloodScreenProps = {}) {
                 ? formatBloodGroupSymbol(firstUrgentPost.bloodGroup)
                 : undefined
             }
-            onPressPledge={() => {
-              if (counts.urgent > 0) {
-                setFilters((prev) => ({
-                  ...prev,
-                  urgency: "High",
-                  status: "ACTIVE",
-                }));
-              } else {
-                verifyProfileAndCompose();
-              }
-            }}
-            onPressStat={(type) => {
-              if (type === "ALL") {
-                setFilters((prev) => ({
-                  ...prev,
-                  status: "ALL",
-                  urgency: "ALL",
-                }));
-              } else if (type === "ACTIVE") {
-                setFilters((prev) => ({
-                  ...prev,
-                  urgency: "ALL",
-                  status:
-                    prev.status === "ACTIVE" && prev.urgency === "ALL"
-                      ? "ALL"
-                      : "ACTIVE",
-                }));
-              } else if (type === "FULFILLED") {
-                setFilters((prev) => ({
-                  ...prev,
-                  urgency: "ALL",
-                  status: prev.status === "FULFILLED" ? "ALL" : "FULFILLED",
-                }));
-              } else if (type === "URGENT") {
-                setFilters((prev) => ({
-                  ...prev,
-                  urgency: prev.urgency === "High" ? "ALL" : "High",
-                  status: "ACTIVE",
-                }));
-              }
-            }}
+            onPressStat={handleHeroStatPress}
           />
         }
         ListEmptyComponent={
-          isLoading ? (
+          isLoading || isSearchPending ? (
             <BloodSkeleton />
           ) : isError ? (
-            <BloodError onRetry={refetch} />
+            <BloodError message={errorMessage} onRetry={handleRetryFeed} />
           ) : (
             <BloodEmpty
               searchQuery={debouncedSearch}
@@ -706,53 +434,45 @@ export function Blood(props: BloodScreenProps = {}) {
                 filters.urgency === "High"
                   ? "URGENT"
                   : filters.status === "FULFILLED"
-                  ? "FULFILLED"
-                  : "ALL"
+                    ? "FULFILLED"
+                    : "ALL"
               }
+              hasActiveFilters={hasActiveFilters}
               onReset={handleResetFilters}
             />
           )
         }
         ListFooterComponent={renderFooter}
-        onEndReached={() => {
-          if (hasNextPage && !isFetchingNextPage) {
-            fetchNextPage();
-          }
-        }}
+        onEndReached={handleEndReached}
         onEndReachedThreshold={0.5}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={onRefresh}
-            colors={[BENTO_COLORS.crimson]}
-            tintColor={BENTO_COLORS.crimson}
+            colors={[BLOOD_THEME.crimson]}
+            tintColor={BLOOD_THEME.crimson}
           />
         }
       />
 
-      {/* Lazily mounted Filter Modal */}
-      {isFilterModalVisible && (
-        <BloodFilterModal
-          visible={isFilterModalVisible}
-          onClose={() => setIsFilterModalVisible(false)}
-          filters={filters}
-          onApply={handleApplyFilters}
-          onReset={handleResetFilters}
-          counts={counts}
-        />
-      )}
+      {/* Filter Modal */}
+      <BloodFilterModal
+        visible={isFilterModalVisible}
+        onClose={handleCloseFilterModal}
+        filters={filters}
+        onApply={handleApplyFilters}
+        counts={counts}
+      />
 
-      {/* Lazily mounted Compose Blood Modal */}
-      {isComposeVisible && (
-        <ComposeBloodModal
-          visible={isComposeVisible}
-          form={newPost}
-          onChangeForm={setNewPost}
-          onSubmit={handlePost}
-          onClose={() => setIsComposeVisible(false)}
-          isSubmitting={createPostMutation.isPending}
-        />
-      )}
+      {/* Compose Blood Modal */}
+      <ComposeBloodModal
+        visible={isComposeVisible}
+        form={newPost}
+        onChangeForm={setNewPost}
+        onSubmit={handlePost}
+        onClose={() => setIsComposeVisible(false)}
+        isSubmitting={isCreatingPost}
+      />
 
       {/* Floating Action Button */}
       <TouchableOpacity
@@ -777,8 +497,8 @@ export function Blood(props: BloodScreenProps = {}) {
         <Feather
           name="plus"
           size={18}
-          color="#ffffff"
-          style={{ marginRight: 6 }}
+          color={BLOOD_THEME.white}
+          style={styles.fabIcon}
         />
         <Text style={styles.floatingActionButtonText}>
           {isAdmin ? "Create Request" : "Request Blood"}
@@ -794,7 +514,7 @@ export function Blood(props: BloodScreenProps = {}) {
         onClose={() => setIsProfileModalVisible(false)}
       />
 
-      {/* Admin Action Confirmation Modal */}
+      {/* Action Confirmation Modal */}
       <BloodConfirmModal
         visible={confirmModal.visible}
         title={confirmModal.title}
@@ -806,6 +526,29 @@ export function Blood(props: BloodScreenProps = {}) {
           setConfirmModal((prev) => ({ ...prev, visible: false }))
         }
       />
+
+      {/* Community Guidelines Modal (UGC_TERMS_REQUIRED) */}
+      <UgcGuidelinesModal
+        visible={isGuidelinesVisible}
+        onClose={handleCloseGuidelines}
+        onAccept={handleAcceptGuidelines}
+        isSubmitting={isAcceptingGuidelines}
+        isOffline={isOffline}
+      />
+
+      {/* Report Blood Request Modal */}
+      <UgcReportModal
+        visible={Boolean(reportTarget)}
+        targetType="BLOOD_POST"
+        targetTitle={
+          reportTarget
+            ? `${formatBloodGroupSymbol(reportTarget.bloodGroup)} — ${reportTarget.patientName}`
+            : undefined
+        }
+        onClose={() => setReportTarget(null)}
+        onSubmit={handleSubmitReport}
+        isSubmitting={isSubmittingReport}
+      />
     </SafeAreaView>
   );
 }
@@ -813,7 +556,7 @@ export function Blood(props: BloodScreenProps = {}) {
 const styles = StyleSheet.create({
   safeContainer: {
     flex: 1,
-    backgroundColor: BENTO_COLORS.background,
+    backgroundColor: BLOOD_THEME.background,
   },
   header: {
     flexDirection: "row",
@@ -822,7 +565,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 12,
-    backgroundColor: BENTO_COLORS.background,
+    backgroundColor: BLOOD_THEME.background,
+    maxWidth: BLOOD_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   headerLeftGroup: {
     flex: 1,
@@ -835,7 +581,7 @@ const styles = StyleSheet.create({
     fontFamily: titleFontFamily,
     fontSize: 24,
     fontWeight: "800",
-    color: BENTO_COLORS.deepNavy,
+    color: BLOOD_THEME.deepNavy,
     letterSpacing: -0.4,
     lineHeight: 30,
   },
@@ -843,7 +589,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "500",
-    color: BENTO_COLORS.subtleText,
+    color: BLOOD_THEME.subtleText,
     marginTop: 4,
     lineHeight: 18,
     letterSpacing: -0.1,
@@ -852,11 +598,11 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 27,
-    backgroundColor: "rgba(225, 29, 72, 0.08)",
+    backgroundColor: BLOOD_THEME.roseAlpha08,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "rgba(225, 29, 72, 0.14)",
+    borderColor: BLOOD_THEME.roseAlpha14,
   },
   headerIllustration: {
     width: 36,
@@ -868,63 +614,75 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     gap: 10,
     marginBottom: 8,
+    maxWidth: BLOOD_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   searchBarWrapper: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO_COLORS.white,
+    backgroundColor: BLOOD_THEME.white,
     paddingHorizontal: 14,
     height: 48,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
-    ...BENTO_COLORS.shadow,
+    borderColor: BLOOD_THEME.subtleBorder,
+    ...BLOOD_THEME.shadow,
+  },
+  searchIcon: {
+    marginRight: 8,
   },
   searchInput: {
     flex: 1,
     fontFamily,
     fontSize: 13,
-    color: BENTO_COLORS.neutralText,
+    color: BLOOD_THEME.neutralText,
     padding: 0,
+  },
+  clearSearchBtn: {
+    padding: 4,
   },
   filterIconButton: {
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: BENTO_COLORS.white,
+    backgroundColor: BLOOD_THEME.white,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: BLOOD_THEME.subtleBorder,
     position: "relative",
-    ...BENTO_COLORS.shadow,
+    ...BLOOD_THEME.shadow,
   },
   filterIconButtonActive: {
-    backgroundColor: BENTO_COLORS.deepNavy,
-    borderColor: BENTO_COLORS.deepNavy,
+    backgroundColor: BLOOD_THEME.deepNavy,
+    borderColor: BLOOD_THEME.deepNavy,
   },
   filterBadge: {
     position: "absolute",
     top: -4,
     right: -4,
-    backgroundColor: BENTO_COLORS.crimson,
+    backgroundColor: BLOOD_THEME.crimson,
     width: 18,
     height: 18,
     borderRadius: 9,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1.5,
-    borderColor: "#ffffff",
+    borderColor: BLOOD_THEME.white,
   },
   filterBadgeText: {
     fontFamily,
     fontSize: 9,
     fontWeight: "800",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
   activeFiltersStripWrapper: {
     marginBottom: 8,
+    maxWidth: BLOOD_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   activeFiltersScroll: {
     paddingHorizontal: 20,
@@ -935,9 +693,9 @@ const styles = StyleSheet.create({
   filterChip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: BLOOD_THEME.white,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: BLOOD_THEME.borderInput,
     borderRadius: 20,
     paddingHorizontal: 11,
     paddingVertical: 5,
@@ -948,7 +706,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "600",
-    color: "#334155",
+    color: BLOOD_THEME.textBody,
   },
   clearAllChip: {
     paddingHorizontal: 10,
@@ -958,38 +716,38 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: BENTO_COLORS.crimson,
+    color: BLOOD_THEME.crimson,
+  },
+  placeholderList: {
+    opacity: 0.65,
   },
   listContent: {
     paddingHorizontal: 20,
     paddingTop: 8,
-  },
-  footerLoader: {
-    paddingVertical: 16,
-    alignItems: "center",
-    justifyContent: "center",
+    maxWidth: BLOOD_THEME.contentMaxWidth,
+    width: "100%",
+    alignSelf: "center",
   },
   floatingActionButton: {
     position: "absolute",
     right: 20,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO_COLORS.crimson,
+    backgroundColor: BLOOD_THEME.crimson,
     paddingHorizontal: 18,
     paddingVertical: 13,
-    borderRadius: BENTO_COLORS.pillRadius,
-    shadowColor: BENTO_COLORS.crimson,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    elevation: 8,
+    borderRadius: BLOOD_THEME.pillRadius,
+    ...BLOOD_THEME.fabShadow,
     zIndex: 99,
+  },
+  fabIcon: {
+    marginRight: 6,
   },
   floatingActionButtonText: {
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
     letterSpacing: -0.2,
   },
 });

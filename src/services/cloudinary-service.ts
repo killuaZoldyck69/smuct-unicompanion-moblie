@@ -22,14 +22,12 @@ export const CLOUDINARY_FOLDERS = {
   },
   PROFILES: "smuct-unicompanion/profiles",
   NOTICES: "smuct-unicompanion/notices",
-  BLOOD: "smuct-unicompanion/blood",
 } as const;
 
 export type CloudinaryFolder =
   | (typeof CLOUDINARY_FOLDERS.CAMPUS_HUB)[keyof typeof CLOUDINARY_FOLDERS.CAMPUS_HUB]
   | typeof CLOUDINARY_FOLDERS.PROFILES
   | typeof CLOUDINARY_FOLDERS.NOTICES
-  | typeof CLOUDINARY_FOLDERS.BLOOD
   | typeof CLOUDINARY_FOLDERS.PROJECT_ROOT
   | (string & {});
 

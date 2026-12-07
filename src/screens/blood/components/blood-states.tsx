@@ -1,7 +1,7 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO_COLORS, fontFamily } from "../constants";
+import { BLOOD_THEME, fontFamily } from "../constants";
 
 export const BloodSkeleton = React.memo(function BloodSkeleton() {
   return (
@@ -9,19 +9,19 @@ export const BloodSkeleton = React.memo(function BloodSkeleton() {
       <View style={styles.skeletonCard}>
         <View style={styles.skeletonRow}>
           <View style={styles.skeletonPill} />
-          <View style={[styles.skeletonPill, { width: 70 }]} />
+          <View style={[styles.skeletonPill, styles.skeletonPillNarrow]} />
         </View>
         <View style={styles.skeletonTitleBar} />
-        <View style={[styles.skeletonTitleBar, { width: "60%" }]} />
+        <View style={[styles.skeletonTitleBar, styles.skeletonTitleMedium]} />
         <View style={styles.skeletonFooterBar} />
       </View>
-      <View style={[styles.skeletonCard, { marginTop: 14 }]}>
+      <View style={[styles.skeletonCard, styles.skeletonCardSpaced]}>
         <View style={styles.skeletonRow}>
           <View style={styles.skeletonPill} />
-          <View style={[styles.skeletonPill, { width: 70 }]} />
+          <View style={[styles.skeletonPill, styles.skeletonPillNarrow]} />
         </View>
         <View style={styles.skeletonTitleBar} />
-        <View style={[styles.skeletonTitleBar, { width: "50%" }]} />
+        <View style={[styles.skeletonTitleBar, styles.skeletonTitleShort]} />
         <View style={styles.skeletonFooterBar} />
       </View>
     </View>
@@ -29,20 +29,27 @@ export const BloodSkeleton = React.memo(function BloodSkeleton() {
 });
 
 interface BloodErrorProps {
+  message?: string;
   onRetry: () => void;
 }
 
 export const BloodError = React.memo(function BloodError({
+  message,
   onRetry,
 }: BloodErrorProps) {
   return (
     <View style={styles.card}>
       <View style={styles.errorIconCircle}>
-        <Feather name="alert-circle" size={32} color="#dc2626" />
+        <Feather
+          name="alert-circle"
+          size={32}
+          color={BLOOD_THEME.crimsonHighlight}
+        />
       </View>
       <Text style={styles.title}>Failed to Load Blood Feed</Text>
       <Text style={styles.desc}>
-        An error occurred while fetching emergency requests. Please check your connection and try again.
+        {message ||
+          "An error occurred while fetching emergency requests. Please check your connection and try again."}
       </Text>
       <TouchableOpacity
         style={styles.retryBtn}
@@ -55,8 +62,8 @@ export const BloodError = React.memo(function BloodError({
         <Feather
           name="refresh-cw"
           size={14}
-          color="#ffffff"
-          style={{ marginRight: 8 }}
+          color={BLOOD_THEME.white}
+          style={styles.btnIcon}
         />
         <Text style={styles.retryBtnText}>Try Again</Text>
       </TouchableOpacity>
@@ -67,18 +74,21 @@ export const BloodError = React.memo(function BloodError({
 interface BloodEmptyProps {
   searchQuery: string;
   activeFilter: string;
+  hasActiveFilters?: boolean;
   onReset: () => void;
 }
 
 export const BloodEmpty = React.memo(function BloodEmpty({
   searchQuery,
   activeFilter,
+  hasActiveFilters = false,
   onReset,
 }: BloodEmptyProps) {
+  const showReset = hasActiveFilters || activeFilter !== "ALL";
   return (
     <View style={styles.card}>
       <View style={styles.emptyIconCircle}>
-        <Feather name="heart" size={36} color={BENTO_COLORS.crimson} />
+        <Feather name="heart" size={36} color={BLOOD_THEME.crimson} />
       </View>
       <Text style={styles.title}>
         {searchQuery.trim()
@@ -90,18 +100,18 @@ export const BloodEmpty = React.memo(function BloodEmpty({
       <Text style={styles.desc}>
         {searchQuery.trim()
           ? `No blood requests matched "${searchQuery}".`
-          : "There are currently no active blood donor requests in this category."}
+          : "There are currently no blood donor requests matching your selected filters."}
       </Text>
-      {activeFilter !== "ALL" && (
+      {showReset && (
         <TouchableOpacity
           style={styles.resetBtn}
           onPress={onReset}
           activeOpacity={0.8}
           accessible={true}
           accessibilityRole="button"
-          accessibilityLabel="View all active blood requests"
+          accessibilityLabel="Reset blood feed filters"
         >
-          <Text style={styles.resetBtnText}>View All Requests</Text>
+          <Text style={styles.resetBtnText}>Reset Filters</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -110,19 +120,19 @@ export const BloodEmpty = React.memo(function BloodEmpty({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: BENTO_COLORS.white,
-    borderRadius: BENTO_COLORS.cardRadius,
+    backgroundColor: BLOOD_THEME.white,
+    borderRadius: BLOOD_THEME.cardRadius,
     padding: 32,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
-    ...BENTO_COLORS.shadow,
+    borderColor: BLOOD_THEME.subtleBorder,
+    ...BLOOD_THEME.shadow,
   },
   errorIconCircle: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#fef2f2",
+    backgroundColor: BLOOD_THEME.errorTint,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -131,7 +141,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "#fff1f2",
+    backgroundColor: BLOOD_THEME.roseBg,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -140,14 +150,14 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: BENTO_COLORS.neutralText,
+    color: BLOOD_THEME.neutralText,
     marginBottom: 8,
     textAlign: "center",
   },
   desc: {
     fontFamily,
     fontSize: 13,
-    color: BENTO_COLORS.subtleText,
+    color: BLOOD_THEME.subtleText,
     textAlign: "center",
     lineHeight: 18,
     marginBottom: 20,
@@ -156,38 +166,44 @@ const styles = StyleSheet.create({
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO_COLORS.deepNavy,
+    backgroundColor: BLOOD_THEME.deepNavy,
     paddingVertical: 12,
     paddingHorizontal: 22,
-    borderRadius: BENTO_COLORS.pillRadius,
+    borderRadius: BLOOD_THEME.pillRadius,
+  },
+  btnIcon: {
+    marginRight: 8,
   },
   retryBtnText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
   resetBtn: {
-    backgroundColor: BENTO_COLORS.crimson,
+    backgroundColor: BLOOD_THEME.crimson,
     paddingVertical: 12,
     paddingHorizontal: 24,
-    borderRadius: BENTO_COLORS.pillRadius,
+    borderRadius: BLOOD_THEME.pillRadius,
   },
   resetBtnText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BLOOD_THEME.white,
   },
   skeletonContainer: {
     paddingVertical: 4,
   },
   skeletonCard: {
-    backgroundColor: BENTO_COLORS.white,
-    borderRadius: BENTO_COLORS.cardRadius,
+    backgroundColor: BLOOD_THEME.white,
+    borderRadius: BLOOD_THEME.cardRadius,
     padding: 20,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: BLOOD_THEME.subtleBorder,
+  },
+  skeletonCardSpaced: {
+    marginTop: 14,
   },
   skeletonRow: {
     flexDirection: "row",
@@ -197,19 +213,28 @@ const styles = StyleSheet.create({
   skeletonPill: {
     width: 80,
     height: 22,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
     borderRadius: 11,
+  },
+  skeletonPillNarrow: {
+    width: 70,
   },
   skeletonTitleBar: {
     height: 18,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: BLOOD_THEME.borderInput,
     borderRadius: 6,
     marginBottom: 8,
+  },
+  skeletonTitleMedium: {
+    width: "60%",
+  },
+  skeletonTitleShort: {
+    width: "50%",
   },
   skeletonFooterBar: {
     width: "40%",
     height: 16,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BLOOD_THEME.surfaceMuted,
     borderRadius: 6,
     marginTop: 10,
   },
