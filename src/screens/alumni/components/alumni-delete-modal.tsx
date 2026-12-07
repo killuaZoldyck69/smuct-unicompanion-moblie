@@ -6,9 +6,17 @@ import {
   Modal,
   TouchableOpacity,
   ActivityIndicator,
-  StatusBar,
+  Platform,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
+import { formatAlumniBatchDisplay } from "@/features/alumni/alumni-logic";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { BENTO, fontFamily } from "../constants";
 import { AlumniItem } from "../types";
 import { getDeptTheme, getInitials } from "../utils";
@@ -21,58 +29,56 @@ interface AlumniDeleteModalProps {
   onClose: () => void;
 }
 
-export const AlumniDeleteModal: React.FC<AlumniDeleteModalProps> = ({
-  visible,
-  alumni,
-  isDeleting,
-  onConfirm,
-  onClose,
-}) => {
-  if (!visible || !alumni) return null;
+export const AlumniDeleteModal: React.FC<AlumniDeleteModalProps> =
+  React.memo(({ visible, alumni, isDeleting, onConfirm, onClose }) => {
+    const insets = useSafeAreaInsets();
+    const isOpen = visible && Boolean(alumni);
+    const syncedVisible = useStatusBarSyncedModalVisible(isOpen);
+    useModalStatusBar(isOpen, "light-content", "dark-content");
+
+    if (!alumni) return null;
 
   const deptTheme = getDeptTheme(alumni.department);
-  const roleCompany = [
-    alumni.currentPosition || alumni.designation,
-    alumni.currentCompany,
-  ]
+  const roleCompany = [alumni.currentPosition, alumni.currentCompany]
     .filter(Boolean)
     .join(" at ");
 
+  const handleRequestClose = () => {
+    if (!isDeleting) {
+      onClose();
+    }
+  };
+
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       transparent={true}
       animationType="fade"
       statusBarTranslucent={true}
-      onRequestClose={onClose}
+      navigationBarTranslucent={true}
+      accessibilityViewIsModal={true}
+      onRequestClose={handleRequestClose}
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
       <View style={styles.overlay}>
-        {/* Backdrop Dismiss */}
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={onClose}
+          disabled={isDeleting}
+          onPress={handleRequestClose}
           accessible={false}
         />
 
         <View style={styles.dialogCard}>
-          {/* Warning Icon Box */}
           <View style={styles.iconCircle}>
             <Feather name="trash-2" size={24} color={BENTO.rose} />
           </View>
 
           <Text style={styles.dialogTitle}>Delete Alumni Profile</Text>
           <Text style={styles.dialogSubtitle}>
-            Are you sure you want to permanently remove this alumnus from the university directory?
-            This operation cannot be undone.
+            Are you sure you want to permanently remove this alumnus from the
+            university directory? This operation cannot be undone.
           </Text>
 
-          {/* Profile Snapshot Card */}
           <View style={styles.snapshotCard}>
             <View
               style={[
@@ -99,17 +105,16 @@ export const AlumniDeleteModal: React.FC<AlumniDeleteModalProps> = ({
               ) : null}
               <View style={styles.metaRow}>
                 <View
-                  style={[
-                    styles.deptPill,
-                    { backgroundColor: deptTheme.bg },
-                  ]}
+                  style={[styles.deptPill, { backgroundColor: deptTheme.bg }]}
                 >
                   <Text style={[styles.deptPillText, { color: deptTheme.text }]}>
                     {deptTheme.badge}
                   </Text>
                 </View>
                 {alumni.batch ? (
-                  <Text style={styles.batchPillText}>{alumni.batch}</Text>
+                  <Text style={styles.batchPillText}>
+                    {formatAlumniBatchDisplay(alumni.batch, null)}
+                  </Text>
                 ) : null}
                 {alumni.graduationYear ? (
                   <Text style={styles.yearPillText}>
@@ -120,15 +125,15 @@ export const AlumniDeleteModal: React.FC<AlumniDeleteModalProps> = ({
             </View>
           </View>
 
-          {/* Buttons */}
           <View style={styles.btnRow}>
             <TouchableOpacity
-              style={styles.cancelBtn}
-              onPress={onClose}
+              style={[styles.cancelBtn, isDeleting && styles.disabledBtn]}
+              onPress={handleRequestClose}
               disabled={isDeleting}
               activeOpacity={0.7}
               accessible={true}
               accessibilityRole="button"
+              accessibilityState={{ disabled: isDeleting }}
               accessibilityLabel="Cancel deletion"
             >
               <Text style={styles.cancelBtnText}>Cancel</Text>
@@ -141,17 +146,18 @@ export const AlumniDeleteModal: React.FC<AlumniDeleteModalProps> = ({
               activeOpacity={0.85}
               accessible={true}
               accessibilityRole="button"
+              accessibilityState={{ disabled: isDeleting, busy: isDeleting }}
               accessibilityLabel="Confirm delete alumni profile"
             >
               {isDeleting ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={BENTO.white} />
               ) : (
                 <>
                   <Feather
                     name="trash-2"
                     size={14}
-                    color="#ffffff"
-                    style={{ marginRight: 6 }}
+                    color={BENTO.white}
+                    style={styles.deleteBtnIcon}
                   />
                   <Text style={styles.deleteBtnText}>Delete</Text>
                 </>
@@ -160,14 +166,17 @@ export const AlumniDeleteModal: React.FC<AlumniDeleteModalProps> = ({
           </View>
         </View>
       </View>
+      {syncedVisible ? (
+        <Toast config={toastConfig} topOffset={Math.max(insets.top + 12, 44)} />
+      ) : null}
     </Modal>
   );
-};
+  });
 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    backgroundColor: BENTO.scrimDark,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 20,
@@ -179,11 +188,17 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 24,
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 24,
-    elevation: 10,
+    ...Platform.select({
+      ios: {
+        shadowColor: BENTO.navy,
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.15,
+        shadowRadius: 24,
+      },
+      android: {
+        elevation: 6,
+      },
+    }),
   },
   iconCircle: {
     width: 52,
@@ -275,13 +290,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "500",
-    color: BENTO.slateLight,
+    color: BENTO.slate,
   },
   yearPillText: {
     fontFamily,
     fontSize: 11,
     fontWeight: "500",
-    color: BENTO.slateLight,
+    color: BENTO.slate,
   },
   btnRow: {
     flexDirection: "row",
@@ -311,11 +326,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  deleteBtnIcon: {
+    marginRight: 6,
+  },
   deleteBtnText: {
     fontFamily,
     fontSize: 14,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BENTO.white,
   },
   disabledBtn: {
     opacity: 0.65,

@@ -5,68 +5,71 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
-  getAlumniListAPI,
-  getAlumniPaginatedAPI,
-  getAlumniDepartmentsAPI,
-  getAlumniByIdAPI,
-  createAlumniAPI,
-  updateAlumniAPI,
-  deleteAlumniAPI,
-  bulkCreateAlumniAPI,
-  AlumniQueryParams,
+  getAlumniPaginated,
+  getAlumniDepartments,
+  getAlumniById,
+  createAlumni,
+  updateAlumni,
+  deleteAlumni,
+  bulkCreateAlumni,
+  CreateAlumniInput,
 } from "@/services/alumni-service";
-import { CreateAlumniInput } from "./types";
+import {
+  ALUMNI_GC_TIME_MS,
+  ALUMNI_MAX_PAGE,
+  ALUMNI_PAGE_SIZE,
+  ALUMNI_STALE_TIME_MS,
+  isValidAlumniUuid,
+} from "./alumni-logic";
 
 export const ALUMNI_CACHE_CONFIG = {
-  staleTime: Infinity,
-  gcTime: 1000 * 60 * 60 * 24,
+  staleTime: ALUMNI_STALE_TIME_MS,
+  gcTime: ALUMNI_GC_TIME_MS,
   refetchOnMount: false,
   refetchOnWindowFocus: false,
-  refetchOnReconnect: false,
+  refetchOnReconnect: true,
 } as const;
 
 export interface UseAlumniInfiniteFilters {
   department?: string | null;
   search?: string | null;
+  enabled?: boolean;
 }
 
 export const useAlumniInfinite = (filters?: UseAlumniInfiniteFilters) => {
   const department = filters?.department || null;
   const search = filters?.search?.trim() || "";
+  const enabled = filters?.enabled ?? true;
 
   return useInfiniteQuery({
     queryKey: ["alumniDirectory", "infinite", department, search],
-    queryFn: async ({ pageParam = 1 }) => {
-      return await getAlumniPaginatedAPI({
-        page: pageParam as number,
-        limit: 20,
-        department,
-        search: search || undefined,
-      });
-    },
+    queryFn: ({ pageParam = 1, signal }) =>
+      getAlumniPaginated(
+        {
+          page: pageParam as number,
+          limit: ALUMNI_PAGE_SIZE,
+          department,
+          search: search || undefined,
+        },
+        signal,
+      ),
     initialPageParam: 1,
-    getNextPageParam: (lastPage) => {
-      if (lastPage.meta?.hasMore) {
-        return lastPage.meta.page + 1;
-      }
-      return undefined;
-    },
+    getNextPageParam: (lastPage) =>
+      lastPage.data.length > 0 &&
+      lastPage.meta?.hasMore &&
+      lastPage.meta.page < ALUMNI_MAX_PAGE
+        ? lastPage.meta.page + 1
+        : undefined,
+    enabled,
     ...ALUMNI_CACHE_CONFIG,
   });
 };
 
-export const useAlumniDepartments = () => {
+export const useAlumniDepartments = (enabled = true) => {
   return useQuery({
     queryKey: ["alumniDirectory", "departments"],
-    queryFn: getAlumniDepartmentsAPI,
-    ...ALUMNI_CACHE_CONFIG,
-  });
-};
-
-export const useAlumniList = (params?: AlumniQueryParams) => {
-  return useQuery({
-    queryKey: ["alumniDirectory", "list", params],
-    queryFn: () => getAlumniListAPI({ all: true, ...params }),
+    queryFn: ({ signal }) => getAlumniDepartments(signal),
+    enabled,
     ...ALUMNI_CACHE_CONFIG,
   });
 };
@@ -74,40 +77,54 @@ export const useAlumniList = (params?: AlumniQueryParams) => {
 export const useAlumniById = (id: string) => {
   return useQuery({
     queryKey: ["alumni", id],
-    queryFn: () => getAlumniByIdAPI(id),
-    enabled: !!id,
+    queryFn: ({ signal }) => getAlumniById(id, signal),
+    enabled: isValidAlumniUuid(id),
+    ...ALUMNI_CACHE_CONFIG,
   });
 };
 
 export const useCreateAlumni = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: CreateAlumniInput) => createAlumniAPI(data),
+    mutationFn: (data: CreateAlumniInput) => createAlumni(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["alumniDirectory"] });
     },
   });
 };
 
+type UpdateAlumniWithIdArgs = { id: string; data: Partial<CreateAlumniInput> };
+type UpdateAlumniArgs = UpdateAlumniWithIdArgs | Partial<CreateAlumniInput>;
+
+function isUpdateWithIdArgs(
+  args: UpdateAlumniArgs,
+): args is UpdateAlumniWithIdArgs {
+  return (
+    typeof args === "object" &&
+    args !== null &&
+    "id" in args &&
+    typeof args.id === "string" &&
+    "data" in args &&
+    typeof args.data === "object" &&
+    args.data !== null
+  );
+}
+
 export const useUpdateAlumni = (optionalId?: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (
-      args:
-        | { id: string; data: Partial<CreateAlumniInput> }
-        | Partial<CreateAlumniInput>,
-    ) => {
-      if ("id" in args && typeof (args as any).id === "string" && "data" in args) {
-        return updateAlumniAPI((args as any).id, (args as any).data);
+    mutationFn: (args: UpdateAlumniArgs) => {
+      if (isUpdateWithIdArgs(args)) {
+        return updateAlumni(args.id, args.data);
       }
       if (optionalId) {
-        return updateAlumniAPI(optionalId, args as Partial<CreateAlumniInput>);
+        return updateAlumni(optionalId, args);
       }
       throw new Error("Alumni ID is required for update.");
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["alumniDirectory"] });
-      const targetId = "id" in variables ? (variables as any).id : optionalId;
+      const targetId = isUpdateWithIdArgs(variables) ? variables.id : optionalId;
       if (targetId) {
         queryClient.invalidateQueries({ queryKey: ["alumni", targetId] });
       }
@@ -118,9 +135,10 @@ export const useUpdateAlumni = (optionalId?: string) => {
 export const useDeleteAlumni = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => deleteAlumniAPI(id),
-    onSuccess: () => {
+    mutationFn: (id: string) => deleteAlumni(id),
+    onSuccess: (_, deletedId) => {
       queryClient.invalidateQueries({ queryKey: ["alumniDirectory"] });
+      queryClient.removeQueries({ queryKey: ["alumni", deletedId] });
     },
   });
 };
@@ -128,10 +146,9 @@ export const useDeleteAlumni = () => {
 export const useBulkCreateAlumni = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: CreateAlumniInput[]) => bulkCreateAlumniAPI(data),
+    mutationFn: (data: CreateAlumniInput[]) => bulkCreateAlumni(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["alumniDirectory"] });
     },
   });
 };
-

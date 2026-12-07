@@ -8,8 +8,9 @@ import {
   Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO, fontFamily } from "../constants";
 import { getDepartmentFullName } from "@/data/programs";
+import { ALUMNI_SEARCH_MAX_LENGTH } from "@/features/alumni/alumni-logic";
+import { BENTO, fontFamily } from "../constants";
 
 interface AlumniFiltersProps {
   searchQuery: string;
@@ -37,22 +38,21 @@ export const AlumniFilters: React.FC<AlumniFiltersProps> = React.memo(
 
     return (
       <View style={styles.container}>
-        {/* Search Bar & Filter Button in Single Row */}
         <View style={styles.searchRow}>
-          {/* Search Box on Left */}
           <View style={styles.searchBar}>
             <Feather
               name="search"
               size={16}
-              color="#9ca3af"
+              color={BENTO.placeholder}
               style={styles.searchIcon}
             />
             <TextInput
               style={styles.searchInput}
               placeholder="Search by name, company, or skill"
-              placeholderTextColor="#9ca3af"
+              placeholderTextColor={BENTO.placeholder}
               value={searchQuery}
               onChangeText={onSearchChange}
+              maxLength={ALUMNI_SEARCH_MAX_LENGTH}
               accessible={true}
               accessibilityLabel="Search alumni by name, company, or skill"
               autoCapitalize="none"
@@ -68,12 +68,11 @@ export const AlumniFilters: React.FC<AlumniFiltersProps> = React.memo(
                 accessibilityLabel="Clear search text"
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Feather name="x" size={14} color="#9ca3af" />
+                <Feather name="x" size={14} color={BENTO.placeholder} />
               </TouchableOpacity>
             )}
           </View>
 
-          {/* Filter Button Beside Search Box */}
           <TouchableOpacity
             style={[
               styles.filterBtn,
@@ -88,13 +87,12 @@ export const AlumniFilters: React.FC<AlumniFiltersProps> = React.memo(
             <Feather
               name="filter"
               size={18}
-              color={isFilterActive ? "#ffffff" : BENTO.navy}
+              color={isFilterActive ? BENTO.white : BENTO.navy}
             />
             {isFilterActive && <View style={styles.activeDot} />}
           </TouchableOpacity>
         </View>
 
-        {/* Active Department Filter Badge Pill */}
         {isFilterActive && (
           <View style={styles.activeFiltersRow}>
             <View style={styles.activeDeptChip}>
@@ -109,7 +107,7 @@ export const AlumniFilters: React.FC<AlumniFiltersProps> = React.memo(
                 accessibilityLabel="Clear department filter"
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
-                <Feather name="x" size={12} color="#ffffff" />
+                <Feather name="x" size={12} color={BENTO.white} />
               </TouchableOpacity>
             </View>
           </View>
@@ -143,7 +141,7 @@ const styles = StyleSheet.create({
     borderColor: BENTO.border,
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: BENTO.navy,
         shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.04,
         shadowRadius: 3,
@@ -180,7 +178,7 @@ const styles = StyleSheet.create({
     position: "relative",
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: BENTO.navy,
         shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.04,
         shadowRadius: 3,
@@ -201,9 +199,9 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: "#6366f1",
+    backgroundColor: BENTO.indigoAccent,
     borderWidth: 1,
-    borderColor: "#ffffff",
+    borderColor: BENTO.white,
   },
   activeFiltersRow: {
     flexDirection: "row",
@@ -224,7 +222,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "600",
-    color: "#ffffff",
+    color: BENTO.white,
     marginRight: 6,
     flexShrink: 1,
   },
@@ -232,7 +230,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: "rgba(255, 255, 255, 0.25)",
+    backgroundColor: BENTO.whiteAlpha25,
     alignItems: "center",
     justifyContent: "center",
   },

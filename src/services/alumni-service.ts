@@ -1,4 +1,9 @@
 import api from "./api";
+import {
+  ALUMNI_REQUEST_TIMEOUT_MS,
+  buildAlumniQueryParams,
+  isValidAlumniUuid,
+} from "@/features/alumni/alumni-logic";
 
 export interface AlumniItem {
   id: string;
@@ -7,21 +12,15 @@ export interface AlumniItem {
   email?: string | null;
   phone?: string | null;
   department: string;
-  batch?: string | null;
-  graduationBatch?: string | null;
-  graduationYear?: number | null;
-  passingYear?: number | null;
+  batch: string;
+  graduationYear: number;
   degree?: string | null;
   currentCompany?: string | null;
   currentPosition?: string | null;
-  currentRole?: string | null;
-  designation?: string | null;
-  skills?: string[];
+  skills: string[];
   linkedInUrl?: string | null;
-  linkedinUrl?: string | null;
   personalWebsiteUrl?: string | null;
   image?: string | null;
-  imageUrl?: string | null;
   createdAt: string;
   updatedAt?: string;
 }
@@ -30,23 +29,17 @@ export interface CreateAlumniInput {
   studentId?: string | null;
   name: string;
   department: string;
-  batch?: string | null;
-  graduationBatch?: string | null;
-  passingYear?: number | null;
-  graduationYear?: number | null;
+  batch: string;
+  graduationYear: number;
   degree?: string | null;
   currentCompany?: string | null;
-  designation?: string | null;
   currentPosition?: string | null;
-  currentRole?: string | null;
   skills?: string[];
-  linkedinUrl?: string | null;
   linkedInUrl?: string | null;
   personalWebsiteUrl?: string | null;
   email?: string | null;
   phone?: string | null;
   image?: string | null;
-  imageUrl?: string | null;
 }
 
 export interface AlumniQueryParams {
@@ -54,7 +47,6 @@ export interface AlumniQueryParams {
   limit?: number;
   department?: string | null;
   search?: string | null;
-  all?: boolean;
 }
 
 export interface AlumniPaginationMeta {
@@ -75,82 +67,128 @@ export interface AlumniDepartmentItem {
   count: number;
 }
 
+export interface BulkCreateAlumniSkippedRecord {
+  name: string;
+  studentId?: string | null;
+  email?: string | null;
+  reason: string;
+}
+
+export interface BulkCreateAlumniResult {
+  totalReceived: number;
+  insertedCount: number;
+  skippedCount: number;
+  skippedRecords: BulkCreateAlumniSkippedRecord[];
+}
+
 export const getAlumniPaginated = async (
   params?: AlumniQueryParams,
+  signal?: AbortSignal,
 ): Promise<AlumniPaginatedResponse> => {
-  const queryParams: Record<string, any> = {};
-  if (params?.all) queryParams.all = true;
-  if (params?.page) queryParams.page = params.page;
-  if (params?.limit) queryParams.limit = params.limit;
-  if (params?.department && params.department.trim()) {
-    queryParams.department = params.department.trim();
-  }
-  if (params?.search && params.search.trim()) {
-    queryParams.search = params.search.trim();
-  }
+  const queryParams = buildAlumniQueryParams(params);
+  const res = await api.get("/alumni", {
+    params: queryParams,
+    signal,
+    timeout: ALUMNI_REQUEST_TIMEOUT_MS,
+  });
 
-  const res = await api.get("/alumni", { params: queryParams });
   const rawData = res.data?.data;
-  const items: AlumniItem[] = Array.isArray(rawData) ? rawData : [];
-  const meta: AlumniPaginationMeta = res.data?.meta || {
-    page: params?.page || 1,
-    limit: params?.limit || items.length,
+  if (!Array.isArray(rawData)) {
+    throw new Error("Invalid alumni directory response.");
+  }
+  const items: AlumniItem[] = rawData;
+  const meta: AlumniPaginationMeta = res.data?.meta ?? {
+    page: queryParams.page,
+    limit: queryParams.limit,
     total: items.length,
-    totalPages: 1,
+    totalPages: items.length > 0 ? 1 : 0,
     hasMore: false,
   };
 
-  return {
-    data: items,
-    meta,
-  };
+  return { data: items, meta };
 };
-export const getAlumniPaginatedAPI = getAlumniPaginated;
 
-export const getAlumniList = async (
-  params?: AlumniQueryParams,
-): Promise<AlumniItem[]> => {
-  const res = await getAlumniPaginated(params);
-  return res.data;
-};
-export const getAlumniListAPI = getAlumniList;
-
-export const getAlumniDepartments = async (): Promise<AlumniDepartmentItem[]> => {
-  const res = await api.get("/alumni/departments");
+export const getAlumniDepartments = async (
+  signal?: AbortSignal,
+): Promise<AlumniDepartmentItem[]> => {
+  const res = await api.get("/alumni/departments", {
+    signal,
+    timeout: ALUMNI_REQUEST_TIMEOUT_MS,
+  });
   return Array.isArray(res.data?.data) ? res.data.data : [];
 };
-export const getAlumniDepartmentsAPI = getAlumniDepartments;
 
-export const getAlumniById = async (id: string): Promise<AlumniItem> => {
-  const res = await api.get(`/alumni/${id}`);
-  return res.data?.data;
+export const getAlumniById = async (
+  id: string,
+  signal?: AbortSignal,
+): Promise<AlumniItem> => {
+  if (!isValidAlumniUuid(id)) {
+    throw new Error("Invalid alumni ID");
+  }
+  const res = await api.get(`/alumni/${id.trim()}`, {
+    signal,
+    timeout: ALUMNI_REQUEST_TIMEOUT_MS,
+  });
+  const profile = res.data?.data;
+  if (!profile || typeof profile.id !== "string") {
+    throw new Error("Invalid alumni profile response.");
+  }
+  return profile;
 };
-export const getAlumniByIdAPI = getAlumniById;
 
-export const createAlumni = async (data: CreateAlumniInput) => {
-  const res = await api.post("/alumni", data);
-  return res.data?.data;
+export const createAlumni = async (
+  data: CreateAlumniInput,
+): Promise<AlumniItem> => {
+  const res = await api.post("/alumni", data, {
+    timeout: ALUMNI_REQUEST_TIMEOUT_MS,
+  });
+  const profile = res.data?.data;
+  if (!profile || typeof profile.id !== "string") {
+    throw new Error("Invalid alumni save response.");
+  }
+  return profile;
 };
-export const createAlumniAPI = createAlumni;
 
 export const updateAlumni = async (
   id: string,
   data: Partial<CreateAlumniInput>,
-) => {
-  const res = await api.patch(`/alumni/${id}`, data);
-  return res.data?.data;
+): Promise<AlumniItem> => {
+  if (!isValidAlumniUuid(id)) {
+    throw new Error("Invalid alumni ID");
+  }
+  const res = await api.patch(`/alumni/${id.trim()}`, data, {
+    timeout: ALUMNI_REQUEST_TIMEOUT_MS,
+  });
+  const profile = res.data?.data;
+  if (!profile || typeof profile.id !== "string") {
+    throw new Error("Invalid alumni save response.");
+  }
+  return profile;
 };
-export const updateAlumniAPI = updateAlumni;
 
-export const deleteAlumni = async (id: string) => {
-  const res = await api.delete(`/alumni/${id}`);
-  return res.data?.data;
+export const deleteAlumni = async (id: string): Promise<void> => {
+  if (!isValidAlumniUuid(id)) {
+    throw new Error("Invalid alumni ID");
+  }
+  await api.delete(`/alumni/${id.trim()}`, {
+    timeout: ALUMNI_REQUEST_TIMEOUT_MS,
+  });
 };
-export const deleteAlumniAPI = deleteAlumni;
 
-export const bulkCreateAlumni = async (data: CreateAlumniInput[]) => {
-  const res = await api.post("/alumni/bulk", data);
-  return res.data;
+export const bulkCreateAlumni = async (
+  data: CreateAlumniInput[],
+): Promise<BulkCreateAlumniResult> => {
+  const res = await api.post("/alumni/bulk", data, {
+    timeout: ALUMNI_REQUEST_TIMEOUT_MS,
+  });
+  const result = res.data?.data ?? res.data;
+  if (
+    !result ||
+    typeof result !== "object" ||
+    typeof result.insertedCount !== "number" ||
+    typeof result.skippedCount !== "number"
+  ) {
+    throw new Error("Invalid bulk import response.");
+  }
+  return result;
 };
-export const bulkCreateAlumniAPI = bulkCreateAlumni;
-

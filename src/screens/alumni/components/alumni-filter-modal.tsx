@@ -9,17 +9,24 @@ import {
   TextInput,
   useWindowDimensions,
   Platform,
-  StatusBar,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
-import { BENTO, fontFamily } from "../constants";
 import {
   SMUCT_PROGRAM_DEPARTMENTS,
   ProgramDepartmentOption,
-  getDepartmentFullName,
 } from "@/data/programs";
+import {
+  ModalKeyboardAvoidingView,
+  useSoftKeyboardOpen,
+} from "@/components/ui/modal-keyboard-avoider";
+import { ALUMNI_SEARCH_MAX_LENGTH } from "@/features/alumni/alumni-logic";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { BENTO, fontFamily } from "../constants";
 import { getDeptTheme } from "../utils";
 
 export interface AlumniFilterModalProps {
@@ -33,13 +40,15 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
   ({ visible, onClose, selectedDepartment, onApplyDepartment }) => {
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
+    const syncedVisible = useStatusBarSyncedModalVisible(visible);
+    useModalStatusBar(visible, "light-content", "dark-content");
+    const isKeyboardOpen = useSoftKeyboardOpen(visible);
 
     const [tempDepartment, setTempDepartment] = useState<string | null>(
       selectedDepartment,
     );
     const [searchFilter, setSearchFilter] = useState("");
 
-    // Sync temporary selection when modal opens
     useEffect(() => {
       if (visible) {
         setTempDepartment(selectedDepartment);
@@ -47,7 +56,6 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
       }
     }, [visible, selectedDepartment]);
 
-    // Filter departments from programs.ts by search input
     const filteredDepartments = useMemo(() => {
       if (!searchFilter.trim()) return SMUCT_PROGRAM_DEPARTMENTS;
       const q = searchFilter.toLowerCase().trim();
@@ -70,29 +78,29 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
 
     const handleReset = () => {
       setTempDepartment(null);
-      onApplyDepartment(null);
-      onClose();
     };
 
-    const bottomPadding =
-      Math.max(insets.bottom, 16) + (Platform.OS === "android" ? 12 : 6);
-    const maxSheetHeight = Math.min(windowHeight - insets.top - 20, 680);
+    const bottomPadding = isKeyboardOpen
+      ? 12
+      : Math.max(insets.bottom, 16) + (Platform.OS === "android" ? 12 : 6);
+    const maxSheetHeight = isKeyboardOpen
+      ? "100%"
+      : Math.min(windowHeight - insets.top - 20, 680);
 
     return (
       <Modal
-        visible={visible}
+        visible={syncedVisible}
         transparent={true}
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
+        accessibilityViewIsModal={true}
         animationType="fade"
         onRequestClose={onClose}
       >
-        <StatusBar
-          barStyle="dark-content"
-          backgroundColor="transparent"
-          translucent={true}
-        />
-        <View style={styles.backdrop}>
-          {/* Backdrop tap to dismiss */}
+        <ModalKeyboardAvoidingView
+          style={[styles.backdrop, { paddingTop: insets.top + 16 }]}
+          statusBarTranslucent={true}
+        >
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
@@ -102,7 +110,6 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
             accessibilityLabel="Close filter modal"
           />
 
-          {/* Bottom Sheet Container */}
           <View
             style={[
               styles.sheetContainer,
@@ -112,10 +119,8 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
               },
             ]}
           >
-            {/* Grab Handle */}
             <View style={styles.dragHandle} />
 
-            {/* Modal Header */}
             <View style={styles.header}>
               <View style={styles.headerTextCol}>
                 <Text style={styles.title}>Filter by Department</Text>
@@ -151,7 +156,6 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
               </View>
             </View>
 
-            {/* In-Modal Search Input */}
             <View style={styles.searchWrap}>
               <View style={styles.searchBar}>
                 <Feather
@@ -166,6 +170,7 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
                   placeholderTextColor={BENTO.slate}
                   value={searchFilter}
                   onChangeText={setSearchFilter}
+                  maxLength={ALUMNI_SEARCH_MAX_LENGTH}
                   autoCapitalize="none"
                   autoCorrect={false}
                   accessible={true}
@@ -176,6 +181,9 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
                     onPress={() => setSearchFilter("")}
                     style={styles.clearSearchBtn}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear department search"
                   >
                     <Feather name="x" size={13} color={BENTO.slate} />
                   </TouchableOpacity>
@@ -183,14 +191,12 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
               </View>
             </View>
 
-            {/* Department Options List */}
             <ScrollView
               style={styles.optionsList}
               contentContainerStyle={styles.optionsListContent}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              {/* Option: All Departments */}
               {!searchFilter.trim() && (
                 <TouchableOpacity
                   style={[
@@ -210,7 +216,9 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
                         styles.deptBadge,
                         {
                           backgroundColor:
-                            tempDepartment === null ? BENTO.navy : "#e2e8f0",
+                            tempDepartment === null
+                              ? BENTO.navy
+                              : BENTO.slate200,
                         },
                       ]}
                     >
@@ -219,7 +227,9 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
                           styles.deptBadgeText,
                           {
                             color:
-                              tempDepartment === null ? "#ffffff" : BENTO.navy,
+                              tempDepartment === null
+                                ? BENTO.white
+                                : BENTO.navy,
                           },
                         ]}
                       >
@@ -248,13 +258,12 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
                     ]}
                   >
                     {tempDepartment === null && (
-                      <Feather name="check" size={13} color="#ffffff" />
+                      <Feather name="check" size={13} color={BENTO.white} />
                     )}
                   </View>
                 </TouchableOpacity>
               )}
 
-              {/* Department Items from programs.ts */}
               {filteredDepartments.map((dept: ProgramDepartmentOption) => {
                 const isSelected =
                   tempDepartment?.toLowerCase() === dept.code.toLowerCase() ||
@@ -294,7 +303,7 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
                           style={[
                             styles.deptBadgeText,
                             {
-                              color: isSelected ? "#ffffff" : deptTheme.text,
+                              color: isSelected ? BENTO.white : deptTheme.text,
                             },
                           ]}
                         >
@@ -324,7 +333,7 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
                       ]}
                     >
                       {isSelected && (
-                        <Feather name="check" size={13} color="#ffffff" />
+                        <Feather name="check" size={13} color={BENTO.white} />
                       )}
                     </View>
                   </TouchableOpacity>
@@ -335,13 +344,12 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
                 <View style={styles.emptyResults}>
                   <Feather name="search" size={24} color={BENTO.slate} />
                   <Text style={styles.emptyResultsText}>
-                    No departments match "{searchFilter}"
+                    No departments match &ldquo;{searchFilter}&rdquo;
                   </Text>
                 </View>
               )}
             </ScrollView>
 
-            {/* Bottom Action Button */}
             <View style={styles.footer}>
               <TouchableOpacity
                 style={styles.applyBtn}
@@ -355,7 +363,7 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </ModalKeyboardAvoidingView>
       </Modal>
     );
   },
@@ -364,24 +372,28 @@ export const AlumniFilterModal: React.FC<AlumniFilterModalProps> = React.memo(
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(19, 27, 46, 0.45)",
+    backgroundColor: BENTO.scrim,
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 20,
     paddingTop: 12,
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
+    flexShrink: 1,
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: -6 },
+        shadowColor: BENTO.navy,
+        shadowOffset: { width: 0, height: -4 },
         shadowOpacity: 0.12,
         shadowRadius: 16,
       },
       android: {
-        elevation: 12,
+        elevation: 6,
       },
     }),
   },
@@ -389,7 +401,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: BENTO.slate200,
     alignSelf: "center",
     marginBottom: 14,
   },
@@ -429,13 +441,13 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#6366f1",
+    color: BENTO.indigoAccent,
   },
   closeBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BENTO.slateSubtle,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -445,10 +457,10 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f8fafc",
+    backgroundColor: BENTO.slate50,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: BENTO.slate200,
     paddingHorizontal: 12,
     height: 40,
   },
@@ -477,16 +489,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.white,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: BENTO.slate200,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
   optionItemActive: {
     borderColor: BENTO.navy,
-    backgroundColor: "#f8fafc",
+    backgroundColor: BENTO.slate50,
   },
   optionLeftCol: {
     flex: 1,
@@ -532,7 +544,7 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: "#cbd5e1",
+    borderColor: BENTO.slate300,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -577,6 +589,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 14.5,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BENTO.white,
   },
 });

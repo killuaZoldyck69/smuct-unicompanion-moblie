@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import React, { useCallback } from "react";
 import {
   View,
   Text,
@@ -7,26 +7,21 @@ import {
   ScrollView,
   RefreshControl,
   TouchableOpacity,
-  ActivityIndicator,
   Platform,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useRouter, useNavigation } from "expo-router";
-import Toast from "react-native-toast-message";
 
-import { useCurrentUser } from "@/hooks/use-current-user";
-import {
-  useAlumniInfinite,
-  useCreateAlumni,
-  useUpdateAlumni,
-  useDeleteAlumni,
-  useBulkCreateAlumni,
-} from "@/features/alumni/useAlumni";
 import { BENTO, fontFamily } from "./constants";
-import { AlumniItem, CreateAlumniInput } from "./types";
+import { AlumniItem } from "./types";
+import { useAlumniController } from "./hooks/use-alumni-controller";
 import { AlumniHeader } from "./components/alumni-header";
 import { AlumniFilters } from "./components/alumni-filters";
+import {
+  AlumniStatusBanners,
+  AlumniListFooter,
+} from "./components/alumni-status-banners";
 import { AlumniFilterModal } from "./components/alumni-filter-modal";
 import { AlumniAddChoiceModal } from "./components/alumni-add-choice-modal";
 import { AlumniCard } from "./components/alumni-card";
@@ -37,73 +32,64 @@ import { AlumniDeleteModal } from "./components/alumni-delete-modal";
 import { AlumniCsvModal } from "./components/alumni-csv-modal";
 
 export interface AlumniScreenProps {
-  hasBackButton?: boolean;
-  isStackScreen?: boolean;
-  forceAdmin?: boolean;
   headerTitle?: string;
   headerSubtitle?: string;
 }
 
+const keyExtractor = (item: AlumniItem) => item.id;
+
 export const AlumniScreen: React.FC<AlumniScreenProps> = ({
-  hasBackButton = false,
-  forceAdmin = false,
   headerTitle = "Alumni Network",
   headerSubtitle,
 }) => {
-  const router = useRouter();
-  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { user: currentUser } = useCurrentUser();
-  const isAdmin = forceAdmin || currentUser?.role === "ADMIN";
-
-  // Search & Filter State
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null);
-  const [selectedAlumni, setSelectedAlumni] = useState<AlumniItem | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
-  const [isAddChoiceModalOpen, setIsAddChoiceModalOpen] = useState(false);
-
-  // Administrative Modals State
-  const [formModalState, setFormModalState] = useState<{
-    visible: boolean;
-    alumni: AlumniItem | null;
-  }>({
-    visible: false,
-    alumni: null,
-  });
-
-  const [deleteModalState, setDeleteModalState] = useState<{
-    visible: boolean;
-    alumni: AlumniItem | null;
-  }>({
-    visible: false,
-    alumni: null,
-  });
-
-  const [isCsvModalVisible, setIsCsvModalVisible] = useState(false);
-
-  // Floating tab bar style definition to restore when modal closes
-  const defaultTabBarStyle = useMemo(
-    () => ({
-      position: "absolute" as const,
-      bottom: insets.bottom > 0 ? insets.bottom + 16 : 24,
-      marginHorizontal: 20,
-      height: 68,
-      backgroundColor: "#131b2e",
-      borderRadius: 24,
-      borderTopWidth: 0,
-      elevation: 10,
-      shadowColor: "#000000",
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.15,
-      shadowRadius: 24,
-      paddingBottom: 0,
-      paddingTop: 0,
-    }),
-    [insets.bottom],
-  );
+  const {
+    isAdmin,
+    isOffline,
+    searchQuery,
+    setSearchQuery,
+    selectedDepartment,
+    setSelectedDepartment,
+    activeSelectedAlumni,
+    isRefreshing,
+    isFilterModalOpen,
+    isAddChoiceModalOpen,
+    formModalState,
+    deleteModalState,
+    isCsvModalVisible,
+    alumniList,
+    totalCount,
+    isLoading,
+    isError,
+    showCachedRefreshError,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    isSavingAlumni,
+    isDeletingAlumni,
+    isImportingCsv,
+    handleRefresh,
+    handleRetryRefresh,
+    handleSelectAlumni,
+    handleCloseProfileModal,
+    handleResetFilters,
+    handleClearDepartment,
+    handleOpenFilterModal,
+    handleCloseFilterModal,
+    handleOpenAddChoice,
+    handleCloseAddChoice,
+    handleEndReached,
+    handleRetryNextPage,
+    handleSelectCsvFromChoice,
+    handleSelectManualFromChoice,
+    handleCloseFormModal,
+    handleCloseDeleteModal,
+    handleCloseCsvModal,
+    handleOpenEdit,
+    handleOpenDelete,
+    handleSaveAlumni,
+    handleConfirmDelete,
+    handleImportCsv,
+  } = useAlumniController();
 
   const isAnyModalOpen =
     isFilterModalOpen ||
@@ -111,232 +97,7 @@ export const AlumniScreen: React.FC<AlumniScreenProps> = ({
     formModalState.visible ||
     deleteModalState.visible ||
     isCsvModalVisible ||
-    Boolean(selectedAlumni);
-
-  // Dynamically hide tab bar when ANY modal is open to fix bottom safe area overlap
-  useEffect(() => {
-    if (!navigation || typeof navigation.setOptions !== "function") return;
-
-    if (isAnyModalOpen) {
-      navigation.setOptions({
-        tabBarStyle: { display: "none" },
-      });
-    } else {
-      navigation.setOptions({
-        tabBarStyle: defaultTabBarStyle,
-      });
-    }
-
-    return () => {
-      navigation.setOptions({
-        tabBarStyle: defaultTabBarStyle,
-      });
-    };
-  }, [isAnyModalOpen, navigation, defaultTabBarStyle]);
-
-  // Debounced search input
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchQuery.trim());
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  // Queries
-  const {
-    data,
-    isLoading,
-    isError,
-    refetch: refetchAlumni,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useAlumniInfinite({
-    department: selectedDepartment,
-    search: debouncedSearch,
-  });
-
-  // Mutations
-  const createAlumniMutation = useCreateAlumni();
-  const updateAlumniMutation = useUpdateAlumni();
-  const deleteAlumniMutation = useDeleteAlumni();
-  const bulkCreateAlumniMutation = useBulkCreateAlumni();
-
-  const alumniList: AlumniItem[] = useMemo(() => {
-    return data?.pages.flatMap((page) => page.data) ?? [];
-  }, [data]);
-
-  const totalCount = data?.pages[0]?.meta?.total ?? alumniList.length;
-
-  const handleRefresh = useCallback(async () => {
-    setIsRefreshing(true);
-    await refetchAlumni();
-    setIsRefreshing(false);
-  }, [refetchAlumni]);
-
-  // Modal Triggers
-  const handleSelectAlumni = useCallback((item: AlumniItem) => {
-    setSelectedAlumni(item);
-  }, []);
-
-  const handleCloseProfileModal = useCallback(() => {
-    setSelectedAlumni(null);
-  }, []);
-
-  const handleResetFilters = useCallback(() => {
-    setSearchQuery("");
-    setDebouncedSearch("");
-    setSelectedDepartment(null);
-  }, []);
-
-  const handleEndReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) {
-      fetchNextPage();
-    }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  const handleOpenCreate = useCallback(() => {
-    setFormModalState({ visible: true, alumni: null });
-  }, []);
-
-  const handleOpenEdit = useCallback((item: AlumniItem) => {
-    setSelectedAlumni(null);
-    setFormModalState({ visible: true, alumni: item });
-  }, []);
-
-  const handleOpenDelete = useCallback((item: AlumniItem) => {
-    setSelectedAlumni(null);
-    setDeleteModalState({ visible: true, alumni: item });
-  }, []);
-
-  const handleOpenCsv = useCallback(() => {
-    setIsCsvModalVisible(true);
-  }, []);
-
-  // Form Submission (Create or Edit)
-  const handleSaveAlumni = useCallback(
-    (payload: CreateAlumniInput) => {
-      if (formModalState.alumni) {
-        // Edit Mode
-        const id = formModalState.alumni.id;
-        updateAlumniMutation.mutate(
-          { id, data: payload },
-          {
-            onSuccess: () => {
-              Toast.show({
-                type: "success",
-                text1: "Profile Updated",
-                text2: `${payload.name}'s profile was updated successfully.`,
-              });
-              setFormModalState({ visible: false, alumni: null });
-              refetchAlumni();
-            },
-            onError: (err: any) => {
-              const serverMsg = err?.response?.data?.message || err?.message;
-              Toast.show({
-                type: "error",
-                text1: "Update Failed",
-                text2: serverMsg || "Could not update alumni profile.",
-              });
-            },
-          },
-        );
-      } else {
-        // Create Mode
-        createAlumniMutation.mutate(payload, {
-          onSuccess: () => {
-            Toast.show({
-              type: "success",
-              text1: "Alumnus Added",
-              text2: `${payload.name} has been added to the alumni network.`,
-            });
-            setFormModalState({ visible: false, alumni: null });
-            refetchAlumni();
-          },
-          onError: (err: any) => {
-            const serverMsg = err?.response?.data?.message || err?.message;
-            Toast.show({
-              type: "error",
-              text1: "Failed to Add",
-              text2: serverMsg || "Could not create alumni profile.",
-            });
-          },
-        });
-      }
-    },
-    [
-      formModalState.alumni,
-      updateAlumniMutation,
-      createAlumniMutation,
-      refetchAlumni,
-    ],
-  );
-
-  // Deletion Confirmation
-  const handleConfirmDelete = useCallback(() => {
-    if (!deleteModalState.alumni) return;
-    const alumniName = deleteModalState.alumni.name;
-    deleteAlumniMutation.mutate(deleteModalState.alumni.id, {
-      onSuccess: () => {
-        Toast.show({
-          type: "info",
-          text1: "Alumnus Removed",
-          text2: `${alumniName} was removed from the directory.`,
-        });
-        setDeleteModalState({ visible: false, alumni: null });
-        refetchAlumni();
-      },
-      onError: (err: any) => {
-        const serverMsg = err?.response?.data?.message || err?.message;
-        Toast.show({
-          type: "error",
-          text1: "Delete Failed",
-          text2: serverMsg || "Could not delete alumni profile.",
-        });
-      },
-    });
-  }, [deleteModalState.alumni, deleteAlumniMutation, refetchAlumni]);
-
-  // Bulk CSV Import Confirmation
-  const handleImportCsv = useCallback(
-    (records: CreateAlumniInput[]) => {
-      bulkCreateAlumniMutation.mutate(records, {
-        onSuccess: (res: any) => {
-          const importData = res?.data || res;
-          const inserted = typeof importData?.insertedCount === "number" ? importData.insertedCount : records.length;
-          const skipped = typeof importData?.skippedCount === "number" ? importData.skippedCount : 0;
-
-          if (inserted === 0 && skipped > 0) {
-            Toast.show({
-              type: "info",
-              text1: "Import Completed",
-              text2: `All ${skipped} profile(s) were duplicates and were skipped.`,
-            });
-          } else {
-            Toast.show({
-              type: "success",
-              text1: "Bulk Import Completed",
-              text2:
-                skipped > 0
-                  ? `Successfully imported ${inserted} alumni profiles (${skipped} duplicate(s) skipped).`
-                  : `Successfully imported ${inserted} alumni profiles.`,
-            });
-          }
-          setIsCsvModalVisible(false);
-          refetchAlumni();
-        },
-        onError: (err: any) => {
-          const serverMsg = err?.response?.data?.message || err?.message;
-          Toast.show({
-            type: "error",
-            text1: "Import Failed",
-            text2: serverMsg || "Failed to bulk import alumni profiles.",
-          });
-        },
-      });
-    },
-    [bulkCreateAlumniMutation, refetchAlumni],
-  );
+    Boolean(activeSelectedAlumni);
 
   const renderItem = useCallback(
     ({ item }: { item: AlumniItem }) => (
@@ -351,134 +112,144 @@ export const AlumniScreen: React.FC<AlumniScreenProps> = ({
     [handleSelectAlumni, isAdmin, handleOpenEdit, handleOpenDelete],
   );
 
-  const renderFooter = useCallback(() => {
-    if (!isFetchingNextPage) return null;
-    return (
-      <View style={styles.footerLoader}>
-        <ActivityIndicator size="small" color={BENTO.navy} />
-      </View>
-    );
-  }, [isFetchingNextPage]);
+  const renderFooter = useCallback(
+    () => (
+      <AlumniListFooter
+        isFetchingNextPage={isFetchingNextPage}
+        isFetchNextPageError={isFetchNextPageError}
+        onRetryNextPage={handleRetryNextPage}
+      />
+    ),
+    [isFetchingNextPage, isFetchNextPageError, handleRetryNextPage],
+  );
 
-  const keyExtractor = useCallback((item: AlumniItem) => item.id, []);
-
-  // Bottom padding factoring in floating tab bar height
   const listBottomPadding =
     72 + (insets.bottom > 0 ? insets.bottom + 16 : 24) + (isAdmin ? 48 : 20);
 
   return (
     <SafeAreaView edges={["top"]} style={styles.safeArea}>
+      <ExpoStatusBar style="dark" />
       <View style={styles.container}>
-        <AlumniHeader
-          totalCount={totalCount}
-          filteredCount={totalCount}
-          title={headerTitle}
-          subtitle={headerSubtitle}
-        />
+        <View style={styles.contentMax}>
+          <AlumniHeader
+            totalCount={totalCount}
+            filteredCount={totalCount}
+            title={headerTitle}
+            subtitle={headerSubtitle}
+          />
 
-        <AlumniFilters
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          selectedDepartment={selectedDepartment}
-          onClearDepartment={() => setSelectedDepartment(null)}
-          onOpenFilterModal={() => setIsFilterModalOpen(true)}
-        />
+          <AlumniFilters
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            selectedDepartment={selectedDepartment}
+            onClearDepartment={handleClearDepartment}
+            onOpenFilterModal={handleOpenFilterModal}
+          />
 
-        {isLoading ? (
-          <AlumniSkeletons />
-        ) : isError ? (
-          <View style={styles.centerBox}>
-            <View style={styles.errorIcon}>
-              <Feather name="alert-circle" size={22} color={BENTO.rose} />
-            </View>
-            <Text style={styles.errorTitle}>Unable to load alumni</Text>
-            <Text style={styles.errorSubtitle}>
-              Please check your connection and try again.
-            </Text>
-            <TouchableOpacity
-              style={styles.retryBtn}
-              onPress={() => refetchAlumni()}
-              activeOpacity={0.8}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Retry loading alumni"
-            >
-              <Feather
-                name="refresh-cw"
-                size={14}
-                color="#ffffff"
-                style={{ marginRight: 6 }}
-              />
-              <Text style={styles.retryBtnText}>Try Again</Text>
-            </TouchableOpacity>
-          </View>
-        ) : alumniList.length === 0 ? (
-          <ScrollView
-            contentContainerStyle={styles.emptyContainer}
-            refreshControl={
-              <RefreshControl
-                refreshing={isRefreshing}
-                onRefresh={handleRefresh}
-                colors={[BENTO.navy]}
-              />
-            }
-          >
-            <View style={styles.emptyIcon}>
-              <Feather name="search" size={22} color={BENTO.slate} />
-            </View>
-            <Text style={styles.emptyTitle}>No alumni found</Text>
-            <Text style={styles.emptySubtitle}>
-              {searchQuery.trim() || selectedDepartment
-                ? "Try another name, company, or department."
-                : "No alumni profiles have been registered in the network yet."}
-            </Text>
+          <AlumniStatusBanners
+            isOffline={isOffline}
+            showCachedRefreshError={showCachedRefreshError}
+            onRetryRefresh={handleRetryRefresh}
+          />
 
-            {Boolean(searchQuery.trim().length > 0 || selectedDepartment !== null) ? (
+          {isLoading ? (
+            <AlumniSkeletons />
+          ) : isError && alumniList.length === 0 ? (
+            <View style={styles.centerBox}>
+              <View style={styles.errorIcon}>
+                <Feather name="alert-circle" size={22} color={BENTO.rose} />
+              </View>
+              <Text style={styles.errorTitle}>Unable to load alumni</Text>
+              <Text style={styles.errorSubtitle}>
+                Please check your connection and try again.
+              </Text>
               <TouchableOpacity
-                style={styles.clearFiltersBtn}
-                onPress={handleResetFilters}
+                style={styles.retryBtn}
+                onPress={handleRetryRefresh}
                 activeOpacity={0.8}
                 accessible={true}
                 accessibilityRole="button"
-                accessibilityLabel="Clear search and filters"
+                accessibilityLabel="Retry loading alumni"
               >
                 <Feather
-                  name="x"
+                  name="refresh-cw"
                   size={14}
-                  color="#ffffff"
-                  style={{ marginRight: 6 }}
+                  color={BENTO.white}
+                  style={styles.btnIcon}
                 />
-                <Text style={styles.clearFiltersBtnText}>Clear Filters</Text>
+                <Text style={styles.retryBtnText}>Try Again</Text>
               </TouchableOpacity>
-            ) : null}
-          </ScrollView>
-        ) : (
-          <FlatList
-            data={alumniList}
-            keyExtractor={keyExtractor}
-            renderItem={renderItem}
-            ListFooterComponent={renderFooter}
-            onEndReached={handleEndReached}
-            onEndReachedThreshold={0.4}
-            contentContainerStyle={[
-              styles.listContent,
-              { paddingBottom: listBottomPadding },
-            ]}
-            showsVerticalScrollIndicator={false}
-            initialNumToRender={10}
-            maxToRenderPerBatch={12}
-            windowSize={7}
-            refreshControl={
-              <RefreshControl
-                refreshing={isRefreshing}
-                onRefresh={handleRefresh}
-                colors={[BENTO.navy]}
-              />
-            }
-          />
-        )}
+            </View>
+          ) : alumniList.length === 0 ? (
+            <ScrollView
+              contentContainerStyle={styles.emptyContainer}
+              refreshControl={
+                <RefreshControl
+                  refreshing={isRefreshing}
+                  onRefresh={handleRefresh}
+                  colors={[BENTO.navy]}
+                />
+              }
+            >
+              <View style={styles.emptyIcon}>
+                <Feather name="search" size={22} color={BENTO.slate} />
+              </View>
+              <Text style={styles.emptyTitle}>No alumni found</Text>
+              <Text style={styles.emptySubtitle}>
+                {searchQuery.trim() || selectedDepartment
+                  ? "Try another name, company, or department."
+                  : "No alumni profiles have been registered in the network yet."}
+              </Text>
 
-        {/* Floating Add Alumnus FAB Button */}
+              {Boolean(
+                searchQuery.trim().length > 0 || selectedDepartment !== null,
+              ) ? (
+                <TouchableOpacity
+                  style={styles.clearFiltersBtn}
+                  onPress={handleResetFilters}
+                  activeOpacity={0.8}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search and filters"
+                >
+                  <Feather
+                    name="x"
+                    size={14}
+                    color={BENTO.white}
+                    style={styles.btnIcon}
+                  />
+                  <Text style={styles.clearFiltersBtnText}>Clear Filters</Text>
+                </TouchableOpacity>
+              ) : null}
+            </ScrollView>
+          ) : (
+            <FlatList
+              data={alumniList}
+              keyExtractor={keyExtractor}
+              renderItem={renderItem}
+              ListFooterComponent={renderFooter}
+              onEndReached={handleEndReached}
+              onEndReachedThreshold={0.4}
+              contentContainerStyle={[
+                styles.listContent,
+                { paddingBottom: listBottomPadding },
+              ]}
+              showsVerticalScrollIndicator={false}
+              initialNumToRender={8}
+              maxToRenderPerBatch={8}
+              windowSize={5}
+              removeClippedSubviews={Platform.OS === "android"}
+              refreshControl={
+                <RefreshControl
+                  refreshing={isRefreshing}
+                  onRefresh={handleRefresh}
+                  colors={[BENTO.navy]}
+                />
+              }
+            />
+          )}
+        </View>
+
         {isAdmin && !isAnyModalOpen && (
           <TouchableOpacity
             style={[
@@ -487,69 +258,65 @@ export const AlumniScreen: React.FC<AlumniScreenProps> = ({
                 bottom: insets.bottom > 0 ? insets.bottom + 88 : 100,
               },
             ]}
-            onPress={() => setIsAddChoiceModalOpen(true)}
+            onPress={handleOpenAddChoice}
             activeOpacity={0.85}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Add new alumnus"
           >
-            <Feather name="plus" size={18} color="#ffffff" />
+            <Feather name="plus" size={18} color={BENTO.white} />
             <Text style={styles.fabAddText}>Add Alumnus</Text>
           </TouchableOpacity>
         )}
 
-        {/* Add Alumnus Method Choice Modal (CSV Upload vs Manual Form) */}
-        <AlumniAddChoiceModal
-          visible={isAddChoiceModalOpen}
-          onClose={() => setIsAddChoiceModalOpen(false)}
-          onSelectCsv={() => setIsCsvModalVisible(true)}
-          onSelectManualForm={handleOpenCreate}
-        />
-
-        {/* Department Filter Modal */}
         <AlumniFilterModal
           visible={isFilterModalOpen}
-          onClose={() => setIsFilterModalOpen(false)}
+          onClose={handleCloseFilterModal}
           selectedDepartment={selectedDepartment}
-          onApplyDepartment={(dept) => setSelectedDepartment(dept)}
+          onApplyDepartment={setSelectedDepartment}
         />
 
-        {/* Detail Modal */}
         <AlumniProfileModal
-          alumni={selectedAlumni}
+          alumni={activeSelectedAlumni}
           onClose={handleCloseProfileModal}
           isAdmin={isAdmin}
           onEdit={handleOpenEdit}
           onDelete={handleOpenDelete}
         />
 
-        {/* Create / Edit Form Modal */}
-        <AlumniFormModal
-          visible={formModalState.visible}
-          alumni={formModalState.alumni}
-          isSaving={
-            createAlumniMutation.isPending || updateAlumniMutation.isPending
-          }
-          onSave={handleSaveAlumni}
-          onClose={() => setFormModalState({ visible: false, alumni: null })}
-        />
+        {isAdmin && (
+          <>
+            <AlumniAddChoiceModal
+              visible={isAddChoiceModalOpen}
+              onClose={handleCloseAddChoice}
+              onSelectCsv={handleSelectCsvFromChoice}
+              onSelectManualForm={handleSelectManualFromChoice}
+            />
 
-        {/* Delete Confirmation Modal */}
-        <AlumniDeleteModal
-          visible={deleteModalState.visible}
-          alumni={deleteModalState.alumni}
-          isDeleting={deleteAlumniMutation.isPending}
-          onConfirm={handleConfirmDelete}
-          onClose={() => setDeleteModalState({ visible: false, alumni: null })}
-        />
+            <AlumniFormModal
+              visible={formModalState.visible}
+              alumni={formModalState.alumni}
+              isSaving={isSavingAlumni}
+              onSave={handleSaveAlumni}
+              onClose={handleCloseFormModal}
+            />
 
-        {/* CSV Import Modal with Row Validation & Duplicate Detection */}
-        <AlumniCsvModal
-          visible={isCsvModalVisible}
-          isImporting={bulkCreateAlumniMutation.isPending}
-          onImport={handleImportCsv}
-          onClose={() => setIsCsvModalVisible(false)}
-        />
+            <AlumniDeleteModal
+              visible={deleteModalState.visible}
+              alumni={deleteModalState.alumni}
+              isDeleting={isDeletingAlumni}
+              onConfirm={handleConfirmDelete}
+              onClose={handleCloseDeleteModal}
+            />
+
+            <AlumniCsvModal
+              visible={isCsvModalVisible}
+              isImporting={isImportingCsv}
+              onImport={handleImportCsv}
+              onClose={handleCloseCsvModal}
+            />
+          </>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -565,6 +332,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: BENTO.canvas,
+  },
+  contentMax: {
+    flex: 1,
+    width: "100%",
+    maxWidth: 780,
+    alignSelf: "center",
   },
   listContent: {
     paddingHorizontal: 16,
@@ -611,14 +384,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: BENTO.navy,
     paddingHorizontal: 18,
+    minHeight: 44,
     paddingVertical: 10,
     borderRadius: 12,
+  },
+  btnIcon: {
+    marginRight: 6,
   },
   retryBtnText: {
     fontSize: 13,
     fontFamily,
     fontWeight: "600",
-    color: "#ffffff",
+    color: BENTO.white,
   },
   emptyContainer: {
     flexGrow: 1,
@@ -661,6 +438,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: BENTO.navy,
     paddingHorizontal: 16,
+    minHeight: 44,
     paddingVertical: 9,
     borderRadius: 12,
   },
@@ -668,12 +446,7 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontFamily,
     fontWeight: "600",
-    color: "#ffffff",
-  },
-  footerLoader: {
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
+    color: BENTO.white,
   },
   fabAddBtn: {
     position: "absolute",
@@ -690,7 +463,7 @@ const styles = StyleSheet.create({
       ios: {
         shadowColor: BENTO.navy,
         shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.3,
+        shadowOpacity: 0.25,
         shadowRadius: 10,
       },
       android: {
@@ -702,6 +475,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily,
     fontWeight: "700",
-    color: "#ffffff",
+    color: BENTO.white,
   },
 });

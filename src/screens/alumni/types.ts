@@ -1,13 +1,4 @@
-import { AlumniItem } from "@/services/alumni-service";
-import { CreateAlumniInput } from "@/features/alumni/types";
-
-export type AlumniSortOption = "recent" | "name";
-
-export interface DepartmentOption {
-  label: string;
-  value: string | null;
-  count: number;
-}
+import { AlumniItem, CreateAlumniInput } from "@/services/alumni-service";
 
 export interface DeptTheme {
   bg: string;
@@ -16,10 +7,4 @@ export interface DeptTheme {
   badge: string;
 }
 
-export interface AvatarTheme {
-  bg: string;
-  border: string;
-  text: string;
-}
-
-export { AlumniItem, CreateAlumniInput };
+export type { AlumniItem, CreateAlumniInput };

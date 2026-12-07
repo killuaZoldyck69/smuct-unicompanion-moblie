@@ -6,10 +6,13 @@ import {
   Modal,
   TouchableOpacity,
   Platform,
-  StatusBar,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { BENTO, fontFamily } from "../constants";
 
 export interface AlumniAddChoiceModalProps {
@@ -22,25 +25,23 @@ export interface AlumniAddChoiceModalProps {
 export const AlumniAddChoiceModal: React.FC<AlumniAddChoiceModalProps> =
   React.memo(({ visible, onClose, onSelectCsv, onSelectManualForm }) => {
     const insets = useSafeAreaInsets();
+    const syncedVisible = useStatusBarSyncedModalVisible(visible);
+    useModalStatusBar(visible, "light-content", "dark-content");
 
     const bottomPadding =
       Math.max(insets.bottom, 16) + (Platform.OS === "android" ? 14 : 8);
 
     return (
       <Modal
-        visible={visible}
+        visible={syncedVisible}
         transparent={true}
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
+        accessibilityViewIsModal={true}
         animationType="fade"
         onRequestClose={onClose}
       >
-        <StatusBar
-          barStyle="dark-content"
-          backgroundColor="transparent"
-          translucent={true}
-        />
         <View style={styles.backdrop}>
-          {/* Backdrop tap to dismiss */}
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
@@ -50,14 +51,11 @@ export const AlumniAddChoiceModal: React.FC<AlumniAddChoiceModalProps> =
             accessibilityLabel="Close add options modal"
           />
 
-          {/* Bottom Sheet Container */}
           <View
             style={[styles.sheetContainer, { paddingBottom: bottomPadding }]}
           >
-            {/* Grab Handle */}
             <View style={styles.dragHandle} />
 
-            {/* Modal Header */}
             <View style={styles.header}>
               <View style={styles.headerTextCol}>
                 <Text style={styles.title}>Add to Alumni Network</Text>
@@ -78,30 +76,17 @@ export const AlumniAddChoiceModal: React.FC<AlumniAddChoiceModalProps> =
               </TouchableOpacity>
             </View>
 
-            {/* Option Cards */}
             <View style={styles.optionsWrap}>
-              {/* Option 1: CSV Upload (Single or Multiple) */}
               <TouchableOpacity
                 style={styles.optionCard}
-                onPress={() => {
-                  onClose();
-                  onSelectCsv();
-                }}
+                onPress={onSelectCsv}
                 activeOpacity={0.78}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Upload CSV file. Supports single or multiple alumni data upload at once."
               >
-                <View
-                  style={[
-                    styles.iconBox,
-                    {
-                      backgroundColor: "#ecfdf5",
-                      borderColor: "#a7f3d0",
-                    },
-                  ]}
-                >
-                  <Feather name="upload-cloud" size={22} color="#059669" />
+                <View style={[styles.iconBox, styles.iconBoxCsv]}>
+                  <Feather name="upload-cloud" size={22} color={BENTO.emerald} />
                 </View>
 
                 <View style={styles.cardContent}>
@@ -119,31 +104,23 @@ export const AlumniAddChoiceModal: React.FC<AlumniAddChoiceModalProps> =
                   </Text>
                 </View>
 
-                <Feather name="chevron-right" size={18} color="#94a3b8" />
+                <Feather
+                  name="chevron-right"
+                  size={18}
+                  color={BENTO.slateLight}
+                />
               </TouchableOpacity>
 
-              {/* Option 2: Add Single Alumnus with Form */}
               <TouchableOpacity
                 style={styles.optionCard}
-                onPress={() => {
-                  onClose();
-                  onSelectManualForm();
-                }}
+                onPress={onSelectManualForm}
                 activeOpacity={0.78}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Add a single new alumnus with manual form."
               >
-                <View
-                  style={[
-                    styles.iconBox,
-                    {
-                      backgroundColor: "#eff6ff",
-                      borderColor: "#bfdbfe",
-                    },
-                  ]}
-                >
-                  <Feather name="user-plus" size={22} color="#2563eb" />
+                <View style={[styles.iconBox, styles.iconBoxForm]}>
+                  <Feather name="user-plus" size={22} color={BENTO.blueText} />
                 </View>
 
                 <View style={styles.cardContent}>
@@ -159,7 +136,11 @@ export const AlumniAddChoiceModal: React.FC<AlumniAddChoiceModalProps> =
                   </Text>
                 </View>
 
-                <Feather name="chevron-right" size={18} color="#94a3b8" />
+                <Feather
+                  name="chevron-right"
+                  size={18}
+                  color={BENTO.slateLight}
+                />
               </TouchableOpacity>
             </View>
           </View>
@@ -171,24 +152,27 @@ export const AlumniAddChoiceModal: React.FC<AlumniAddChoiceModalProps> =
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(19, 27, 46, 0.45)",
+    backgroundColor: BENTO.scrim,
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    backgroundColor: "#ffffff",
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
+    backgroundColor: BENTO.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 20,
     paddingTop: 12,
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: BENTO.navy,
         shadowOffset: { width: 0, height: -6 },
         shadowOpacity: 0.12,
         shadowRadius: 16,
       },
       android: {
-        elevation: 12,
+        elevation: 6,
       },
     }),
   },
@@ -196,7 +180,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: BENTO.slate200,
     alignSelf: "center",
     marginBottom: 16,
   },
@@ -227,7 +211,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BENTO.slateSubtle,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -237,15 +221,15 @@ const styles = StyleSheet.create({
   optionCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
+    backgroundColor: BENTO.white,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+    borderColor: BENTO.slate200,
     borderRadius: 18,
     padding: 16,
     gap: 14,
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: BENTO.navy,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.04,
         shadowRadius: 6,
@@ -263,13 +247,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  iconBoxCsv: {
+    backgroundColor: BENTO.emeraldBg,
+    borderColor: BENTO.emeraldBorder,
+  },
+  iconBoxForm: {
+    backgroundColor: BENTO.blueBg,
+    borderColor: BENTO.blueBorder,
+  },
   cardContent: {
     flex: 1,
   },
   cardTitleRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: 8,
+    columnGap: 8,
+    rowGap: 4,
     marginBottom: 4,
   },
   cardTitle: {
@@ -279,7 +273,7 @@ const styles = StyleSheet.create({
     color: BENTO.navy,
   },
   badgeCsv: {
-    backgroundColor: "#d1fae5",
+    backgroundColor: BENTO.emeraldBadgeBg,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
@@ -288,11 +282,11 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#065f46",
+    color: BENTO.emeraldDarkText,
     letterSpacing: 0.3,
   },
   badgeForm: {
-    backgroundColor: "#dbeafe",
+    backgroundColor: BENTO.blueSoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
@@ -301,7 +295,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#1e40af",
+    color: BENTO.blueDeep,
     letterSpacing: 0.3,
   },
   cardDesc: {

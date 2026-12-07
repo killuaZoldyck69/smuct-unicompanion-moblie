@@ -1,108 +1,143 @@
 import { Linking, Platform, Share } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import Toast from "react-native-toast-message";
-import { AVATAR_PALETTES } from "./constants";
-import { DeptTheme, AvatarTheme, AlumniItem } from "./types";
+import { SMUCT_PROGRAM_DEPARTMENTS } from "@/data/programs";
+import {
+  formatAlumniShareText,
+  isSafeAlumniExternalUrl,
+} from "@/features/alumni/alumni-logic";
+import { colors } from "@/theme/colors";
+import { DeptTheme, AlumniItem } from "./types";
 
-export const getDeptTheme = (dept?: string | null): DeptTheme => {
-  const d = (dept || "").toLowerCase();
-  if (d.includes("cse") || d.includes("computer")) {
-    return { bg: "#dbeafe", border: "#bfdbfe", text: "#2563eb", badge: "CSE" };
-  }
-  if (d.includes("civil")) {
-    return { bg: "#fef3c7", border: "#fde68a", text: "#b45309", badge: "Civil" };
-  }
-  if (d.includes("eee") || d.includes("electrical")) {
-    return { bg: "#ccfbf1", border: "#99f6e4", text: "#0f766e", badge: "EEE" };
-  }
-  if (d.includes("bba") || d.includes("business")) {
-    return { bg: "#fce7f3", border: "#fbcfe8", text: "#be185d", badge: "BBA" };
-  }
-  if (d.includes("textile")) {
-    return { bg: "#fdf2f8", border: "#fbcfe8", text: "#db2777", badge: "Textile" };
-  }
-  if (d.includes("fashion") || d.includes("apparel")) {
-    return { bg: "#fff1f2", border: "#fecdd3", text: "#e11d48", badge: "Fashion" };
-  }
-  if (d.includes("law")) {
-    return { bg: "#f0fdfa", border: "#99f6e4", text: "#0d9488", badge: "Law" };
-  }
-  return { bg: "#f1f5f9", border: "#e2e8f0", text: "#475569", badge: dept || "Alumni" };
+const DEPT_PALETTES = {
+  blue: {
+    bg: colors.semantic.blue.soft,
+    border: colors.semantic.blue.border,
+    text: colors.semantic.blue.accent,
+  },
+  sky: {
+    bg: colors.semantic.sky.soft,
+    border: colors.semantic.sky.border,
+    text: colors.semantic.sky.accent,
+  },
+  rose: {
+    bg: colors.semantic.rose.soft,
+    border: colors.semantic.rose.border,
+    text: colors.semantic.rose.solid,
+  },
+  amber: {
+    bg: colors.semantic.amber.soft,
+    border: colors.semantic.amber.border,
+    text: colors.semantic.amber.deep,
+  },
+  violet: {
+    bg: colors.semantic.violet.soft,
+    border: colors.semantic.violet.border,
+    text: colors.semantic.violet.accent,
+  },
+  indigo: {
+    bg: colors.semantic.indigo.tint,
+    border: colors.semantic.indigo.border,
+    text: colors.semantic.indigo.deep,
+  },
+  teal: {
+    bg: colors.semantic.teal.soft,
+    border: colors.semantic.teal.border,
+    text: colors.semantic.teal.deep,
+  },
+  emerald: {
+    bg: colors.semantic.emerald.soft,
+    border: colors.semantic.emerald.mintBorder,
+    text: colors.semantic.emerald.accent,
+  },
+  neutral: {
+    bg: colors.slate100,
+    border: colors.slate200,
+    text: colors.slate600,
+  },
+} as const;
+
+const CODE_TO_PALETTE: Record<string, keyof typeof DEPT_PALETTES> = {
+  CSE: "blue",
+  CSIT: "sky",
+  FDT: "rose",
+  AMMT: "amber",
+  IA: "violet",
+  GDM: "indigo",
+  ARCH: "teal",
+  BBA: "emerald",
+  ENG: "violet",
+  LAW: "teal",
+  SOC: "amber",
+  BAN: "rose",
+  "G&P": "indigo",
 };
 
+function normalizeAmpersand(value: string): string {
+  return value.trim().toLowerCase().replace(/\s*&\s*/g, " and ");
+}
 
-export const getAvatarTheme = (
-  name?: string | null,
-  dept?: string | null,
-): AvatarTheme => {
-  if (dept) {
-    const d = dept.toLowerCase();
-    if (d.includes("cse") || d.includes("computer")) return AVATAR_PALETTES[0];
-    if (d.includes("bba") || d.includes("business")) return AVATAR_PALETTES[1];
-    if (d.includes("civil")) return AVATAR_PALETTES[2];
-    if (d.includes("eee") || d.includes("electrical")) return AVATAR_PALETTES[3];
-    if (d.includes("textile")) return AVATAR_PALETTES[4];
-    if (d.includes("fashion")) return AVATAR_PALETTES[7];
-    if (d.includes("law")) return AVATAR_PALETTES[5];
+export const getDeptTheme = (dept?: string | null): DeptTheme => {
+  const raw = dept?.trim() ?? "";
+  if (!raw) {
+    return { ...DEPT_PALETTES.neutral, badge: "Alumni" };
   }
-  let hash = 0;
-  const str = name || "Alumni";
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+
+  const normalized = normalizeAmpersand(raw);
+  const catalogMatch = SMUCT_PROGRAM_DEPARTMENTS.find(
+    (entry) =>
+      entry.code.toLowerCase() === raw.toLowerCase() ||
+      normalizeAmpersand(entry.name) === normalized,
+  );
+
+  if (catalogMatch) {
+    const paletteKey = CODE_TO_PALETTE[catalogMatch.code.toUpperCase()] ?? "blue";
+    return { ...DEPT_PALETTES[paletteKey], badge: catalogMatch.code };
   }
-  return AVATAR_PALETTES[Math.abs(hash) % AVATAR_PALETTES.length];
+
+  if (normalized.includes("cse") || normalized.includes("computer")) {
+    return { ...DEPT_PALETTES.blue, badge: "CSE" };
+  }
+  if (normalized.includes("bba") || normalized.includes("business")) {
+    return { ...DEPT_PALETTES.emerald, badge: "BBA" };
+  }
+  if (normalized.includes("fashion") || normalized.includes("apparel")) {
+    return { ...DEPT_PALETTES.rose, badge: "FDT" };
+  }
+  if (normalized.includes("law")) {
+    return { ...DEPT_PALETTES.teal, badge: "LAW" };
+  }
+
+  const compactBadge = raw.length <= 8 ? raw : `${raw.slice(0, 7)}…`;
+  return { ...DEPT_PALETTES.neutral, badge: compactBadge };
 };
 
 export const getInitials = (name?: string | null): string => {
   if (!name) return "AL";
-  const parts = name.trim().split(/\s+/);
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "AL";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 };
 
-const ALLOWED_PROTOCOLS = ["https:", "http:", "mailto:", "tel:"];
-
 export const openSafeLink = async (url?: string | null): Promise<void> => {
-  if (!url || typeof url !== "string") return;
-  const trimmed = url.trim();
-  if (!trimmed) return;
-
-  let targetUrl = trimmed;
-  if (
-    !targetUrl.startsWith("http://") &&
-    !targetUrl.startsWith("https://") &&
-    !targetUrl.startsWith("mailto:") &&
-    !targetUrl.startsWith("tel:")
-  ) {
-    targetUrl = `https://${targetUrl}`;
+  const { safe, normalizedUrl } = isSafeAlumniExternalUrl(url);
+  if (!safe || !normalizedUrl) {
+    Toast.show({
+      type: "error",
+      text1: "Invalid Link",
+      text2: "Blocked unsafe or malformed link.",
+    });
+    return;
   }
 
   try {
-    const parsed = new URL(targetUrl);
-    if (!ALLOWED_PROTOCOLS.includes(parsed.protocol)) {
-      Toast.show({
-        type: "error",
-        text1: "Security Warning",
-        text2: "Blocked unsafe link protocol.",
-      });
-      return;
-    }
-
-    const canOpen = await Linking.canOpenURL(targetUrl);
-    if (canOpen) {
-      await Linking.openURL(targetUrl);
-    } else {
-      Toast.show({
-        type: "error",
-        text1: "Cannot Open Link",
-        text2: targetUrl,
-      });
-    }
+    await Linking.openURL(normalizedUrl);
   } catch {
     Toast.show({
       type: "error",
-      text1: "Invalid URL",
-      text2: "Unable to process the requested link.",
+      text1: "Cannot Open Link",
+      text2: "No supported app available to open this link.",
     });
   }
 };
@@ -117,7 +152,7 @@ export const copyToClipboard = async (
     Toast.show({
       type: "success",
       text1: `${label} Copied`,
-      text2: `${text} copied to clipboard!`,
+      text2: `${label} copied to clipboard!`,
     });
   } catch {
     Toast.show({
@@ -129,15 +164,13 @@ export const copyToClipboard = async (
 };
 
 export const shareAlumniProfile = async (alumni: AlumniItem): Promise<void> => {
-  const role =
-    alumni.currentPosition || alumni.designation || alumni.currentRole || "Graduate";
-  const company = alumni.currentCompany ? ` at ${alumni.currentCompany}` : "";
-  const dept = alumni.department ? ` (${alumni.department})` : "";
-  const linkedIn = alumni.linkedInUrl || alumni.linkedinUrl;
-
-  const message = `Check out SMUCT Alumni: ${alumni.name}${dept} - ${role}${company}.${
-    linkedIn ? ` LinkedIn: ${linkedIn}` : ""
-  }`;
+  const message = formatAlumniShareText({
+    name: alumni.name,
+    department: alumni.department,
+    currentPosition: alumni.currentPosition,
+    currentCompany: alumni.currentCompany,
+    linkedInUrl: alumni.linkedInUrl,
+  });
 
   try {
     if (Platform.OS === "web") {
