@@ -337,6 +337,9 @@ test("Sub-cycle 2 role guard, data layer, expo-image, modal UX, offline & hygien
   assert.ok(cardSrc.includes("failedImageUrl"));
   assert.ok(cardSrc.includes("isSafeAlumniImageUrl"));
   assert.ok(cardSrc.includes("hitSlop"));
+  assert.ok(cardSrc.includes("<View style={styles.card}>"));
+  assert.ok(cardSrc.includes("style={styles.cardPressable}"));
+  assert.equal(cardSrc.includes("stopPropagation"), false);
 
   const profileModalSrc = readMobileFile(
     "src/screens/alumni/components/alumni-profile-modal.tsx",

@@ -37,9 +37,20 @@ export const AlumniCard: React.FC<AlumniCardProps> = React.memo(
     const hasImage =
       isSafeAlumniImageUrl(imageUrl) && failedImageUrl !== imageUrl;
 
+    const hasAdminActions = isAdmin && Boolean(onEdit || onDelete);
+    const hasBothAdminActions = Boolean(onEdit && onDelete);
+
     const handleSelect = useCallback(() => {
       onSelect(item);
     }, [item, onSelect]);
+
+    const handleEdit = useCallback(() => {
+      onEdit?.(item);
+    }, [item, onEdit]);
+
+    const handleDelete = useCallback(() => {
+      onDelete?.(item);
+    }, [item, onDelete]);
 
     const roleCompany = [role, company].filter(Boolean).join(" · ");
     const batchDisplay = formatAlumniBatchDisplay(batch, year);
@@ -48,123 +59,127 @@ export const AlumniCard: React.FC<AlumniCardProps> = React.memo(
       : batchDisplay;
 
     return (
-      <TouchableOpacity
-        style={styles.card}
-        activeOpacity={0.7}
-        onPress={handleSelect}
-        accessible={true}
-        accessibilityRole="button"
-        accessibilityLabel={`Alumni: ${item.name}, ${roleCompany}. ${batchDisplay}. Tap to view profile.`}
-      >
-        <View style={styles.avatarWrap}>
-          {hasImage ? (
-            <Image
-              source={{ uri: imageUrl! }}
-              style={styles.avatarImg}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              transition={150}
-              onError={() => setFailedImageUrl(imageUrl)}
-            />
-          ) : (
-            <View
-              style={[
-                styles.avatarFallback,
-                {
-                  backgroundColor: deptTheme.bg,
-                  borderColor: deptTheme.border,
-                },
-              ]}
-            >
-              <Text style={[styles.avatarInitial, { color: deptTheme.text }]}>
-                {getInitials(item.name)}
-              </Text>
-            </View>
-          )}
-        </View>
-
-        <View style={styles.infoCol}>
-          <View style={styles.topRow}>
-            <Text style={styles.name} numberOfLines={1}>
-              {item.name}
-            </Text>
-            <View
-              style={[styles.deptBadge, { backgroundColor: deptTheme.bg }]}
-            >
-              <Text style={[styles.deptBadgeText, { color: deptTheme.text }]}>
-                {deptTheme.badge}
-              </Text>
-            </View>
-          </View>
-
-          <Text style={styles.roleCompany} numberOfLines={1}>
-            {roleCompany}
-          </Text>
-
-          <View style={styles.bottomRow}>
-            <Text style={styles.batchText} numberOfLines={1}>
-              {tertiaryDisplay}
-            </Text>
-
-            {isAdmin ? (
-              <View style={styles.adminActionGroup}>
-                {onEdit && (
-                  <TouchableOpacity
-                    style={styles.adminEditBtn}
-                    onPress={(e) => {
-                      e.stopPropagation?.();
-                      onEdit(item);
-                    }}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    accessible={true}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Edit ${item.name}`}
-                    activeOpacity={0.7}
-                  >
-                    <Feather name="edit-2" size={13} color={BENTO.navy} />
-                  </TouchableOpacity>
-                )}
-                {onDelete && (
-                  <TouchableOpacity
-                    style={styles.adminDeleteBtn}
-                    onPress={(e) => {
-                      e.stopPropagation?.();
-                      onDelete(item);
-                    }}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    accessible={true}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Delete ${item.name}`}
-                    activeOpacity={0.7}
-                  >
-                    <Feather name="trash-2" size={13} color={BENTO.rose} />
-                  </TouchableOpacity>
-                )}
-              </View>
+      <View style={styles.card}>
+        <TouchableOpacity
+          style={styles.cardPressable}
+          activeOpacity={0.7}
+          onPress={handleSelect}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={`Alumni: ${item.name}, ${roleCompany}. ${batchDisplay}. Tap to view profile.`}
+        >
+          <View style={styles.avatarWrap}>
+            {hasImage ? (
+              <Image
+                source={{ uri: imageUrl! }}
+                style={styles.avatarImg}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={150}
+                onError={() => setFailedImageUrl(imageUrl)}
+              />
             ) : (
-              <View style={styles.chevronWrap}>
-                <Feather
-                  name="chevron-right"
-                  size={15}
-                  color={BENTO.placeholder}
-                />
+              <View
+                style={[
+                  styles.avatarFallback,
+                  {
+                    backgroundColor: deptTheme.bg,
+                    borderColor: deptTheme.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.avatarInitial, { color: deptTheme.text }]}>
+                  {getInitials(item.name)}
+                </Text>
               </View>
             )}
           </View>
-        </View>
-      </TouchableOpacity>
+
+          <View style={styles.infoCol}>
+            <View style={styles.topRow}>
+              <Text style={styles.name} numberOfLines={1}>
+                {item.name}
+              </Text>
+              <View
+                style={[styles.deptBadge, { backgroundColor: deptTheme.bg }]}
+              >
+                <Text style={[styles.deptBadgeText, { color: deptTheme.text }]}>
+                  {deptTheme.badge}
+                </Text>
+              </View>
+            </View>
+
+            <Text style={styles.roleCompany} numberOfLines={1}>
+              {roleCompany}
+            </Text>
+
+            <View style={styles.bottomRow}>
+              <Text style={styles.batchText} numberOfLines={1}>
+                {tertiaryDisplay}
+              </Text>
+
+              {hasAdminActions ? (
+                <View
+                  style={[
+                    styles.adminActionSpacer,
+                    !hasBothAdminActions && styles.adminActionSpacerSingle,
+                  ]}
+                  accessible={false}
+                  importantForAccessibility="no-hide-descendants"
+                />
+              ) : !isAdmin ? (
+                <View style={styles.chevronWrap}>
+                  <Feather
+                    name="chevron-right"
+                    size={15}
+                    color={BENTO.placeholder}
+                  />
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        {hasAdminActions && (
+          <View style={styles.adminActionGroup}>
+            {onEdit && (
+              <TouchableOpacity
+                style={styles.adminEditBtn}
+                onPress={handleEdit}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Edit ${item.name}`}
+                activeOpacity={0.7}
+              >
+                <Feather name="edit-2" size={13} color={BENTO.navy} />
+              </TouchableOpacity>
+            )}
+            {onDelete && (
+              <TouchableOpacity
+                style={styles.adminDeleteBtn}
+                onPress={handleDelete}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Delete ${item.name}`}
+                activeOpacity={0.7}
+              >
+                <Feather name="trash-2" size={13} color={BENTO.rose} />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+      </View>
     );
   },
 );
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: "row",
-    alignItems: "center",
+    position: "relative",
     backgroundColor: BENTO.card,
     borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
     marginBottom: 10,
     borderWidth: 1,
     borderColor: BENTO.borderSubtle,
@@ -179,6 +194,12 @@ const styles = StyleSheet.create({
         elevation: 1,
       },
     }),
+  },
+  cardPressable: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
   avatarWrap: {
     marginRight: 14,
@@ -259,10 +280,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  adminActionSpacer: {
+    width: 72,
+    height: 32,
+  },
+  adminActionSpacerSingle: {
+    width: 32,
+  },
   adminActionGroup: {
+    position: "absolute",
+    right: 16,
+    bottom: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    zIndex: 1,
   },
   adminEditBtn: {
     width: 32,
