@@ -1,30 +1,46 @@
-import React, { useState, useEffect, memo } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  TouchableOpacity,
-  Switch,
-  TextInput,
-  ScrollView,
-  Platform,
   ActivityIndicator,
-  StatusBar,
-  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
   useWindowDimensions,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BENTO } from "../../constants";
+import Toast from "react-native-toast-message";
+import {
+  ModalKeyboardAvoidingView,
+  useSoftKeyboardOpen,
+} from "@/components/ui/modal-keyboard-avoider";
+import { toastConfig } from "@/components/ui/toast-config";
+import {
+  FIELD_LIMITS,
+  sanitizeClosedNotice,
+} from "@/features/field-booking/field-logic";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { useNetworkStatus } from "@/hooks/use-network-status";
 import type { FieldBookingSettings } from "@/services/field-service";
+import { FIELD_THEME } from "../../constants";
 
 interface ManageGroundModalProps {
   visible: boolean;
   settings?: FieldBookingSettings | null;
   onClose: () => void;
-  onSave: (payload: { isBookingOpen: boolean; closedNotice?: string | null }) => void;
+  onSave: (payload: {
+    isBookingOpen: boolean;
+    closedNotice?: string | null;
+  }) => void;
   isSaving?: boolean;
+  isOffline?: boolean;
 }
 
 const PRESET_NOTICES = [
@@ -41,107 +57,133 @@ export const ManageGroundModal = memo(function ManageGroundModal({
   onClose,
   onSave,
   isSaving = false,
+  isOffline: propIsOffline,
 }: ManageGroundModalProps) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const { isOffline: netOffline } = useNetworkStatus();
+  const isOffline = propIsOffline ?? netOffline;
 
-  // Explicit, responsive bounded height so the scrollable middle never collapses
-  const modalHeight = Math.min(
-    Math.max(Math.round(windowHeight * 0.78), 480),
-    630,
-  );
+  useModalStatusBar(visible, "light-content", "dark-content");
+  const syncedVisible = useStatusBarSyncedModalVisible(visible);
+  const isKeyboardOpen = useSoftKeyboardOpen(visible);
 
   const [isOpen, setIsOpen] = useState(true);
   const [notice, setNotice] = useState("");
+  const wasVisibleRef = useRef(false);
 
   useEffect(() => {
-    if (visible && settings) {
+    const opening = visible && !wasVisibleRef.current;
+    wasVisibleRef.current = visible;
+    if (opening && settings) {
       setIsOpen(settings.isBookingOpen ?? true);
-      const existingNotice =
-        (settings as any)?.closedNotice ||
-        settings?.closureReason ||
-        "";
-      setNotice(existingNotice);
+      setNotice(settings.closedNotice ?? "");
     }
   }, [visible, settings]);
 
+  const topPad = Math.max(insets.top + 12, 20);
+  const bottomPad = isKeyboardOpen ? 10 : Math.max(insets.bottom + 12, 20);
+  const modalMaxHeight = Math.min(
+    Math.max(240, windowHeight - topPad - bottomPad),
+    630,
+  );
+  const saveDisabled = isSaving || isOffline || !settings;
+
   const handleSave = () => {
+    if (saveDisabled) return;
     onSave({
       isBookingOpen: isOpen,
-      closedNotice: notice.trim() ? notice.trim() : null,
+      closedNotice: sanitizeClosedNotice(notice),
     });
   };
 
   const handleApplyPreset = (presetText: string) => {
     setNotice(presetText);
-    setIsOpen(false); // Applying a closure preset intuitively sets ground to closed
+    setIsOpen(false);
   };
 
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       animationType="fade"
       transparent={true}
-      onRequestClose={isSaving ? undefined : onClose}
+      onRequestClose={() => {
+        if (!isSaving) {
+          onClose();
+        }
+      }}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      <ModalKeyboardAvoidingView
         style={styles.keyboardWrap}
+        statusBarTranslucent={true}
       >
         <View
+          accessibilityViewIsModal={true}
           style={[
             styles.overlay,
             {
-              paddingTop: Math.max(insets.top + 12, 20),
-              paddingBottom: Math.max(insets.bottom + 12, 20),
+              paddingTop: topPad,
+              paddingBottom: bottomPad,
             },
           ]}
         >
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
-            onPress={isSaving ? undefined : onClose}
+            disabled={isSaving}
+            onPress={() => {
+              if (!isSaving) onClose();
+            }}
             accessible={false}
           />
 
-          <View style={[styles.modalCard, { height: modalHeight }]}>
-            {/* Top Close Button (Fixed Top-Right) */}
+          <View style={[styles.modalCard, { maxHeight: modalMaxHeight }]}>
             <TouchableOpacity
-              style={styles.closeBtn}
+              style={[styles.closeBtn, isSaving && styles.btnDisabled]}
               onPress={onClose}
               disabled={isSaving}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               accessible={true}
               accessibilityRole="button"
+              accessibilityState={{ disabled: isSaving }}
               accessibilityLabel="Close ground settings"
             >
-              <Feather name="x" size={17} color={BENTO.navy} />
+              <Feather name="x" size={17} color={FIELD_THEME.navy} />
             </TouchableOpacity>
 
-            {/* 1. FIXED HEADER: Title, Subtitle */}
             <View style={styles.fixedHeader}>
-              <Text style={styles.titleText}>Manage Ground Status</Text>
+              <Text style={styles.titleText} accessibilityRole="header">
+                Manage Ground Status
+              </Text>
               <Text style={styles.subtitleText} numberOfLines={2}>
                 Control university field reservation availability & notices.
               </Text>
             </View>
 
-            {/* 2. SCROLLABLE MIDDLE: Status Toggle, Notice Input, Quick Presets */}
             <ScrollView
               style={styles.scrollArea}
               showsVerticalScrollIndicator={true}
               contentContainerStyle={styles.scrollBody}
               nestedScrollEnabled={true}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               bounces={true}
             >
-              {/* Status Toggle Card */}
+              {isOffline && (
+                <View style={styles.offlineBanner} accessibilityRole="alert">
+                  <Feather
+                    name="wifi-off"
+                    size={13}
+                    color={FIELD_THEME.offlineAccent}
+                  />
+                  <Text style={styles.offlineBannerText}>
+                    You are offline. Reconnect to save ground settings.
+                  </Text>
+                </View>
+              )}
+
               <View
                 style={[
                   styles.statusCard,
@@ -152,22 +194,16 @@ export const ManageGroundModal = memo(function ManageGroundModal({
                   <View
                     style={[
                       styles.indicatorDot,
-                      {
-                        backgroundColor: isOpen
-                          ? BENTO.emerald
-                          : BENTO.rose,
-                      },
+                      isOpen
+                        ? styles.indicatorDotOpen
+                        : styles.indicatorDotClosed,
                     ]}
                   />
                   <View style={styles.statusTextWrap}>
                     <Text
                       style={[
                         styles.statusMainLabel,
-                        {
-                          color: isOpen
-                            ? BENTO.emerald
-                            : BENTO.rose,
-                        },
+                        isOpen ? styles.statusMainOpen : styles.statusMainClosed,
                       ]}
                     >
                       {isOpen ? "GROUND IS OPEN" : "GROUND IS CLOSED"}
@@ -183,20 +219,26 @@ export const ManageGroundModal = memo(function ManageGroundModal({
                 <Switch
                   value={isOpen}
                   onValueChange={setIsOpen}
-                  trackColor={{ false: "#fecdd3", true: "#a7f3d0" }}
-                  thumbColor={isOpen ? BENTO.emerald : BENTO.rose}
+                  trackColor={{
+                    false: FIELD_THEME.switchTrackClosed,
+                    true: FIELD_THEME.switchTrackOpen,
+                  }}
+                  thumbColor={isOpen ? FIELD_THEME.emerald : FIELD_THEME.rose}
                   disabled={isSaving}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: isOpen, disabled: isSaving }}
+                  accessibilityLabel="Toggle ground reservations open or closed"
                 />
               </View>
 
-              {/* Closure Notice & Message Area */}
               <View style={styles.inputSection}>
                 <View style={styles.inputHeaderRow}>
                   <Text style={styles.inputLabel}>
                     Closure Notice / Reason
                   </Text>
                   <Text style={styles.optionalBadge}>
-                    {isOpen ? "Optional Note" : "Broadcasted to Users"}
+                    {notice.length}/{FIELD_LIMITS.closedNoticeMax} ·{" "}
+                    {isOpen ? "Optional" : "Shown to Users"}
                   </Text>
                 </View>
 
@@ -206,22 +248,29 @@ export const ManageGroundModal = memo(function ManageGroundModal({
                   numberOfLines={3}
                   value={notice}
                   onChangeText={setNotice}
+                  maxLength={FIELD_LIMITS.closedNoticeMax}
                   placeholder="e.g. Ground closed for annual lawn maintenance and sports setup."
-                  placeholderTextColor={BENTO.slateLight}
+                  placeholderTextColor={FIELD_THEME.slateLight}
                   editable={!isSaving}
                   textAlignVertical="top"
+                  accessible={true}
+                  accessibilityLabel="Closure notice or reason"
                 />
 
-                {/* Quick Presets */}
                 <Text style={styles.presetsLabel}>Quick Notice Presets</Text>
                 <View style={styles.presetsWrap}>
                   {PRESET_NOTICES.map((preset, idx) => (
                     <TouchableOpacity
                       key={idx}
-                      style={styles.presetChip}
+                      style={[styles.presetChip, isSaving && styles.btnDisabled]}
                       onPress={() => handleApplyPreset(preset)}
                       activeOpacity={0.7}
                       disabled={isSaving}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: isSaving }}
+                      accessibilityHint="Applies this notice and marks the ground closed"
+                      accessibilityLabel={`Use notice preset: ${preset}`}
                     >
                       <Text style={styles.presetChipText} numberOfLines={1}>
                         {preset}
@@ -232,39 +281,46 @@ export const ManageGroundModal = memo(function ManageGroundModal({
               </View>
             </ScrollView>
 
-            {/* 3. FIXED FOOTER: Cancel and Save Action Buttons */}
             <View style={styles.fixedFooter}>
               <View style={styles.btnRow}>
                 <TouchableOpacity
-                  style={styles.cancelBtn}
+                  style={[styles.cancelBtn, isSaving && styles.btnDisabled]}
                   onPress={onClose}
                   disabled={isSaving}
                   activeOpacity={0.8}
                   accessible={true}
                   accessibilityRole="button"
+                  accessibilityState={{ disabled: isSaving }}
                   accessibilityLabel="Cancel ground settings"
                 >
                   <Text style={styles.cancelBtnText}>Cancel</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.saveBtn, isSaving && { opacity: 0.7 }]}
+                  style={[
+                    styles.saveBtn,
+                    saveDisabled && styles.saveBtnDisabled,
+                  ]}
                   onPress={handleSave}
-                  disabled={isSaving}
+                  disabled={saveDisabled}
                   activeOpacity={0.85}
                   accessible={true}
                   accessibilityRole="button"
+                  accessibilityState={{
+                    disabled: saveDisabled,
+                    busy: isSaving,
+                  }}
                   accessibilityLabel="Save ground settings"
                 >
                   {isSaving ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
+                    <ActivityIndicator size="small" color={FIELD_THEME.white} />
                   ) : (
                     <>
                       <Feather
                         name="check"
                         size={15}
-                        color="#ffffff"
-                        style={{ marginRight: 6 }}
+                        color={FIELD_THEME.white}
+                        style={styles.saveIcon}
                       />
                       <Text style={styles.saveBtnText}>Save Settings</Text>
                     </>
@@ -274,7 +330,13 @@ export const ManageGroundModal = memo(function ManageGroundModal({
             </View>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </ModalKeyboardAvoidingView>
+      {visible ? (
+        <Toast
+          config={toastConfig}
+          topOffset={Math.max(insets.top + 8, 44)}
+        />
+      ) : null}
     </Modal>
   );
 });
@@ -285,7 +347,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    backgroundColor: FIELD_THEME.scrim,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 20,
@@ -293,26 +355,19 @@ const styles = StyleSheet.create({
   modalCard: {
     width: "100%",
     maxWidth: 400,
-    backgroundColor: BENTO.card,
+    flexShrink: 1,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     overflow: "hidden",
     position: "relative",
-    display: "flex",
     flexDirection: "column",
-    ...Platform.select({
-      web: {
-        boxShadow: "0 16px 40px rgba(15, 23, 42, 0.2)",
-      } as any,
-      default: {
-        shadowColor: "#0f172a",
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.15,
-        shadowRadius: 20,
-        elevation: 8,
-      },
-    }),
+    shadowColor: FIELD_THEME.navy,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 6,
   },
   closeBtn: {
     position: "absolute",
@@ -322,7 +377,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: BENTO.slateSubtle,
+    backgroundColor: FIELD_THEME.slateSubtle,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -332,13 +387,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(0, 0, 0, 0.05)",
-    backgroundColor: BENTO.card,
+    borderBottomColor: FIELD_THEME.borderSubtle,
+    backgroundColor: FIELD_THEME.card,
   },
   titleText: {
     fontSize: 17,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     letterSpacing: -0.3,
     marginBottom: 4,
     textAlign: "center",
@@ -346,34 +401,53 @@ const styles = StyleSheet.create({
   },
   subtitleText: {
     fontSize: 12,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     textAlign: "center",
     lineHeight: 16,
     maxWidth: 290,
   },
   scrollArea: {
-    flex: 1,
+    flexShrink: 1,
   },
   scrollBody: {
+    flexGrow: 0,
     paddingHorizontal: 18,
     paddingTop: 14,
     paddingBottom: 14,
+  },
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: FIELD_THEME.offlineBg,
+    borderWidth: 1,
+    borderColor: FIELD_THEME.offlineBorder,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 12,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: FIELD_THEME.offlineText,
   },
   statusCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: BENTO.emeraldBg,
+    backgroundColor: FIELD_THEME.emeraldBg,
     borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderWidth: 1.5,
-    borderColor: BENTO.emeraldBorder,
+    borderColor: FIELD_THEME.emeraldBorder,
     marginBottom: 14,
   },
   statusCardClosed: {
-    backgroundColor: "#fff1f2",
-    borderColor: "#fecdd3",
+    backgroundColor: FIELD_THEME.roseBg,
+    borderColor: FIELD_THEME.roseBorder,
   },
   statusCardLeft: {
     flexDirection: "row",
@@ -387,6 +461,12 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     marginRight: 10,
   },
+  indicatorDotOpen: {
+    backgroundColor: FIELD_THEME.emerald,
+  },
+  indicatorDotClosed: {
+    backgroundColor: FIELD_THEME.rose,
+  },
   statusTextWrap: {
     flex: 1,
   },
@@ -396,51 +476,60 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
     marginBottom: 2,
   },
+  statusMainOpen: {
+    color: FIELD_THEME.emerald,
+  },
+  statusMainClosed: {
+    color: FIELD_THEME.rose,
+  },
   statusSubLabel: {
     fontSize: 11,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     fontWeight: "500",
   },
   inputSection: {
-    backgroundColor: BENTO.canvas,
+    backgroundColor: FIELD_THEME.canvas,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     marginBottom: 6,
   },
   inputHeaderRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 8,
+    gap: 8,
   },
   inputLabel: {
+    flexShrink: 1,
     fontSize: 12,
     fontWeight: "700",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
   },
   optionalBadge: {
     fontSize: 10.5,
     fontWeight: "600",
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
   },
   textInput: {
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13,
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     minHeight: 70,
     marginBottom: 12,
   },
   presetsLabel: {
     fontSize: 11,
     fontWeight: "700",
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     textTransform: "uppercase",
     letterSpacing: 0.4,
     marginBottom: 6,
@@ -449,16 +538,18 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   presetChip: {
-    backgroundColor: BENTO.card,
+    minHeight: 44,
+    justifyContent: "center",
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
   },
   presetChipText: {
     fontSize: 11.5,
-    color: BENTO.navySecondary,
+    color: FIELD_THEME.navySecondary,
     fontWeight: "500",
   },
   fixedFooter: {
@@ -466,8 +557,8 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
     borderTopWidth: 1,
-    borderTopColor: "rgba(0, 0, 0, 0.05)",
-    backgroundColor: BENTO.card,
+    borderTopColor: FIELD_THEME.borderSubtle,
+    backgroundColor: FIELD_THEME.card,
   },
   btnRow: {
     flexDirection: "row",
@@ -475,7 +566,8 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
-    backgroundColor: BENTO.slateSubtle,
+    minHeight: 44,
+    backgroundColor: FIELD_THEME.slateSubtle,
     paddingVertical: 11,
     borderRadius: 12,
     alignItems: "center",
@@ -484,20 +576,30 @@ const styles = StyleSheet.create({
   cancelBtnText: {
     fontSize: 13,
     fontWeight: "700",
-    color: BENTO.navySecondary,
+    color: FIELD_THEME.navySecondary,
   },
   saveBtn: {
     flex: 2,
-    backgroundColor: BENTO.navy,
+    minHeight: 44,
+    backgroundColor: FIELD_THEME.navy,
     paddingVertical: 11,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
   },
+  saveBtnDisabled: {
+    opacity: 0.6,
+  },
+  btnDisabled: {
+    opacity: 0.55,
+  },
+  saveIcon: {
+    marginRight: 6,
+  },
   saveBtnText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
 });

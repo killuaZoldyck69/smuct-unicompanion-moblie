@@ -10,18 +10,4 @@ export interface DurationInfo {
   minutes: number;
 }
 
-export type SportType =
-  | "cricket"
-  | "football"
-  | "racket"
-  | "athletics"
-  | "event"
-  | "media"
-  | "general";
-
-export interface SportIconData {
-  type: SportType;
-  label: string;
-}
-
 export type TimeSlotPreset = (typeof TIME_SLOT_PRESETS)[number];

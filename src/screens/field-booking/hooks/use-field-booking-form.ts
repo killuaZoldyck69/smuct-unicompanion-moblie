@@ -1,64 +1,264 @@
-import { useState, useMemo, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Keyboard, Platform } from "react-native";
 import Toast from "react-native-toast-message";
 import { DateTimePickerChangeEvent } from "@react-native-community/datetimepicker";
+import {
+  FIELD_LIMITS,
+  extractFieldBookingErrorMessage,
+  getScheduleDateBounds,
+  isValidCalendarYmd,
+  validateFieldBookingDraft,
+} from "@/features/field-booking/field-logic";
 import { useCreateFieldBooking } from "@/features/field-booking/useFieldBooking";
+import { useNetworkStatus } from "@/hooks/use-network-status";
 import { NativePickerMode } from "../types";
-import { toISODateString, calculateDurationString } from "../utils";
+import { calculateDurationString, toISODateString } from "../utils";
 
 interface UseFieldBookingFormOptions {
+  visible?: boolean;
+  initialDate?: string | null;
   onSuccess?: () => void;
 }
 
+function createDateFromYmd(ymd: string): Date {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function addDaysToYmd(ymd: string, days: number): Date {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(y, m - 1, d + days);
+}
+
+function toYmdEpochMs(ymd: string): number {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function clampDateToBounds(
+  candidate: Date,
+  todayDateKey: string,
+  maxBookableDateKey: string,
+): Date {
+  if (!(candidate instanceof Date) || Number.isNaN(candidate.getTime())) {
+    return createDateFromYmd(todayDateKey);
+  }
+  const year = candidate.getFullYear();
+  if (year < 2000 || year > 2100) {
+    return createDateFromYmd(
+      year < 2000 ? todayDateKey : maxBookableDateKey,
+    );
+  }
+  const candMs = Date.UTC(year, candidate.getMonth(), candidate.getDate());
+  if (candMs < toYmdEpochMs(todayDateKey)) {
+    return createDateFromYmd(todayDateKey);
+  }
+  if (candMs > toYmdEpochMs(maxBookableDateKey)) {
+    return createDateFromYmd(maxBookableDateKey);
+  }
+  return candidate;
+}
+
+function computeUpcomingWeekendYmd(
+  todayDateKey: string,
+  dayOfWeek: number,
+  maxBookableDateKey: string,
+): string {
+  const base = createDateFromYmd(todayDateKey);
+  let diff = dayOfWeek - base.getDay();
+  if (diff <= 0) diff += 7;
+  base.setDate(base.getDate() + diff);
+  return toISODateString(
+    clampDateToBounds(base, todayDateKey, maxBookableDateKey),
+  );
+}
+
 export function useFieldBookingForm(
-  optionsOrCallback?: UseFieldBookingFormOptions | (() => void)
+  optionsOrCallback?: UseFieldBookingFormOptions | (() => void),
 ) {
-  const onSuccessCallback =
-    typeof optionsOrCallback === "function"
-      ? optionsOrCallback
-      : optionsOrCallback?.onSuccess;
+  const isFn = typeof optionsOrCallback === "function";
+  const onSuccessCallback = isFn
+    ? optionsOrCallback
+    : optionsOrCallback?.onSuccess;
+  const visible = isFn ? true : (optionsOrCallback?.visible ?? true);
+  const initialDate = isFn ? null : optionsOrCallback?.initialDate;
+
+  const { isOffline } = useNetworkStatus();
+  const createBookingMutation = useCreateFieldBooking();
+  const submittingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const dateBounds = useMemo(() => {
+    void visible;
+    return getScheduleDateBounds();
+  }, [visible]);
+
+  const minDate = useMemo(
+    () => createDateFromYmd(dateBounds.todayDateKey),
+    [dateBounds.todayDateKey],
+  );
+  const maxDate = useMemo(
+    () => createDateFromYmd(dateBounds.maxBookableDateKey),
+    [dateBounds.maxBookableDateKey],
+  );
+
+  const shortcutDateKeys = useMemo(
+    () => ({
+      today: dateBounds.todayDateKey,
+      tomorrow: toISODateString(
+        clampDateToBounds(
+          addDaysToYmd(dateBounds.todayDateKey, 1),
+          dateBounds.todayDateKey,
+          dateBounds.maxBookableDateKey,
+        ),
+      ),
+      saturday: computeUpcomingWeekendYmd(
+        dateBounds.todayDateKey,
+        6,
+        dateBounds.maxBookableDateKey,
+      ),
+      sunday: computeUpcomingWeekendYmd(
+        dateBounds.todayDateKey,
+        0,
+        dateBounds.maxBookableDateKey,
+      ),
+    }),
+    [dateBounds.todayDateKey, dateBounds.maxBookableDateKey],
+  );
+
+  const resolveInitialDate = useCallback(
+    (overrideYmd?: string | null): Date => {
+      if (
+        overrideYmd &&
+        isValidCalendarYmd(overrideYmd) &&
+        toYmdEpochMs(overrideYmd) >= toYmdEpochMs(dateBounds.todayDateKey) &&
+        toYmdEpochMs(overrideYmd) <= toYmdEpochMs(dateBounds.maxBookableDateKey)
+      ) {
+        return createDateFromYmd(overrideYmd);
+      }
+      return clampDateToBounds(
+        addDaysToYmd(dateBounds.todayDateKey, 1),
+        dateBounds.todayDateKey,
+        dateBounds.maxBookableDateKey,
+      );
+    },
+    [dateBounds.todayDateKey, dateBounds.maxBookableDateKey],
+  );
 
   const [purpose, setPurpose] = useState("");
-  const [selectedDate, setSelectedDate] = useState<Date>(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1); // default to tomorrow
-    return d;
-  });
+  const [selectedDate, setSelectedDateState] = useState<Date>(() =>
+    resolveInitialDate(initialDate),
+  );
   const [startTime, setStartTime] = useState("14:00");
   const [endTime, setEndTime] = useState("16:30");
-  const [nativePickerMode, setNativePickerMode] = useState<NativePickerMode>(null);
+  const [nativePickerMode, setNativePickerMode] =
+    useState<NativePickerMode>(null);
 
-  const createBookingMutation = useCreateFieldBooking();
+  useEffect(() => {
+    if (visible) {
+      setPurpose("");
+      setSelectedDateState(resolveInitialDate(initialDate));
+      setStartTime("14:00");
+      setEndTime("16:30");
+      setNativePickerMode(null);
+    }
+  }, [visible, initialDate, resolveInitialDate]);
 
-  const selectedDateStr = useMemo(() => toISODateString(selectedDate), [selectedDate]);
+  const setSelectedDate = useCallback(
+    (date: Date) => {
+      if (!(date instanceof Date) || Number.isNaN(date.getTime())) return;
+      setSelectedDateState(
+        clampDateToBounds(
+          date,
+          dateBounds.todayDateKey,
+          dateBounds.maxBookableDateKey,
+        ),
+      );
+    },
+    [dateBounds.todayDateKey, dateBounds.maxBookableDateKey],
+  );
+
+  const selectedDateStr = useMemo(
+    () => toISODateString(selectedDate),
+    [selectedDate],
+  );
 
   const durationInfo = useMemo(() => {
-    return calculateDurationString(selectedDateStr, startTime, endTime);
+    const base = calculateDurationString(selectedDateStr, startTime, endTime);
+    if (!base.isValid) return base;
+    if (base.minutes < FIELD_LIMITS.minDurationMinutes) {
+      return {
+        ...base,
+        isValid: false,
+        durationText: `Minimum duration is ${FIELD_LIMITS.minDurationMinutes} minutes`,
+      };
+    }
+    if (base.minutes > FIELD_LIMITS.maxDurationMinutes) {
+      return {
+        ...base,
+        isValid: false,
+        durationText: `Maximum duration is ${FIELD_LIMITS.maxDurationMinutes / 60} hours`,
+      };
+    }
+    return base;
   }, [selectedDateStr, startTime, endTime]);
 
-  const applyDateOffset = useCallback((days: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    setSelectedDate(d);
-  }, []);
+  const applyDateOffset = useCallback(
+    (days: number) => {
+      const target = addDaysToYmd(dateBounds.todayDateKey, days);
+      setSelectedDateState(
+        clampDateToBounds(
+          target,
+          dateBounds.todayDateKey,
+          dateBounds.maxBookableDateKey,
+        ),
+      );
+    },
+    [dateBounds.todayDateKey, dateBounds.maxBookableDateKey],
+  );
 
-  const applyUpcomingWeekend = useCallback((dayOfWeek: number) => {
-    const d = new Date();
-    const current = d.getDay();
-    let diff = dayOfWeek - current;
-    if (diff <= 0) diff += 7;
-    d.setDate(d.getDate() + diff);
-    setSelectedDate(d);
-  }, []);
+  const applyUpcomingWeekend = useCallback(
+    (dayOfWeek: number) => {
+      const ymd = computeUpcomingWeekendYmd(
+        dateBounds.todayDateKey,
+        dayOfWeek,
+        dateBounds.maxBookableDateKey,
+      );
+      setSelectedDateState(createDateFromYmd(ymd));
+    },
+    [dateBounds.todayDateKey, dateBounds.maxBookableDateKey],
+  );
 
   const applyTimeSlotPreset = useCallback((start: string, end: string) => {
     setStartTime(start);
     setEndTime(end);
   }, []);
 
+  const openNativePicker = useCallback(
+    (mode: Exclude<NativePickerMode, null>) => {
+      Keyboard.dismiss();
+      setNativePickerMode(mode);
+    },
+    [],
+  );
+
+  const handleDismissNativePicker = useCallback(() => {
+    setNativePickerMode(null);
+  }, []);
+
   const handleNativePickerChange = useCallback(
     (_event: DateTimePickerChangeEvent, date?: Date) => {
       const mode = nativePickerMode;
-      setNativePickerMode(null);
+      if (Platform.OS !== "ios") {
+        setNativePickerMode(null);
+      }
       if (!date) return;
 
       if (mode === "date") {
@@ -73,91 +273,74 @@ export function useFieldBookingForm(
         setEndTime(`${h}:${m}`);
       }
     },
-    [nativePickerMode]
+    [nativePickerMode, setSelectedDate],
   );
 
   const resetForm = useCallback(() => {
     setPurpose("");
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    setSelectedDate(d);
+    setSelectedDateState(resolveInitialDate(null));
     setStartTime("14:00");
     setEndTime("16:30");
-  }, []);
+    setNativePickerMode(null);
+  }, [resolveInitialDate]);
 
-  const handleSubmit = useCallback(() => {
-    const cleanPurpose = purpose.trim().slice(0, 250);
-    if (!cleanPurpose || cleanPurpose.length < 2) {
+  const handleSubmit = useCallback(async () => {
+    if (submittingRef.current || createBookingMutation.isPending) return;
+
+    if (isOffline) {
+      Toast.hide();
       Toast.show({
         type: "error",
-        text1: "Invalid Purpose",
-        text2: "Please specify a purpose of at least 2 characters.",
+        text1: "You're Offline",
+        text2: "Reconnect to the internet before submitting a booking request.",
       });
       return;
     }
 
-    if (!durationInfo.isValid) {
+    const validation = validateFieldBookingDraft({
+      purpose,
+      dateYmd: selectedDateStr,
+      startTime,
+      endTime,
+    });
+
+    if (!validation.ok) {
+      Toast.hide();
       Toast.show({
         type: "error",
-        text1: "Invalid Time Slot",
-        text2: durationInfo.durationText || "End time must be after start time.",
+        text1: validation.title,
+        text2: validation.message,
       });
       return;
     }
 
-    const [sy, sm, sd] = selectedDateStr.split("-").map(Number);
-    const [sh, smin] = startTime.split(":").map(Number);
-    const [eh, emin] = endTime.split(":").map(Number);
-
-    const start = new Date(sy, sm - 1, sd, sh, smin, 0);
-    const end = new Date(sy, sm - 1, sd, eh, emin, 0);
-
-    if (start.getTime() < Date.now() - 5 * 60 * 1000) {
+    submittingRef.current = true;
+    try {
+      await createBookingMutation.mutateAsync(validation.payload);
+      if (!isMountedRef.current) return;
+      resetForm();
+      onSuccessCallback?.();
+    } catch (err: unknown) {
+      if (!isMountedRef.current) return;
+      Toast.hide();
       Toast.show({
         type: "error",
-        text1: "Past Time Slot",
-        text2: "Cannot book a date or time that has already passed.",
+        text1: "Booking Failed",
+        text2: extractFieldBookingErrorMessage(
+          err,
+          "Unable to submit booking request. Please try again.",
+        ),
       });
-      return;
+    } finally {
+      submittingRef.current = false;
     }
-
-    createBookingMutation.mutate(
-      {
-        purpose: cleanPurpose,
-        startTime: start.toISOString(),
-        endTime: end.toISOString(),
-      },
-      {
-        onSuccess: () => {
-          Toast.show({
-            type: "success",
-            text1: "Booking Request Submitted",
-            text2: "Campus administration will review your slot.",
-          });
-          resetForm();
-          onSuccessCallback?.();
-        },
-        onError: (err: any) => {
-          const errorMessage =
-            err.response?.data?.message ||
-            err.response?.data?.error ||
-            "This time slot is already reserved or conflicts with another event.";
-
-          Toast.show({
-            type: "error",
-            text1: "Booking Failed",
-            text2: errorMessage,
-          });
-        },
-      }
-    );
   }, [
+    createBookingMutation,
+    isOffline,
     purpose,
-    durationInfo,
     selectedDateStr,
     startTime,
     endTime,
-    createBookingMutation,
     resetForm,
     onSuccessCallback,
   ]);
@@ -173,14 +356,18 @@ export function useFieldBookingForm(
     endTime,
     setEndTime,
     nativePickerMode,
-    setNativePickerMode,
+    openNativePicker,
+    handleDismissNativePicker,
+    shortcutDateKeys,
     durationInfo,
+    dateBounds,
+    minDate,
+    maxDate,
+    isOffline,
     isSubmitting: createBookingMutation.isPending,
-    isPending: createBookingMutation.isPending,
     applyDateOffset,
     applyUpcomingWeekend,
     applyTimeSlotPreset,
-    selectPreset: applyTimeSlotPreset,
     handleNativePickerChange,
     resetForm,
     handleSubmit,

@@ -1,29 +1,19 @@
 import React from "react";
-import { View, StyleSheet, Animated } from "react-native";
-import { BENTO } from "../constants";
+import { StyleSheet, View } from "react-native";
+import { FIELD_THEME } from "../constants";
 
 export const BookingSkeletonCard = React.memo(function BookingSkeletonCard() {
   return (
     <View style={styles.card}>
-      {/* Header row: date skeleton + status badge skeleton */}
       <View style={styles.headerRow}>
         <View style={styles.dateSkeleton} />
         <View style={styles.statusBadgeSkeleton} />
       </View>
-
-      {/* Title skeleton */}
       <View style={styles.titleSkeleton} />
-
-      {/* Sport type skeleton */}
-      <View style={styles.sportSkeleton} />
-
-      {/* Time & duration skeleton */}
       <View style={styles.timeRow}>
         <View style={styles.timePillSkeleton} />
         <View style={styles.durationPillSkeleton} />
       </View>
-
-      {/* Requested footer skeleton */}
       <View style={styles.footerSkeleton} />
     </View>
   );
@@ -31,7 +21,12 @@ export const BookingSkeletonCard = React.memo(function BookingSkeletonCard() {
 
 export const BookingSkeletonList = React.memo(function BookingSkeletonList() {
   return (
-    <View style={styles.list}>
+    <View
+      style={styles.list}
+      accessible={true}
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading bookings"
+    >
       <BookingSkeletonCard />
       <BookingSkeletonCard />
       <BookingSkeletonCard />
@@ -45,16 +40,16 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   card: {
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 18,
     paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 16,
+    paddingTop: 14,
+    paddingBottom: 14,
     marginBottom: 12,
     borderLeftWidth: 3.5,
-    borderLeftColor: "#cbd5e1",
+    borderLeftColor: FIELD_THEME.skeletonStrong,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
   },
   headerRow: {
     flexDirection: "row",
@@ -66,27 +61,20 @@ const styles = StyleSheet.create({
     width: 120,
     height: 14,
     borderRadius: 6,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: FIELD_THEME.skeletonBase,
   },
   statusBadgeSkeleton: {
     width: 80,
     height: 20,
     borderRadius: 10,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: FIELD_THEME.skeletonBase,
   },
   titleSkeleton: {
     width: "70%",
     height: 18,
     borderRadius: 6,
-    backgroundColor: "#e2e8f0",
-    marginBottom: 8,
-  },
-  sportSkeleton: {
-    width: 90,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: "#f1f5f9",
-    marginBottom: 14,
+    backgroundColor: FIELD_THEME.skeletonBase,
+    marginBottom: 12,
   },
   timeRow: {
     flexDirection: "row",
@@ -97,18 +85,18 @@ const styles = StyleSheet.create({
     width: 140,
     height: 26,
     borderRadius: 8,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: FIELD_THEME.skeletonSubtle,
   },
   durationPillSkeleton: {
     width: 50,
     height: 26,
     borderRadius: 8,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: FIELD_THEME.skeletonSubtle,
   },
   footerSkeleton: {
     width: 130,
     height: 12,
     borderRadius: 6,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: FIELD_THEME.skeletonSubtle,
   },
 });

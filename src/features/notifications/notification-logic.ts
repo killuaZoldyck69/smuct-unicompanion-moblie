@@ -80,6 +80,10 @@ export function getHubQueryKeysToInvalidateForRoute(
     keys.push(["complaints"]);
   }
 
+  if (route.includes("/field-booking")) {
+    keys.push(["fieldBooking"]);
+  }
+
   if (route.includes("/blood") || route.includes("/admin_blood")) {
     keys.push(["bloodPosts"]);
     const [pathPart] = route.split(/[?#]/);

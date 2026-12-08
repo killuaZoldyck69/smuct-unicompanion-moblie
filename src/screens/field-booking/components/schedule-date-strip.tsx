@@ -1,16 +1,22 @@
-import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
   ScrollView,
+  StyleSheet,
+  Text,
   TouchableOpacity,
-  Platform,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO } from "../constants";
+import { getScheduleDateBounds } from "@/features/field-booking/field-logic";
+import { FIELD_THEME } from "../constants";
 import {
-  CalendarStripDay,
+  type CalendarStripDay,
   getScheduleWeekDates,
   toISODateString,
 } from "../utils";
@@ -20,30 +26,56 @@ interface ScheduleDateStripProps {
   selectedDate: string;
   onSelectDate: (dateStr: string) => void;
   selectedDayBookingsCount?: number;
+  todayDateKey?: string;
 }
 
 const CARD_WIDTH = 58;
 const CARD_GAP = 9;
 const CARD_SPACING = CARD_WIDTH + CARD_GAP;
 
-const getWeekStart = (): Date => {
-  const d = new Date();
-  return new Date(d.setDate(d.getDate() - d.getDay()));
-};
-
 export const ScheduleDateStrip = React.memo(function ScheduleDateStrip({
   scheduledDatesSet,
   selectedDate,
   onSelectDate,
   selectedDayBookingsCount,
+  todayDateKey,
 }: ScheduleDateStripProps) {
   const scrollRef = useRef<ScrollView>(null);
-  const [baseDate, setBaseDate] = useState<Date>(getWeekStart);
+  const bounds = useMemo(() => {
+    if (todayDateKey && /^\d{4}-\d{2}-\d{2}$/.test(todayDateKey)) {
+      const [y, m, d] = todayDateKey.split("-").map(Number);
+      return getScheduleDateBounds(new Date(Date.UTC(y, m - 1, d, 6, 0, 0)));
+    }
+    return getScheduleDateBounds();
+  }, [todayDateKey]);
+
+  const [baseDate, setBaseDate] = useState<Date>(
+    () => new Date(bounds.minWeekStart),
+  );
+
+  useEffect(() => {
+    setBaseDate((prev) => {
+      if (
+        prev.getTime() < bounds.minWeekStart.getTime() ||
+        prev.getTime() > bounds.maxDate.getTime()
+      ) {
+        return new Date(bounds.minWeekStart);
+      }
+      return prev;
+    });
+  }, [bounds]);
 
   const days: CalendarStripDay[] = useMemo(
-    () => getScheduleWeekDates(baseDate, 14),
-    [baseDate],
+    () => getScheduleWeekDates(baseDate, 14, bounds.todayDateKey),
+    [baseDate, bounds.todayDateKey],
   );
+
+  const canGoPrevWeek = baseDate.getTime() > bounds.minWeekStart.getTime();
+  const canGoNextWeek = useMemo(() => {
+    const nextStart = new Date(baseDate);
+    nextStart.setDate(nextStart.getDate() + 7);
+    return nextStart.getTime() <= bounds.maxDate.getTime();
+  }, [baseDate, bounds.maxDate]);
 
   useEffect(() => {
     if (!selectedDate) return;
@@ -64,53 +96,69 @@ export const ScheduleDateStrip = React.memo(function ScheduleDateStrip({
     return d.toLocaleString("en-US", { month: "long", year: "numeric" });
   }, [days, selectedDate, baseDate]);
 
+  const clampSelectedDate = useCallback(
+    (candidate: Date) => {
+      const dateStr = toISODateString(candidate);
+      if (dateStr < bounds.todayDateKey) {
+        return bounds.todayDateKey;
+      }
+      if (dateStr > bounds.maxDateKey) {
+        return bounds.maxDateKey;
+      }
+      return dateStr;
+    },
+    [bounds.todayDateKey, bounds.maxDateKey],
+  );
+
   const handlePrevWeek = useCallback(() => {
+    if (!canGoPrevWeek) return;
     setBaseDate((prev) => {
       const next = new Date(prev);
       next.setDate(next.getDate() - 7);
-      return next;
+      return next.getTime() < bounds.minWeekStart.getTime()
+        ? new Date(bounds.minWeekStart)
+        : next;
     });
     if (selectedDate) {
       const [y, m, d] = selectedDate.split("-").map(Number);
       const curr = new Date(y, m - 1, d);
       curr.setDate(curr.getDate() - 7);
-      onSelectDate(toISODateString(curr));
+      onSelectDate(clampSelectedDate(curr));
     }
-  }, [selectedDate, onSelectDate]);
+  }, [canGoPrevWeek, bounds.minWeekStart, selectedDate, onSelectDate, clampSelectedDate]);
 
   const handleNextWeek = useCallback(() => {
+    if (!canGoNextWeek) return;
     setBaseDate((prev) => {
       const next = new Date(prev);
       next.setDate(next.getDate() + 7);
-      return next;
+      return next.getTime() > bounds.maxDate.getTime() ? prev : next;
     });
     if (selectedDate) {
       const [y, m, d] = selectedDate.split("-").map(Number);
       const curr = new Date(y, m - 1, d);
       curr.setDate(curr.getDate() + 7);
-      onSelectDate(toISODateString(curr));
+      onSelectDate(clampSelectedDate(curr));
     }
-  }, [selectedDate, onSelectDate]);
+  }, [canGoNextWeek, bounds.maxDate, selectedDate, onSelectDate, clampSelectedDate]);
 
   const handleJumpToToday = useCallback(() => {
-    setBaseDate(getWeekStart());
-    onSelectDate(toISODateString(new Date()));
-  }, [onSelectDate]);
+    setBaseDate(new Date(bounds.minWeekStart));
+    onSelectDate(bounds.todayDateKey);
+  }, [bounds.minWeekStart, bounds.todayDateKey, onSelectDate]);
 
   const isViewingCurrentWeek = useMemo(() => {
-    const todayStr = toISODateString(new Date());
-    return days.some((d) => d.dateString === todayStr);
-  }, [days]);
+    return days.some((d) => d.dateString === bounds.todayDateKey);
+  }, [days, bounds.todayDateKey]);
 
   return (
     <View style={styles.container}>
-      {/* Month Header & Navigation */}
       <View style={styles.headerRow}>
         <View style={styles.monthBox}>
           <Feather
             name="calendar"
             size={14.5}
-            color={BENTO.navy}
+            color={FIELD_THEME.navy}
             style={styles.calIcon}
           />
           <Text style={styles.monthText}>{monthYearHeading}</Text>
@@ -156,31 +204,42 @@ export const ScheduleDateStrip = React.memo(function ScheduleDateStrip({
 
           <TouchableOpacity
             onPress={handlePrevWeek}
-            style={styles.arrowBtn}
+            disabled={!canGoPrevWeek}
+            style={[styles.arrowBtn, !canGoPrevWeek && styles.arrowBtnDisabled]}
             activeOpacity={0.7}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Previous week"
+            accessibilityState={{ disabled: !canGoPrevWeek }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Feather name="chevron-left" size={17} color={BENTO.navy} />
+            <Feather
+              name="chevron-left"
+              size={17}
+              color={canGoPrevWeek ? FIELD_THEME.navy : FIELD_THEME.slateLight}
+            />
           </TouchableOpacity>
 
           <TouchableOpacity
             onPress={handleNextWeek}
-            style={styles.arrowBtn}
+            disabled={!canGoNextWeek}
+            style={[styles.arrowBtn, !canGoNextWeek && styles.arrowBtnDisabled]}
             activeOpacity={0.7}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Next week"
+            accessibilityState={{ disabled: !canGoNextWeek }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Feather name="chevron-right" size={17} color={BENTO.navy} />
+            <Feather
+              name="chevron-right"
+              size={17}
+              color={canGoNextWeek ? FIELD_THEME.navy : FIELD_THEME.slateLight}
+            />
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Horizontal Date Strip Scroll */}
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -191,21 +250,30 @@ export const ScheduleDateStrip = React.memo(function ScheduleDateStrip({
         {days.map((item) => {
           const isSelected = selectedDate === item.dateString;
           const hasBookings = scheduledDatesSet.has(item.dateString);
+          const isOutOfRange =
+            item.dateString < bounds.todayDateKey ||
+            item.dateString > bounds.maxDateKey;
 
           return (
             <TouchableOpacity
               key={item.dateString}
+              disabled={isOutOfRange}
               style={[
                 styles.dayCard,
                 item.isToday && styles.dayCardToday,
                 isSelected && styles.dayCardSelected,
                 item.isToday && isSelected && styles.dayCardTodaySelected,
+                isOutOfRange && styles.dayCardDisabled,
               ]}
               onPress={() => onSelectDate(item.dateString)}
               activeOpacity={0.75}
               accessible={true}
               accessibilityRole="button"
-              accessibilityLabel={`${item.isToday ? "Today, " : ""}${item.dayName}, ${item.dayNumber}${hasBookings ? ", has reservations" : ""}${isSelected ? ", selected" : ""}`}
+              accessibilityState={{
+                disabled: isOutOfRange,
+                selected: isSelected,
+              }}
+              accessibilityLabel={`${item.isToday ? "Today, " : ""}${item.dayName}, ${item.dayNumber}${hasBookings ? ", has reservations" : ""}${isSelected ? ", selected" : ""}${isOutOfRange ? ", unavailable" : ""}`}
             >
               {item.isToday ? (
                 <View
@@ -244,7 +312,6 @@ export const ScheduleDateStrip = React.memo(function ScheduleDateStrip({
                 {item.dayNumber}
               </Text>
 
-              {/* Indicator Dot Slot */}
               <View style={styles.dotSlot}>
                 {hasBookings ? (
                   <View
@@ -268,7 +335,7 @@ export const ScheduleDateStrip = React.memo(function ScheduleDateStrip({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: BENTO.canvas,
+    backgroundColor: FIELD_THEME.canvas,
     paddingTop: 8,
     paddingBottom: 4,
   },
@@ -289,7 +356,7 @@ const styles = StyleSheet.create({
   monthText: {
     fontSize: 14.5,
     fontWeight: "700",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     letterSpacing: -0.2,
   },
   bookedBadge: {
@@ -300,12 +367,12 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   bookedBadgeActive: {
-    backgroundColor: BENTO.emeraldBg,
-    borderColor: BENTO.emeraldBorder,
+    backgroundColor: FIELD_THEME.emeraldBg,
+    borderColor: FIELD_THEME.emeraldBorder,
   },
   bookedBadgeOpen: {
-    backgroundColor: BENTO.indigoBg,
-    borderColor: BENTO.indigoBorder,
+    backgroundColor: FIELD_THEME.indigoBg,
+    borderColor: FIELD_THEME.indigoBorder,
   },
   bookedBadgeText: {
     fontSize: 11,
@@ -313,10 +380,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   bookedBadgeTextActive: {
-    color: BENTO.emerald,
+    color: FIELD_THEME.emerald,
   },
   bookedBadgeTextOpen: {
-    color: BENTO.indigo,
+    color: FIELD_THEME.indigo,
   },
   navControls: {
     flexDirection: "row",
@@ -324,27 +391,30 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   todayBtn: {
-    backgroundColor: BENTO.indigoBg,
+    backgroundColor: FIELD_THEME.indigoBg,
     paddingHorizontal: 10,
     paddingVertical: 4.5,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: BENTO.indigoBorder,
+    borderColor: FIELD_THEME.indigoBorder,
   },
   todayBtnText: {
     fontSize: 11.5,
     fontWeight: "700",
-    color: BENTO.indigo,
+    color: FIELD_THEME.indigo,
   },
   arrowBtn: {
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     alignItems: "center",
     justifyContent: "center",
+  },
+  arrowBtnDisabled: {
+    opacity: 0.45,
   },
   stripContent: {
     paddingHorizontal: 20,
@@ -354,86 +424,75 @@ const styles = StyleSheet.create({
   dayCard: {
     width: CARD_WIDTH,
     height: 78,
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: 7,
-    ...Platform.select({
-      web: {
-        boxShadow: "0 2px 4px rgba(15, 23, 42, 0.04)",
-      } as any,
-      default: {
-        shadowColor: "#0f172a",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.03,
-        shadowRadius: 3,
-        elevation: 1,
-      },
-    }),
+    shadowColor: FIELD_THEME.navy,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  dayCardDisabled: {
+    opacity: 0.4,
   },
   dayCardToday: {
-    borderColor: BENTO.navy,
+    borderColor: FIELD_THEME.navy,
   },
   dayCardSelected: {
-    backgroundColor: BENTO.navy,
-    borderColor: BENTO.navy,
-    ...Platform.select({
-      web: {
-        boxShadow: "0 4px 12px rgba(15, 23, 42, 0.18)",
-      } as any,
-      default: {
-        shadowColor: "#0f172a",
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.15,
-        shadowRadius: 6,
-        elevation: 4,
-      },
-    }),
+    backgroundColor: FIELD_THEME.navy,
+    borderColor: FIELD_THEME.navy,
+    shadowColor: FIELD_THEME.navy,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 4,
   },
   dayCardTodaySelected: {
-    backgroundColor: BENTO.navy,
+    backgroundColor: FIELD_THEME.navy,
   },
   dayName: {
     fontSize: 11,
     fontWeight: "700",
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     letterSpacing: 0.2,
   },
   dayNameSelected: {
-    color: "#94a3b8",
+    color: FIELD_THEME.slateLight,
   },
   todayPill: {
-    backgroundColor: BENTO.indigoBg,
+    backgroundColor: FIELD_THEME.indigoBg,
     paddingHorizontal: 5,
     paddingVertical: 1.5,
     borderRadius: 5,
   },
   todayPillSelected: {
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    backgroundColor: FIELD_THEME.whiteAlpha20,
   },
   todayPillText: {
     fontSize: 9,
     fontWeight: "800",
-    color: BENTO.indigo,
+    color: FIELD_THEME.indigo,
     letterSpacing: 0.3,
   },
   todayPillTextSelected: {
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
   dayNumber: {
     fontSize: 19,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     letterSpacing: -0.5,
   },
   dayNumberToday: {
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
   },
   dayNumberSelected: {
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
   dotSlot: {
     height: 6,
@@ -444,10 +503,10 @@ const styles = StyleSheet.create({
     width: 5.5,
     height: 5.5,
     borderRadius: 3,
-    backgroundColor: BENTO.emerald,
+    backgroundColor: FIELD_THEME.emerald,
   },
   dotSelected: {
-    backgroundColor: "#34d399",
+    backgroundColor: FIELD_THEME.dotSelected,
   },
   dotSpacer: {
     width: 5.5,

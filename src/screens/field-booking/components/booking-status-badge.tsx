@@ -1,7 +1,7 @@
 import React, { memo } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO } from "../constants";
+import { FIELD_THEME } from "../constants";
 
 interface BookingStatusBadgeProps {
   status: string;
@@ -10,7 +10,7 @@ interface BookingStatusBadgeProps {
 export const BookingStatusBadge = memo(function BookingStatusBadge({
   status,
 }: BookingStatusBadgeProps) {
-  const norm = (status || "").toUpperCase();
+  const norm = (status || "").trim().toUpperCase();
 
   if (norm === "APPROVED") {
     return (
@@ -18,12 +18,10 @@ export const BookingStatusBadge = memo(function BookingStatusBadge({
         <Feather
           name="check-circle"
           size={11}
-          color={BENTO.emerald}
+          color={FIELD_THEME.emerald}
           style={styles.icon}
         />
-        <Text style={[styles.badgeText, { color: BENTO.emerald }]}>
-          APPROVED
-        </Text>
+        <Text style={[styles.badgeText, styles.approvedText]}>APPROVED</Text>
       </View>
     );
   }
@@ -34,44 +32,23 @@ export const BookingStatusBadge = memo(function BookingStatusBadge({
         <Feather
           name="x-circle"
           size={11}
-          color={BENTO.rose}
+          color={FIELD_THEME.rose}
           style={styles.icon}
         />
-        <Text style={[styles.badgeText, { color: BENTO.rose }]}>
-          REJECTED
-        </Text>
+        <Text style={[styles.badgeText, styles.rejectedText]}>REJECTED</Text>
       </View>
     );
   }
 
-  if (norm === "CANCELLED") {
-    return (
-      <View style={[styles.badge, styles.cancelledBadge]}>
-        <Feather
-          name="slash"
-          size={11}
-          color={BENTO.slate}
-          style={styles.icon}
-        />
-        <Text style={[styles.badgeText, { color: BENTO.slate }]}>
-          CANCELLED
-        </Text>
-      </View>
-    );
-  }
-
-  // Default to PENDING / PENDING REVIEW
   return (
     <View style={[styles.badge, styles.pendingBadge]}>
       <Feather
         name="clock"
         size={11}
-        color={BENTO.amber}
+        color={FIELD_THEME.amber}
         style={styles.icon}
       />
-      <Text style={[styles.badgeText, { color: BENTO.amber }]}>
-        PENDING REVIEW
-      </Text>
+      <Text style={[styles.badgeText, styles.pendingText]}>PENDING REVIEW</Text>
     </View>
   );
 });
@@ -94,19 +71,24 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   approvedBadge: {
-    backgroundColor: BENTO.emeraldBg,
-    borderColor: BENTO.emeraldBorder,
+    backgroundColor: FIELD_THEME.emeraldBg,
+    borderColor: FIELD_THEME.emeraldBorder,
+  },
+  approvedText: {
+    color: FIELD_THEME.emerald,
   },
   rejectedBadge: {
-    backgroundColor: BENTO.roseBg,
-    borderColor: BENTO.roseBorder,
+    backgroundColor: FIELD_THEME.roseBg,
+    borderColor: FIELD_THEME.roseBorder,
+  },
+  rejectedText: {
+    color: FIELD_THEME.rose,
   },
   pendingBadge: {
-    backgroundColor: BENTO.amberBg,
-    borderColor: BENTO.amberBorder,
+    backgroundColor: FIELD_THEME.amberBg,
+    borderColor: FIELD_THEME.amberBorder,
   },
-  cancelledBadge: {
-    backgroundColor: BENTO.slateSubtle,
-    borderColor: BENTO.border,
+  pendingText: {
+    color: FIELD_THEME.amber,
   },
 });

@@ -1,20 +1,34 @@
-import React, { useState, useMemo, memo, useCallback } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  View,
-  Text,
   FlatList,
+  Platform,
+  RefreshControl,
+  StyleSheet,
+  Text,
   TextInput,
   TouchableOpacity,
-  RefreshControl,
-  ActivityIndicator,
-  StyleSheet,
+  View,
 } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
-import type { FieldBookingItem } from "@/services/field-service";
-import { useInfiniteAllFieldBookingsAdmin } from "@/features/field-booking/useFieldBooking";
+import {
+  FIELD_LIMITS,
+  deduplicateFieldBookingsById,
+  extractFieldBookingErrorMessage,
+} from "@/features/field-booking/field-logic";
+import {
+  fieldKeys,
+  useInfiniteAllFieldBookingsAdmin,
+} from "@/features/field-booking/useFieldBooking";
+import { useNetworkStatus } from "@/hooks/use-network-status";
+import type {
+  BookingCountsSummary,
+  FieldBookingItem,
+} from "@/services/field-service";
 import { useDebounce } from "../../hooks/use-debounce";
-import { BENTO } from "../../constants";
+import { FIELD_THEME } from "../../constants";
 import { BookingSkeletonList } from "../booking-skeleton";
+import { FieldListFooter, FieldStatusBanners } from "../field-status-banners";
 import { AdminBookingCard } from "./admin-booking-card";
 import { AdminFilterModal, type FilterStatus } from "./admin-filter-modal";
 
@@ -24,8 +38,16 @@ interface AdminRequestsViewProps {
   onDelete: (item: FieldBookingItem) => void;
   onViewProfile: (item: FieldBookingItem) => void;
   updatingId: string | null;
+  updatingAction?: "APPROVE" | "REJECT" | null;
   deletingId: string | null;
+  countsData?: BookingCountsSummary;
+  onRefresh?: () => Promise<void> | void;
+  isOffline?: boolean;
   contentBottomPadding: number;
+}
+
+function formatFilterChipCount(count: number): string {
+  return count > 99 ? "99+" : String(count);
 }
 
 export const AdminRequestsView = memo(function AdminRequestsView({
@@ -34,50 +56,77 @@ export const AdminRequestsView = memo(function AdminRequestsView({
   onDelete,
   onViewProfile,
   updatingId,
+  updatingAction = null,
   deletingId,
+  countsData,
+  onRefresh,
+  isOffline: propIsOffline,
   contentBottomPadding,
 }: AdminRequestsViewProps) {
+  const queryClient = useQueryClient();
+  const { isOffline: netOffline } = useNetworkStatus();
+  const isOffline = propIsOffline ?? netOffline;
+
   const [activeFilter, setActiveFilter] = useState<FilterStatus>("PENDING");
   const [searchQuery, setSearchQuery] = useState("");
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
-  // Debounce search query by 300ms to eliminate server thrashing & unnecessary re-renders
+  const flatListRef = useRef<FlatList<FieldBookingItem>>(null);
+  const refreshingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const debouncedSearch = useDebounce(searchQuery, 300);
+  const cleanDebouncedSearch = searchQuery.trim() ? debouncedSearch.trim() : "";
 
-  // Infinite paginated query with server-side filters & debounced search
+  useEffect(() => {
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [activeFilter, cleanDebouncedSearch]);
+
   const {
     data,
     isLoading,
     isError,
+    error,
     isFetchingNextPage,
+    isFetchNextPageError,
     hasNextPage,
     fetchNextPage,
     refetch,
-    isRefetching,
   } = useInfiniteAllFieldBookingsAdmin({
     status: activeFilter === "ALL" ? undefined : activeFilter,
-    search: debouncedSearch.trim() || undefined,
-    limit: 15,
+    search: cleanDebouncedSearch || undefined,
+    limit: FIELD_LIMITS.pageSize,
   });
 
-  // Flatten infinite query pages
   const bookings = useMemo(() => {
     if (!data?.pages) return [];
-    return data.pages.flatMap((page) => page.data);
+    return deduplicateFieldBookingsById(
+      data.pages.flatMap((page) => page.data),
+    );
   }, [data?.pages]);
 
-  // Real-time aggregate counts from backend meta
+  const hasResolvedCounts = Boolean(
+    data?.pages?.[0]?.meta?.counts || countsData || !isLoading,
+  );
+
   const counts = useMemo(() => {
-    const metaCounts = data?.pages?.[0]?.meta?.counts;
+    const metaCounts = data?.pages?.[0]?.meta?.counts ?? countsData;
     if (metaCounts) {
       return metaCounts;
     }
-    // Fallback calculation from loaded items if meta not yet available
     let pending = 0;
     let approved = 0;
     let rejected = 0;
     bookings.forEach((b) => {
-      const s = (b.status || "").toUpperCase();
+      const s = (b.status || "").trim().toUpperCase();
       if (s === "PENDING") pending++;
       else if (s === "APPROVED") approved++;
       else if (s === "REJECTED") rejected++;
@@ -88,13 +137,68 @@ export const AdminRequestsView = memo(function AdminRequestsView({
       approved,
       rejected,
     };
-  }, [data?.pages, bookings]);
+  }, [data?.pages, countsData, bookings]);
+
+  const handleManualRefresh = useCallback(async () => {
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    setIsManualRefreshing(true);
+    try {
+      await Promise.allSettled([
+        refetch(),
+        onRefresh
+          ? Promise.resolve(onRefresh())
+          : queryClient.invalidateQueries({ queryKey: fieldKeys.counts() }),
+      ]);
+    } finally {
+      refreshingRef.current = false;
+      if (isMountedRef.current) {
+        setIsManualRefreshing(false);
+      }
+    }
+  }, [refetch, onRefresh, queryClient]);
 
   const handleEndReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) {
-      fetchNextPage();
+    if (
+      !isOffline &&
+      !refreshingRef.current &&
+      hasNextPage &&
+      !isFetchingNextPage &&
+      !isFetchNextPageError
+    ) {
+      void fetchNextPage();
     }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [
+    isOffline,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  ]);
+
+  const handleRetryNextPage = useCallback(() => {
+    void fetchNextPage();
+  }, [fetchNextPage]);
+
+  const handleRetryInitial = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery("");
+  }, []);
+
+  const handleOpenFilter = useCallback(() => {
+    setIsFilterModalOpen(true);
+  }, []);
+
+  const handleCloseFilter = useCallback(() => {
+    setIsFilterModalOpen(false);
+  }, []);
+
+  const handleResetFilter = useCallback(() => {
+    setActiveFilter("ALL");
+  }, []);
 
   const renderItem = useCallback(
     ({ item }: { item: FieldBookingItem }) => (
@@ -105,50 +209,153 @@ export const AdminRequestsView = memo(function AdminRequestsView({
         onDelete={onDelete}
         onViewProfile={onViewProfile}
         isUpdatingStatus={updatingId === item.id}
+        updatingAction={updatingId === item.id ? updatingAction : null}
         isDeleting={deletingId === item.id}
       />
     ),
-    [onApprove, onReject, onDelete, onViewProfile, updatingId, deletingId],
+    [
+      onApprove,
+      onReject,
+      onDelete,
+      onViewProfile,
+      updatingId,
+      updatingAction,
+      deletingId,
+    ],
   );
 
   const keyExtractor = useCallback((item: FieldBookingItem) => item.id, []);
 
-  const renderListFooter = useCallback(() => {
-    if (!isFetchingNextPage) return null;
-    return (
-      <View style={styles.footerLoader}>
-        <ActivityIndicator size="small" color={BENTO.navy} />
-        <Text style={styles.footerLoaderText}>Loading more requests...</Text>
+  const listFooterElement = useMemo(
+    () => (
+      <FieldListFooter
+        isFetchingNextPage={isFetchingNextPage}
+        isFetchNextPageError={isFetchNextPageError}
+        hasNextPage={Boolean(hasNextPage)}
+        itemCount={bookings.length}
+        onRetryNextPage={handleRetryNextPage}
+      />
+    ),
+    [
+      isFetchingNextPage,
+      isFetchNextPageError,
+      hasNextPage,
+      bookings.length,
+      handleRetryNextPage,
+    ],
+  );
+
+  const listEmptyElement = useMemo(
+    () => (
+      <View style={styles.emptyContainer}>
+        <View style={styles.emptyIconCircle}>
+          <Feather
+            name={
+              cleanDebouncedSearch
+                ? "search"
+                : activeFilter === "PENDING"
+                  ? "check-circle"
+                  : "inbox"
+            }
+            size={28}
+            color={
+              cleanDebouncedSearch
+                ? FIELD_THEME.slate
+                : activeFilter === "PENDING"
+                  ? FIELD_THEME.emerald
+                  : FIELD_THEME.slate
+            }
+          />
+        </View>
+        <Text style={styles.emptyTitle}>
+          {cleanDebouncedSearch
+            ? "No Matching Requests"
+            : activeFilter === "PENDING"
+              ? "All Requests Reviewed"
+              : "No Bookings Found"}
+        </Text>
+        <Text style={styles.emptySubtitle}>
+          {cleanDebouncedSearch
+            ? "No requests match your search query. Try different keywords or clear search."
+            : activeFilter === "PENDING"
+              ? "There are no pending ground reservation requests waiting for approval."
+              : `There are currently no ${activeFilter.toLowerCase()} booking records.`}
+        </Text>
+        {cleanDebouncedSearch ? (
+          <TouchableOpacity
+            style={styles.retryButton}
+            onPress={handleClearSearch}
+            activeOpacity={0.8}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search query"
+          >
+            <Text style={styles.retryButtonText}>Clear Search</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
-    );
-  }, [isFetchingNextPage]);
+    ),
+    [cleanDebouncedSearch, activeFilter, handleClearSearch],
+  );
+
+  const errorMessage = extractFieldBookingErrorMessage(
+    error,
+    "Please check your connection and privileges.",
+  );
+  const isOfflineEmpty = isOffline && !isLoading && !data;
+  const readableFilterLabel =
+    activeFilter === "PENDING"
+      ? "Pending"
+      : activeFilter === "APPROVED"
+        ? "Approved"
+        : activeFilter === "REJECTED"
+          ? "Rejected"
+          : "All";
+  const activeFilterCountText = hasResolvedCounts
+    ? ` (${formatFilterChipCount(
+        activeFilter === "PENDING"
+          ? counts.pending
+          : activeFilter === "APPROVED"
+            ? counts.approved
+            : counts.rejected,
+      )})`
+    : "";
 
   return (
     <View style={styles.container}>
-      {/* Search Input Bar + Filter Trigger Icon beside it */}
       <View style={styles.searchRow}>
         <View style={styles.searchBar}>
           <Feather
             name="search"
             size={16}
-            color={BENTO.slate}
+            color={FIELD_THEME.slate}
             style={styles.searchIcon}
           />
           <TextInput
             style={styles.searchInput}
             placeholder="Search reserver, ID or event..."
-            placeholderTextColor={BENTO.slateLight}
+            placeholderTextColor={FIELD_THEME.slateLight}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            clearButtonMode="while-editing"
+            maxLength={FIELD_LIMITS.searchMax}
+            returnKeyType="search"
             autoCorrect={false}
+            accessible={true}
+            accessibilityLabel="Search field booking requests by reserver, ID, or event"
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity
-              onPress={() => setSearchQuery("")}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={handleClearSearch}
+              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search query"
             >
-              <Feather name="x-circle" size={16} color={BENTO.slateLight} />
+              <Feather
+                name="x-circle"
+                size={16}
+                color={FIELD_THEME.slateLight}
+              />
             </TouchableOpacity>
           )}
         </View>
@@ -158,16 +365,16 @@ export const AdminRequestsView = memo(function AdminRequestsView({
             styles.filterIconButton,
             activeFilter !== "ALL" && styles.filterIconButtonActive,
           ]}
-          onPress={() => setIsFilterModalOpen(true)}
+          onPress={handleOpenFilter}
           activeOpacity={0.8}
           accessible={true}
           accessibilityRole="button"
-          accessibilityLabel={`Filter requests. Currently filtered by ${activeFilter}`}
+          accessibilityLabel={`Filter requests. Currently filtered by ${readableFilterLabel}`}
         >
           <Feather
             name="filter"
             size={17}
-            color={activeFilter !== "ALL" ? "#ffffff" : BENTO.navy}
+            color={activeFilter !== "ALL" ? FIELD_THEME.white : FIELD_THEME.navy}
           />
           {activeFilter !== "ALL" && (
             <View style={styles.filterBadgeDot} />
@@ -175,54 +382,75 @@ export const AdminRequestsView = memo(function AdminRequestsView({
         </TouchableOpacity>
       </View>
 
-      {/* Active Filter Indicator Tag (if not ALL) */}
       {activeFilter !== "ALL" && (
         <View style={styles.activeFilterRow}>
           <View style={styles.activeFilterChip}>
             <Text style={styles.activeFilterLabel}>
               Filter:{" "}
               <Text style={styles.activeFilterValue}>
-                {activeFilter === "PENDING"
-                  ? `Pending (${counts.pending})`
-                  : activeFilter === "APPROVED"
-                    ? `Approved (${counts.approved})`
-                    : `Rejected (${counts.rejected})`}
+                {`${readableFilterLabel}${activeFilterCountText}`}
               </Text>
             </Text>
             <TouchableOpacity
-              onPress={() => setActiveFilter("ALL")}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={handleResetFilter}
+              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
               style={styles.clearFilterCross}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Reset filter to all requests"
             >
-              <Feather name="x" size={12.5} color={BENTO.slate} />
+              <Feather name="x" size={12.5} color={FIELD_THEME.slate} />
             </TouchableOpacity>
           </View>
         </View>
       )}
 
-      {/* Main Content Area: Loading / Error / Paginated FlatList */}
+      <FieldStatusBanners
+        isOffline={false}
+        hasCachedError={!isOffline && isError && bookings.length > 0}
+        errorMessage={errorMessage}
+        onRetry={handleManualRefresh}
+      />
+
       {isLoading ? (
         <BookingSkeletonList />
-      ) : isError ? (
+      ) : isOfflineEmpty ? (
         <View style={styles.emptyContainer}>
-          <Feather name="alert-circle" size={36} color={BENTO.rose} />
-          <Text style={styles.emptyTitle}>Unable to load booking requests</Text>
+          <Feather name="wifi-off" size={36} color={FIELD_THEME.slate} />
+          <Text style={styles.emptyTitle}>You&apos;re offline</Text>
           <Text style={styles.emptySubtitle}>
-            Please check your connection and privileges.
+            Reconnect to the internet to load booking requests.
           </Text>
           <TouchableOpacity
             style={styles.retryButton}
-            onPress={() => refetch()}
+            onPress={handleRetryInitial}
             activeOpacity={0.8}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading booking requests"
+          >
+            <Text style={styles.retryButtonText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      ) : isError && bookings.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Feather name="alert-circle" size={36} color={FIELD_THEME.rose} />
+          <Text style={styles.emptyTitle}>Unable to load booking requests</Text>
+          <Text style={styles.emptySubtitle}>{errorMessage}</Text>
+          <TouchableOpacity
+            style={styles.retryButton}
+            onPress={handleRetryInitial}
+            activeOpacity={0.8}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading booking requests"
           >
             <Text style={styles.retryButtonText}>Retry</Text>
           </TouchableOpacity>
         </View>
       ) : (
         <FlatList
+          ref={flatListRef}
           data={bookings}
           keyExtractor={keyExtractor}
           renderItem={renderItem}
@@ -231,52 +459,30 @@ export const AdminRequestsView = memo(function AdminRequestsView({
             { paddingBottom: contentBottomPadding },
           ]}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           onEndReached={handleEndReached}
           onEndReachedThreshold={0.4}
-          ListFooterComponent={renderListFooter}
-          initialNumToRender={10}
-          maxToRenderPerBatch={10}
-          windowSize={7}
+          ListFooterComponent={listFooterElement}
+          ListEmptyComponent={listEmptyElement}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === "android"}
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching && !isFetchingNextPage}
-              onRefresh={refetch}
-              colors={[BENTO.navy]}
-              tintColor={BENTO.navy}
+              refreshing={isManualRefreshing && !isFetchingNextPage}
+              onRefresh={handleManualRefresh}
+              colors={[FIELD_THEME.navy]}
+              tintColor={FIELD_THEME.navy}
             />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <View style={styles.emptyIconCircle}>
-                <Feather
-                  name={activeFilter === "PENDING" ? "check-circle" : "inbox"}
-                  size={28}
-                  color={
-                    activeFilter === "PENDING" ? BENTO.emerald : BENTO.slate
-                  }
-                />
-              </View>
-              <Text style={styles.emptyTitle}>
-                {activeFilter === "PENDING"
-                  ? "All Requests Reviewed"
-                  : "No Bookings Found"}
-              </Text>
-              <Text style={styles.emptySubtitle}>
-                {activeFilter === "PENDING"
-                  ? "There are no pending ground reservation requests waiting for approval."
-                  : searchQuery
-                    ? "No results matching your search query. Try searching with different keywords."
-                    : `There are currently no ${activeFilter.toLowerCase()} booking records.`}
-              </Text>
-            </View>
           }
         />
       )}
 
-      {/* Filter Modal */}
       <AdminFilterModal
         visible={isFilterModalOpen}
-        onClose={() => setIsFilterModalOpen(false)}
+        onClose={handleCloseFilter}
         activeFilter={activeFilter}
         onApplyFilter={setActiveFilter}
         counts={counts}
@@ -288,7 +494,7 @@ export const AdminRequestsView = memo(function AdminRequestsView({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: BENTO.canvas,
+    backgroundColor: FIELD_THEME.canvas,
   },
   searchRow: {
     flexDirection: "row",
@@ -302,12 +508,12 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 14,
     paddingHorizontal: 12,
     borderWidth: 1,
-    borderColor: BENTO.border,
-    height: 42,
+    borderColor: FIELD_THEME.border,
+    minHeight: 44,
   },
   searchIcon: {
     marginRight: 8,
@@ -315,22 +521,22 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 13,
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
   },
   filterIconButton: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 14,
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
   },
   filterIconButtonActive: {
-    backgroundColor: BENTO.navy,
-    borderColor: BENTO.navy,
+    backgroundColor: FIELD_THEME.navy,
+    borderColor: FIELD_THEME.navy,
   },
   filterBadgeDot: {
     position: "absolute",
@@ -339,9 +545,9 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: BENTO.amber,
+    backgroundColor: FIELD_THEME.amber,
     borderWidth: 1,
-    borderColor: BENTO.navy,
+    borderColor: FIELD_THEME.navy,
   },
   activeFilterRow: {
     flexDirection: "row",
@@ -352,21 +558,21 @@ const styles = StyleSheet.create({
   activeFilterChip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     gap: 6,
   },
   activeFilterLabel: {
     fontSize: 12,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     fontWeight: "600",
   },
   activeFilterValue: {
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     fontWeight: "800",
   },
   clearFilterCross: {
@@ -386,7 +592,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: BENTO.slateSubtle,
+    backgroundColor: FIELD_THEME.slateSubtle,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
@@ -394,20 +600,22 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 16,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     marginBottom: 6,
     textAlign: "center",
   },
   emptySubtitle: {
     fontSize: 12.5,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     textAlign: "center",
     lineHeight: 18,
     maxWidth: 290,
   },
   retryButton: {
     marginTop: 16,
-    backgroundColor: BENTO.navy,
+    minHeight: 44,
+    justifyContent: "center",
+    backgroundColor: FIELD_THEME.navy,
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 12,
@@ -415,18 +623,6 @@ const styles = StyleSheet.create({
   retryButtonText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
-  },
-  footerLoader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 16,
-    gap: 8,
-  },
-  footerLoaderText: {
-    fontSize: 12,
-    color: BENTO.slate,
-    fontWeight: "600",
+    color: FIELD_THEME.white,
   },
 });

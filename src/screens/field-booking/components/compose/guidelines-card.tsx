@@ -1,7 +1,8 @@
 import React, { memo } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO } from "../../constants";
+import { FIELD_LIMITS } from "@/features/field-booking/field-logic";
+import { FIELD_THEME } from "../../constants";
 
 export const GuidelinesCard = memo(function GuidelinesCard() {
   return (
@@ -10,13 +11,18 @@ export const GuidelinesCard = memo(function GuidelinesCard() {
         <Feather
           name="info"
           size={15}
-          color={BENTO.navy}
+          color={FIELD_THEME.navy}
           style={styles.headerIcon}
         />
         <Text style={styles.guidelinesTitle}>Campus Ground Guidelines</Text>
       </View>
       <Text style={styles.guidelinesItem}>
         • Reservations require sports committee or admin approval.
+      </Text>
+      <Text style={styles.guidelinesItem}>
+        • Slots must be {FIELD_LIMITS.minDurationMinutes} minutes to{" "}
+        {FIELD_LIMITS.maxDurationMinutes / 60} hours long, up to{" "}
+        {FIELD_LIMITS.maxAdvanceDays} days in advance.
       </Text>
       <Text style={styles.guidelinesItem}>
         • Please keep the ground clean and bring your student ID.
@@ -27,11 +33,11 @@ export const GuidelinesCard = memo(function GuidelinesCard() {
 
 const styles = StyleSheet.create({
   guidelinesCard: {
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     marginTop: 6,
   },
   guidelinesHeader: {
@@ -45,11 +51,11 @@ const styles = StyleSheet.create({
   guidelinesTitle: {
     fontSize: 12,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
   },
   guidelinesItem: {
     fontSize: 11,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     lineHeight: 18,
   },
 });

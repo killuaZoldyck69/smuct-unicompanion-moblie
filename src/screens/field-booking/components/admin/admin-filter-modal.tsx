@@ -1,17 +1,21 @@
-import React, { useState, useEffect, memo } from "react";
+import React, { memo, useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
   Modal,
-  TouchableOpacity,
-  ScrollView,
-  useWindowDimensions,
   Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { BENTO } from "../../constants";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { FIELD_THEME } from "../../constants";
 
 export type FilterStatus = "PENDING" | "ALL" | "APPROVED" | "REJECTED";
 
@@ -43,34 +47,38 @@ const FILTER_OPTIONS: FilterOptionConfig[] = [
     label: "Pending Requests",
     subtitle: "Waiting for admin review & approval",
     icon: "clock",
-    color: BENTO.amber,
-    bgColor: BENTO.amberBg,
+    color: FIELD_THEME.amber,
+    bgColor: FIELD_THEME.amberBg,
   },
   {
     key: "ALL",
     label: "All Requests",
     subtitle: "View all reservation records",
     icon: "layers",
-    color: BENTO.navy,
-    bgColor: BENTO.slateSubtle,
+    color: FIELD_THEME.navy,
+    bgColor: FIELD_THEME.slateSubtle,
   },
   {
     key: "APPROVED",
     label: "Approved Bookings",
     subtitle: "Active & live on public schedule",
     icon: "check-circle",
-    color: BENTO.emerald,
-    bgColor: BENTO.emeraldBg,
+    color: FIELD_THEME.emerald,
+    bgColor: FIELD_THEME.emeraldBg,
   },
   {
     key: "REJECTED",
     label: "Rejected Requests",
     subtitle: "Declined reservation requests",
     icon: "x-circle",
-    color: BENTO.rose,
-    bgColor: BENTO.roseBg,
+    color: FIELD_THEME.rose,
+    bgColor: FIELD_THEME.roseBg,
   },
 ];
+
+function formatFilterCount(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
 
 export const AdminFilterModal = memo(function AdminFilterModal({
   visible,
@@ -81,6 +89,9 @@ export const AdminFilterModal = memo(function AdminFilterModal({
 }: AdminFilterModalProps) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+
+  useModalStatusBar(visible, "light-content", "dark-content");
+  const syncedVisible = useStatusBarSyncedModalVisible(visible);
 
   const [tempFilter, setTempFilter] = useState<FilterStatus>(activeFilter);
 
@@ -101,19 +112,23 @@ export const AdminFilterModal = memo(function AdminFilterModal({
     onClose();
   };
 
-  const bottomPadding = Math.max(insets.bottom, 16) + (Platform.OS === "android" ? 4 : 0);
-  const maxSheetHeight = Math.min(windowHeight - insets.top - 24, 560);
+  const bottomPadding =
+    Math.max(insets.bottom, 16) + (Platform.OS === "android" ? 4 : 0);
+  const maxSheetHeight = Math.min(
+    Math.max(240, windowHeight - insets.top - 24),
+    560,
+  );
 
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       transparent={true}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
-        {/* Backdrop tap to dismiss */}
+      <View style={styles.backdrop} accessibilityViewIsModal={true}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
@@ -130,13 +145,13 @@ export const AdminFilterModal = memo(function AdminFilterModal({
             },
           ]}
         >
-          {/* Top Drag Handle */}
-          <View style={styles.dragHandle} />
+          <View style={styles.dragHandle} accessible={false} />
 
-          {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerTitleCol}>
-              <Text style={styles.title}>Filter Requests</Text>
+              <Text style={styles.title} accessibilityRole="header">
+                Filter Requests
+              </Text>
               <Text style={styles.subtitle}>
                 Filter field bookings by review status
               </Text>
@@ -145,113 +160,118 @@ export const AdminFilterModal = memo(function AdminFilterModal({
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Close filter modal"
               activeOpacity={0.7}
             >
-              <Feather name="x" size={18} color={BENTO.navy} />
+              <Feather name="x" size={18} color={FIELD_THEME.navy} />
             </TouchableOpacity>
           </View>
 
-          {/* Options List */}
           <ScrollView
             style={styles.optionsList}
             contentContainerStyle={styles.optionsListContent}
             showsVerticalScrollIndicator={false}
           >
-            {FILTER_OPTIONS.map((opt) => {
-              const isSelected = tempFilter === opt.key;
-              const count =
-                opt.key === "PENDING"
-                  ? counts.pending
-                  : opt.key === "APPROVED"
-                    ? counts.approved
-                    : opt.key === "REJECTED"
-                      ? counts.rejected
-                      : counts.all;
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Filter by booking status"
+              style={styles.radioGroup}
+            >
+              {FILTER_OPTIONS.map((opt) => {
+                const isSelected = tempFilter === opt.key;
+                const count =
+                  opt.key === "PENDING"
+                    ? counts.pending
+                    : opt.key === "APPROVED"
+                      ? counts.approved
+                      : opt.key === "REJECTED"
+                        ? counts.rejected
+                        : counts.all;
 
-              return (
-                <TouchableOpacity
-                  key={opt.key}
-                  onPress={() => setTempFilter(opt.key)}
-                  style={[
-                    styles.optionRow,
-                    isSelected && styles.optionRowSelected,
-                  ]}
-                  activeOpacity={0.75}
-                  accessible={true}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={`${opt.label}, ${count} requests`}
-                >
-                  {/* Left Icon */}
-                  <View
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    onPress={() => setTempFilter(opt.key)}
                     style={[
-                      styles.iconBox,
-                      isSelected
-                        ? { backgroundColor: opt.color }
-                        : { backgroundColor: opt.bgColor },
+                      styles.optionRow,
+                      isSelected && styles.optionRowSelected,
                     ]}
+                    activeOpacity={0.75}
+                    accessible={true}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isSelected }}
+                    accessibilityLabel={`${opt.label}, ${count} ${count === 1 ? "request" : "requests"}`}
+                    accessibilityHint={opt.subtitle}
                   >
-                    <Feather
-                      name={opt.icon}
-                      size={17}
-                      color={isSelected ? "#ffffff" : opt.color}
-                    />
-                  </View>
+                    <View
+                      style={[
+                        styles.iconBox,
+                        { backgroundColor: isSelected ? opt.color : opt.bgColor },
+                      ]}
+                    >
+                      <Feather
+                        name={opt.icon}
+                        size={17}
+                        color={isSelected ? FIELD_THEME.white : opt.color}
+                      />
+                    </View>
 
-                  {/* Text Information */}
-                  <View style={styles.optionTextCol}>
-                    <View style={styles.labelRow}>
-                      <Text
-                        style={[
-                          styles.optionLabel,
-                          isSelected && styles.optionLabelSelected,
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                      <View
-                        style={[
-                          styles.countBadge,
-                          isSelected
-                            ? styles.countBadgeSelected
-                            : { backgroundColor: opt.bgColor },
-                        ]}
-                      >
+                    <View style={styles.optionTextCol}>
+                      <View style={styles.labelRow}>
                         <Text
                           style={[
-                            styles.countBadgeText,
-                            isSelected
-                              ? styles.countBadgeTextSelected
-                              : { color: opt.color },
+                            styles.optionLabel,
+                            isSelected && styles.optionLabelSelected,
                           ]}
                         >
-                          {count}
+                          {opt.label}
                         </Text>
+                        <View
+                          style={[
+                            styles.countBadge,
+                            isSelected
+                              ? styles.countBadgeSelected
+                              : { backgroundColor: opt.bgColor },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.countBadgeText,
+                              isSelected
+                                ? styles.countBadgeTextSelected
+                                : { color: opt.color },
+                            ]}
+                          >
+                            {formatFilterCount(count)}
+                          </Text>
+                        </View>
                       </View>
+                      <Text style={styles.optionSubtitle}>{opt.subtitle}</Text>
                     </View>
-                    <Text style={styles.optionSubtitle}>{opt.subtitle}</Text>
-                  </View>
 
-                  {/* Radio Checkmark */}
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      isSelected && styles.radioCircleSelected,
-                    ]}
-                  >
-                    {isSelected && (
-                      <Feather name="check" size={13} color="#ffffff" />
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
+                    <View
+                      style={[
+                        styles.radioCircle,
+                        isSelected && styles.radioCircleSelected,
+                      ]}
+                    >
+                      {isSelected && (
+                        <Feather
+                          name="check"
+                          size={13}
+                          color={FIELD_THEME.white}
+                        />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </ScrollView>
 
-          {/* Footer Actions */}
           <View style={styles.footerRow}>
             <TouchableOpacity
               onPress={handleReset}
@@ -284,35 +304,31 @@ export const AdminFilterModal = memo(function AdminFilterModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    backgroundColor: FIELD_THEME.scrim,
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    backgroundColor: BENTO.card,
+    width: "100%",
+    maxWidth: 520,
+    alignSelf: "center",
+    backgroundColor: FIELD_THEME.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     paddingHorizontal: 20,
     paddingTop: 10,
-    ...Platform.select({
-      web: {
-        boxShadow: "0 -8px 30px rgba(15, 23, 42, 0.15)",
-      } as any,
-      default: {
-        shadowColor: "#0f172a",
-        shadowOffset: { width: 0, height: -4 },
-        shadowOpacity: 0.12,
-        shadowRadius: 16,
-        elevation: 10,
-      },
-    }),
+    shadowColor: FIELD_THEME.navy,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 6,
   },
   dragHandle: {
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: FIELD_THEME.slateBorder,
     alignSelf: "center",
     marginBottom: 12,
   },
@@ -322,7 +338,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(15, 23, 42, 0.06)",
+    borderBottomColor: FIELD_THEME.dividerSubtle,
   },
   headerTitleCol: {
     flex: 1,
@@ -331,12 +347,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 12.5,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     marginTop: 2,
     fontWeight: "500",
   },
@@ -344,29 +360,33 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: BENTO.slateSubtle,
+    backgroundColor: FIELD_THEME.slateSubtle,
     alignItems: "center",
     justifyContent: "center",
   },
   optionsList: {
+    flexShrink: 1,
     marginTop: 8,
   },
   optionsListContent: {
+    flexGrow: 0,
     paddingVertical: 6,
+  },
+  radioGroup: {
     gap: 8,
   },
   optionRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.canvas,
+    backgroundColor: FIELD_THEME.canvas,
     borderRadius: 16,
     padding: 12,
     borderWidth: 1.5,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
   },
   optionRowSelected: {
-    backgroundColor: "rgba(30, 41, 59, 0.03)",
-    borderColor: BENTO.navy,
+    backgroundColor: FIELD_THEME.selectedRowBg,
+    borderColor: FIELD_THEME.navy,
   },
   iconBox: {
     width: 38,
@@ -381,16 +401,18 @@ const styles = StyleSheet.create({
   },
   labelRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 6,
   },
   optionLabel: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: "700",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
   },
   optionLabelSelected: {
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     fontWeight: "800",
   },
   countBadge: {
@@ -399,18 +421,18 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   countBadgeSelected: {
-    backgroundColor: BENTO.navy,
+    backgroundColor: FIELD_THEME.navy,
   },
   countBadgeText: {
     fontSize: 11,
     fontWeight: "800",
   },
   countBadgeTextSelected: {
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
   optionSubtitle: {
     fontSize: 11.5,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     marginTop: 2,
     fontWeight: "500",
   },
@@ -419,14 +441,14 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     borderWidth: 2,
-    borderColor: "#cbd5e1",
+    borderColor: FIELD_THEME.slateBorder,
     alignItems: "center",
     justifyContent: "center",
     marginLeft: 8,
   },
   radioCircleSelected: {
-    backgroundColor: BENTO.navy,
-    borderColor: BENTO.navy,
+    backgroundColor: FIELD_THEME.navy,
+    borderColor: FIELD_THEME.navy,
   },
   footerRow: {
     flexDirection: "row",
@@ -434,12 +456,13 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "rgba(15, 23, 42, 0.06)",
+    borderTopColor: FIELD_THEME.dividerSubtle,
   },
   resetBtn: {
     flex: 1,
-    backgroundColor: BENTO.slateSubtle,
-    paddingVertical: 13,
+    minHeight: 44,
+    backgroundColor: FIELD_THEME.slateSubtle,
+    paddingVertical: 12,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
@@ -447,12 +470,13 @@ const styles = StyleSheet.create({
   resetBtnText: {
     fontSize: 13,
     fontWeight: "700",
-    color: BENTO.navySecondary,
+    color: FIELD_THEME.navySecondary,
   },
   applyBtn: {
     flex: 2,
-    backgroundColor: BENTO.navy,
-    paddingVertical: 13,
+    minHeight: 44,
+    backgroundColor: FIELD_THEME.navy,
+    paddingVertical: 12,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
@@ -460,6 +484,6 @@ const styles = StyleSheet.create({
   applyBtnText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
 });

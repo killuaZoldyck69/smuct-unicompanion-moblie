@@ -1,20 +1,26 @@
 import api from "./api";
+import {
+  FIELD_LIMITS,
+  assertValidFieldBookingUuid,
+  buildBookingsQueryParams,
+  buildMyBookingsQueryParams,
+  buildScheduleQueryParams,
+  sanitizeBookingCounts,
+} from "@/features/field-booking/field-logic";
+
+export type FieldBookingStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface FieldBookingSettings {
-  id?: string;
-  isBookingOpen?: boolean;
-  closureReason?: string | null;
-  openingTime?: string;
-  closingTime?: string;
-  openTime?: string;
-  closeTime?: string;
-  maxAdvanceDays?: number;
+  id: string;
+  isBookingOpen: boolean;
+  closedNotice: string | null;
+  updatedAt?: string;
 }
 
 export interface FieldBookingUser {
   id: string;
   name: string;
-  email: string;
+  email?: string | null;
   image?: string | null;
   role?: string | null;
   phoneNumber?: string | null;
@@ -41,11 +47,11 @@ export interface FieldBookingItem {
   bookingDate?: string;
   startTime: string;
   endTime: string;
-  status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | string;
-  adminFeedback?: string | null;
+  status: FieldBookingStatus;
   createdAt: string;
+  updatedAt?: string;
   userId?: string;
-  user?: FieldBookingUser;
+  user?: FieldBookingUser | null;
 }
 
 export interface CreateFieldBookingInput {
@@ -55,18 +61,12 @@ export interface CreateFieldBookingInput {
 }
 
 export interface UpdateBookingStatusInput {
-  status: "APPROVED" | "REJECTED" | "PENDING" | "CANCELLED";
-  remarks?: string;
-  adminFeedback?: string;
+  status: "APPROVED" | "REJECTED";
 }
 
 export interface UpdateFieldSettingsInput {
   isBookingOpen?: boolean;
   closedNotice?: string | null;
-  closureReason?: string | null;
-  maxAdvanceDays?: number;
-  openTime?: string;
-  closeTime?: string;
 }
 
 export interface BookingCountsSummary {
@@ -99,88 +99,189 @@ export interface GetBookingsQueryParams {
   endDate?: string;
 }
 
+export type GetMyBookingsQueryParams = Pick<
+  GetBookingsQueryParams,
+  "page" | "limit" | "status"
+>;
+
 export interface GetScheduleQueryParams {
   startDate?: string;
   endDate?: string;
   limit?: number;
 }
 
-export const getFieldSettings = async (): Promise<FieldBookingSettings> => {
-  const res = await api.get("/field/settings");
-  return res.data?.data;
+function assertBookingObject(value: unknown, context: string): FieldBookingItem {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    typeof (value as { id?: unknown }).id !== "string"
+  ) {
+    throw new Error(`Unexpected ${context} response payload.`);
+  }
+  return value as FieldBookingItem;
+}
+
+function assertSettingsObject(value: unknown): FieldBookingSettings {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    typeof (value as { isBookingOpen?: unknown }).isBookingOpen !== "boolean"
+  ) {
+    throw new Error("Unexpected field settings response payload.");
+  }
+  return value as FieldBookingSettings;
+}
+
+function parsePaginatedBookingsResponse(
+  body: unknown,
+  fallbackLimit: number,
+  includeCounts: boolean,
+): PaginatedResponse<FieldBookingItem> {
+  if (!body || typeof body !== "object") {
+    throw new Error("Unexpected bookings response payload.");
+  }
+  const record = body as { data?: unknown; meta?: Record<string, unknown> };
+  if (!Array.isArray(record.data)) {
+    throw new Error("Unexpected bookings list format.");
+  }
+
+  const data = record.data as FieldBookingItem[];
+  const rawMeta = record.meta;
+  const page =
+    typeof rawMeta?.page === "number" && rawMeta.page >= 1
+      ? Math.trunc(rawMeta.page)
+      : 1;
+  const limit =
+    typeof rawMeta?.limit === "number" && rawMeta.limit >= 1
+      ? Math.trunc(rawMeta.limit)
+      : fallbackLimit;
+  const total =
+    typeof rawMeta?.total === "number" && rawMeta.total >= 0
+      ? Math.trunc(rawMeta.total)
+      : data.length;
+  const totalPages =
+    typeof rawMeta?.totalPages === "number" && rawMeta.totalPages >= 1
+      ? Math.trunc(rawMeta.totalPages)
+      : Math.max(1, Math.ceil(total / limit));
+  const hasMore =
+    typeof rawMeta?.hasMore === "boolean"
+      ? rawMeta.hasMore
+      : page < totalPages;
+
+  const meta: PaginationMeta = {
+    page,
+    limit,
+    total,
+    totalPages,
+    hasMore,
+    ...(includeCounts && rawMeta?.counts
+      ? { counts: sanitizeBookingCounts(rawMeta.counts) }
+      : {}),
+  };
+
+  return { data, meta };
+}
+
+export const getFieldSettings = async (
+  signal?: AbortSignal,
+): Promise<FieldBookingSettings> => {
+  const res = await api.get("/field/settings", {
+    signal,
+    timeout: FIELD_LIMITS.requestTimeoutMs,
+  });
+  return assertSettingsObject(res.data?.data);
 };
-export const getFieldSettingsAPI = getFieldSettings;
 
 export const updateFieldSettings = async (
   data: UpdateFieldSettingsInput,
-) => {
-  const payload = {
-    ...data,
-    closedNotice:
-      data.closedNotice !== undefined ? data.closedNotice : data.closureReason,
+): Promise<FieldBookingSettings> => {
+  const payload: UpdateFieldSettingsInput = {
+    ...(data.isBookingOpen !== undefined
+      ? { isBookingOpen: data.isBookingOpen }
+      : {}),
+    ...(data.closedNotice !== undefined
+      ? { closedNotice: data.closedNotice }
+      : {}),
   };
-  const res = await api.patch("/field/settings", payload);
-  return res.data?.data;
+  const res = await api.patch("/field/settings", payload, {
+    timeout: FIELD_LIMITS.requestTimeoutMs,
+  });
+  return assertSettingsObject(res.data?.data);
 };
-export const updateFieldSettingsAPI = updateFieldSettings;
 
 export const getMyFieldBookings = async (
-  params?: GetBookingsQueryParams,
+  params?: GetMyBookingsQueryParams,
+  signal?: AbortSignal,
 ): Promise<PaginatedResponse<FieldBookingItem>> => {
-  const res = await api.get("/field/my-bookings", { params });
-  const data = Array.isArray(res.data?.data) ? res.data.data : [];
-  const meta: PaginationMeta = res.data?.meta || {
-    page: params?.page || 1,
-    limit: params?.limit || data.length,
-    total: data.length,
-    totalPages: 1,
-    hasMore: false,
-  };
-  return { data, meta };
+  const normalized = buildMyBookingsQueryParams(params);
+  const res = await api.get("/field/my-bookings", {
+    params: normalized,
+    signal,
+    timeout: FIELD_LIMITS.requestTimeoutMs,
+  });
+  return parsePaginatedBookingsResponse(
+    res.data,
+    normalized.limit ?? FIELD_LIMITS.defaultLimit,
+    false,
+  );
 };
-export const getMyFieldBookingsAPI = getMyFieldBookings;
 
 export const getFieldSchedule = async (
   params?: GetScheduleQueryParams,
+  signal?: AbortSignal,
 ): Promise<FieldBookingItem[]> => {
-  const res = await api.get("/field/schedule", { params });
-  return Array.isArray(res.data?.data) ? res.data.data : [];
+  const normalized = buildScheduleQueryParams(params);
+  const res = await api.get("/field/schedule", {
+    params: normalized,
+    signal,
+    timeout: FIELD_LIMITS.requestTimeoutMs,
+  });
+  if (!Array.isArray(res.data?.data)) {
+    throw new Error("Unexpected field schedule response payload.");
+  }
+  return res.data.data as FieldBookingItem[];
 };
-export const getFieldScheduleAPI = getFieldSchedule;
 
 export const getAllFieldBookingsAdmin = async (
   params?: GetBookingsQueryParams,
+  signal?: AbortSignal,
 ): Promise<PaginatedResponse<FieldBookingItem>> => {
-  const res = await api.get("/field/bookings", { params });
-  const data = Array.isArray(res.data?.data) ? res.data.data : [];
-  const meta: PaginationMeta = res.data?.meta || {
-    page: params?.page || 1,
-    limit: params?.limit || data.length,
-    total: data.length,
-    totalPages: 1,
-    hasMore: false,
-  };
-  return { data, meta };
+  const normalized = buildBookingsQueryParams(params);
+  const res = await api.get("/field/bookings", {
+    params: normalized,
+    signal,
+    timeout: FIELD_LIMITS.requestTimeoutMs,
+  });
+  return parsePaginatedBookingsResponse(
+    res.data,
+    normalized.limit ?? FIELD_LIMITS.defaultLimit,
+    true,
+  );
 };
-export const getAllFieldBookingsAdminAPI = getAllFieldBookingsAdmin;
 
-export const createFieldBooking = async (data: CreateFieldBookingInput) => {
-  const res = await api.post("/field/book", data);
-  return res.data?.data;
+export const createFieldBooking = async (
+  data: CreateFieldBookingInput,
+): Promise<FieldBookingItem> => {
+  const res = await api.post("/field/book", data, {
+    timeout: FIELD_LIMITS.requestTimeoutMs,
+  });
+  return assertBookingObject(res.data?.data, "create booking");
 };
-export const createFieldBookingAPI = createFieldBooking;
 
 export const updateFieldBookingStatus = async (
   id: string,
   data: UpdateBookingStatusInput,
-) => {
-  const res = await api.patch(`/field/bookings/${id}/status`, data);
-  return res.data?.data;
+): Promise<FieldBookingItem> => {
+  const validId = assertValidFieldBookingUuid(id);
+  const res = await api.patch(`/field/bookings/${validId}/status`, data, {
+    timeout: FIELD_LIMITS.requestTimeoutMs,
+  });
+  return assertBookingObject(res.data?.data, "update booking status");
 };
-export const updateFieldBookingStatusAPI = updateFieldBookingStatus;
 
-export const deleteFieldBooking = async (id: string) => {
-  const res = await api.delete(`/field/bookings/${id}`);
-  return res.data;
+export const deleteFieldBooking = async (id: string): Promise<void> => {
+  const validId = assertValidFieldBookingUuid(id);
+  await api.delete(`/field/bookings/${validId}`, {
+    timeout: FIELD_LIMITS.requestTimeoutMs,
+  });
 };
-export const deleteFieldBookingAPI = deleteFieldBooking;

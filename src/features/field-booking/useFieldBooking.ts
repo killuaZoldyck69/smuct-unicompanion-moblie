@@ -1,147 +1,170 @@
 import {
-  useQuery,
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import {
-  getFieldSettingsAPI,
-  updateFieldSettingsAPI,
-  getMyFieldBookingsAPI,
-  getFieldScheduleAPI,
-  getAllFieldBookingsAdminAPI,
-  createFieldBookingAPI,
-  updateFieldBookingStatusAPI,
-  deleteFieldBookingAPI,
+  createFieldBooking,
+  deleteFieldBooking,
+  getAllFieldBookingsAdmin,
+  getFieldSchedule,
+  getFieldSettings,
+  getMyFieldBookings,
+  updateFieldBookingStatus,
+  updateFieldSettings,
+  type CreateFieldBookingInput,
   type GetBookingsQueryParams,
+  type GetMyBookingsQueryParams,
   type GetScheduleQueryParams,
+  type UpdateBookingStatusInput,
+  type UpdateFieldSettingsInput,
 } from "@/services/field-service";
 import {
-  CreateFieldBookingInput,
-  UpdateBookingStatusInput,
-  UpdateFieldSettingsInput,
-} from "./types";
+  FIELD_LIMITS,
+  buildBookingsQueryParams,
+  buildMyBookingsQueryParams,
+  buildScheduleQueryParams,
+} from "./field-logic";
 
-/**
- * Live Ground Availability & Settings Query
- * Caches settings for 60 seconds with 10 minute retention.
- */
-export const useFieldSettings = () => {
+function shouldRetryFieldQuery(failureCount: number, error: unknown): boolean {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    return false;
+  }
+  return failureCount < 2;
+}
+
+function useFieldRoleFlags() {
+  const { isAuthenticated, role, user } = useCurrentUser();
+  const isAdmin =
+    isAuthenticated && (role === "ADMIN" || user?.role === "ADMIN");
+  const isMember =
+    !isAdmin &&
+    isAuthenticated &&
+    (role === "STUDENT" ||
+      role === "TEACHER" ||
+      user?.role === "STUDENT" ||
+      user?.role === "TEACHER");
+  return { isAuthenticated, isAdmin, isMember };
+}
+
+export const fieldKeys = {
+  all: ["fieldBooking"] as const,
+  settings: () => [...fieldKeys.all, "settings"] as const,
+  schedule: (params?: GetScheduleQueryParams) =>
+    [...fieldKeys.all, "schedule", buildScheduleQueryParams(params)] as const,
+  myBookings: (params?: Omit<GetMyBookingsQueryParams, "page">) =>
+    [
+      ...fieldKeys.all,
+      "myBookings",
+      buildMyBookingsQueryParams(params),
+    ] as const,
+  adminBookings: (params?: Omit<GetBookingsQueryParams, "page">) =>
+    [
+      ...fieldKeys.all,
+      "adminBookings",
+      buildBookingsQueryParams(params),
+    ] as const,
+  counts: () => [...fieldKeys.all, "counts"] as const,
+};
+
+export const useFieldSettings = (options?: { enabled?: boolean }) => {
+  const { isAuthenticated } = useFieldRoleFlags();
   return useQuery({
-    queryKey: ["fieldSettings"],
-    queryFn: getFieldSettingsAPI,
-    staleTime: 60 * 1000,
-    gcTime: 10 * 60 * 1000,
+    queryKey: fieldKeys.settings(),
+    queryFn: ({ signal }) => getFieldSettings(signal),
+    staleTime: FIELD_LIMITS.staleTimeMs,
+    gcTime: FIELD_LIMITS.gcTimeMs,
+    refetchOnReconnect: true,
+    retry: shouldRetryFieldQuery,
+    enabled: isAuthenticated && (options?.enabled ?? true),
   });
 };
 
-/**
- * Public Approved Schedule Query
- * Caches schedule with date filters for smooth calendar browsing.
- */
-export const useFieldSchedule = (params?: GetScheduleQueryParams) => {
-  return useQuery({
-    queryKey: ["fieldSchedule", params],
-    queryFn: () => getFieldScheduleAPI(params),
-    staleTime: 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-  });
-};
-
-/**
- * Infinite Paginated Query for Current User's Bookings
- * Supports smooth infinite scrolling and pull-to-refresh.
- */
-export const useInfiniteMyFieldBookings = (
-  params?: Omit<GetBookingsQueryParams, "page">,
+export const useFieldSchedule = (
+  params?: GetScheduleQueryParams,
   options?: { enabled?: boolean },
 ) => {
+  const { isAuthenticated } = useFieldRoleFlags();
+  return useQuery({
+    queryKey: fieldKeys.schedule(params),
+    queryFn: ({ signal }) => getFieldSchedule(params, signal),
+    staleTime: FIELD_LIMITS.staleTimeMs,
+    gcTime: FIELD_LIMITS.gcTimeMs,
+    refetchOnReconnect: true,
+    retry: shouldRetryFieldQuery,
+    enabled: isAuthenticated && (options?.enabled ?? true),
+  });
+};
+
+export const useInfiniteMyFieldBookings = (
+  params?: Omit<GetMyBookingsQueryParams, "page">,
+  options?: { enabled?: boolean },
+) => {
+  const { isMember } = useFieldRoleFlags();
   return useInfiniteQuery({
-    queryKey: ["myFieldBookingsInfinite", params],
-    queryFn: ({ pageParam = 1 }) =>
-      getMyFieldBookingsAPI({ ...params, page: pageParam as number }),
+    queryKey: fieldKeys.myBookings(params),
+    queryFn: ({ pageParam = 1, signal }) =>
+      getMyFieldBookings({ ...params, page: pageParam }, signal),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => {
-      if (lastPage?.meta?.hasMore && lastPage.meta.page < lastPage.meta.totalPages) {
+      if (
+        lastPage.data.length > 0 &&
+        lastPage.meta.hasMore &&
+        lastPage.meta.page < lastPage.meta.totalPages &&
+        lastPage.meta.page < FIELD_LIMITS.maxPage
+      ) {
         return lastPage.meta.page + 1;
       }
       return undefined;
     },
-    staleTime: 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-    enabled: options?.enabled,
+    staleTime: FIELD_LIMITS.staleTimeMs,
+    gcTime: FIELD_LIMITS.gcTimeMs,
+    refetchOnReconnect: true,
+    retry: shouldRetryFieldQuery,
+    enabled: isMember && (options?.enabled ?? true),
   });
 };
 
-/**
- * Non-infinite fallback query for My Bookings
- */
-export const useMyFieldBookings = (params?: GetBookingsQueryParams) => {
-  return useQuery({
-    queryKey: ["myFieldBookings", params],
-    queryFn: async () => {
-      const res = await getMyFieldBookingsAPI(params);
-      return res.data;
-    },
-    staleTime: 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-  });
-};
-
-/**
- * Infinite Paginated Query for Admin All Bookings
- * Supports server-side search, status filters, and infinite scroll.
- */
 export const useInfiniteAllFieldBookingsAdmin = (
   params?: Omit<GetBookingsQueryParams, "page">,
   options?: { enabled?: boolean },
 ) => {
+  const { isAdmin } = useFieldRoleFlags();
   return useInfiniteQuery({
-    queryKey: ["allFieldBookingsAdminInfinite", params],
-    queryFn: ({ pageParam = 1 }) =>
-      getAllFieldBookingsAdminAPI({ ...params, page: pageParam as number }),
+    queryKey: fieldKeys.adminBookings(params),
+    queryFn: ({ pageParam = 1, signal }) =>
+      getAllFieldBookingsAdmin({ ...params, page: pageParam }, signal),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => {
-      if (lastPage?.meta?.hasMore && lastPage.meta.page < lastPage.meta.totalPages) {
+      if (
+        lastPage.data.length > 0 &&
+        lastPage.meta.hasMore &&
+        lastPage.meta.page < lastPage.meta.totalPages &&
+        lastPage.meta.page < FIELD_LIMITS.maxPage
+      ) {
         return lastPage.meta.page + 1;
       }
       return undefined;
     },
-    staleTime: 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-    enabled: options?.enabled,
+    staleTime: FIELD_LIMITS.staleTimeMs,
+    gcTime: FIELD_LIMITS.gcTimeMs,
+    refetchOnReconnect: true,
+    retry: shouldRetryFieldQuery,
+    enabled: isAdmin && (options?.enabled ?? true),
   });
 };
 
-/**
- * Non-infinite fallback query for Admin All Bookings
- */
-export const useAllFieldBookingsAdmin = (
-  params?: GetBookingsQueryParams,
-  options?: { enabled?: boolean },
-) => {
-  return useQuery({
-    queryKey: ["allFieldBookings", params],
-    queryFn: async () => {
-      const res = await getAllFieldBookingsAdminAPI(params);
-      return res.data;
-    },
-    staleTime: 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-    enabled: options?.enabled,
-  });
-};
-
-/**
- * Lightweight query for Admin requests badge counts
- */
 export const useFieldBookingCounts = (options?: { enabled?: boolean }) => {
+  const { isAdmin } = useFieldRoleFlags();
   return useQuery({
-    queryKey: ["fieldBookingCounts"],
-    queryFn: async () => {
-      const res = await getAllFieldBookingsAdminAPI({ limit: 1 });
+    queryKey: fieldKeys.counts(),
+    queryFn: async ({ signal }) => {
+      const res = await getAllFieldBookingsAdmin({ limit: 1 }, signal);
       return (
-        res.meta.counts || {
+        res.meta.counts ?? {
           all: 0,
           pending: 0,
           approved: 0,
@@ -149,48 +172,35 @@ export const useFieldBookingCounts = (options?: { enabled?: boolean }) => {
         }
       );
     },
-    staleTime: 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-    enabled: options?.enabled,
+    staleTime: FIELD_LIMITS.staleTimeMs,
+    gcTime: FIELD_LIMITS.gcTimeMs,
+    refetchOnReconnect: true,
+    retry: shouldRetryFieldQuery,
+    enabled: isAdmin && (options?.enabled ?? true),
   });
 };
 
-/**
- * Create Field Booking Mutation
- */
 export const useCreateFieldBooking = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: CreateFieldBookingInput) => createFieldBookingAPI(data),
+    mutationFn: (data: CreateFieldBookingInput) => createFieldBooking(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["myFieldBookings"] });
-      queryClient.invalidateQueries({ queryKey: ["myFieldBookingsInfinite"] });
-      queryClient.invalidateQueries({ queryKey: ["fieldSchedule"] });
-      queryClient.invalidateQueries({ queryKey: ["allFieldBookings"] });
-      queryClient.invalidateQueries({
-        queryKey: ["allFieldBookingsAdminInfinite"],
-      });
-      queryClient.invalidateQueries({ queryKey: ["fieldBookingCounts"] });
+      return queryClient.invalidateQueries({ queryKey: fieldKeys.all });
     },
   });
 };
 
-/**
- * Update Ground Availability & Notice Settings Mutation
- */
 export const useUpdateFieldSettings = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: UpdateFieldSettingsInput) => updateFieldSettingsAPI(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["fieldSettings"] });
+    mutationFn: (data: UpdateFieldSettingsInput) => updateFieldSettings(data),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(fieldKeys.settings(), updated);
+      return queryClient.invalidateQueries({ queryKey: fieldKeys.settings() });
     },
   });
 };
 
-/**
- * Update Booking Approval/Rejection Status Mutation
- */
 export const useUpdateFieldBookingStatus = (fixedId?: string) => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -200,45 +210,25 @@ export const useUpdateFieldBookingStatus = (fixedId?: string) => {
         | { id: string; data: UpdateBookingStatusInput },
     ) => {
       const targetId =
-        (variables as { id?: string }).id || fixedId;
+        "id" in variables ? variables.id : fixedId;
       if (!targetId) {
         throw new Error("Booking ID is required to update status");
       }
-      const data =
-        "data" in variables
-          ? (variables as { data: UpdateBookingStatusInput }).data
-          : (variables as UpdateBookingStatusInput);
-      return updateFieldBookingStatusAPI(targetId, data);
+      const data = "data" in variables ? variables.data : variables;
+      return updateFieldBookingStatus(targetId, data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["allFieldBookings"] });
-      queryClient.invalidateQueries({
-        queryKey: ["allFieldBookingsAdminInfinite"],
-      });
-      queryClient.invalidateQueries({ queryKey: ["myFieldBookings"] });
-      queryClient.invalidateQueries({ queryKey: ["myFieldBookingsInfinite"] });
-      queryClient.invalidateQueries({ queryKey: ["fieldSchedule"] });
-      queryClient.invalidateQueries({ queryKey: ["fieldBookingCounts"] });
+      return queryClient.invalidateQueries({ queryKey: fieldKeys.all });
     },
   });
 };
 
-/**
- * Delete Booking Mutation
- */
 export const useDeleteFieldBooking = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => deleteFieldBookingAPI(id),
+    mutationFn: (id: string) => deleteFieldBooking(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["myFieldBookings"] });
-      queryClient.invalidateQueries({ queryKey: ["myFieldBookingsInfinite"] });
-      queryClient.invalidateQueries({ queryKey: ["fieldSchedule"] });
-      queryClient.invalidateQueries({ queryKey: ["allFieldBookings"] });
-      queryClient.invalidateQueries({
-        queryKey: ["allFieldBookingsAdminInfinite"],
-      });
-      queryClient.invalidateQueries({ queryKey: ["fieldBookingCounts"] });
+      return queryClient.invalidateQueries({ queryKey: fieldKeys.all });
     },
   });
 };

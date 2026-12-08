@@ -1,32 +1,35 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  View,
-  Text,
-  ScrollView,
   RefreshControl,
-  TouchableOpacity,
+  ScrollView,
   StyleSheet,
-  Platform,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import type { FieldBookingItem } from "@/services/field-service";
-import { BENTO } from "../constants";
 import {
-  toISODateString,
-  getBookingDateKey,
-  formatFullHeaderDate,
-} from "../utils";
+  FIELD_LIMITS,
+  formatDhakaDateKey,
+  getScheduleDateBounds,
+} from "@/features/field-booking/field-logic";
+import type { FieldBookingItem } from "@/services/field-service";
+import { FIELD_THEME } from "../constants";
+import { formatFullHeaderDate, getBookingDateKey } from "../utils";
 import { ScheduleDateStrip } from "./schedule-date-strip";
 import { ScheduleTimelineCard } from "./schedule-timeline-card";
-import { ReserverProfileModal } from "./reserver-profile-modal";
 
 interface PublicScheduleViewProps {
   schedule: FieldBookingItem[];
   isRefreshing: boolean;
   onRefresh: () => void;
-  onBookField: () => void;
+  onBookField: (dateKey?: string) => void;
+  onPressReserver: (booking: FieldBookingItem) => void;
   canBook: boolean;
   contentBottomPadding: number;
+  todayDateKey?: string;
+  maxBookableDateKey?: string;
+  isScheduleTruncated?: boolean;
 }
 
 export const PublicScheduleView = React.memo(function PublicScheduleView({
@@ -34,16 +37,26 @@ export const PublicScheduleView = React.memo(function PublicScheduleView({
   isRefreshing,
   onRefresh,
   onBookField,
+  onPressReserver,
   canBook,
   contentBottomPadding,
+  todayDateKey: propTodayDateKey,
+  maxBookableDateKey: propMaxBookableDateKey,
+  isScheduleTruncated = false,
 }: PublicScheduleViewProps) {
-  const [selectedDate, setSelectedDate] = useState<string>(() =>
-    toISODateString(new Date()),
-  );
-  const [selectedProfileBooking, setSelectedProfileBooking] =
-    useState<FieldBookingItem | null>(null);
+  const defaultBounds = useMemo(() => getScheduleDateBounds(), []);
+  const todayDateKey = propTodayDateKey || defaultBounds.todayDateKey || formatDhakaDateKey(new Date());
+  const maxBookableDateKey =
+    propMaxBookableDateKey || defaultBounds.maxBookableDateKey;
 
-  // Set of all dates with approved bookings
+  const [selectedDate, setSelectedDate] = useState<string>(() => todayDateKey);
+
+  useEffect(() => {
+    if (todayDateKey && selectedDate < todayDateKey) {
+      setSelectedDate(todayDateKey);
+    }
+  }, [todayDateKey, selectedDate]);
+
   const scheduledDatesSet = useMemo(() => {
     const set = new Set<string>();
     schedule.forEach((item) => {
@@ -55,14 +68,16 @@ export const PublicScheduleView = React.memo(function PublicScheduleView({
     return set;
   }, [schedule]);
 
-  // Approved bookings on the selected date, chronologically sorted by startTime
   const daySchedules = useMemo(() => {
     return schedule
       .filter((item) => getBookingDateKey(item) === selectedDate)
       .sort((a, b) => {
-        const timeA = a.startTime || "";
-        const timeB = b.startTime || "";
-        return timeA.localeCompare(timeB);
+        const msA = Date.parse(a.startTime || "");
+        const msB = Date.parse(b.startTime || "");
+        if (Number.isFinite(msA) && Number.isFinite(msB) && msA !== msB) {
+          return msA - msB;
+        }
+        return (a.startTime || "").localeCompare(b.startTime || "");
       });
   }, [schedule, selectedDate]);
 
@@ -70,17 +85,19 @@ export const PublicScheduleView = React.memo(function PublicScheduleView({
     return formatFullHeaderDate(selectedDate);
   }, [selectedDate]);
 
+  const isSelectedDateBookable =
+    selectedDate >= todayDateKey && selectedDate <= maxBookableDateKey;
+
   return (
     <View style={styles.container}>
-      {/* 1. Academic Calendar Style Strip Calendar */}
       <ScheduleDateStrip
         scheduledDatesSet={scheduledDatesSet}
         selectedDate={selectedDate}
         onSelectDate={setSelectedDate}
         selectedDayBookingsCount={daySchedules.length}
+        todayDateKey={todayDateKey}
       />
 
-      {/* 2. Main Scrollable Timeline Content */}
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
@@ -91,12 +108,11 @@ export const PublicScheduleView = React.memo(function PublicScheduleView({
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={onRefresh}
-            colors={[BENTO.navy]}
-            tintColor={BENTO.navy}
+            colors={[FIELD_THEME.navy]}
+            tintColor={FIELD_THEME.navy}
           />
         }
       >
-        {/* Timeline Items OR Day-Specific Empty State */}
         {daySchedules.length > 0 ? (
           <View style={styles.timelineContainer}>
             {daySchedules.map((item, index) => (
@@ -105,52 +121,53 @@ export const PublicScheduleView = React.memo(function PublicScheduleView({
                 item={item}
                 isFirst={index === 0}
                 isLast={index === daySchedules.length - 1}
-                onPressReserver={(booking) => setSelectedProfileBooking(booking)}
+                onPressReserver={onPressReserver}
               />
             ))}
           </View>
         ) : (
           <View style={styles.freeDayCard}>
             <View style={styles.freeDayIconCircle}>
-              <Feather name="shield" size={24} color={BENTO.emerald} />
+              <Feather name="shield" size={24} color={FIELD_THEME.emerald} />
             </View>
             <Text style={styles.freeDayTitle}>Field is Free All Day</Text>
             <Text style={styles.freeDaySubtitle}>
               No university matches or approved reservations scheduled for{" "}
-              <Text style={{ fontWeight: "700", color: BENTO.navySecondary }}>
-                {formattedHeaderDate}
-              </Text>
+              <Text style={styles.freeDayHighlight}>{formattedHeaderDate}</Text>
               . The field is clear and open!
             </Text>
 
-            {canBook && (
+            {canBook && isSelectedDateBookable && (
               <TouchableOpacity
                 style={styles.bookThisDayBtn}
-                onPress={onBookField}
+                onPress={() => onBookField(selectedDate)}
                 activeOpacity={0.8}
                 accessible={true}
                 accessibilityRole="button"
-                accessibilityLabel="Book field for this day"
+                accessibilityLabel="Book field"
               >
                 <Feather
                   name="calendar"
                   size={14}
-                  color="#ffffff"
-                  style={{ marginRight: 6 }}
+                  color={FIELD_THEME.white}
+                  style={styles.bookThisDayIcon}
                 />
-                <Text style={styles.bookThisDayBtnText}>+ Book This Date</Text>
+                <Text style={styles.bookThisDayBtnText}>Book This Date</Text>
               </TouchableOpacity>
             )}
           </View>
         )}
-      </ScrollView>
 
-      {/* Reserver Profile Details Modal */}
-      <ReserverProfileModal
-        visible={Boolean(selectedProfileBooking)}
-        booking={selectedProfileBooking}
-        onClose={() => setSelectedProfileBooking(null)}
-      />
+        {isScheduleTruncated && (
+          <View style={styles.truncationBanner}>
+            <Feather name="info" size={13} color={FIELD_THEME.slate} />
+            <Text style={styles.truncationText}>
+              Showing the first {FIELD_LIMITS.scheduleMaxLimit} upcoming
+              approved reservations.
+            </Text>
+          </View>
+        )}
+      </ScrollView>
     </View>
   );
 });
@@ -158,7 +175,7 @@ export const PublicScheduleView = React.memo(function PublicScheduleView({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: BENTO.canvas,
+    backgroundColor: FIELD_THEME.canvas,
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -168,64 +185,82 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   freeDayCard: {
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 20,
     paddingVertical: 32,
     paddingHorizontal: 22,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     marginTop: 8,
-    ...Platform.select({
-      web: {
-        boxShadow: "0 2px 6px rgba(15, 23, 42, 0.04)",
-      } as any,
-      default: {
-        shadowColor: "#0f172a",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.04,
-        shadowRadius: 5,
-        elevation: 1,
-      },
-    }),
+    shadowColor: FIELD_THEME.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 5,
+    elevation: 1,
   },
   freeDayIconCircle: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: BENTO.emeraldBg,
+    backgroundColor: FIELD_THEME.emeraldBg,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: BENTO.emeraldBorder,
+    borderColor: FIELD_THEME.emeraldBorder,
   },
   freeDayTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     marginBottom: 6,
     letterSpacing: -0.2,
   },
   freeDaySubtitle: {
     fontSize: 13,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     textAlign: "center",
     lineHeight: 19,
     marginBottom: 20,
     maxWidth: 290,
   },
+  freeDayHighlight: {
+    fontWeight: "700",
+    color: FIELD_THEME.navySecondary,
+  },
   bookThisDayBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.navy,
+    justifyContent: "center",
+    minHeight: 44,
+    backgroundColor: FIELD_THEME.navy,
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 12,
   },
+  bookThisDayIcon: {
+    marginRight: 6,
+  },
   bookThisDayBtnText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: FIELD_THEME.white,
+  },
+  truncationBanner: {
+    marginTop: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: FIELD_THEME.slateSubtle,
+  },
+  truncationText: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: FIELD_THEME.slate,
   },
 });

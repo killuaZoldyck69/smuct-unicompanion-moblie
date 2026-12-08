@@ -1,19 +1,19 @@
-import React, { memo } from "react";
+import React, { memo, useState } from "react";
 import {
-  View,
-  Text,
   StyleSheet,
-  Platform,
+  Text,
   TouchableOpacity,
-  Image,
+  View,
 } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
+import { isSafeFieldImageUrl } from "@/features/field-booking/field-logic";
 import type { FieldBookingItem } from "@/services/field-service";
-import { BENTO } from "../constants";
+import { FIELD_THEME } from "../constants";
 import {
+  formatPurposeWithEmoji,
   formatTime,
   getBookingDuration,
-  formatPurposeWithEmoji,
 } from "../utils";
 
 interface ScheduleTimelineCardProps {
@@ -29,109 +29,126 @@ export const ScheduleTimelineCard = memo(function ScheduleTimelineCard({
   isFirst,
   onPressReserver,
 }: ScheduleTimelineCardProps) {
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const duration = getBookingDuration(item);
-  const userName = item.user?.name || "University Member";
+  const userName = (item.user?.name || "University Member").trim() || "University Member";
   const userInitial = userName.charAt(0).toUpperCase();
   const titleDisplay = formatPurposeWithEmoji(item.purpose);
+  const trimmedImage =
+    typeof item.user?.image === "string" ? item.user.image.trim() : "";
+  const safeImageUrl =
+    isSafeFieldImageUrl(trimmedImage) && failedImageUrl !== trimmedImage
+      ? trimmedImage
+      : null;
+  const timeRange = `${formatTime(item.startTime)} to ${formatTime(item.endTime)}`;
+  const cardA11yLabel = `${titleDisplay}, Approved, ${timeRange}${duration ? `, ${duration}` : ""}, reserved for ${userName}${onPressReserver ? ". Tap to view reserver details." : ""}`;
 
-  return (
-    <View style={styles.timelineRow}>
-      {/* Vertical Timeline Track on the Left */}
-      <View style={styles.track}>
-        {/* Upper connecting line if not first */}
-        <View style={[styles.upperLine, isFirst && styles.hiddenLine]} />
-
-        {/* Timeline Node Halo & Dot */}
-        <View style={styles.nodeHalo}>
-          <View style={styles.nodeDot} />
-        </View>
-
-        {/* Lower connecting line if not last */}
-        <View style={[styles.lowerLine, isLast && styles.hiddenLine]} />
-      </View>
-
-      {/* Main Schedule Card on the Right */}
-      <View style={styles.contentWrap}>
-        <TouchableOpacity
-          style={styles.card}
-          activeOpacity={0.88}
-          onPress={() => onPressReserver?.(item)}
-          accessible={true}
-          accessibilityRole="button"
-          accessibilityLabel={`Schedule card: ${titleDisplay}, reserved for ${userName}. Tap to view reserver profile.`}
-        >
-          {/* Header Row: Time Slot, Duration & Status Pill */}
-          <View style={styles.cardHeader}>
-            <View style={styles.timeCluster}>
-              <View style={styles.timePill}>
-                <Feather
-                  name="clock"
-                  size={12}
-                  color={BENTO.indigo}
-                  style={styles.timeIcon}
-                />
-                <Text style={styles.timeText}>
-                  {formatTime(item.startTime)} – {formatTime(item.endTime)}
-                </Text>
-              </View>
-
-              {duration ? (
-                <View style={styles.durationPill}>
-                  <Text style={styles.durationText}>{duration}</Text>
-                </View>
-              ) : null}
-            </View>
-
-            <View style={styles.approvedBadge}>
-              <Feather
-                name="check-circle"
-                size={11}
-                color={BENTO.emerald}
-                style={styles.badgeIcon}
-              />
-              <Text style={styles.approvedBadgeText}>APPROVED</Text>
-            </View>
-          </View>
-
-          {/* Event Title with Emoji */}
-          <View style={styles.titleRow}>
-            <Text
-              style={styles.purposeTitle}
-              numberOfLines={2}
-              ellipsizeMode="tail"
-            >
-              {titleDisplay}
+  const cardInner = (
+    <>
+      <View style={styles.cardHeader}>
+        <View style={styles.timeCluster}>
+          <View style={styles.timePill}>
+            <Feather
+              name="clock"
+              size={12}
+              color={FIELD_THEME.indigo}
+              style={styles.timeIcon}
+            />
+            <Text style={styles.timeText}>
+              {formatTime(item.startTime)} – {formatTime(item.endTime)}
             </Text>
           </View>
 
-          {/* Reserved By Footer */}
-          <View style={styles.footerRow}>
-            <View style={styles.avatarWrap}>
-              {item.user?.image ? (
-                <Image
-                  source={{ uri: item.user.image }}
-                  style={styles.avatarImage}
-                />
-              ) : (
-                <Text style={styles.avatarText}>{userInitial}</Text>
-              )}
+          {duration ? (
+            <View style={styles.durationPill}>
+              <Text style={styles.durationText}>{duration}</Text>
             </View>
+          ) : null}
+        </View>
 
-            <View style={styles.reservedInfoCol}>
-              <Text style={styles.reservedText} numberOfLines={1}>
-                Reserved for{" "}
-                <Text style={styles.userNameHighlight}>{userName}</Text>
-              </Text>
-            </View>
+        <View style={styles.approvedBadge}>
+          <Feather
+            name="check-circle"
+            size={11}
+            color={FIELD_THEME.emerald}
+            style={styles.badgeIcon}
+          />
+          <Text style={styles.approvedBadgeText}>APPROVED</Text>
+        </View>
+      </View>
 
-            <Feather
-              name="chevron-right"
-              size={16}
-              color={BENTO.slate}
-              style={styles.chevronIcon}
+      <View style={styles.titleRow}>
+        <Text
+          style={styles.purposeTitle}
+          numberOfLines={2}
+          ellipsizeMode="tail"
+        >
+          {titleDisplay}
+        </Text>
+      </View>
+
+      <View style={styles.footerRow}>
+        <View style={styles.avatarWrap}>
+          {safeImageUrl ? (
+            <Image
+              source={{ uri: safeImageUrl }}
+              style={styles.avatarImage}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              transition={150}
+              onError={() => setFailedImageUrl(safeImageUrl)}
             />
+          ) : (
+            <Text style={styles.avatarText}>{userInitial}</Text>
+          )}
+        </View>
+
+        <View style={styles.reservedInfoCol}>
+          <Text style={styles.reservedText} numberOfLines={1}>
+            Reserved for{" "}
+            <Text style={styles.userNameHighlight}>{userName}</Text>
+          </Text>
+        </View>
+
+        {onPressReserver ? (
+          <Feather
+            name="chevron-right"
+            size={16}
+            color={FIELD_THEME.slate}
+            style={styles.chevronIcon}
+          />
+        ) : null}
+      </View>
+    </>
+  );
+
+  return (
+    <View style={styles.timelineRow}>
+      <View style={styles.track}>
+        <View style={[styles.upperLine, isFirst && styles.hiddenLine]} />
+        <View style={styles.nodeHalo}>
+          <View style={styles.nodeDot} />
+        </View>
+        <View style={[styles.lowerLine, isLast && styles.hiddenLine]} />
+      </View>
+
+      <View style={styles.contentWrap}>
+        {onPressReserver ? (
+          <TouchableOpacity
+            style={styles.card}
+            activeOpacity={0.88}
+            onPress={() => onPressReserver(item)}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={cardA11yLabel}
+          >
+            {cardInner}
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.card} accessible={true} accessibilityLabel={cardA11yLabel}>
+            {cardInner}
           </View>
-        </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -150,12 +167,12 @@ const styles = StyleSheet.create({
   upperLine: {
     width: 2,
     flex: 1,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: FIELD_THEME.timelineLine,
   },
   lowerLine: {
     width: 2,
     flex: 1,
-    backgroundColor: "#cbd5e1",
+    backgroundColor: FIELD_THEME.timelineLine,
   },
   hiddenLine: {
     backgroundColor: "transparent",
@@ -164,9 +181,9 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: BENTO.emeraldBg,
+    backgroundColor: FIELD_THEME.emeraldBg,
     borderWidth: 1.5,
-    borderColor: BENTO.emeraldBorder,
+    borderColor: FIELD_THEME.emeraldBorder,
     alignItems: "center",
     justifyContent: "center",
     marginVertical: 4,
@@ -175,7 +192,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: BENTO.emerald,
+    backgroundColor: FIELD_THEME.emerald,
   },
   contentWrap: {
     flex: 1,
@@ -183,26 +200,19 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   card: {
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 16,
     borderLeftWidth: 3.5,
-    borderLeftColor: BENTO.emerald,
+    borderLeftColor: FIELD_THEME.emerald,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     paddingHorizontal: 15,
     paddingVertical: 13,
-    ...Platform.select({
-      web: {
-        boxShadow: "0 2px 6px rgba(15, 23, 42, 0.04)",
-      } as any,
-      default: {
-        shadowColor: "#0f172a",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.04,
-        shadowRadius: 5,
-        elevation: 1,
-      },
-    }),
+    shadowColor: FIELD_THEME.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 5,
+    elevation: 1,
   },
   cardHeader: {
     flexDirection: "row",
@@ -221,12 +231,12 @@ const styles = StyleSheet.create({
   timePill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.indigoBg,
+    backgroundColor: FIELD_THEME.indigoBg,
     paddingHorizontal: 8,
     paddingVertical: 4.5,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: BENTO.indigoBorder,
+    borderColor: FIELD_THEME.indigoBorder,
   },
   timeIcon: {
     marginRight: 5,
@@ -234,10 +244,10 @@ const styles = StyleSheet.create({
   timeText: {
     fontSize: 12,
     fontWeight: "700",
-    color: BENTO.indigo,
+    color: FIELD_THEME.indigo,
   },
   durationPill: {
-    backgroundColor: BENTO.slateSubtle,
+    backgroundColor: FIELD_THEME.slateSubtle,
     paddingHorizontal: 7,
     paddingVertical: 4.5,
     borderRadius: 8,
@@ -245,17 +255,17 @@ const styles = StyleSheet.create({
   durationText: {
     fontSize: 11,
     fontWeight: "600",
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
   },
   approvedBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.emeraldBg,
+    backgroundColor: FIELD_THEME.emeraldBg,
     paddingHorizontal: 7.5,
     paddingVertical: 3.5,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: BENTO.emeraldBorder,
+    borderColor: FIELD_THEME.emeraldBorder,
   },
   badgeIcon: {
     marginRight: 3.5,
@@ -263,7 +273,7 @@ const styles = StyleSheet.create({
   approvedBadgeText: {
     fontSize: 10,
     fontWeight: "800",
-    color: BENTO.emerald,
+    color: FIELD_THEME.emerald,
     letterSpacing: 0.3,
   },
   titleRow: {
@@ -272,13 +282,9 @@ const styles = StyleSheet.create({
   purposeTitle: {
     fontSize: 16.5,
     fontWeight: "700",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     letterSpacing: -0.3,
     lineHeight: 22,
-    fontFamily:
-      Platform.OS === "web"
-        ? "var(--font-heading), 'Plus Jakarta Sans', system-ui, sans-serif"
-        : undefined,
   },
   footerRow: {
     flexDirection: "row",
@@ -287,18 +293,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
     paddingTop: 4,
     borderTopWidth: 1,
-    borderTopColor: "rgba(0, 0, 0, 0.04)",
+    borderTopColor: FIELD_THEME.borderSubtle,
   },
   avatarWrap: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: BENTO.slateSubtle,
+    backgroundColor: FIELD_THEME.slateSubtle,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 7,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     overflow: "hidden",
   },
   avatarImage: {
@@ -308,7 +314,7 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: 10,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
   },
   reservedInfoCol: {
     flex: 1,
@@ -316,11 +322,11 @@ const styles = StyleSheet.create({
   },
   reservedText: {
     fontSize: 12,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
   },
   userNameHighlight: {
     fontWeight: "700",
-    color: BENTO.navySecondary,
+    color: FIELD_THEME.navySecondary,
   },
   chevronIcon: {
     marginLeft: 4,

@@ -1,14 +1,15 @@
 import React, { memo } from "react";
 import {
-  View,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  ScrollView,
-  StyleSheet,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO, PURPOSE_SUGGESTIONS } from "../../constants";
+import { FIELD_LIMITS } from "@/features/field-booking/field-logic";
+import { FIELD_THEME, PURPOSE_SUGGESTIONS } from "../../constants";
 
 interface PurposeSectionProps {
   purpose: string;
@@ -21,20 +22,27 @@ export const PurposeSection = memo(function PurposeSection({
 }: PurposeSectionProps) {
   return (
     <View style={styles.formSection}>
-      <Text style={styles.sectionLabel}>EVENT PURPOSE / MATCH NAME</Text>
+      <View style={styles.labelRow}>
+        <Text style={styles.sectionLabel}>EVENT PURPOSE / MATCH NAME</Text>
+        <Text style={styles.charCount}>
+          {purpose.length}/{FIELD_LIMITS.purposeMax}
+        </Text>
+      </View>
+
       <View style={styles.inputWrapper}>
         <Feather
           name="award"
           size={18}
-          color={BENTO.slate}
+          color={FIELD_THEME.slate}
           style={styles.inputIcon}
         />
         <TextInput
           style={styles.textInput}
           value={purpose}
           onChangeText={onChangePurpose}
+          maxLength={FIELD_LIMITS.purposeMax}
           placeholder="e.g. CSE Dept Cricket Final"
-          placeholderTextColor={BENTO.slateLight}
+          placeholderTextColor={FIELD_THEME.slateLight}
           accessible={true}
           accessibilityLabel="Event Purpose or Match Name"
         />
@@ -55,6 +63,11 @@ export const PurposeSection = memo(function PurposeSection({
                 onPress={() => onChangePurpose(item)}
                 style={[styles.presetTag, isActive && styles.presetTagActive]}
                 activeOpacity={0.7}
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={`Select ${item}`}
               >
                 <Text
                   style={[
@@ -77,22 +90,33 @@ const styles = StyleSheet.create({
   formSection: {
     marginBottom: 22,
   },
+  labelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
   sectionLabel: {
     fontSize: 11,
     fontWeight: "800",
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     letterSpacing: 0.5,
-    marginBottom: 8,
+  },
+  charCount: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: FIELD_THEME.slate,
   },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.card,
+    minHeight: 46,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
   },
   inputIcon: {
     marginRight: 10,
@@ -101,7 +125,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontWeight: "600",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     padding: 0,
   },
   presetChipsWrapper: {
@@ -109,32 +133,35 @@ const styles = StyleSheet.create({
   },
   presetHeading: {
     fontSize: 11,
-    color: BENTO.slateLight,
+    color: FIELD_THEME.slate,
     marginBottom: 6,
     fontWeight: "600",
   },
   presetScrollRow: {
     flexDirection: "row",
     gap: 6,
+    paddingVertical: 4,
   },
   presetTag: {
-    backgroundColor: BENTO.slateSubtle,
-    paddingHorizontal: 10,
+    minHeight: 38,
+    justifyContent: "center",
+    backgroundColor: FIELD_THEME.slateSubtle,
+    paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
   },
   presetTagActive: {
-    backgroundColor: BENTO.navy,
-    borderColor: BENTO.navy,
+    backgroundColor: FIELD_THEME.navy,
+    borderColor: FIELD_THEME.navy,
   },
   presetTagText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: "600",
-    color: BENTO.navySecondary,
+    color: FIELD_THEME.navySecondary,
   },
   presetTagTextActive: {
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
 });

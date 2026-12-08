@@ -1,21 +1,21 @@
 import React, { memo } from "react";
 import {
-  View,
-  Text,
-  TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
-  Platform,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { canMemberDeleteBooking } from "@/features/field-booking/field-logic";
 import type { FieldBookingItem } from "@/services/field-service";
-import { BENTO } from "../constants";
+import { FIELD_THEME } from "../constants";
 import {
   formatDate,
+  formatPurposeWithEmoji,
   formatRequestedDate,
   formatTime,
   getBookingDuration,
-  formatPurposeWithEmoji,
   isPastBooking,
 } from "../utils";
 import { BookingStatusBadge } from "./booking-status-badge";
@@ -38,38 +38,31 @@ export const BookingCard = memo(function BookingCard({
   const dateDisplay = formatDate(item.bookingDate || item.startTime);
   const requestedDate = formatRequestedDate(item.createdAt);
 
-  const statusNorm = (item.status || "").toUpperCase();
+  const statusNorm = (item.status || "").trim().toUpperCase();
+  const canDelete = Boolean(onDelete) && canMemberDeleteBooking(item, false);
+  const timeRangeDisplay = `${formatTime(item.startTime)} – ${formatTime(item.endTime)}`;
   const leftAccentColor = isPast
-    ? "#94a3b8"
+    ? FIELD_THEME.slateLight
     : statusNorm === "APPROVED"
-      ? BENTO.emerald
+      ? FIELD_THEME.emerald
       : statusNorm === "REJECTED"
-        ? BENTO.rose
-        : BENTO.amber;
+        ? FIELD_THEME.rose
+        : FIELD_THEME.amber;
 
-  return (
-    <TouchableOpacity
-      style={[
-        styles.card,
-        { borderLeftColor: leftAccentColor },
-        isPast && styles.cardPast,
-      ]}
-      onPress={onPress}
-      activeOpacity={onPress ? 0.75 : 1}
-      accessible={true}
-      accessibilityRole="button"
-      accessibilityLabel={`Booking for ${item.purpose}, ${statusNorm}, on ${dateDisplay}${isPast ? ", past booking" : ""}`}
-    >
-      {/* Row 1: Date & Status Badge */}
+  const mainContent = (
+    <>
       <View style={styles.cardHeader}>
         <View style={styles.dateRow}>
           <Feather
             name="calendar"
             size={13.5}
-            color={isPast ? BENTO.slateLight : BENTO.navy}
+            color={isPast ? FIELD_THEME.slateLight : FIELD_THEME.navy}
             style={styles.calendarIcon}
           />
-          <Text style={[styles.dateText, isPast && styles.dateTextPast]}>
+          <Text
+            style={[styles.dateText, isPast && styles.dateTextPast]}
+            numberOfLines={1}
+          >
             {dateDisplay}
           </Text>
           {isPast && (
@@ -81,7 +74,6 @@ export const BookingCard = memo(function BookingCard({
         <BookingStatusBadge status={item.status} />
       </View>
 
-      {/* Row 2: Booking Title */}
       <View style={styles.titleRow}>
         <Text
           style={[styles.purposeTitle, isPast && styles.purposeTitlePast]}
@@ -92,17 +84,16 @@ export const BookingCard = memo(function BookingCard({
         </Text>
       </View>
 
-      {/* Row 3: Time Slot & Duration Pill */}
       <View style={styles.timeRow}>
         <View style={[styles.timePill, isPast && styles.timePillPast]}>
           <Feather
             name="clock"
             size={12.5}
-            color={isPast ? BENTO.slate : BENTO.indigo}
+            color={isPast ? FIELD_THEME.slate : FIELD_THEME.indigo}
             style={styles.clockIcon}
           />
           <Text style={[styles.timeText, isPast && styles.timeTextPast]}>
-            {formatTime(item.startTime)} – {formatTime(item.endTime)}
+            {timeRangeDisplay}
           </Text>
         </View>
 
@@ -112,42 +103,42 @@ export const BookingCard = memo(function BookingCard({
           </View>
         ) : null}
       </View>
+    </>
+  );
 
-      {/* Admin Feedback Box if present */}
-      {item.adminFeedback ? (
-        <View
-          style={[
-            styles.feedbackBox,
-            statusNorm === "REJECTED"
-              ? styles.feedbackBoxRejected
-              : styles.feedbackBoxNormal,
-          ]}
+  const summaryAccessibilityLabel = `Booking for ${item.purpose}, ${statusNorm}, on ${dateDisplay}, ${timeRangeDisplay}${duration ? `, ${duration}` : ""}${isPast ? ", past booking" : ""}`;
+
+  const cardStyles = [
+    styles.card,
+    { borderLeftColor: leftAccentColor },
+    isPast && styles.cardPast,
+  ];
+
+  return (
+    <View style={cardStyles}>
+      {onPress ? (
+        <TouchableOpacity
+          onPress={onPress}
+          activeOpacity={0.75}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={summaryAccessibilityLabel}
         >
-          <Feather
-            name="info"
-            size={12}
-            color={statusNorm === "REJECTED" ? BENTO.rose : BENTO.slate}
-            style={styles.feedbackIcon}
-          />
-          <Text
-            style={[
-              styles.feedbackText,
-              statusNorm === "REJECTED" && { color: BENTO.rose },
-            ]}
-          >
-            {item.adminFeedback}
-          </Text>
+          {mainContent}
+        </TouchableOpacity>
+      ) : (
+        <View accessible={true} accessibilityLabel={summaryAccessibilityLabel}>
+          {mainContent}
         </View>
-      ) : null}
+      )}
 
-      {/* Footer: Secondary Requested Date & Delete Action */}
       <View style={styles.cardFooterRow}>
         {requestedDate ? (
           <View style={styles.requestedRow}>
             <Feather
               name="user"
               size={12}
-              color={BENTO.slateLight}
+              color={FIELD_THEME.slateLight}
               style={styles.requestedIcon}
             />
             <Text style={styles.requestedText}>
@@ -158,24 +149,29 @@ export const BookingCard = memo(function BookingCard({
           <View />
         )}
 
-        {onDelete ? (
+        {canDelete && onDelete ? (
           <TouchableOpacity
             style={styles.deleteButton}
             onPress={() => onDelete(item)}
             activeOpacity={0.7}
             disabled={isDeleting}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessible={true}
             accessibilityRole="button"
+            accessibilityState={{
+              disabled: Boolean(isDeleting),
+              busy: Boolean(isDeleting),
+            }}
             accessibilityLabel={`Delete booking for ${item.purpose}`}
           >
             {isDeleting ? (
-              <ActivityIndicator size="small" color={BENTO.rose} />
+              <ActivityIndicator size="small" color={FIELD_THEME.rose} />
             ) : (
               <>
                 <Feather
                   name="trash-2"
                   size={12.5}
-                  color={BENTO.rose}
+                  color={FIELD_THEME.rose}
                   style={styles.deleteIcon}
                 />
                 <Text style={styles.deleteText}>Delete</Text>
@@ -184,13 +180,13 @@ export const BookingCard = memo(function BookingCard({
           </TouchableOpacity>
         ) : null}
       </View>
-    </TouchableOpacity>
+    </View>
   );
 });
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 18,
     paddingHorizontal: 16,
     paddingTop: 14,
@@ -198,8 +194,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderLeftWidth: 3.5,
     borderWidth: 1,
-    borderColor: BENTO.border,
-    shadowColor: "#0f172a",
+    borderColor: FIELD_THEME.border,
+    shadowColor: FIELD_THEME.navy,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 5,
@@ -208,19 +204,22 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   cardPast: {
-    opacity: 0.6,
-    backgroundColor: "#f8fafc",
-    borderColor: "#e2e8f0",
+    opacity: 0.65,
+    backgroundColor: FIELD_THEME.canvas,
+    borderColor: FIELD_THEME.trackBg,
   },
   cardHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
     marginBottom: 8,
   },
   dateRow: {
     flexDirection: "row",
     alignItems: "center",
+    flexShrink: 1,
   },
   calendarIcon: {
     marginRight: 6,
@@ -228,24 +227,25 @@ const styles = StyleSheet.create({
   dateText: {
     fontSize: 13,
     fontWeight: "600",
-    color: BENTO.navySecondary,
+    color: FIELD_THEME.navySecondary,
+    flexShrink: 1,
   },
   dateTextPast: {
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
   },
   pastBadge: {
-    backgroundColor: BENTO.slateSubtle,
+    backgroundColor: FIELD_THEME.slateSubtle,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 6,
     marginLeft: 6,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
   },
   pastBadgeText: {
     fontSize: 9.5,
     fontWeight: "800",
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     letterSpacing: 0.3,
   },
   titleRow: {
@@ -254,16 +254,12 @@ const styles = StyleSheet.create({
   purposeTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     letterSpacing: -0.3,
     lineHeight: 23,
-    fontFamily:
-      Platform.OS === "web"
-        ? "var(--font-heading), 'Plus Jakarta Sans', system-ui, sans-serif"
-        : undefined,
   },
   purposeTitlePast: {
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
   },
   timeRow: {
     flexDirection: "row",
@@ -275,13 +271,13 @@ const styles = StyleSheet.create({
   timePill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.indigoBg,
+    backgroundColor: FIELD_THEME.indigoBg,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 10,
   },
   timePillPast: {
-    backgroundColor: BENTO.slateSubtle,
+    backgroundColor: FIELD_THEME.slateSubtle,
   },
   clockIcon: {
     marginRight: 5,
@@ -289,13 +285,13 @@ const styles = StyleSheet.create({
   timeText: {
     fontSize: 12.5,
     fontWeight: "600",
-    color: BENTO.indigo,
+    color: FIELD_THEME.indigo,
   },
   timeTextPast: {
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
   },
   durationPill: {
-    backgroundColor: BENTO.slateSubtle,
+    backgroundColor: FIELD_THEME.slateSubtle,
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 10,
@@ -303,31 +299,7 @@ const styles = StyleSheet.create({
   durationText: {
     fontSize: 12,
     fontWeight: "600",
-    color: BENTO.slate,
-  },
-  feedbackBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 8,
-    borderRadius: 8,
-    marginBottom: 8,
-    borderWidth: 1,
-  },
-  feedbackBoxNormal: {
-    backgroundColor: BENTO.slateSubtle,
-    borderColor: BENTO.border,
-  },
-  feedbackBoxRejected: {
-    backgroundColor: BENTO.roseBg,
-    borderColor: BENTO.roseBorder,
-  },
-  feedbackIcon: {
-    marginRight: 6,
-  },
-  feedbackText: {
-    fontSize: 12,
-    color: BENTO.slate,
-    flex: 1,
+    color: FIELD_THEME.slate,
   },
   cardFooterRow: {
     flexDirection: "row",
@@ -346,17 +318,17 @@ const styles = StyleSheet.create({
   requestedText: {
     fontSize: 11.5,
     fontWeight: "500",
-    color: BENTO.slateLight,
+    color: FIELD_THEME.slateLight,
   },
   deleteButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.roseBg,
+    backgroundColor: FIELD_THEME.roseBg,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: BENTO.roseBorder,
+    borderColor: FIELD_THEME.roseBorder,
   },
   deleteIcon: {
     marginRight: 4,
@@ -364,6 +336,6 @@ const styles = StyleSheet.create({
   deleteText: {
     fontSize: 11.5,
     fontWeight: "600",
-    color: BENTO.rose,
+    color: FIELD_THEME.rose,
   },
 });

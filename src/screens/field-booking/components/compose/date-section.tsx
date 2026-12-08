@@ -1,38 +1,54 @@
 import React, { createElement, memo } from "react";
 import {
-  View,
+  Platform,
+  ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  Platform,
-  StyleSheet,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO } from "../../constants";
-import { toISODateString } from "../../utils";
+import { isValidCalendarYmd } from "@/features/field-booking/field-logic";
+import { FIELD_THEME } from "../../constants";
+import { formatFullHeaderDate } from "../../utils";
 
 interface DateSectionProps {
-  selectedDate: Date;
   selectedDateStr: string;
+  minDateStr: string;
+  maxDateStr: string;
+  shortcutDateKeys: {
+    today: string;
+    tomorrow: string;
+    saturday: string;
+    sunday: string;
+  };
   onDateChange: (date: Date) => void;
   onOpenNativePicker: () => void;
   applyDateOffset: (days: number) => void;
   applyUpcomingWeekend: (targetDay: 0 | 6) => void;
 }
 
+interface WebInputChangeEvent {
+  target?: { value?: string };
+}
+
 export const DateSection = memo(function DateSection({
-  selectedDate,
   selectedDateStr,
+  minDateStr,
+  maxDateStr,
+  shortcutDateKeys,
   onDateChange,
   onOpenNativePicker,
   applyDateOffset,
   applyUpcomingWeekend,
 }: DateSectionProps) {
-  const formattedDisplay = selectedDate.toLocaleDateString("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  const formattedDisplay =
+    formatFullHeaderDate(selectedDateStr) || selectedDateStr;
+
+  const isTodaySelected = selectedDateStr === shortcutDateKeys.today;
+  const isTomorrowSelected = selectedDateStr === shortcutDateKeys.tomorrow;
+  const isSaturdaySelected = selectedDateStr === shortcutDateKeys.saturday;
+  const isSundaySelected = selectedDateStr === shortcutDateKeys.sunday;
 
   return (
     <View style={styles.formSection}>
@@ -46,9 +62,12 @@ export const DateSection = memo(function DateSection({
             onOpenNativePicker();
           }
         }}
+        accessible={Platform.OS !== "web"}
+        accessibilityRole={Platform.OS === "web" ? undefined : "button"}
+        accessibilityLabel={`Selected date: ${formattedDisplay}. Tap to choose another date.`}
       >
         <View style={styles.selectorCardIcon}>
-          <Feather name="calendar" size={18} color={BENTO.navy} />
+          <Feather name="calendar" size={18} color={FIELD_THEME.navy} />
         </View>
 
         <View style={styles.valueContainer}>
@@ -58,16 +77,19 @@ export const DateSection = memo(function DateSection({
           </Text>
         </View>
 
-        <Feather name="edit-2" size={15} color={BENTO.slate} />
+        <Feather name="edit-2" size={15} color={FIELD_THEME.slate} />
 
         {Platform.OS === "web" &&
           createElement("input", {
             type: "date",
+            "aria-label": "Choose match or event date",
             value: selectedDateStr,
-            min: toISODateString(new Date()),
-            onChange: (e: any) => {
-              if (e?.target?.value) {
-                const [y, m, d] = e.target.value.split("-").map(Number);
+            min: minDateStr,
+            max: maxDateStr,
+            onChange: (e: WebInputChangeEvent) => {
+              const val = e?.target?.value;
+              if (val && isValidCalendarYmd(val)) {
+                const [y, m, d] = val.split("-").map(Number);
                 onDateChange(new Date(y, m - 1, d));
               }
             },
@@ -84,39 +106,108 @@ export const DateSection = memo(function DateSection({
           })}
       </TouchableOpacity>
 
-      <View style={styles.dateShortcutsRow}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.dateShortcutsRow}
+        style={styles.shortcutsScroll}
+      >
         <TouchableOpacity
-          style={styles.dateShortcutPill}
+          style={[
+            styles.dateShortcutPill,
+            isTodaySelected && styles.dateShortcutPillActive,
+          ]}
           onPress={() => applyDateOffset(0)}
           activeOpacity={0.7}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isTodaySelected }}
+          accessibilityLabel="Select today"
         >
-          <Text style={styles.dateShortcutText}>Today</Text>
+          <Text
+            style={[
+              styles.dateShortcutText,
+              isTodaySelected && styles.dateShortcutTextActive,
+            ]}
+            numberOfLines={1}
+          >
+            Today
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.dateShortcutPill}
+          style={[
+            styles.dateShortcutPill,
+            isTomorrowSelected && styles.dateShortcutPillActive,
+          ]}
           onPress={() => applyDateOffset(1)}
           activeOpacity={0.7}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isTomorrowSelected }}
+          accessibilityLabel="Select tomorrow"
         >
-          <Text style={styles.dateShortcutText}>Tomorrow</Text>
+          <Text
+            style={[
+              styles.dateShortcutText,
+              isTomorrowSelected && styles.dateShortcutTextActive,
+            ]}
+            numberOfLines={1}
+          >
+            Tomorrow
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.dateShortcutPill}
+          style={[
+            styles.dateShortcutPill,
+            isSaturdaySelected && styles.dateShortcutPillActive,
+          ]}
           onPress={() => applyUpcomingWeekend(6)}
           activeOpacity={0.7}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isSaturdaySelected }}
+          accessibilityLabel="Select upcoming Saturday"
         >
-          <Text style={styles.dateShortcutText}>This Saturday</Text>
+          <Text
+            style={[
+              styles.dateShortcutText,
+              isSaturdaySelected && styles.dateShortcutTextActive,
+            ]}
+            numberOfLines={1}
+          >
+            Saturday
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.dateShortcutPill}
+          style={[
+            styles.dateShortcutPill,
+            isSundaySelected && styles.dateShortcutPillActive,
+          ]}
           onPress={() => applyUpcomingWeekend(0)}
           activeOpacity={0.7}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isSundaySelected }}
+          accessibilityLabel="Select upcoming Sunday"
         >
-          <Text style={styles.dateShortcutText}>This Sunday</Text>
+          <Text
+            style={[
+              styles.dateShortcutText,
+              isSundaySelected && styles.dateShortcutTextActive,
+            ]}
+            numberOfLines={1}
+          >
+            Sunday
+          </Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </View>
   );
 });
@@ -128,25 +219,25 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 11,
     fontWeight: "800",
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     letterSpacing: 0.5,
     marginBottom: 8,
   },
   dateSelectorCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     position: "relative",
   },
   selectorCardIcon: {
     width: 38,
     height: 38,
     borderRadius: 10,
-    backgroundColor: BENTO.slateSubtle,
+    backgroundColor: FIELD_THEME.slateSubtle,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
@@ -157,30 +248,42 @@ const styles = StyleSheet.create({
   selectorCardValue: {
     fontSize: 14,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
   },
   selectorCardHelper: {
     fontSize: 11,
-    color: BENTO.slateLight,
+    color: FIELD_THEME.slate,
     marginTop: 2,
+  },
+  shortcutsScroll: {
+    marginTop: 6,
   },
   dateShortcutsRow: {
     flexDirection: "row",
-    gap: 6,
-    marginTop: 8,
+    gap: 8,
+    paddingVertical: 4,
   },
   dateShortcutPill: {
-    flex: 1,
-    backgroundColor: BENTO.slateSubtle,
+    minHeight: 38,
+    backgroundColor: FIELD_THEME.slateSubtle,
+    paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 8,
+    borderRadius: 10,
     alignItems: "center",
+    justifyContent: "center",
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
+  },
+  dateShortcutPillActive: {
+    backgroundColor: FIELD_THEME.navy,
+    borderColor: FIELD_THEME.navy,
   },
   dateShortcutText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: "700",
-    color: BENTO.slate,
+    color: FIELD_THEME.navySecondary,
+  },
+  dateShortcutTextActive: {
+    color: FIELD_THEME.white,
   },
 });

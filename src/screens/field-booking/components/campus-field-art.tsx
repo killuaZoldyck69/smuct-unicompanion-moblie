@@ -9,19 +9,36 @@ import Svg, {
   LinearGradient,
   Stop,
 } from "react-native-svg";
+import { FIELD_THEME } from "../constants";
 
 export const CampusFieldArt = React.memo(function CampusFieldArt() {
   return (
     <View style={styles.container} pointerEvents="none">
-      <Svg width={140} height={88} viewBox="0 0 140 88" fill="none">
+      <Svg width={120} height={76} viewBox="0 0 140 88" fill="none">
         <Defs>
           <LinearGradient id="fieldGrad" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#a7f3d0" stopOpacity="0.8" />
-            <Stop offset="100%" stopColor="#6ee7b7" stopOpacity="0.6" />
+            <Stop
+              offset="0%"
+              stopColor={FIELD_THEME.artFieldStart}
+              stopOpacity="0.8"
+            />
+            <Stop
+              offset="100%"
+              stopColor={FIELD_THEME.artFieldEnd}
+              stopOpacity="0.6"
+            />
           </LinearGradient>
           <LinearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.6" />
-            <Stop offset="100%" stopColor="#f0fdf4" stopOpacity="0" />
+            <Stop
+              offset="0%"
+              stopColor={FIELD_THEME.artSkyStart}
+              stopOpacity="0.6"
+            />
+            <Stop
+              offset="100%"
+              stopColor={FIELD_THEME.artSkyEnd}
+              stopOpacity="0"
+            />
           </LinearGradient>
         </Defs>
 
@@ -32,30 +49,136 @@ export const CampusFieldArt = React.memo(function CampusFieldArt() {
         />
 
         {/* Campus Building Silhouette */}
-        <Rect x="78" y="24" width="28" height="24" rx="2" fill="#cbd5e1" opacity="0.6" />
-        <Rect x="83" y="18" width="18" height="8" rx="1" fill="#94a3b8" opacity="0.5" />
-        <Rect x="90" y="14" width="4" height="5" fill="#64748b" opacity="0.5" />
+        <Rect
+          x="78"
+          y="24"
+          width="28"
+          height="24"
+          rx="2"
+          fill={FIELD_THEME.artBuildingBase}
+          opacity="0.6"
+        />
+        <Rect
+          x="83"
+          y="18"
+          width="18"
+          height="8"
+          rx="1"
+          fill={FIELD_THEME.artBuildingMid}
+          opacity="0.5"
+        />
+        <Rect
+          x="90"
+          y="14"
+          width="4"
+          height="5"
+          fill={FIELD_THEME.artBuildingDark}
+          opacity="0.5"
+        />
         {/* Windows */}
-        <Rect x="82" y="28" width="4" height="5" rx="1" fill="#f8fafc" opacity="0.8" />
-        <Rect x="90" y="28" width="4" height="5" rx="1" fill="#f8fafc" opacity="0.8" />
-        <Rect x="98" y="28" width="4" height="5" rx="1" fill="#f8fafc" opacity="0.8" />
-        <Rect x="82" y="36" width="4" height="5" rx="1" fill="#f8fafc" opacity="0.8" />
-        <Rect x="90" y="36" width="4" height="5" rx="1" fill="#f8fafc" opacity="0.8" />
-        <Rect x="98" y="36" width="4" height="5" rx="1" fill="#f8fafc" opacity="0.8" />
+        <Rect
+          x="82"
+          y="28"
+          width="4"
+          height="5"
+          rx="1"
+          fill={FIELD_THEME.artWindow}
+          opacity="0.8"
+        />
+        <Rect
+          x="90"
+          y="28"
+          width="4"
+          height="5"
+          rx="1"
+          fill={FIELD_THEME.artWindow}
+          opacity="0.8"
+        />
+        <Rect
+          x="98"
+          y="28"
+          width="4"
+          height="5"
+          rx="1"
+          fill={FIELD_THEME.artWindow}
+          opacity="0.8"
+        />
+        <Rect
+          x="82"
+          y="36"
+          width="4"
+          height="5"
+          rx="1"
+          fill={FIELD_THEME.artWindow}
+          opacity="0.8"
+        />
+        <Rect
+          x="90"
+          y="36"
+          width="4"
+          height="5"
+          rx="1"
+          fill={FIELD_THEME.artWindow}
+          opacity="0.8"
+        />
+        <Rect
+          x="98"
+          y="36"
+          width="4"
+          height="5"
+          rx="1"
+          fill={FIELD_THEME.artWindow}
+          opacity="0.8"
+        />
 
         {/* Trees */}
-        <Circle cx="64" cy="46" r="12" fill="#86efac" opacity="0.5" />
-        <Circle cx="72" cy="42" r="10" fill="#4ade80" opacity="0.5" />
-        <Circle cx="114" cy="45" r="11" fill="#86efac" opacity="0.5" />
-        <Circle cx="124" cy="48" r="9" fill="#4ade80" opacity="0.4" />
+        <Circle
+          cx="64"
+          cy="46"
+          r="12"
+          fill={FIELD_THEME.artTreeLight}
+          opacity="0.5"
+        />
+        <Circle
+          cx="72"
+          cy="42"
+          r="10"
+          fill={FIELD_THEME.artTreeMid}
+          opacity="0.5"
+        />
+        <Circle
+          cx="114"
+          cy="45"
+          r="11"
+          fill={FIELD_THEME.artTreeLight}
+          opacity="0.5"
+        />
+        <Circle
+          cx="124"
+          cy="48"
+          r="9"
+          fill={FIELD_THEME.artTreeMid}
+          opacity="0.4"
+        />
 
         {/* Stadium Floodlight Tower */}
         <G opacity="0.6">
-          <Path d="M42 22 L45 52 M46 22 L43 52 M40 32 L48 32 M41 42 L47 42" stroke="#64748b" strokeWidth="1" />
-          <Rect x="38" y="18" width="12" height="5" rx="1" fill="#475569" />
-          <Circle cx="40" cy="20.5" r="1.2" fill="#fef08a" />
-          <Circle cx="44" cy="20.5" r="1.2" fill="#fef08a" />
-          <Circle cx="48" cy="20.5" r="1.2" fill="#fef08a" />
+          <Path
+            d="M42 22 L45 52 M46 22 L43 52 M40 32 L48 32 M41 42 L47 42"
+            stroke={FIELD_THEME.artPole}
+            strokeWidth="1"
+          />
+          <Rect
+            x="38"
+            y="18"
+            width="12"
+            height="5"
+            rx="1"
+            fill={FIELD_THEME.artLightHead}
+          />
+          <Circle cx="40" cy="20.5" r="1.2" fill={FIELD_THEME.artLightBulb} />
+          <Circle cx="44" cy="20.5" r="1.2" fill={FIELD_THEME.artLightBulb} />
+          <Circle cx="48" cy="20.5" r="1.2" fill={FIELD_THEME.artLightBulb} />
         </G>
 
         {/* Perspective Sports Field Turf */}
@@ -66,16 +189,38 @@ export const CampusFieldArt = React.memo(function CampusFieldArt() {
         {/* Field White Markings */}
         <Path
           d="M24 58 L124 54 L132 80 L12 84 Z"
-          stroke="#ffffff"
+          stroke={FIELD_THEME.artLine}
           strokeWidth="1.2"
           opacity="0.85"
         />
         {/* Center Line & Circle */}
-        <Path d="M74 56 L72 82" stroke="#ffffff" strokeWidth="1.2" opacity="0.85" />
-        <Circle cx="73" cy="69" r="7" stroke="#ffffff" strokeWidth="1.2" opacity="0.8" />
+        <Path
+          d="M74 56 L72 82"
+          stroke={FIELD_THEME.artLine}
+          strokeWidth="1.2"
+          opacity="0.85"
+        />
+        <Circle
+          cx="73"
+          cy="69"
+          r="7"
+          stroke={FIELD_THEME.artLine}
+          strokeWidth="1.2"
+          opacity="0.8"
+        />
         {/* Penalty Box */}
-        <Path d="M26 66 L42 65 L40 76 L22 78" stroke="#ffffff" strokeWidth="1" opacity="0.75" />
-        <Path d="M122 62 L106 63 L108 73 L126 71" stroke="#ffffff" strokeWidth="1" opacity="0.75" />
+        <Path
+          d="M26 66 L42 65 L40 76 L22 78"
+          stroke={FIELD_THEME.artLine}
+          strokeWidth="1"
+          opacity="0.75"
+        />
+        <Path
+          d="M122 62 L106 63 L108 73 L126 71"
+          stroke={FIELD_THEME.artLine}
+          strokeWidth="1"
+          opacity="0.75"
+        />
       </Svg>
     </View>
   );
@@ -83,8 +228,8 @@ export const CampusFieldArt = React.memo(function CampusFieldArt() {
 
 const styles = StyleSheet.create({
   container: {
-    width: 140,
-    height: 88,
+    width: 120,
+    height: 76,
     alignItems: "flex-end",
     justifyContent: "flex-end",
   },

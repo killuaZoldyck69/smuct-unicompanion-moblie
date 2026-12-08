@@ -1,26 +1,30 @@
-import React, { memo } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  TouchableOpacity,
-  Image,
   Linking,
-  Platform,
+  Modal,
   ScrollView,
-  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
   useWindowDimensions,
 } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
-import type { FieldBookingItem } from "@/services/field-service";
-import { BENTO } from "../constants";
+import { toastConfig } from "@/components/ui/toast-config";
+import { isSafeFieldImageUrl } from "@/features/field-booking/field-logic";
 import {
-  formatTime,
-  formatPurposeWithEmoji,
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import type { FieldBookingItem } from "@/services/field-service";
+import { FIELD_THEME } from "../constants";
+import {
   formatFullHeaderDate,
+  formatPurposeWithEmoji,
+  formatTime,
   getBookingDateKey,
 } from "../utils";
 
@@ -35,7 +39,7 @@ const formatSemester = (
 ): string | null => {
   if (sem === null || sem === undefined || sem === "") return null;
   const num = typeof sem === "string" ? parseInt(sem, 10) : sem;
-  if (!isNaN(num) && num > 0) {
+  if (!Number.isNaN(num) && num > 0) {
     const s = ["th", "st", "nd", "rd"];
     const v = num % 100;
     const suffix = s[(v - 20) % 10] || s[v] || s[0];
@@ -51,39 +55,59 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
 }: ReserverProfileModalProps) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
 
-  if (!booking) return null;
+  const isModalVisible = visible && Boolean(booking);
+  useModalStatusBar(isModalVisible, "light-content", "dark-content");
+  const syncedVisible = useStatusBarSyncedModalVisible(isModalVisible);
 
-  // Compute a responsive, bounded height so the middle ScrollView always gets ample room
-  const modalHeight = Math.min(
-    Math.max(Math.round(windowHeight * 0.76), 460),
-    620,
-  );
+  useEffect(() => {
+    if (!isModalVisible) {
+      setFailedImageUrl(null);
+    }
+  }, [isModalVisible]);
 
-  const user = booking.user;
-  const userName = user?.name || "University Member";
-  const userInitial = userName.trim().charAt(0).toUpperCase() || "U";
-  const email = user?.email;
-  const phone = user?.phoneNumber;
+  const lastBookingRef = useRef<FieldBookingItem | null>(null);
+  if (booking) {
+    lastBookingRef.current = booking;
+  }
+  const activeBooking = booking ?? lastBookingRef.current;
+
+  if (!activeBooking) return null;
+
+  const topPad = Math.max(insets.top + 14, 24);
+  const bottomPad = Math.max(insets.bottom + 14, 24);
+  const availableHeight = Math.max(240, windowHeight - topPad - bottomPad);
+  const modalMaxHeight = Math.min(availableHeight, 620);
+
+  const user = activeBooking.user;
+  const userName = (user?.name || "University Member").trim() || "University Member";
+  const userInitial = userName.charAt(0).toUpperCase() || "U";
+  const trimmedImage = typeof user?.image === "string" ? user.image.trim() : "";
+  const safeImageUrl =
+    isSafeFieldImageUrl(trimmedImage) && failedImageUrl !== trimmedImage
+      ? trimmedImage
+      : null;
+
+  const email = user?.email?.trim() || null;
+  const phone = user?.phoneNumber?.trim() || null;
 
   const sp = user?.studentProfile;
   const tp = user?.teacherProfile;
 
   const isTeacher = Boolean(tp || user?.role === "TEACHER");
   const isAdmin = user?.role === "ADMIN";
+  const isStudent = Boolean(sp || user?.role === "STUDENT");
 
   const roleLabel = isAdmin
     ? "Admin"
     : isTeacher
       ? "Faculty Member"
-      : "Student";
+      : isStudent
+        ? "Student"
+        : "University Member";
 
-  const department =
-    sp?.department ||
-    tp?.department ||
-    tp?.faculty ||
-    null;
-
+  const department = sp?.department || tp?.department || tp?.faculty || null;
   const studentId = sp?.studentId || null;
   const teacherId = tp?.teacherId || null;
   const designation = tp?.designation || null;
@@ -92,22 +116,97 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
   const section = sp?.section || null;
   const program = sp?.program || null;
   const officeRoom = tp?.officeRoom || null;
+  const cohortText =
+    [
+      batch ? `Batch ${batch}` : null,
+      semesterStr,
+      section ? `Sec ${section}` : null,
+    ]
+      .filter(Boolean)
+      .join(" • ") || null;
 
-  const hasAcademicDetails = Boolean(
-    department ||
-      program ||
-      studentId ||
-      teacherId ||
-      designation ||
-      officeRoom ||
-      batch ||
-      semesterStr ||
-      section,
-  );
+  const academicRows: Array<{
+    key: string;
+    icon: keyof typeof Feather.glyphMap;
+    label: string;
+    value: string;
+  }> = [
+    ...(department
+      ? [
+          {
+            key: "department",
+            icon: "layers" as const,
+            label: "Department",
+            value: department,
+          },
+        ]
+      : []),
+    ...(program
+      ? [
+          {
+            key: "program",
+            icon: "bookmark" as const,
+            label: "Program",
+            value: program,
+          },
+        ]
+      : []),
+    ...(studentId
+      ? [
+          {
+            key: "studentId",
+            icon: "hash" as const,
+            label: "Student ID",
+            value: studentId,
+          },
+        ]
+      : []),
+    ...(teacherId
+      ? [
+          {
+            key: "teacherId",
+            icon: "hash" as const,
+            label: "Faculty ID",
+            value: teacherId,
+          },
+        ]
+      : []),
+    ...(designation
+      ? [
+          {
+            key: "designation",
+            icon: "briefcase" as const,
+            label: "Designation",
+            value: designation,
+          },
+        ]
+      : []),
+    ...(officeRoom
+      ? [
+          {
+            key: "officeRoom",
+            icon: "map-pin" as const,
+            label: "Office Room",
+            value: officeRoom,
+          },
+        ]
+      : []),
+    ...(cohortText
+      ? [
+          {
+            key: "cohort",
+            icon: "users" as const,
+            label: "Cohort",
+            value: cohortText,
+          },
+        ]
+      : []),
+  ];
 
   const handleCall = () => {
     if (!phone) return;
     const cleanPhone = phone.replace(/\s+/g, "");
+    if (!cleanPhone) return;
     Linking.openURL(`tel:${cleanPhone}`).catch(() => {
       Toast.show({
         type: "error",
@@ -126,31 +225,29 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
     });
   };
 
-  const purposeFormatted = formatPurposeWithEmoji(booking.purpose);
-  const timeFormatted = `${formatTime(booking.startTime)} – ${formatTime(booking.endTime)}`;
-  const dateKey = getBookingDateKey(booking);
-  const rawDate = dateKey || booking.bookingDate || booking.startTime || "";
+  const purposeFormatted = formatPurposeWithEmoji(activeBooking.purpose);
+  const timeFormatted = `${formatTime(activeBooking.startTime)} – ${formatTime(activeBooking.endTime)}`;
+  const dateKey = getBookingDateKey(activeBooking);
+  const rawDate =
+    dateKey || activeBooking.bookingDate || activeBooking.startTime || "";
   const dateFormatted = formatFullHeaderDate(rawDate) || "Scheduled Date";
 
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       animationType="fade"
       transparent={true}
       onRequestClose={onClose}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
     >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
       <View
+        accessibilityViewIsModal={true}
         style={[
           styles.overlay,
           {
-            paddingTop: Math.max(insets.top + 14, 24),
-            paddingBottom: Math.max(insets.bottom + 14, 24),
+            paddingTop: topPad,
+            paddingBottom: bottomPad,
           },
         ]}
       >
@@ -161,8 +258,7 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
           accessible={false}
         />
 
-        <View style={[styles.modalCard, { height: modalHeight }]}>
-          {/* Close Button (Fixed Top-Right) */}
+        <View style={[styles.modalCard, { maxHeight: modalMaxHeight }]}>
           <TouchableOpacity
             style={styles.closeBtn}
             onPress={onClose}
@@ -171,15 +267,19 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
             accessibilityRole="button"
             accessibilityLabel="Close profile details"
           >
-            <Feather name="x" size={17} color={BENTO.navy} />
+            <Feather name="x" size={17} color={FIELD_THEME.navy} />
           </TouchableOpacity>
 
-          {/* 1. FIXED HEADER: Reserver Image, Name, and Role Badge */}
           <View style={styles.fixedHeader}>
-            {user?.image ? (
+            {safeImageUrl ? (
               <Image
-                source={{ uri: user.image }}
+                source={{ uri: safeImageUrl }}
                 style={styles.avatarImage}
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                transition={150}
+                accessibilityLabel={`${userName} profile photo`}
+                onError={() => setFailedImageUrl(safeImageUrl)}
               />
             ) : (
               <View style={styles.avatarFallback}>
@@ -191,7 +291,6 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
               {userName}
             </Text>
 
-            {/* Role Badge */}
             <View
               style={[
                 styles.roleBadge,
@@ -207,12 +306,12 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
                 size={12}
                 color={
                   isAdmin
-                    ? "#7c3aed"
+                    ? FIELD_THEME.adminAccent
                     : isTeacher
-                      ? BENTO.emerald
-                      : BENTO.indigo
+                      ? FIELD_THEME.emerald
+                      : FIELD_THEME.indigo
                 }
-                style={{ marginRight: 5 }}
+                style={styles.roleIcon}
               />
               <Text
                 style={[
@@ -229,7 +328,6 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
             </View>
           </View>
 
-          {/* 2. SCROLLABLE MIDDLE INFO: Academic, Reservation & Contact Details */}
           <ScrollView
             style={styles.scrollArea}
             showsVerticalScrollIndicator={true}
@@ -237,137 +335,62 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
             nestedScrollEnabled={true}
             bounces={true}
           >
-            {/* Academic & Identity Box */}
-            <View style={styles.sectionCard}>
-              <Text style={styles.sectionHeading}>Academic Details</Text>
+            {(academicRows.length > 0 || !isAdmin) && (
+              <View style={styles.sectionCard}>
+                <Text style={styles.sectionHeading}>Academic Details</Text>
 
-              {hasAcademicDetails ? (
-                <>
-                  {department && (
-                    <View style={styles.infoRow}>
-                      <View style={styles.iconBox}>
-                        <Feather name="layers" size={14} color={BENTO.navy} />
-                      </View>
-                      <View style={styles.infoContent}>
-                        <Text style={styles.infoLabel}>Department</Text>
-                        <Text style={styles.infoValue}>{department}</Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {program && (
-                    <View style={styles.infoRow}>
-                      <View style={styles.iconBox}>
-                        <Feather name="bookmark" size={14} color={BENTO.navy} />
-                      </View>
-                      <View style={styles.infoContent}>
-                        <Text style={styles.infoLabel}>Program</Text>
-                        <Text style={styles.infoValue}>{program}</Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {studentId && (
-                    <View style={styles.infoRow}>
-                      <View style={styles.iconBox}>
-                        <Feather name="hash" size={14} color={BENTO.navy} />
-                      </View>
-                      <View style={styles.infoContent}>
-                        <Text style={styles.infoLabel}>Student ID</Text>
-                        <Text style={styles.infoValue}>{studentId}</Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {teacherId && (
-                    <View style={styles.infoRow}>
-                      <View style={styles.iconBox}>
-                        <Feather name="hash" size={14} color={BENTO.navy} />
-                      </View>
-                      <View style={styles.infoContent}>
-                        <Text style={styles.infoLabel}>Faculty ID</Text>
-                        <Text style={styles.infoValue}>{teacherId}</Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {designation && (
-                    <View style={styles.infoRow}>
+                {academicRows.length > 0 ? (
+                  academicRows.map((row, idx) => (
+                    <View
+                      key={row.key}
+                      style={[
+                        styles.infoRow,
+                        idx === academicRows.length - 1 && styles.infoRowLast,
+                      ]}
+                    >
                       <View style={styles.iconBox}>
                         <Feather
-                          name="briefcase"
+                          name={row.icon}
                           size={14}
-                          color={BENTO.navy}
+                          color={FIELD_THEME.navy}
                         />
                       </View>
                       <View style={styles.infoContent}>
-                        <Text style={styles.infoLabel}>Designation</Text>
-                        <Text style={styles.infoValue}>{designation}</Text>
+                        <Text style={styles.infoLabel}>{row.label}</Text>
+                        <Text style={styles.infoValue}>{row.value}</Text>
                       </View>
                     </View>
-                  )}
-
-                  {officeRoom && (
-                    <View style={styles.infoRow}>
-                      <View style={styles.iconBox}>
-                        <Feather name="map-pin" size={14} color={BENTO.navy} />
-                      </View>
-                      <View style={styles.infoContent}>
-                        <Text style={styles.infoLabel}>Office Room</Text>
-                        <Text style={styles.infoValue}>{officeRoom}</Text>
-                      </View>
+                  ))
+                ) : (
+                  <View style={[styles.infoRow, styles.infoRowLast]}>
+                    <View style={styles.iconBox}>
+                      <Feather
+                        name="info"
+                        size={14}
+                        color={FIELD_THEME.slate}
+                      />
                     </View>
-                  )}
-
-                  {(batch || semesterStr || section) && (
-                    <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
-                      <View style={styles.iconBox}>
-                        <Feather name="users" size={14} color={BENTO.navy} />
-                      </View>
-                      <View style={styles.infoContent}>
-                        <Text style={styles.infoLabel}>Cohort</Text>
-                        <Text style={styles.infoValue}>
-                          {[
-                            batch ? `Batch ${batch}` : null,
-                            semesterStr,
-                            section ? `Sec ${section}` : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" • ")}
-                        </Text>
-                      </View>
+                    <View style={styles.infoContent}>
+                      <Text style={styles.infoLabel}>Profile Info</Text>
+                      <Text style={[styles.infoValue, styles.infoValueMuted]}>
+                        Academic details not yet registered
+                      </Text>
                     </View>
-                  )}
-                </>
-              ) : (
-                <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
-                  <View style={styles.iconBox}>
-                    <Feather name="info" size={14} color={BENTO.slate} />
                   </View>
-                  <View style={styles.infoContent}>
-                    <Text style={styles.infoLabel}>Profile Info</Text>
-                    <Text
-                      style={[styles.infoValue, { color: BENTO.slate }]}
-                    >
-                      Academic details not yet registered
-                    </Text>
-                  </View>
-                </View>
-              )}
-            </View>
+                )}
+              </View>
+            )}
 
-            {/* Reservation Summary Box */}
             <View style={styles.sectionCard}>
               <Text style={styles.sectionHeading}>Reservation Details</Text>
 
               <View style={styles.infoRow}>
-                <View
-                  style={[
-                    styles.iconBox,
-                    { backgroundColor: BENTO.emeraldBg },
-                  ]}
-                >
-                  <Feather name="calendar" size={14} color={BENTO.emerald} />
+                <View style={[styles.iconBox, styles.iconBoxEmerald]}>
+                  <Feather
+                    name="calendar"
+                    size={14}
+                    color={FIELD_THEME.emerald}
+                  />
                 </View>
                 <View style={styles.infoContent}>
                   <Text style={styles.infoLabel}>Date</Text>
@@ -376,13 +399,12 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
               </View>
 
               <View style={styles.infoRow}>
-                <View
-                  style={[
-                    styles.iconBox,
-                    { backgroundColor: BENTO.indigoBg },
-                  ]}
-                >
-                  <Feather name="clock" size={14} color={BENTO.indigo} />
+                <View style={[styles.iconBox, styles.iconBoxIndigo]}>
+                  <Feather
+                    name="clock"
+                    size={14}
+                    color={FIELD_THEME.indigo}
+                  />
                 </View>
                 <View style={styles.infoContent}>
                   <Text style={styles.infoLabel}>Time Slot</Text>
@@ -390,39 +412,41 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
                 </View>
               </View>
 
-              <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
+              <View style={[styles.infoRow, styles.infoRowLast]}>
                 <View style={styles.iconBox}>
-                  <Feather name="activity" size={14} color={BENTO.navy} />
+                  <Feather
+                    name="activity"
+                    size={14}
+                    color={FIELD_THEME.navy}
+                  />
                 </View>
                 <View style={styles.infoContent}>
                   <Text style={styles.infoLabel}>Purpose</Text>
-                  <Text style={[styles.infoValue, { fontWeight: "700" }]}>
+                  <Text style={[styles.infoValue, styles.purposeValue]}>
                     {purposeFormatted}
                   </Text>
                 </View>
               </View>
             </View>
 
-            {/* Contact Details Information Box */}
-            {(email || phone) ? (
+            {email || phone ? (
               <View style={styles.sectionCard}>
                 <Text style={styles.sectionHeading}>Contact Information</Text>
 
                 {email && (
-                  <View
-                    style={[
-                      styles.infoRow,
-                      !phone && { borderBottomWidth: 0 },
-                    ]}
-                  >
+                  <View style={[styles.infoRow, !phone && styles.infoRowLast]}>
                     <View style={styles.iconBox}>
-                      <Feather name="mail" size={14} color={BENTO.navy} />
+                      <Feather
+                        name="mail"
+                        size={14}
+                        color={FIELD_THEME.navy}
+                      />
                     </View>
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Email Address</Text>
                       <Text
-                        style={[styles.infoValue, { fontSize: 12.5 }]}
-                        numberOfLines={1}
+                        style={[styles.infoValue, styles.emailValue]}
+                        numberOfLines={2}
                       >
                         {email}
                       </Text>
@@ -431,9 +455,13 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
                 )}
 
                 {phone && (
-                  <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
+                  <View style={[styles.infoRow, styles.infoRowLast]}>
                     <View style={styles.iconBox}>
-                      <Feather name="phone" size={14} color={BENTO.navy} />
+                      <Feather
+                        name="phone"
+                        size={14}
+                        color={FIELD_THEME.navy}
+                      />
                     </View>
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Phone Number</Text>
@@ -445,8 +473,7 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
             ) : null}
           </ScrollView>
 
-          {/* 3. FIXED FOOTER: Quick Action Buttons (Call / Email) */}
-          {(email || phone) ? (
+          {email || phone ? (
             <View style={styles.fixedFooter}>
               <View style={styles.actionRow}>
                 {email ? (
@@ -458,7 +485,7 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
                     accessibilityRole="button"
                     accessibilityLabel="Send email to reserver"
                   >
-                    <Feather name="mail" size={15} color={BENTO.navy} />
+                    <Feather name="mail" size={15} color={FIELD_THEME.navy} />
                     <Text style={styles.actionBtnOutlineText}>
                       Send Email
                     </Text>
@@ -474,7 +501,11 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
                     accessibilityRole="button"
                     accessibilityLabel="Call reserver"
                   >
-                    <Feather name="phone-call" size={15} color="#ffffff" />
+                    <Feather
+                      name="phone-call"
+                      size={15}
+                      color={FIELD_THEME.white}
+                    />
                     <Text style={styles.actionBtnPrimaryText}>
                       Call Reserver
                     </Text>
@@ -485,6 +516,12 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
           ) : null}
         </View>
       </View>
+      {isModalVisible ? (
+        <Toast
+          config={toastConfig}
+          topOffset={Math.max(insets.top + 8, 44)}
+        />
+      ) : null}
     </Modal>
   );
 });
@@ -492,7 +529,7 @@ export const ReserverProfileModal = memo(function ReserverProfileModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    backgroundColor: FIELD_THEME.scrim,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 20,
@@ -500,26 +537,18 @@ const styles = StyleSheet.create({
   modalCard: {
     width: "100%",
     maxWidth: 390,
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     overflow: "hidden",
     position: "relative",
-    display: "flex",
     flexDirection: "column",
-    ...Platform.select({
-      web: {
-        boxShadow: "0 16px 40px rgba(15, 23, 42, 0.2)",
-      } as any,
-      default: {
-        shadowColor: "#0f172a",
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.15,
-        shadowRadius: 20,
-        elevation: 8,
-      },
-    }),
+    shadowColor: FIELD_THEME.navy,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 6,
   },
   closeBtn: {
     position: "absolute",
@@ -529,7 +558,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: BENTO.slateSubtle,
+    backgroundColor: FIELD_THEME.slateSubtle,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -539,8 +568,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(0, 0, 0, 0.05)",
-    backgroundColor: BENTO.card,
+    borderBottomColor: FIELD_THEME.borderSubtle,
+    backgroundColor: FIELD_THEME.card,
   },
   avatarImage: {
     width: 62,
@@ -548,28 +577,28 @@ const styles = StyleSheet.create({
     borderRadius: 31,
     marginBottom: 7,
     borderWidth: 2.5,
-    borderColor: BENTO.emerald,
+    borderColor: FIELD_THEME.emerald,
   },
   avatarFallback: {
     width: 62,
     height: 62,
     borderRadius: 31,
-    backgroundColor: BENTO.navy,
+    backgroundColor: FIELD_THEME.navy,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 7,
     borderWidth: 2.5,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
   },
   avatarFallbackText: {
     fontSize: 24,
     fontWeight: "800",
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
   userNameText: {
     fontSize: 16.5,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     textAlign: "center",
     letterSpacing: -0.3,
     marginBottom: 5,
@@ -583,52 +612,56 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
   },
+  roleIcon: {
+    marginRight: 5,
+  },
   roleBadgeStudent: {
-    backgroundColor: BENTO.indigoBg,
-    borderColor: BENTO.indigoBorder,
+    backgroundColor: FIELD_THEME.indigoBg,
+    borderColor: FIELD_THEME.indigoBorder,
   },
   roleBadgeTeacher: {
-    backgroundColor: BENTO.emeraldBg,
-    borderColor: BENTO.emeraldBorder,
+    backgroundColor: FIELD_THEME.emeraldBg,
+    borderColor: FIELD_THEME.emeraldBorder,
   },
   roleBadgeAdmin: {
-    backgroundColor: "rgba(124, 58, 237, 0.08)",
-    borderColor: "rgba(124, 58, 237, 0.2)",
+    backgroundColor: FIELD_THEME.adminBadgeBg,
+    borderColor: FIELD_THEME.adminBadgeBorder,
   },
   roleBadgeText: {
     fontSize: 11,
     fontWeight: "700",
   },
   roleTextStudent: {
-    color: BENTO.indigo,
+    color: FIELD_THEME.indigo,
   },
   roleTextTeacher: {
-    color: BENTO.emerald,
+    color: FIELD_THEME.emerald,
   },
   roleTextAdmin: {
-    color: "#7c3aed",
+    color: FIELD_THEME.adminAccent,
   },
   scrollArea: {
-    flex: 1,
+    flexShrink: 1,
   },
   scrollBody: {
+    flexGrow: 0,
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 14,
   },
   sectionCard: {
-    backgroundColor: BENTO.canvas,
+    backgroundColor: FIELD_THEME.canvas,
     borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
     marginBottom: 10,
   },
   sectionHeading: {
     fontSize: 11,
     fontWeight: "800",
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 8,
@@ -638,40 +671,58 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 7,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(0, 0, 0, 0.04)",
+    borderBottomColor: FIELD_THEME.borderSubtle,
+  },
+  infoRowLast: {
+    borderBottomWidth: 0,
   },
   iconBox: {
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
+  },
+  iconBoxEmerald: {
+    backgroundColor: FIELD_THEME.emeraldBg,
+  },
+  iconBoxIndigo: {
+    backgroundColor: FIELD_THEME.indigoBg,
   },
   infoContent: {
     flex: 1,
   },
   infoLabel: {
     fontSize: 10.5,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     fontWeight: "600",
     marginBottom: 1,
   },
   infoValue: {
     fontSize: 12.5,
     fontWeight: "600",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
+  },
+  infoValueMuted: {
+    color: FIELD_THEME.slate,
+  },
+  purposeValue: {
+    fontWeight: "700",
+  },
+  emailValue: {
+    fontSize: 12.5,
   },
   fixedFooter: {
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 14,
     borderTopWidth: 1,
-    borderTopColor: "rgba(0, 0, 0, 0.05)",
-    backgroundColor: BENTO.card,
+    borderTopColor: FIELD_THEME.borderSubtle,
+    backgroundColor: FIELD_THEME.card,
   },
   actionRow: {
     flexDirection: "row",
@@ -679,6 +730,7 @@ const styles = StyleSheet.create({
   },
   actionBtn: {
     flex: 1,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -687,21 +739,21 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   actionBtnOutline: {
-    backgroundColor: BENTO.canvas,
+    backgroundColor: FIELD_THEME.canvas,
     borderWidth: 1,
-    borderColor: BENTO.border,
+    borderColor: FIELD_THEME.border,
   },
   actionBtnOutlineText: {
     fontSize: 12.5,
     fontWeight: "700",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
   },
   actionBtnPrimary: {
-    backgroundColor: BENTO.emerald,
+    backgroundColor: FIELD_THEME.emerald,
   },
   actionBtnPrimaryText: {
     fontSize: 12.5,
     fontWeight: "700",
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
 });

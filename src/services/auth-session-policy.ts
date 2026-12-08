@@ -30,8 +30,14 @@ export function shouldHandleSessionInvalidation(
     if (dataRecord.code === "UGC_TERMS_REQUIRED") {
       return false;
     }
+    if (dataRecord.code === "ACCOUNT_RESTRICTED") {
+      return true;
+    }
     const rawMsg = dataRecord.error || dataRecord.message || "";
-    return typeof rawMsg === "string" && /restricted/i.test(rawMsg);
+    return (
+      typeof rawMsg === "string" &&
+      /account\s+(has\s+been\s+|is\s+)?restricted/i.test(rawMsg)
+    );
   }
 
   return false;

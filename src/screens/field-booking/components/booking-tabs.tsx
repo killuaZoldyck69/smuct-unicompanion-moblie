@@ -1,7 +1,7 @@
 import React, { memo } from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO } from "../constants";
+import { FIELD_THEME } from "../constants";
 import type { TabType } from "../types";
 
 interface BookingTabsProps {
@@ -11,6 +11,10 @@ interface BookingTabsProps {
   pendingRequestsCount?: number;
   myBookingsCount?: number;
   scheduleCount?: number;
+}
+
+function formatBadgeCount(count: number): string {
+  return count > 99 ? "99+" : String(count);
 }
 
 export const BookingTabs = memo(function BookingTabs({
@@ -28,21 +32,24 @@ export const BookingTabs = memo(function BookingTabs({
   if (isAdmin) {
     return (
       <View style={styles.container}>
-        <View style={styles.segmentedTrack}>
-          {/* Admin Tab 1: Requests */}
+        <View style={styles.segmentedTrack} accessibilityRole="tablist">
           <TouchableOpacity
             style={[styles.segment, isRequests && styles.segmentActive]}
             onPress={() => onSelectTab("REQUESTS")}
             activeOpacity={0.8}
             accessible={true}
             accessibilityRole="tab"
-            accessibilityLabel="All Requests tab"
+            accessibilityLabel={`All Requests tab${
+              typeof pendingRequestsCount === "number"
+                ? `, ${pendingRequestsCount} pending`
+                : ""
+            }`}
             accessibilityState={{ selected: isRequests }}
           >
             <Feather
               name="inbox"
               size={13.5}
-              color={isRequests ? BENTO.navy : BENTO.slate}
+              color={isRequests ? FIELD_THEME.navy : FIELD_THEME.slate}
               style={styles.tabIcon}
             />
             <Text
@@ -54,34 +61,31 @@ export const BookingTabs = memo(function BookingTabs({
             >
               Requests
             </Text>
-            {typeof pendingRequestsCount === "number" && pendingRequestsCount > 0 && (
-              <View
-                style={[
-                  styles.countBadge,
-                  styles.countBadgePending,
-                ]}
-              >
-                <Text style={styles.countTextPending}>
-                  {pendingRequestsCount}
-                </Text>
-              </View>
-            )}
+            {typeof pendingRequestsCount === "number" &&
+              pendingRequestsCount > 0 && (
+                <View style={[styles.countBadge, styles.countBadgePending]}>
+                  <Text style={styles.countTextPending}>
+                    {formatBadgeCount(pendingRequestsCount)}
+                  </Text>
+                </View>
+              )}
           </TouchableOpacity>
 
-          {/* Admin Tab 2: Public Schedule */}
           <TouchableOpacity
             style={[styles.segment, isSchedule && styles.segmentActive]}
             onPress={() => onSelectTab("SCHEDULE")}
             activeOpacity={0.8}
             accessible={true}
             accessibilityRole="tab"
-            accessibilityLabel="Public Schedule tab"
+            accessibilityLabel={`Public Schedule tab${
+              typeof scheduleCount === "number" ? `, ${scheduleCount} slots` : ""
+            }`}
             accessibilityState={{ selected: isSchedule }}
           >
             <Feather
               name="globe"
               size={13.5}
-              color={isSchedule ? BENTO.navy : BENTO.slate}
+              color={isSchedule ? FIELD_THEME.navy : FIELD_THEME.slate}
               style={styles.tabIcon}
             />
             <Text
@@ -97,16 +101,20 @@ export const BookingTabs = memo(function BookingTabs({
               <View
                 style={[
                   styles.countBadge,
-                  isSchedule ? styles.countBadgeActive : styles.countBadgeInactive,
+                  isSchedule
+                    ? styles.countBadgeActive
+                    : styles.countBadgeInactive,
                 ]}
               >
                 <Text
                   style={[
                     styles.countText,
-                    isSchedule ? styles.countTextActive : styles.countTextInactive,
+                    isSchedule
+                      ? styles.countTextActive
+                      : styles.countTextInactive,
                   ]}
                 >
-                  {scheduleCount}
+                  {formatBadgeCount(scheduleCount)}
                 </Text>
               </View>
             )}
@@ -118,8 +126,7 @@ export const BookingTabs = memo(function BookingTabs({
 
   return (
     <View style={styles.container}>
-      <View style={styles.segmentedTrack}>
-        {/* My Bookings Segment */}
+      <View style={styles.segmentedTrack} accessibilityRole="tablist">
         <TouchableOpacity
           style={[styles.segment, isMyBookings && styles.segmentActive]}
           onPress={() => onSelectTab("MY_BOOKINGS")}
@@ -127,14 +134,16 @@ export const BookingTabs = memo(function BookingTabs({
           accessible={true}
           accessibilityRole="tab"
           accessibilityLabel={`My Bookings tab${
-            typeof myBookingsCount === "number" ? `, ${myBookingsCount} bookings` : ""
+            typeof myBookingsCount === "number"
+              ? `, ${myBookingsCount} bookings`
+              : ""
           }`}
           accessibilityState={{ selected: isMyBookings }}
         >
           <Feather
             name="calendar"
             size={14}
-            color={isMyBookings ? BENTO.navy : BENTO.slate}
+            color={isMyBookings ? FIELD_THEME.navy : FIELD_THEME.slate}
             style={styles.tabIcon}
           />
           <Text
@@ -142,6 +151,7 @@ export const BookingTabs = memo(function BookingTabs({
               styles.segmentText,
               isMyBookings && styles.segmentTextActive,
             ]}
+            numberOfLines={1}
           >
             My Bookings
           </Text>
@@ -149,22 +159,25 @@ export const BookingTabs = memo(function BookingTabs({
             <View
               style={[
                 styles.countBadge,
-                isMyBookings ? styles.countBadgeActive : styles.countBadgeInactive,
+                isMyBookings
+                  ? styles.countBadgeActive
+                  : styles.countBadgeInactive,
               ]}
             >
               <Text
                 style={[
                   styles.countText,
-                  isMyBookings ? styles.countTextActive : styles.countTextInactive,
+                  isMyBookings
+                    ? styles.countTextActive
+                    : styles.countTextInactive,
                 ]}
               >
-                {myBookingsCount}
+                {formatBadgeCount(myBookingsCount)}
               </Text>
             </View>
           )}
         </TouchableOpacity>
 
-        {/* Public Schedule Segment */}
         <TouchableOpacity
           style={[styles.segment, isSchedule && styles.segmentActive]}
           onPress={() => onSelectTab("SCHEDULE")}
@@ -179,7 +192,7 @@ export const BookingTabs = memo(function BookingTabs({
           <Feather
             name="globe"
             size={14}
-            color={isSchedule ? BENTO.navy : BENTO.slate}
+            color={isSchedule ? FIELD_THEME.navy : FIELD_THEME.slate}
             style={styles.tabIcon}
           />
           <Text
@@ -187,6 +200,7 @@ export const BookingTabs = memo(function BookingTabs({
               styles.segmentText,
               isSchedule && styles.segmentTextActive,
             ]}
+            numberOfLines={1}
           >
             Public Schedule
           </Text>
@@ -194,16 +208,20 @@ export const BookingTabs = memo(function BookingTabs({
             <View
               style={[
                 styles.countBadge,
-                isSchedule ? styles.countBadgeActive : styles.countBadgeInactive,
+                isSchedule
+                  ? styles.countBadgeActive
+                  : styles.countBadgeInactive,
               ]}
             >
               <Text
                 style={[
                   styles.countText,
-                  isSchedule ? styles.countTextActive : styles.countTextInactive,
+                  isSchedule
+                    ? styles.countTextActive
+                    : styles.countTextInactive,
                 ]}
               >
-                {scheduleCount}
+                {formatBadgeCount(scheduleCount)}
               </Text>
             </View>
           )}
@@ -217,18 +235,19 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    backgroundColor: BENTO.canvas,
+    backgroundColor: FIELD_THEME.canvas,
   },
   segmentedTrack: {
     flexDirection: "row",
-    backgroundColor: "#e2e8f0",
+    backgroundColor: FIELD_THEME.trackBg,
     borderRadius: 16,
     padding: 4,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.05)",
+    borderColor: FIELD_THEME.trackBorder,
   },
   segment: {
     flex: 1,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -237,8 +256,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   segmentActive: {
-    backgroundColor: BENTO.card,
-    shadowColor: "#0f172a",
+    backgroundColor: FIELD_THEME.card,
+    shadowColor: FIELD_THEME.navy,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -248,12 +267,13 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   segmentText: {
+    flexShrink: 1,
     fontSize: 13,
     fontWeight: "600",
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
   },
   segmentTextActive: {
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     fontWeight: "700",
   },
   countBadge: {
@@ -266,27 +286,27 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   countBadgeActive: {
-    backgroundColor: BENTO.navy,
+    backgroundColor: FIELD_THEME.navy,
   },
   countBadgeInactive: {
-    backgroundColor: "#cbd5e1",
+    backgroundColor: FIELD_THEME.badgeInactiveBg,
   },
   countText: {
     fontSize: 10.5,
     fontWeight: "800",
   },
   countTextActive: {
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
   countBadgePending: {
-    backgroundColor: BENTO.amber,
+    backgroundColor: FIELD_THEME.amber,
   },
   countTextPending: {
     fontSize: 10,
     fontWeight: "800",
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
   countTextInactive: {
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
   },
 });

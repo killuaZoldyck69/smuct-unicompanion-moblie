@@ -1,8 +1,69 @@
-import { FieldBookingItem } from "@/services/field-service";
-import { DurationInfo, SportIconData } from "./types";
+import type { FieldBookingItem } from "@/services/field-service";
+import {
+  buildDhakaIsoRange,
+  formatDhakaDateKey,
+  isValidCalendarYmd,
+} from "@/features/field-booking/field-logic";
+import type { DurationInfo } from "./types";
+
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+interface DhakaCalendarParts {
+  year: number;
+  monthIndex: number;
+  day: number;
+  dow: number;
+  hours: number;
+  minutes: number;
+}
+
+function toDhakaCalendarParts(value: string): DhakaCalendarParts | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  if (isValidCalendarYmd(trimmed)) {
+    const [year, month, day] = trimmed.split("-").map(Number);
+    const utc = new Date(Date.UTC(year, month - 1, day));
+    return {
+      year,
+      monthIndex: month - 1,
+      day,
+      dow: utc.getUTCDay(),
+      hours: 0,
+      minutes: 0,
+    };
+  }
+
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const dhaka = new Date(parsed.getTime() + DHAKA_OFFSET_MS);
+  return {
+    year: dhaka.getUTCFullYear(),
+    monthIndex: dhaka.getUTCMonth(),
+    day: dhaka.getUTCDate(),
+    dow: dhaka.getUTCDay(),
+    hours: dhaka.getUTCHours(),
+    minutes: dhaka.getUTCMinutes(),
+  };
+}
 
 export function toISODateString(d: Date): string {
-  const year = d.getFullYear();
+  const year = String(d.getFullYear()).padStart(4, "0");
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
@@ -21,76 +82,54 @@ export function formatTime12h(time24: string): string {
 
 export function formatDate(isoString?: string | null): string {
   if (!isoString) return "";
-  try {
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return isoString;
-    return d.toLocaleDateString("en-GB", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return isoString;
-  }
+  const parts = toDhakaCalendarParts(isoString);
+  if (!parts) return isoString;
+  return `${SHORT_WEEKDAYS[parts.dow]}, ${parts.day} ${SHORT_MONTHS[parts.monthIndex]} ${parts.year}`;
 }
 
 export function formatRequestedDate(isoString?: string | null): string {
   if (!isoString) return "";
-  try {
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return isoString;
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  } catch {
-    return isoString;
-  }
+  const parts = toDhakaCalendarParts(isoString);
+  if (!parts) return isoString;
+  return `${SHORT_MONTHS[parts.monthIndex]} ${parts.day}, ${parts.year}`;
 }
 
 export function formatTime(isoOrTime?: string | null): string {
   if (!isoOrTime) return "";
-  try {
-    if (/^\d{1,2}:\d{2}$/.test(isoOrTime)) {
-      return formatTime12h(isoOrTime);
-    }
-    const d = new Date(isoOrTime);
-    if (isNaN(d.getTime())) return isoOrTime;
-    return d.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return isoOrTime;
+  const trimmed = isoOrTime.trim();
+  if (/^\d{1,2}:\d{2}$/.test(trimmed)) {
+    return formatTime12h(trimmed);
   }
+  const parts = toDhakaCalendarParts(trimmed);
+  if (!parts) return isoOrTime;
+  const ampm = parts.hours >= 12 ? "PM" : "AM";
+  const displayH = parts.hours % 12 || 12;
+  const mins = String(parts.minutes).padStart(2, "0");
+  return `${displayH}:${mins} ${ampm}`;
 }
 
 export function calculateDurationString(
   dateStr: string,
   startTime: string,
-  endTime: string
+  endTime: string,
 ): DurationInfo {
   if (!dateStr || !startTime || !endTime) {
     return { durationText: "", isValid: false, minutes: 0 };
   }
-  const [sy, sm, sd] = dateStr.split("-").map(Number);
-  const [sh, smin] = startTime.split(":").map(Number);
-  const [eh, emin] = endTime.split(":").map(Number);
 
-  const start = new Date(sy, sm - 1, sd, sh, smin, 0);
-  const end = new Date(sy, sm - 1, sd, eh, emin, 0);
+  const range = buildDhakaIsoRange(dateStr, startTime, endTime);
+  if (!range) {
+    return { durationText: "", isValid: false, minutes: 0 };
+  }
 
-  const diffMs = end.getTime() - start.getTime();
-  const diffMins = Math.round(diffMs / (1000 * 60));
-
-  if (diffMins <= 0) {
+  const diffMins = range.durationMinutes;
+  if (!Number.isFinite(diffMins) || diffMins <= 0) {
     return {
-      durationText: "End time must be after start time",
+      durationText: !Number.isFinite(diffMins)
+        ? ""
+        : "End time must be after start time",
       isValid: false,
-      minutes: diffMins,
+      minutes: Number.isFinite(diffMins) ? diffMins : 0,
     };
   }
 
@@ -113,7 +152,7 @@ export function getBookingDuration(item: FieldBookingItem): string {
     const s = new Date(item.startTime).getTime();
     const e = new Date(item.endTime).getTime();
     const diffMins = Math.round((e - s) / (1000 * 60));
-    if (diffMins <= 0) return "";
+    if (!Number.isFinite(diffMins) || diffMins <= 0) return "";
     const hours = Math.floor(diffMins / 60);
     const mins = diffMins % 60;
     if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
@@ -163,92 +202,20 @@ export function formatPurposeWithEmoji(purpose?: string | null): string {
   return `${emoji} ${trimmed}`;
 }
 
-export function getSportIcon(purpose: string): SportIconData {
-  const p = (purpose || "").toLowerCase();
-  if (p.includes("cricket")) {
-    return { type: "cricket", label: "Cricket" };
-  }
-  if (p.includes("football") || p.includes("soccer")) {
-    return { type: "football", label: "Football" };
-  }
-  if (p.includes("badminton") || p.includes("tennis")) {
-    return { type: "racket", label: "Racket Sports" };
-  }
-  if (
-    p.includes("fest") ||
-    p.includes("cultural") ||
-    p.includes("event") ||
-    p.includes("concert")
-  ) {
-    return { type: "event", label: "Campus Event" };
-  }
-  if (
-    p.includes("sports") ||
-    p.includes("athletic") ||
-    p.includes("race") ||
-    p.includes("run")
-  ) {
-    return { type: "athletics", label: "Athletics" };
-  }
-  if (p.includes("photo") || p.includes("shoot") || p.includes("film")) {
-    return { type: "media", label: "Media / Photo" };
-  }
-  return { type: "general", label: "Sports Field" };
-}
-
 export function getBookingDateKey(item: FieldBookingItem): string {
-  const raw = item.bookingDate || item.startTime;
-  if (!raw) return "";
-  if (typeof raw === "string" && raw.length >= 10 && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
-    return raw.substring(0, 10);
-  }
-  try {
-    const d = new Date(raw);
-    return toISODateString(d);
-  } catch {
-    return "";
-  }
+  return formatDhakaDateKey(item.bookingDate || item.startTime);
 }
 
 export function formatFullHeaderDate(dateStr?: string | null): string {
   if (!dateStr) return "";
-  try {
-    const cleanStr =
-      typeof dateStr === "string" && dateStr.includes("T")
-        ? dateStr.split("T")[0]
-        : String(dateStr).trim();
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanStr)) {
-      const [y, m, d] = cleanStr.split("-").map(Number);
-      const dateObj = new Date(y, m - 1, d);
-      if (!isNaN(dateObj.getTime())) {
-        return dateObj.toLocaleDateString("en-GB", {
-          weekday: "short",
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        });
-      }
-    }
-
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      return d.toLocaleDateString("en-GB", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
-    }
-    return String(dateStr);
-  } catch {
-    return String(dateStr);
-  }
+  const dateKey = formatDhakaDateKey(dateStr);
+  const parts = dateKey ? toDhakaCalendarParts(dateKey) : null;
+  if (!parts) return String(dateStr);
+  return `${SHORT_WEEKDAYS[parts.dow]}, ${parts.day} ${SHORT_MONTHS[parts.monthIndex]} ${parts.year}`;
 }
 
 export function isPastBooking(item: FieldBookingItem): boolean {
   try {
-    // 1. If endTime has full ISO date-time string
     if (item.endTime) {
       const endD = new Date(item.endTime);
       if (!isNaN(endD.getTime()) && item.endTime.includes("T")) {
@@ -256,33 +223,24 @@ export function isPastBooking(item: FieldBookingItem): boolean {
       }
     }
 
-    // 2. If bookingDate is present
     const rawDate = item.bookingDate || item.startTime;
     if (rawDate) {
-      const datePart =
-        typeof rawDate === "string" && rawDate.includes("T")
-          ? rawDate.split("T")[0]
-          : String(rawDate).substring(0, 10);
+      const dateKey = formatDhakaDateKey(rawDate);
+      if (dateKey) {
+        const [y, mon, d] = dateKey.split("-").map(Number);
 
-      // If time part exists in endTime (e.g. "17:30" or "17:30:00")
-      if (item.endTime && /^\d{1,2}:\d{2}/.test(item.endTime)) {
-        const [h, m] = item.endTime.split(":").map(Number);
-        if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
-          const [y, mon, d] = datePart.split("-").map(Number);
-          const bookingEnd = new Date(y, mon - 1, d, h, m, 0);
-          if (!isNaN(bookingEnd.getTime())) {
-            return bookingEnd.getTime() < Date.now();
+        if (item.endTime && /^\d{1,2}:\d{2}/.test(item.endTime)) {
+          const [h, m] = item.endTime.split(":").map(Number);
+          if (Number.isFinite(h) && Number.isFinite(m)) {
+            const bookingEndMs =
+              Date.UTC(y, mon - 1, d, h, m, 0) - DHAKA_OFFSET_MS;
+            return bookingEndMs < Date.now();
           }
         }
-      }
 
-      // Check end of the booking calendar day (23:59:59)
-      if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
-        const [y, mon, d] = datePart.split("-").map(Number);
-        const dayEnd = new Date(y, mon - 1, d, 23, 59, 59);
-        if (!isNaN(dayEnd.getTime())) {
-          return dayEnd.getTime() < Date.now();
-        }
+        const dayEndMs =
+          Date.UTC(y, mon - 1, d, 23, 59, 59, 999) - DHAKA_OFFSET_MS;
+        return dayEndMs < Date.now();
       }
 
       const parsed = new Date(rawDate);
@@ -308,8 +266,12 @@ export interface CalendarStripDay {
 
 const DAY_NAMES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-export function getScheduleWeekDates(startDate: Date, count = 14): CalendarStripDay[] {
-  const todayStr = toISODateString(new Date());
+export function getScheduleWeekDates(
+  startDate: Date,
+  count = 14,
+  todayDateKey?: string,
+): CalendarStripDay[] {
+  const todayStr = todayDateKey || formatDhakaDateKey(new Date());
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(startDate);
     d.setDate(d.getDate() + i);

@@ -1,14 +1,14 @@
 import React, { memo } from "react";
 import {
-  View,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  ScrollView,
-  RefreshControl,
-  StyleSheet,
+  View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BENTO } from "../constants";
+import { FIELD_THEME } from "../constants";
 
 interface BookingEmptyStateProps {
   iconName: keyof typeof Feather.glyphMap;
@@ -24,7 +24,7 @@ interface BookingEmptyStateProps {
 
 export const BookingEmptyState = memo(function BookingEmptyState({
   iconName,
-  iconColor = BENTO.navy,
+  iconColor = FIELD_THEME.navy,
   title,
   subtitle,
   actionText,
@@ -41,7 +41,8 @@ export const BookingEmptyState = memo(function BookingEmptyState({
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={[BENTO.navy]}
+            colors={[FIELD_THEME.navy]}
+            tintColor={FIELD_THEME.navy}
           />
         ) : undefined
       }
@@ -58,11 +59,13 @@ export const BookingEmptyState = memo(function BookingEmptyState({
           style={styles.actionButton}
           onPress={onAction}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={actionText}
         >
           <Feather
             name={actionIcon}
             size={16}
-            color="#ffffff"
+            color={FIELD_THEME.white}
             style={styles.actionIcon}
           />
           <Text style={styles.actionButtonText}>{actionText}</Text>
@@ -84,27 +87,28 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: BENTO.card,
+    backgroundColor: FIELD_THEME.card,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: BENTO.border,
-    shadowColor: "#0f172a",
+    borderColor: FIELD_THEME.border,
+    shadowColor: FIELD_THEME.navy,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 6,
+    elevation: 1,
   },
   title: {
     fontSize: 18,
     fontWeight: "800",
-    color: BENTO.navy,
+    color: FIELD_THEME.navy,
     marginBottom: 6,
     textAlign: "center",
   },
   subtitle: {
     fontSize: 13,
-    color: BENTO.slate,
+    color: FIELD_THEME.slate,
     textAlign: "center",
     lineHeight: 20,
     marginBottom: 20,
@@ -112,14 +116,17 @@ const styles = StyleSheet.create({
   actionButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO.navy,
+    justifyContent: "center",
+    minHeight: 44,
+    backgroundColor: FIELD_THEME.navy,
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderRadius: 14,
-    shadowColor: BENTO.navy,
+    shadowColor: FIELD_THEME.navy,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
+    elevation: 2,
   },
   actionIcon: {
     marginRight: 8,
@@ -127,6 +134,6 @@ const styles = StyleSheet.create({
   actionButtonText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: FIELD_THEME.white,
   },
 });
