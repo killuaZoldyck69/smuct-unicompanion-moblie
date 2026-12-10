@@ -1,10 +1,15 @@
 import React, { useEffect, useRef } from "react";
 import { View, StyleSheet, Animated, Easing, Platform } from "react-native";
+import LottieView from "lottie-react-native";
 import { SPLASH_COLORS, SPLASH_DURATION_MS } from "../constants";
 import { SplashLoadingBarProps } from "../types";
 
+const GIBLI_ICON_SOURCE = require("@/assets/icons/Gibli-Tribute.json");
+
 const BAR_WIDTH = 170;
 const BAR_HEIGHT = 5;
+const ICON_SIZE = 56;
+const ICON_VISIBLE_HEIGHT = 34;
 
 export const SplashLoadingBar = React.memo(function SplashLoadingBar({
   durationMs = SPLASH_DURATION_MS,
@@ -37,6 +42,11 @@ export const SplashLoadingBar = React.memo(function SplashLoadingBar({
     outputRange: [-BAR_WIDTH, 0],
   });
 
+  const iconTranslateX = progressAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-ICON_SIZE / 2, BAR_WIDTH - ICON_SIZE / 2],
+  });
+
   return (
     <View
       style={styles.container}
@@ -44,6 +54,28 @@ export const SplashLoadingBar = React.memo(function SplashLoadingBar({
       accessibilityRole="progressbar"
       accessibilityLabel="Splash Screen Loading"
     >
+      <View pointerEvents="none" style={styles.iconTrack}>
+        <Animated.View
+          style={[
+            styles.iconWrapper,
+            {
+              transform: [{ translateX: iconTranslateX }],
+            },
+          ]}
+        >
+          <View style={styles.iconMirror}>
+            <LottieView
+              source={GIBLI_ICON_SOURCE}
+              autoPlay
+              loop
+              resizeMode="contain"
+              style={styles.iconLottie}
+              webStyle={styles.iconLottie}
+            />
+          </View>
+        </Animated.View>
+      </View>
+
       <View style={styles.track}>
         <Animated.View
           style={[
@@ -62,7 +94,29 @@ const styles = StyleSheet.create({
   container: {
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 14,
+    paddingTop: 6,
+    paddingBottom: 12,
+  },
+  iconTrack: {
+    width: BAR_WIDTH,
+    height: ICON_VISIBLE_HEIGHT,
+    justifyContent: "center",
+    marginBottom: 2,
+  },
+  iconWrapper: {
+    width: ICON_SIZE,
+    height: ICON_SIZE,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconMirror: {
+    width: ICON_SIZE,
+    height: ICON_SIZE,
+    transform: [{ scaleX: -1 }],
+  },
+  iconLottie: {
+    width: ICON_SIZE,
+    height: ICON_SIZE,
   },
   track: {
     width: BAR_WIDTH,

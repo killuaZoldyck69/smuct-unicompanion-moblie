@@ -10,6 +10,10 @@ import {
   parseHubNotificationTarget,
   sanitizeNotificationRoute,
 } from "../src/features/notifications/notification-logic.ts";
+import {
+  computeCatCloudBox,
+  formatNotificationCount,
+} from "../src/components/ui/notification-bell-logic.ts";
 
 const MOBILE_ROOT = process.cwd();
 
@@ -126,7 +130,23 @@ test("Batch 7 Mobile notification observer, hooks, inbox UI & cross-hub wiring s
   assert.match(bellSrc, /from "@\/theme\/colors"/);
   assert.match(bellSrc, /minWidth:\s*44/);
   assert.match(bellSrc, /maxFontSizeMultiplier=\{1\.1\}/);
+  assert.match(bellSrc, /<CatLottie/);
+  assert.match(bellSrc, /useFocusEffect/);
+  assert.match(bellSrc, /AppState/);
+  assert.match(bellSrc, /computeCatCloudBox/);
+  assert.match(bellSrc, /showZero:\s*true/);
   assert.equal(/#[0-9a-fA-F]{3,8}/.test(bellSrc), false);
+  assert.equal(/:\s*any\b|\bas\s+any\b|\bas\s+unknown\b/.test(bellSrc), false);
+
+  const catNativeSrc = readMobileFile("src/components/ui/cat-lottie.tsx");
+  assert.match(catNativeSrc, /play\(0, CAT_TOTAL_FRAMES\)/);
+  assert.match(catNativeSrc, /onAnimationFinish=\{handleFinish\}/);
+  assert.match(catNativeSrc, /loop=\{false\}/);
+  assert.equal(catNativeSrc.includes("createAnimatedComponent"), false);
+
+  const catWebSrc = readMobileFile("src/components/ui/cat-lottie.web.tsx");
+  assert.match(catWebSrc, /DotLottieReact/);
+  assert.match(catWebSrc, /addEventListener\("frame"/);
 
   const pushServiceSrc = readMobileFile("src/services/push-token.service.ts");
   assert.match(pushServiceSrc, /Platform\.OS === "web"/);
@@ -157,4 +177,26 @@ test("Batch 7 Mobile notification observer, hooks, inbox UI & cross-hub wiring s
   assert.match(useHubsSrc, /useDeleteHub[\s\S]*removeQueries\(\{\s*queryKey:\s*\["assessments", hubId\]/);
   assert.match(useHubsSrc, /useRemoveMember[\s\S]*isSelf/);
   assert.match(useHubsSrc, /useSubmitAssessment[\s\S]*queryKey:\s*\["myHubs"\]/);
+});
+
+test("Notification cat callout geometry centers inside Top 4 cloud and shows 0 when empty", () => {
+  const box144 = computeCatCloudBox(144);
+  const cx144 = box144.left + box144.width / 2;
+  const cy144 = box144.top + box144.height / 2;
+  assert.ok(Math.abs(cx144 - 57.66) < 0.1, `Expected cx ~57.66, got ${cx144}`);
+  assert.ok(Math.abs(cy144 - 53.88) < 0.1, `Expected cy ~53.88, got ${cy144}`);
+  assert.ok(box144.width > 35 && box144.height > 18);
+
+  const box100 = computeCatCloudBox(100);
+  const cx100 = box100.left + box100.width / 2;
+  const cy100 = box100.top + box100.height / 2;
+  assert.ok(Math.abs(cx100 / 100 - cx144 / 144) < 0.001);
+  assert.ok(Math.abs(cy100 / 100 - cy144 / 144) < 0.001);
+
+  assert.equal(formatNotificationCount(0, { showZero: true }), "0");
+  assert.equal(formatNotificationCount(-3, { showZero: true }), "0");
+  assert.equal(formatNotificationCount(0, { showZero: false }), null);
+  assert.equal(formatNotificationCount(12, { showZero: true }), "12");
+  assert.equal(formatNotificationCount(99, { showZero: true }), "99");
+  assert.equal(formatNotificationCount(100, { showZero: true }), "99+");
 });

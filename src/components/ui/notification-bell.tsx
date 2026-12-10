@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Feather } from "@expo/vector-icons";
-import LottieView from "lottie-react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import {
   Animated,
-  Easing,
-  Platform,
+  AppState,
+  AppStateStatus,
   StyleProp,
   StyleSheet,
   Text,
@@ -15,14 +14,15 @@ import {
 } from "react-native";
 import { useUnreadNotificationCount } from "@/features/notifications/useNotifications";
 import { colors } from "@/theme/colors";
-
-const CAT_FPS = 60;
-const CAT_TOTAL_FRAMES = 479;
-const CAT_LOOP_DURATION_MS = (CAT_TOTAL_FRAMES / CAT_FPS) * 1000;
-const CALLOUT_SHOW_START_FRAME = 85;
-const CALLOUT_SHOW_FULL_FRAME = 92;
-const CALLOUT_HIDE_START_FRAME = 354;
-const CALLOUT_HIDE_END_FRAME = 361;
+import { CatLottie } from "./cat-lottie";
+import {
+  CAT_CLOUD_OPACITY_INPUT_RANGE,
+  CAT_CLOUD_OPACITY_OUTPUT_RANGE,
+  CAT_CLOUD_SCALE_INPUT_RANGE,
+  CAT_CLOUD_SCALE_OUTPUT_RANGE,
+  computeCatCloudBox,
+  formatNotificationCount,
+} from "./notification-bell-logic";
 
 interface NotificationBellProps {
   style?: StyleProp<ViewStyle>;
@@ -43,64 +43,48 @@ export const NotificationBell = React.memo(function NotificationBell({
 }: NotificationBellProps) {
   const router = useRouter();
   const { data: unreadCount = 0 } = useUnreadNotificationCount();
-  const frameAnim = useRef(new Animated.Value(0)).current;
-  const loopAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const progressAnim = useRef(new Animated.Value(0)).current;
 
-  const startBadgeCycle = useCallback(() => {
-    loopAnimRef.current?.stop();
-    frameAnim.setValue(0);
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+  const [isAppActive, setIsAppActive] = useState(
+    AppState.currentState === "active",
+  );
 
-    const loopAnim = Animated.loop(
-      Animated.timing(frameAnim, {
-        toValue: CAT_TOTAL_FRAMES,
-        duration: CAT_LOOP_DURATION_MS,
-        easing: Easing.linear,
-        useNativeDriver: Platform.OS !== "web",
-      }),
-    );
-
-    loopAnimRef.current = loopAnim;
-    loopAnim.start();
-  }, [frameAnim]);
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      return () => {
+        setIsScreenFocused(false);
+      };
+    }, []),
+  );
 
   useEffect(() => {
-    if (!useCatAnimation) {
-      loopAnimRef.current?.stop();
-      frameAnim.setValue(0);
-      return;
-    }
-
-    startBadgeCycle();
-
+    const subscription = AppState.addEventListener(
+      "change",
+      (nextState: AppStateStatus) => {
+        setIsAppActive(nextState === "active");
+      },
+    );
     return () => {
-      loopAnimRef.current?.stop();
+      subscription.remove();
     };
-  }, [useCatAnimation, startBadgeCycle, frameAnim]);
+  }, []);
+
+  const isPlaying = useCatAnimation && isScreenFocused && isAppActive;
+
+  const catCloudBox = useMemo(() => computeCatCloudBox(catSize), [catSize]);
 
   const catBadgeAnimatedStyle = useMemo(() => {
-    const opacity = frameAnim.interpolate({
-      inputRange: [
-        0,
-        CALLOUT_SHOW_START_FRAME,
-        CALLOUT_SHOW_FULL_FRAME,
-        CALLOUT_HIDE_START_FRAME,
-        CALLOUT_HIDE_END_FRAME,
-        CAT_TOTAL_FRAMES,
-      ],
-      outputRange: [0, 0, 1, 1, 0, 0],
+    const opacity = progressAnim.interpolate({
+      inputRange: CAT_CLOUD_OPACITY_INPUT_RANGE,
+      outputRange: CAT_CLOUD_OPACITY_OUTPUT_RANGE,
       extrapolate: "clamp",
     });
 
-    const scale = frameAnim.interpolate({
-      inputRange: [
-        0,
-        CALLOUT_SHOW_START_FRAME,
-        CALLOUT_SHOW_FULL_FRAME,
-        CALLOUT_HIDE_START_FRAME,
-        CALLOUT_HIDE_END_FRAME,
-        CAT_TOTAL_FRAMES,
-      ],
-      outputRange: [0.6, 0.6, 1, 1, 0.6, 0.6],
+    const scale = progressAnim.interpolate({
+      inputRange: CAT_CLOUD_SCALE_INPUT_RANGE,
+      outputRange: CAT_CLOUD_SCALE_OUTPUT_RANGE,
       extrapolate: "clamp",
     });
 
@@ -108,7 +92,14 @@ export const NotificationBell = React.memo(function NotificationBell({
       opacity,
       transform: [{ scale }],
     };
-  }, [frameAnim]);
+  }, [progressAnim]);
+
+  const catCountLabel = formatNotificationCount(unreadCount, {
+    showZero: true,
+  });
+  const bellCountLabel = formatNotificationCount(unreadCount, {
+    showZero: false,
+  });
 
   return (
     <TouchableOpacity
@@ -120,7 +111,7 @@ export const NotificationBell = React.memo(function NotificationBell({
       accessibilityLabel={
         unreadCount > 0
           ? `${accessibilityLabel}, ${unreadCount} unread`
-          : accessibilityLabel
+          : `${accessibilityLabel}, no unread notifications`
       }
     >
       {useCatAnimation ? (
@@ -128,42 +119,44 @@ export const NotificationBell = React.memo(function NotificationBell({
           pointerEvents="none"
           style={[styles.catAnimation, { width: catSize, height: catSize }]}
         >
-          <LottieView
-            source={require("@/assets/icons/cat.json")}
-            autoPlay
-            loop
-            resizeMode="contain"
-            style={{ width: catSize, height: catSize }}
-            webStyle={{ width: catSize, height: catSize }}
-            onAnimationLoaded={startBadgeCycle}
-            onAnimationLoop={startBadgeCycle}
+          <CatLottie
+            size={catSize}
+            isPlaying={isPlaying}
+            progressAnim={progressAnim}
           />
+
+          {catCountLabel !== null && (
+            <Animated.View
+              style={[
+                styles.catCloudOverlay,
+                catCloudBox,
+                catBadgeAnimatedStyle,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.catBadgeText,
+                  unreadCount === 0 && styles.catBadgeTextZero,
+                ]}
+                maxFontSizeMultiplier={1.1}
+                numberOfLines={1}
+              >
+                {catCountLabel}
+              </Text>
+            </Animated.View>
+          )}
         </View>
       ) : (
-        <Feather name="bell" size={iconSize} color={iconColor} />
-      )}
-      {unreadCount > 0 && (
-        <Animated.View
-          style={[
-            styles.badge,
-            useCatAnimation && styles.catBadge,
-            useCatAnimation &&
-              catSize !== 144 && {
-                right: Math.round(38 * (catSize / 144)),
-              },
-            useCatAnimation && catBadgeAnimatedStyle,
-          ]}
-        >
-          <Text
-            style={[
-              styles.badgeText,
-              useCatAnimation && styles.catBadgeText,
-            ]}
-            maxFontSizeMultiplier={1.1}
-          >
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </Text>
-        </Animated.View>
+        <>
+          <Feather name="bell" size={iconSize} color={iconColor} />
+          {bellCountLabel !== null && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText} maxFontSizeMultiplier={1.1}>
+                {bellCountLabel}
+              </Text>
+            </View>
+          )}
+        </>
       )}
     </TouchableOpacity>
   );
@@ -178,8 +171,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   catAnimation: {
+    position: "relative",
     width: 144,
     height: 144,
+  },
+  catCloudOverlay: {
+    position: "absolute",
+    alignItems: "center",
+    justifyContent: "center",
   },
   badge: {
     position: "absolute",
@@ -195,13 +194,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  catBadge: {
-    top: 4,
-    right: 38,
-    backgroundColor: "transparent",
-    borderWidth: 0.5,
-    borderColor: colors.slate400,
-  },
   badgeText: { color: colors.white, fontSize: 9, fontWeight: "800" },
-  catBadgeText: { color: colors.navyInk },
+  catBadgeText: {
+    color: colors.navyInk,
+    fontSize: 10,
+    fontWeight: "800",
+    textAlign: "center",
+    includeFontPadding: false,
+  },
+  catBadgeTextZero: {
+    color: colors.slate600,
+  },
 });
