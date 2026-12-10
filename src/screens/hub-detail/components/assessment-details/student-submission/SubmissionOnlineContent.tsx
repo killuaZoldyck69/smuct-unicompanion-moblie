@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
+import { GoogleDriveAccountBanner } from "@/components/google-drive/GoogleDriveAccountBanner";
 import { colors } from "@/theme/colors";
 
 import { AssessmentAttachment } from "../types";
@@ -38,6 +39,16 @@ interface SubmissionOnlineContentProps {
   onRemoveFile: (idx: number) => void;
   onRemoveLink: (idx: number) => void;
   onRemoveNote: () => void;
+  driveState?: {
+    isConnected: boolean;
+    isLoading?: boolean;
+    email?: string;
+    isConnecting: boolean;
+    isDisconnecting?: boolean;
+    connect: () => void;
+    switchAccount: () => void;
+    disconnect: () => void;
+  };
 }
 
 export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = React.memo(
@@ -63,6 +74,7 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
     onRemoveFile,
     onRemoveLink,
     onRemoveNote,
+    driveState,
   }) => {
     const handleOpenSubmittedFile = (file: AssessmentAttachment | StagedSubmissionAttachment) => {
       if (file.url) {
@@ -81,6 +93,21 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
         <Text style={styles.sectionHeading}>
           {isLocked ? "Your Submitted Work" : "Add your submission"}
         </Text>
+
+        {!isLocked && driveState ? (
+          <GoogleDriveAccountBanner
+            isConnected={driveState.isConnected}
+            isLoading={driveState.isLoading}
+            userEmail={driveState.email}
+            isConnecting={driveState.isConnecting}
+            isDisconnecting={driveState.isDisconnecting}
+            disabled={isUploadingFiles || removingFileIndex !== null}
+            variant="compact"
+            onConnect={driveState.connect}
+            onSwitch={driveState.switchAccount}
+            onDisconnect={driveState.disconnect}
+          />
+        ) : null}
 
         {/* 3 Action Tab Buttons (editable Draft mode only) */}
         {!isLocked && (

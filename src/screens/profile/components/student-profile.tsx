@@ -27,6 +27,7 @@ import { BloodGroupModal } from "./shared/blood-group-modal";
 import { ProfileErrorState, ProfileOfflineBanner } from "./shared/profile-states";
 import { ProfileLoadingSkeleton } from "./shared/profile-loading-skeleton";
 import { ProfileAccountActions } from "./shared/profile-account-actions";
+import { ProfileDriveCard } from "./shared/profile-drive-card";
 import { DeleteAccountModal } from "./shared/delete-account-modal";
 
 interface StudentProfileProps {
@@ -205,6 +206,8 @@ export default function StudentProfile({ sessionUser }: StudentProfileProps) {
           onCancel={handleCancel}
           onSave={handleSave}
         />
+
+        <ProfileDriveCard isOffline={isOffline} />
 
         <ProfileAccountActions
           onPressDeleteAccount={() => setDeleteModalVisible(true)}

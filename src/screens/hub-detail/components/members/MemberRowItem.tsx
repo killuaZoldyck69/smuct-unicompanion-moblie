@@ -24,6 +24,11 @@ export const MemberRowItem = React.memo(function MemberRowItem({
   const isTeacher = member.role === "TEACHER";
   const isCR = member.role === "CR";
   const subtext = getMemberSubtext(member);
+  const isDriveConnected = Boolean(member.user?.googleDriveConnected);
+  const driveEmail = member.user?.googleDriveEmail?.trim() || "";
+  const driveLabel = isDriveConnected
+    ? driveEmail || "Google Drive connected"
+    : "Google Drive not linked";
 
   return (
     <TouchableOpacity
@@ -32,9 +37,7 @@ export const MemberRowItem = React.memo(function MemberRowItem({
       onPress={() => onPress(member)}
       accessible={true}
       accessibilityRole="button"
-      accessibilityLabel={`${member.user?.name || "Member"}, ${member.role}, Google Drive ${
-        member.user?.googleDriveConnected ? "connected" : "not connected"
-      }`}
+      accessibilityLabel={`${member.user?.name || "Member"}, ${member.role}, ${driveLabel}`}
     >
       <View style={styles.avatarWrapper}>
         {member.user?.image && !imageError ? (
@@ -64,23 +67,6 @@ export const MemberRowItem = React.memo(function MemberRowItem({
             </Text>
           </View>
         )}
-        <View
-          pointerEvents="none"
-          style={[
-            styles.driveStatus,
-            member.user?.googleDriveConnected
-              ? styles.driveConnected
-              : styles.driveDisconnected,
-          ]}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Feather
-            name={member.user?.googleDriveConnected ? "check" : "x"}
-            size={8}
-            color={colors.white}
-          />
-        </View>
       </View>
 
       <View style={styles.infoCol}>
@@ -90,6 +76,28 @@ export const MemberRowItem = React.memo(function MemberRowItem({
         <Text style={styles.subtext} numberOfLines={1}>
           {subtext}
         </Text>
+        <View style={styles.driveMetaRow}>
+          <Feather
+            name="hard-drive"
+            size={11}
+            color={
+              isDriveConnected
+                ? colors.semantic.emerald.accent
+                : colors.slate400
+            }
+          />
+          <Text
+            style={[
+              styles.driveMetaText,
+              isDriveConnected
+                ? styles.driveMetaTextConnected
+                : styles.driveMetaTextDisconnected,
+            ]}
+            numberOfLines={1}
+          >
+            {driveLabel}
+          </Text>
+        </View>
       </View>
 
       <View style={styles.rightSection}>
@@ -140,23 +148,23 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: colors.slate100,
   },
-  driveStatus: {
-    position: "absolute",
-    right: -2,
-    bottom: -1,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: colors.white,
+  driveMetaRow: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 5,
+    marginTop: 3,
   },
-  driveConnected: {
-    backgroundColor: colors.semantic.blue.accent,
+  driveMetaText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 11,
+    fontWeight: "600",
   },
-  driveDisconnected: {
-    backgroundColor: colors.semantic.red.accent,
+  driveMetaTextConnected: {
+    color: colors.semantic.emerald.darker,
+  },
+  driveMetaTextDisconnected: {
+    color: colors.slate400,
   },
   avatarFallback: {
     width: "100%",

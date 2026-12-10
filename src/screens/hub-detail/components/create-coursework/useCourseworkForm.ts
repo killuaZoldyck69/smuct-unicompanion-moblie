@@ -66,8 +66,9 @@ export function useCourseworkForm(params: UseCourseworkFormParams) {
   const assessment = mode === "edit" ? params.assessment : null;
 
   const { isOffline } = useNetworkStatus();
+  const googleDrive = useGoogleDrive();
   const { ensureConnected, uploadFiles, deleteFiles, uploadProgress } =
-    useGoogleDrive();
+    googleDrive;
 
   const inFlightRef = useRef(false);
   const unsavedDriveIdsRef = useRef<Set<string>>(new Set());
@@ -376,6 +377,7 @@ export function useCourseworkForm(params: UseCourseworkFormParams) {
     links,
     isUploading,
     uploadProgress,
+    googleDrive,
     isFormValid,
     handleClose,
     handleSubmit,

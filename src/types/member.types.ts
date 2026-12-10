@@ -32,6 +32,7 @@ export interface MemberUserData {
   phoneNumber?: string | null;
   role?: string;
   googleDriveConnected?: boolean;
+  googleDriveEmail?: string | null;
   studentProfile?: StudentProfileData | null;
   teacherProfile?: TeacherProfileData | null;
 }

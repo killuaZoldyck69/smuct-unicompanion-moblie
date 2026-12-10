@@ -245,9 +245,13 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
 
                   <GoogleDriveConnectPrompt
                     isConnected={upload.googleDrive.isConnected}
+                    isLoading={upload.googleDrive.isLoading}
                     userEmail={upload.googleDrive.email}
                     isConnecting={upload.googleDrive.isConnecting}
+                    isDisconnecting={upload.googleDrive.isDisconnecting}
+                    disabled={isPending || upload.isUploadingFiles}
                     onConnect={upload.googleDrive.connect}
+                    onSwitch={upload.googleDrive.switchAccount}
                     onDisconnect={upload.googleDrive.disconnect}
                   />
 

@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Toast from "react-native-toast-message";
 import {
   getMemoryDriveTokens,
+  getCachedDriveStatus,
   getStoredDriveTokens,
+  fetchDriveConnectionStatus,
   connectGoogleDrive,
   disconnectGoogleDrive,
   restoreDriveConnection,
@@ -13,6 +15,7 @@ import {
   GoogleDriveAuthError,
   GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
   type DriveUploadPhase,
+  type GoogleDriveConnectionStatus,
   type GoogleDriveTokens,
   type GoogleDriveUploadedFile,
 } from "@/services/google-drive-service";
@@ -87,20 +90,24 @@ export function useGoogleDrive() {
   const queryClient = useQueryClient();
   const appUserId = user?.id;
   const initialCachedTokens = getMemoryDriveTokens(appUserId);
+  const initialCachedStatus = getCachedDriveStatus(appUserId);
   const [tokens, setTokens] = useState<GoogleDriveTokens | null>(
     initialCachedTokens,
   );
-  const [isLoading, setIsLoading] = useState(
-    Boolean(appUserId && !initialCachedTokens),
-  );
   const [isConnecting, setIsConnecting] = useState(false);
+  const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] =
     useState<DriveBatchUploadProgress | null>(null);
 
   useEffect(() => {
-    if (!appUserId) return;
+    if (!appUserId) {
+      setTokens(null);
+      return;
+    }
+    setTokens(getMemoryDriveTokens(appUserId));
+
     let listeners = driveListenersByUser.get(appUserId);
     if (!listeners) {
       listeners = new Set();
@@ -118,85 +125,132 @@ export function useGoogleDrive() {
     };
   }, [appUserId]);
 
-  const loadTokens = useCallback(async () => {
-    if (!appUserId) {
-      setTokens(null);
-      setIsLoading(false);
-      return;
-    }
+  const statusQuery = useQuery<GoogleDriveConnectionStatus>({
+    queryKey: ["googleDriveStatus", appUserId],
+    queryFn: async () => {
+      if (!appUserId) return { isConnected: false };
 
-    const memoryHit = getMemoryDriveTokens(appUserId);
-    if (memoryHit) {
-      setTokens(memoryHit);
-      setIsLoading(false);
-      return;
-    }
+      if (isOffline) {
+        const stored = await getStoredDriveTokens(appUserId).catch(() => null);
+        if (stored) {
+          return {
+            isConnected: true,
+            email: stored.email,
+            name: stored.name,
+            avatarUrl: stored.avatarUrl,
+          };
+        }
+        return { isConnected: false };
+      }
 
-    setIsLoading(true);
-    try {
-      const stored = isOffline
-        ? await getStoredDriveTokens(appUserId)
-        : await restoreDriveConnection(appUserId).catch(() =>
-            getStoredDriveTokens(appUserId),
-          );
-      setTokens(stored);
-      notifyDriveListeners(appUserId, stored);
-    } catch {
-      setTokens(null);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [appUserId, isOffline]);
+      try {
+        return await fetchDriveConnectionStatus(appUserId);
+      } catch (err) {
+        const stored = await getStoredDriveTokens(appUserId).catch(() => null);
+        if (stored) {
+          return {
+            isConnected: true,
+            email: stored.email,
+            name: stored.name,
+            avatarUrl: stored.avatarUrl,
+          };
+        }
+        throw err;
+      }
+    },
+    enabled: Boolean(appUserId && !isUserPending),
+    staleTime: 60_000,
+    initialData: initialCachedStatus ?? undefined,
+  });
 
-  useEffect(() => {
-    if (!isUserPending) {
-      loadTokens();
-    }
-  }, [isUserPending, loadTokens]);
+  const syncAfterAccountChange = useCallback(
+    async (userId: string, nextTokens: GoogleDriveTokens | null) => {
+      setTokens(nextTokens);
+      notifyDriveListeners(userId, nextTokens);
+      queryClient.setQueryData<GoogleDriveConnectionStatus>(
+        ["googleDriveStatus", userId],
+        nextTokens
+          ? {
+              isConnected: true,
+              email: nextTokens.email,
+              name: nextTokens.name,
+              avatarUrl: nextTokens.avatarUrl,
+            }
+          : { isConnected: false },
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["googleDriveStatus"] }),
+        queryClient.invalidateQueries({ queryKey: ["hubDetails"] }),
+        queryClient.invalidateQueries({ queryKey: ["hubMembers"] }),
+      ]);
+    },
+    [queryClient],
+  );
 
-  const connect = useCallback(async (): Promise<boolean> => {
-    if (!appUserId) {
-      Toast.show({
-        type: "error",
-        text1: "Sign In Required",
-        text2: "Sign in to UniCompanion before connecting Google Drive.",
-      });
-      return false;
-    }
-    if (isOffline) {
-      Toast.show({
-        type: "error",
-        text1: "You are offline",
-        text2: "Connect to the internet to link Google Drive.",
-      });
-      return false;
-    }
-    setIsConnecting(true);
-    try {
-      const newTokens = await connectGoogleDrive(appUserId);
-      setTokens(newTokens);
-      notifyDriveListeners(appUserId, newTokens);
-      await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
+  const connectWithMode = useCallback(
+    async (mode: "connect" | "switch"): Promise<boolean> => {
+      if (!appUserId) {
+        Toast.show({
+          type: "error",
+          text1: "Sign In Required",
+          text2: "Sign in to UniCompanion before connecting Google Drive.",
+        });
+        return false;
+      }
+      if (isOffline) {
+        Toast.show({
+          type: "error",
+          text1: "You are offline",
+          text2:
+            mode === "switch"
+              ? "Connect to the internet to switch your Google Drive account."
+              : "Connect to the internet to link Google Drive.",
+        });
+        return false;
+      }
 
-      Toast.show({
-        type: "success",
-        text1: "Google Drive Connected",
-        text2: `Linked to ${newTokens.email || "your Google Account"}.`,
-      });
-      return true;
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Could not link Google Drive.";
-      Toast.show({
-        type: "error",
-        text1: "Connection Failed",
-        text2: msg,
-      });
-      return false;
-    } finally {
-      setIsConnecting(false);
-    }
-  }, [appUserId, isOffline, queryClient]);
+      const previousEmail = statusQuery.data?.email ?? tokens?.email;
+      setIsConnecting(true);
+      try {
+        const newTokens = await connectGoogleDrive(appUserId);
+        await syncAfterAccountChange(appUserId, newTokens);
+
+        const isSwitched =
+          mode === "switch" &&
+          Boolean(previousEmail && newTokens.email && previousEmail !== newTokens.email);
+        Toast.show({
+          type: "success",
+          text1: isSwitched
+            ? "Google Drive Switched"
+            : "Google Drive Connected",
+          text2: `Linked to ${newTokens.email || "your Google Account"}.`,
+        });
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : "Could not link Google Drive.";
+        Toast.show({
+          type: "error",
+          text1: mode === "switch" ? "Account Switch Cancelled" : "Connection Failed",
+          text2: msg,
+        });
+        return false;
+      } finally {
+        setIsConnecting(false);
+      }
+    },
+    [appUserId, isOffline, statusQuery.data?.email, syncAfterAccountChange, tokens?.email],
+  );
+
+  const connect = useCallback(
+    () => connectWithMode("connect"),
+    [connectWithMode],
+  );
+
+  const switchAccount = useCallback(
+    () => connectWithMode("switch"),
+    [connectWithMode],
+  );
 
   const disconnect = useCallback(async () => {
     if (!appUserId) return;
@@ -209,11 +263,10 @@ export function useGoogleDrive() {
       return;
     }
 
+    setIsDisconnecting(true);
     try {
       await disconnectGoogleDrive(appUserId);
-      setTokens(null);
-      notifyDriveListeners(appUserId, null);
-      await queryClient.invalidateQueries({ queryKey: ["hubDetails"] });
+      await syncAfterAccountChange(appUserId, null);
 
       Toast.show({
         type: "info",
@@ -230,8 +283,10 @@ export function useGoogleDrive() {
         text1: "Disconnect Failed",
         text2: msg,
       });
+    } finally {
+      setIsDisconnecting(false);
     }
-  }, [appUserId, isOffline, queryClient]);
+  }, [appUserId, isOffline, syncAfterAccountChange]);
 
   const ensureConnected = useCallback(async (): Promise<boolean> => {
     if (!appUserId) {
@@ -261,6 +316,11 @@ export function useGoogleDrive() {
 
     return connect();
   }, [appUserId, connect, isOffline, tokens]);
+
+  const refreshStatus = useCallback(async () => {
+    if (!appUserId) return;
+    await statusQuery.refetch();
+  }, [appUserId, statusQuery]);
 
   const uploadFiles = useCallback(
     async (
@@ -436,27 +496,40 @@ export function useGoogleDrive() {
     [appUserId],
   );
 
+  const activeTokens = tokens && tokens.appUserId === appUserId ? tokens : null;
+  const resolvedStatus = statusQuery.data;
+  const isConnected = Boolean(
+    resolvedStatus ? resolvedStatus.isConnected : activeTokens,
+  );
+  const resolvedEmail = isConnected
+    ? (resolvedStatus?.email ?? activeTokens?.email)
+    : undefined;
+  const resolvedUserName = isConnected
+    ? (resolvedStatus?.name ?? activeTokens?.name)
+    : undefined;
+  const resolvedAvatarUrl = isConnected
+    ? (resolvedStatus?.avatarUrl ?? activeTokens?.avatarUrl)
+    : undefined;
+
   return {
-    isConnected: Boolean(
-      tokens &&
-        tokens.appUserId === appUserId &&
-        tokens.accessToken &&
-        tokens.expiresAt > Date.now() + GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
+    isConnected,
+    email: resolvedEmail,
+    userName: resolvedUserName,
+    avatarUrl: resolvedAvatarUrl,
+    isLoading: Boolean(
+      isUserPending || (appUserId && statusQuery.isPending && !resolvedStatus),
     ),
-    email: tokens && tokens.appUserId === appUserId ? tokens.email : undefined,
-    userName: tokens && tokens.appUserId === appUserId ? tokens.name : undefined,
-    avatarUrl:
-      tokens && tokens.appUserId === appUserId ? tokens.avatarUrl : undefined,
-    isLoading: isLoading || isUserPending,
     isConnecting,
+    isDisconnecting,
     isUploading,
     statusMessage,
     uploadProgress,
     connect,
+    switchAccount,
     disconnect,
     ensureConnected,
     uploadFiles,
     deleteFiles,
-    refreshStatus: loadTokens,
+    refreshStatus,
   };
 }

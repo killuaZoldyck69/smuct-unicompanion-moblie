@@ -6,6 +6,7 @@ export interface MemberLike {
     id?: string;
     name?: string | null;
     role?: string;
+    googleDriveConnected?: boolean;
   } | null;
 }
 
@@ -81,6 +82,16 @@ export function computeMemberCounts(
     teachers,
     students: total - teachers,
   };
+}
+
+/**
+ * Counts how many active members currently have a linked Google Drive account.
+ */
+export function countDriveConnectedMembers(
+  members: readonly MemberLike[] | undefined,
+): number {
+  if (!Array.isArray(members) || members.length === 0) return 0;
+  return members.filter((m) => Boolean(m.user?.googleDriveConnected)).length;
 }
 
 /**

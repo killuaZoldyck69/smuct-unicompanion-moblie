@@ -56,6 +56,7 @@ export default function EditCourseworkModal({
     links,
     isUploading,
     uploadProgress,
+    googleDrive,
     isFormValid,
     handleClose,
     handleSubmit,
@@ -143,6 +144,7 @@ export default function EditCourseworkModal({
               onAddLink={handleAddLink}
               onRemoveLink={handleRemoveLink}
               isUploading={isUploading}
+              driveState={googleDrive}
             />
 
             <CourseworkSubmissionMethod

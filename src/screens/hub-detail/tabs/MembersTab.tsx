@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { CourseHubMember, HubRole } from "@/types/member.types";
 import { colors } from "@/theme/colors";
 import { useMemberSorting } from "../components/members/useMemberSorting";
+import { countDriveConnectedMembers } from "../components/members/member-logic";
 import { MemberStatusCard } from "../components/members/MemberStatusCard";
 import { MemberRowItem } from "../components/members/MemberRowItem";
 import { MembersEmptyState } from "../components/members/MembersEmptyState";
@@ -49,7 +50,7 @@ export default function MembersTab({
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { isOffline } = useNetworkStatus();
-  const [selectedMember, setSelectedMember] = useState<CourseHubMember | null>(
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(
     null,
   );
   const [pendingRole, setPendingRole] = useState<HubRole | null>(null);
@@ -59,6 +60,17 @@ export default function MembersTab({
   const removeMemberMutation = useRemoveMember(hubId);
 
   const { sortedMembers, counts } = useMemberSorting(members);
+  const driveConnectedCount = useMemo(
+    () => countDriveConnectedMembers(members),
+    [members],
+  );
+  const selectedMember = useMemo(
+    () =>
+      selectedMemberId
+        ? sortedMembers.find((m) => m.id === selectedMemberId) ?? null
+        : null,
+    [selectedMemberId, sortedMembers],
+  );
 
   const handleUpdateRole = useCallback(
     async (newRole: HubRole) => {
@@ -92,7 +104,7 @@ export default function MembersTab({
           text1: "Role Updated",
           text2: `${selectedMember.user?.name || "Member"} is now ${newRole}`,
         });
-        setSelectedMember(null);
+        setSelectedMemberId(null);
       } catch (err: unknown) {
         Toast.show({
           type: "error",
@@ -144,7 +156,7 @@ export default function MembersTab({
       await removeMemberMutation.mutateAsync(
         isSelf ? { memberId: selectedMember.id, isSelf: true } : selectedMember.id,
       );
-      setSelectedMember(null);
+      setSelectedMemberId(null);
       if (isSelf) {
         Toast.show({ type: "success", text1: "You left this Course Hub" });
         router.replace("/(tabs)/hubs");
@@ -178,12 +190,12 @@ export default function MembersTab({
   ]);
 
   const handleSelectMember = useCallback((member: CourseHubMember) => {
-    setSelectedMember(member);
+    setSelectedMemberId(member.id);
   }, []);
 
   const handleCloseModal = useCallback(() => {
     if (inFlightRef.current) return;
-    setSelectedMember(null);
+    setSelectedMemberId(null);
   }, []);
 
   const renderHeader = useCallback(() => {
@@ -205,10 +217,11 @@ export default function MembersTab({
           total={counts.total}
           teachers={counts.teachers}
           students={counts.students}
+          driveConnectedCount={driveConnectedCount}
         />
       </View>
     );
-  }, [counts, isOffline]);
+  }, [counts, driveConnectedCount, isOffline]);
 
   const renderMemberRow = useCallback(
     ({ item }: { item: CourseHubMember }) => {

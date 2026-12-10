@@ -143,6 +143,7 @@ export function ManageMemberModal({
               <ProfileDetailsGrid
                 member={selectedMember}
                 canViewPhone={canViewPhone}
+                isSelf={permissions.isSelf}
               />
 
               {permissions.noticeMessage ? (

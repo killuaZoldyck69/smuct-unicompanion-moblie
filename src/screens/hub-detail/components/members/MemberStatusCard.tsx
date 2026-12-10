@@ -8,12 +8,14 @@ interface MemberStatusCardProps {
   total: number;
   teachers: number;
   students: number;
+  driveConnectedCount?: number;
 }
 
 export const MemberStatusCard = React.memo(function MemberStatusCard({
   total,
   teachers,
   students,
+  driveConnectedCount,
 }: MemberStatusCardProps) {
   if (total === 0) return null;
 
@@ -34,17 +36,31 @@ export const MemberStatusCard = React.memo(function MemberStatusCard({
         </View>
       </View>
 
-      <View style={styles.badgesRow}>
-        <View style={styles.badgeTeacher}>
-          <Text style={styles.badgeTextTeacher}>
-            {teachers} {teachers === 1 ? "Teacher" : "Teachers"}
-          </Text>
+      <View style={styles.badgesCol}>
+        <View style={styles.badgesRow}>
+          <View style={styles.badgeTeacher}>
+            <Text style={styles.badgeTextTeacher}>
+              {teachers} {teachers === 1 ? "Teacher" : "Teachers"}
+            </Text>
+          </View>
+          <View style={styles.badgeStudent}>
+            <Text style={styles.badgeTextStudent}>
+              {students} {students === 1 ? "Student" : "Students"}
+            </Text>
+          </View>
         </View>
-        <View style={styles.badgeStudent}>
-          <Text style={styles.badgeTextStudent}>
-            {students} {students === 1 ? "Student" : "Students"}
-          </Text>
-        </View>
+        {driveConnectedCount !== undefined ? (
+          <View style={styles.drivePill}>
+            <Feather
+              name="hard-drive"
+              size={10}
+              color={colors.semantic.emerald.darker}
+            />
+            <Text style={styles.drivePillText}>
+              {driveConnectedCount}/{total} Drive linked
+            </Text>
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -103,10 +119,31 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: BENTO.slate,
   },
+  badgesCol: {
+    alignItems: "flex-end",
+    gap: 5,
+  },
   badgesRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+  },
+  drivePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.semantic.emerald.softTint,
+    borderWidth: 1,
+    borderColor: colors.semantic.emerald.mintBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  drivePillText: {
+    fontFamily,
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: colors.semantic.emerald.darker,
   },
   badgeTeacher: {
     backgroundColor: BENTO.blueSoft,

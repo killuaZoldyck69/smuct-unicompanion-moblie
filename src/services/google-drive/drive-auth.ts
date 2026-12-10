@@ -14,6 +14,22 @@ export interface GoogleDriveTokens {
   avatarUrl?: string;
 }
 
+export interface GoogleDriveConnectionStatus {
+  isConnected: boolean;
+  email?: string;
+  name?: string;
+  avatarUrl?: string;
+}
+
+interface BackendDriveStatusResponse {
+  data?: {
+    isConnected?: boolean;
+    email?: string | null;
+    name?: string | null;
+    avatarUrl?: string | null;
+  };
+}
+
 interface BackendAuthUrlResponse {
   data?: {
     authUrl?: string;
@@ -155,6 +171,46 @@ export function getMemoryDriveTokens(
   if (!userId) return null;
   const cached = memoryTokens.get(userId) || null;
   return hasValidLocalToken(cached, userId) ? cached : null;
+}
+
+export function getCachedDriveStatus(
+  appUserId?: string | null,
+): GoogleDriveConnectionStatus | null {
+  const userId = appUserId?.trim();
+  if (!userId) return null;
+  const cached = memoryTokens.get(userId) || null;
+  if (!cached || cached.appUserId !== userId) return null;
+  return {
+    isConnected: true,
+    email: cached.email,
+    name: cached.name,
+    avatarUrl: cached.avatarUrl,
+  };
+}
+
+/**
+ * Queries the DB-backed Google Drive connection status without minting an OAuth access token.
+ */
+export async function fetchDriveConnectionStatus(
+  appUserId: string,
+): Promise<GoogleDriveConnectionStatus> {
+  const userId = requireAppUserId(appUserId);
+  const response = await api.get<BackendDriveStatusResponse>(
+    "/google-drive/status",
+    { timeout: 15_000 },
+  );
+  const payload = response.data?.data;
+  if (!payload?.isConnected) {
+    await clearDriveTokens(userId).catch(() => {});
+    return { isConnected: false };
+  }
+
+  return {
+    isConnected: true,
+    email: payload.email ?? undefined,
+    name: payload.name ?? undefined,
+    avatarUrl: payload.avatarUrl ?? undefined,
+  };
 }
 
 /**

@@ -1,6 +1,7 @@
 import React from "react";
 import { Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { GoogleDriveAccountBanner } from "@/components/google-drive/GoogleDriveAccountBanner";
 import { formatFileSize } from "@/utils/file-format";
 import { colors } from "@/theme/colors";
 import {
@@ -28,6 +29,16 @@ interface AnnouncementAttachmentsCardProps {
   onRemoveLink: () => void;
   onChangeTempLinkUrl: (text: string) => void;
   onChangeTempLinkTitle: (text: string) => void;
+  driveState?: {
+    isConnected: boolean;
+    isLoading?: boolean;
+    email?: string;
+    isConnecting: boolean;
+    isDisconnecting?: boolean;
+    connect: () => void;
+    switchAccount: () => void;
+    disconnect: () => void;
+  };
 }
 
 export function AnnouncementAttachmentsCard({
@@ -48,6 +59,7 @@ export function AnnouncementAttachmentsCard({
   onRemoveLink,
   onChangeTempLinkUrl,
   onChangeTempLinkTitle,
+  driveState,
 }: AnnouncementAttachmentsCardProps) {
   return (
     <View style={[styles.bentoCard, { marginTop: 14 }]}>
@@ -69,6 +81,21 @@ export function AnnouncementAttachmentsCard({
           </View>
         )}
       </View>
+
+      {driveState ? (
+        <GoogleDriveAccountBanner
+          isConnected={driveState.isConnected}
+          isLoading={driveState.isLoading}
+          userEmail={driveState.email}
+          isConnecting={driveState.isConnecting}
+          isDisconnecting={driveState.isDisconnecting}
+          disabled={isUploadingFiles || isPending}
+          variant="compact"
+          onConnect={driveState.connect}
+          onSwitch={driveState.switchAccount}
+          onDisconnect={driveState.disconnect}
+        />
+      ) : null}
 
       <View style={styles.attachmentActionsRow}>
         <TouchableOpacity

@@ -82,6 +82,7 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
       setTempNoteText,
       isUploadingFiles,
       uploadProgress,
+      googleDrive,
       removingFileIndex,
       isOverdue,
       isClosed,
@@ -224,6 +225,7 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
                     onRemoveFile={handleRemoveFile}
                     onRemoveLink={handleRemoveLink}
                     onRemoveNote={handleRemoveNote}
+                    driveState={googleDrive}
                   />
                 ) : (
                   <SubmissionOfflineCard />

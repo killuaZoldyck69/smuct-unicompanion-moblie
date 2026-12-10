@@ -5,6 +5,7 @@ import path from "node:path";
 
 import {
   computeMemberCounts,
+  countDriveConnectedMembers,
   getMemberManagementPermissions,
   sortHubMembers,
 } from "../src/screens/hub-detail/components/members/member-logic.ts";
@@ -41,6 +42,15 @@ test("sortHubMembers and computeMemberCounts group TEACHER -> CR -> STUDENT alph
     teachers: 1,
     students: 3,
   });
+  assert.equal(countDriveConnectedMembers(undefined), 0);
+  assert.equal(
+    countDriveConnectedMembers([
+      { id: "m1", role: "TEACHER", user: { googleDriveConnected: true } },
+      { id: "m2", role: "STUDENT", user: { googleDriveConnected: false } },
+      { id: "m3", role: "CR", user: { googleDriveConnected: true } },
+    ]),
+    2,
+  );
 });
 
 test("getMemberManagementPermissions enforces Sub-cycle 2 role, teacher, peer-CR, and archive matrix", () => {
@@ -285,4 +295,18 @@ test("Member profile modal redesign keeps grouped sections, contact actions, rad
   const modalSrc = readMobileFile(`${dir}/ManageMemberModal.tsx`);
   assert.ok(modalSrc.includes("maxWidth: 640"));
   assert.equal(modalSrc.includes("borderBottomColor: colors.slate100"), false);
+
+  assert.ok(gridSrc.includes('title="Google Drive"'));
+  assert.ok(gridSrc.includes("GoogleDriveAccountBanner"));
+  assert.ok(heroSrc.includes("Drive Linked"));
+
+  const rowSrc = readMobileFile(
+    "src/screens/hub-detail/components/members/MemberRowItem.tsx",
+  );
+  assert.ok(rowSrc.includes("googleDriveEmail"));
+  assert.ok(rowSrc.includes("Google Drive not linked"));
+
+  const membersTabSrc = readMobileFile("src/screens/hub-detail/tabs/MembersTab.tsx");
+  assert.ok(membersTabSrc.includes("selectedMemberId"));
+  assert.ok(membersTabSrc.includes("countDriveConnectedMembers"));
 });

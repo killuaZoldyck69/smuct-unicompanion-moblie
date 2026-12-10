@@ -12,6 +12,8 @@ import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import Toast from "react-native-toast-message";
 import { CourseHubMember } from "@/types/member.types";
+import { GoogleDriveAccountBanner } from "@/components/google-drive/GoogleDriveAccountBanner";
+import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { colors } from "@/theme/colors";
 import { parseOrdinalParts } from "@/utils/academic-ordinal";
 import { BENTO, fontFamily } from "../constants";
@@ -79,6 +81,7 @@ function AcademicStatTile({
 interface ProfileDetailsGridProps {
   member: CourseHubMember;
   canViewPhone?: boolean;
+  isSelf?: boolean;
 }
 
 const ACCENT = {
@@ -86,17 +89,30 @@ const ACCENT = {
   academic: { color: colors.semantic.indigo.deep, bg: colors.semantic.indigo.tint },
   office: { color: BENTO.amberText, bg: BENTO.amberSoft },
   contact: { color: BENTO.mintText, bg: BENTO.mintSoft },
+  driveConnected: {
+    color: colors.semantic.emerald.darker,
+    bg: colors.semantic.emerald.softTint,
+  },
+  driveMuted: { color: BENTO.slate, bg: colors.slate100 },
 };
 
 export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
   member,
   canViewPhone = true,
+  isSelf = false,
 }: ProfileDetailsGridProps) {
+  const googleDrive = useGoogleDrive();
   const isTeacher = member.role === "TEACHER";
   const teacherProfile = member.user?.teacherProfile;
   const studentProfile = member.user?.studentProfile;
   const email = member.user?.email?.trim() || "";
   const phone = member.user?.phoneNumber?.trim() || "";
+  const isDriveConnected = isSelf
+    ? googleDrive.isConnected
+    : Boolean(member.user?.googleDriveConnected);
+  const driveEmail = isSelf
+    ? googleDrive.email?.trim() || member.user?.googleDriveEmail?.trim() || ""
+    : member.user?.googleDriveEmail?.trim() || "";
   const dialablePhone = sanitizePhoneForDial(phone);
   const showPhone = isTeacher || canViewPhone || Boolean(phone);
 
@@ -162,6 +178,66 @@ export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
     </ProfileSection>
   );
 
+  const googleDriveSection = (
+    <ProfileSection title="Google Drive">
+      {isSelf ? (
+        <View style={styles.selfDriveBannerWrap}>
+          <GoogleDriveAccountBanner
+            isConnected={googleDrive.isConnected}
+            isLoading={googleDrive.isLoading}
+            userEmail={driveEmail || undefined}
+            isConnecting={googleDrive.isConnecting}
+            isDisconnecting={googleDrive.isDisconnecting}
+            variant="card"
+            onConnect={googleDrive.connect}
+            onSwitch={googleDrive.switchAccount}
+            onDisconnect={googleDrive.disconnect}
+          />
+        </View>
+      ) : (
+        <>
+          <InfoRow
+            icon="hard-drive"
+            iconColor={
+              isDriveConnected
+                ? ACCENT.driveConnected.color
+                : ACCENT.driveMuted.color
+            }
+            iconBg={
+              isDriveConnected
+                ? ACCENT.driveConnected.bg
+                : ACCENT.driveMuted.bg
+            }
+            label="Connection status"
+            value={isDriveConnected ? "Connected" : "Not connected"}
+            isPlaceholder={!isDriveConnected}
+            isLast={!isDriveConnected}
+          />
+          {isDriveConnected ? (
+            <InfoRow
+              icon="mail"
+              iconColor={ACCENT.driveConnected.color}
+              iconBg={ACCENT.driveConnected.bg}
+              label="Connected account"
+              value={driveEmail || "Connected (Hidden for privacy)"}
+              isPlaceholder={!driveEmail}
+              isLast
+              action={
+                driveEmail
+                  ? {
+                      icon: "copy",
+                      accessibilityLabel: "Copy Google Drive email",
+                      onPress: () => copyValue("Google Drive Email", driveEmail),
+                    }
+                  : undefined
+              }
+            />
+          ) : null}
+        </>
+      )}
+    </ProfileSection>
+  );
+
   if (isTeacher) {
     const teacherId = teacherProfile?.teacherId?.trim() || "";
     const department =
@@ -219,6 +295,8 @@ export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
         </ProfileSection>
 
         {contactSection}
+
+        {googleDriveSection}
 
         <ProfileSection title="Consultation hours">
           {consultationRows.length > 0 ? (
@@ -335,6 +413,8 @@ export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
       </ProfileSection>
 
       {contactSection}
+
+      {googleDriveSection}
     </View>
   );
 });
@@ -475,5 +555,8 @@ const styles = StyleSheet.create({
     marginTop: 1,
     marginLeft: 1,
     includeFontPadding: false,
+  },
+  selfDriveBannerWrap: {
+    paddingTop: 12,
   },
 });

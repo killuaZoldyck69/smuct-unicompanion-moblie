@@ -37,6 +37,7 @@ export const ProfileHeroCard = React.memo(function ProfileHeroCard({
 
   const name = member.user?.name?.trim() || "Unknown member";
   const initial = name.charAt(0).toUpperCase() || "U";
+  const isDriveConnected = Boolean(member.user?.googleDriveConnected);
 
   return (
     <View style={styles.card}>
@@ -98,6 +99,36 @@ export const ProfileHeroCard = React.memo(function ProfileHeroCard({
               </Text>
             </View>
           ) : null}
+          <View
+            style={[
+              styles.chip,
+              isDriveConnected
+                ? styles.driveLinkedChip
+                : styles.driveUnlinkedChip,
+            ]}
+          >
+            <Feather
+              name="hard-drive"
+              size={11}
+              color={
+                isDriveConnected
+                  ? colors.semantic.emerald.darker
+                  : BENTO.slate
+              }
+            />
+            <Text
+              style={[
+                styles.chipText,
+                {
+                  color: isDriveConnected
+                    ? colors.semantic.emerald.darker
+                    : BENTO.slate,
+                },
+              ]}
+            >
+              {isDriveConnected ? "Drive Linked" : "No Drive"}
+            </Text>
+          </View>
         </View>
       </View>
     </View>
@@ -200,6 +231,16 @@ const styles = StyleSheet.create({
     backgroundColor: BENTO.mintSoft,
     borderWidth: 1,
     borderColor: BENTO.mintBorder,
+  },
+  driveLinkedChip: {
+    backgroundColor: colors.semantic.emerald.softTint,
+    borderWidth: 1,
+    borderColor: colors.semantic.emerald.mintBorder,
+  },
+  driveUnlinkedChip: {
+    backgroundColor: colors.slate100,
+    borderWidth: 1,
+    borderColor: colors.slate200,
   },
   chipText: {
     fontFamily,

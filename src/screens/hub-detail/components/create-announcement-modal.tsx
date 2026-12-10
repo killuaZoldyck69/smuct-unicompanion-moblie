@@ -260,6 +260,7 @@ export default function CreateAnnouncementModal({
                 if (composer.linkUrlError) composer.setLinkUrlError(null);
               }}
               onChangeTempLinkTitle={composer.setTempLinkTitle}
+              driveState={composer.googleDrive}
             />
           </ScrollView>
 
