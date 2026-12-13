@@ -1,39 +1,49 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
-import { BENTO_COLORS, BusScheduleCounts, DirectionFilter, fontFamily } from "../constants";
+import { colors } from "@/theme/colors";
+import {
+  BENTO_COLORS,
+  BusScheduleCounts,
+  DirectionFilter,
+  fontFamily,
+} from "../constants";
 
 interface BusFilterPillsProps {
   directionFilter: DirectionFilter;
-  onSelectFilter: (filter: DirectionFilter) => void;
+  onSelectDirection: (filter: DirectionFilter) => void;
   counts: BusScheduleCounts;
 }
 
 export const BusFilterPills = React.memo(function BusFilterPills({
   directionFilter,
-  onSelectFilter,
+  onSelectDirection,
   counts,
 }: BusFilterPillsProps) {
   const filters: { key: DirectionFilter; label: string; count: number }[] = [
     { key: "ALL", label: "All Routes", count: counts.total },
-    { key: "FROM_CAMPUS", label: "From Campus", count: counts.fromCampus },
     { key: "TO_CAMPUS", label: "To Campus", count: counts.toCampus },
+    { key: "FROM_CAMPUS", label: "From Campus", count: counts.fromCampus },
   ];
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} accessibilityRole="tablist">
       {filters.map((f) => {
         const isActive = directionFilter === f.key;
         return (
           <TouchableOpacity
             key={f.key}
             style={[styles.pill, isActive && styles.pillActive]}
-            onPress={() => onSelectFilter(f.key)}
+            onPress={() => onSelectDirection(f.key)}
             activeOpacity={0.8}
             accessible={true}
             accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
             accessibilityLabel={`${f.label}, ${f.count} routes available`}
           >
-            <Text style={[styles.pillText, isActive && styles.pillTextActive]}>
+            <Text
+              style={[styles.pillText, isActive && styles.pillTextActive]}
+              maxFontSizeMultiplier={1.35}
+            >
               {f.label} ({f.count})
             </Text>
           </TouchableOpacity>
@@ -51,25 +61,27 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   pill: {
-    backgroundColor: BENTO_COLORS.white,
+    backgroundColor: colors.white,
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 10,
+    minHeight: 40,
+    justifyContent: "center",
     borderRadius: BENTO_COLORS.pillRadius,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: colors.slate200,
     ...BENTO_COLORS.shadow,
   },
   pillActive: {
-    backgroundColor: BENTO_COLORS.deepNavy,
-    borderColor: BENTO_COLORS.deepNavy,
+    backgroundColor: colors.navyDeep,
+    borderColor: colors.navyDeep,
   },
   pillText: {
     fontFamily,
     fontSize: 12,
     fontWeight: "700",
-    color: BENTO_COLORS.neutralText,
+    color: colors.slate600,
   },
   pillTextActive: {
-    color: "#ffffff",
+    color: colors.white,
   },
 });

@@ -1,8 +1,5 @@
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  getBusSchedulesAPI,
-  createBusRouteAPI,
-  deleteBusRouteAPI,
   getAcademicCalendars,
   getCurrentAcademicCalendar,
   getUpcomingAcademicEvents,
@@ -26,7 +23,14 @@ import {
   AcademicCalendarListResponse,
   AcademicEventItem,
 } from "@/services/schedule-service";
-import { CreateBusRouteInput } from "./types";
+import {
+  busKeys,
+  useBusSchedules,
+  useBusScheduleDetail,
+  useCreateBusSchedule,
+  useUpdateBusSchedule,
+  useDeleteBusSchedule,
+} from "@/features/bus/useBusSchedules";
 
 const calendarKeys = {
   all: ["academicCalendars"] as const,
@@ -44,29 +48,15 @@ const CALENDAR_CACHE = {
   gcTime: 1000 * 60 * 30,
 } as const;
 
-const busKeys = {
-  all: ["busSchedules"] as const,
-};
+// Bus Schedule (canonical module re-exports)
 
-// Bus Schedule
-
-export const useBusSchedules = () =>
-  useQuery({ queryKey: busKeys.all, queryFn: getBusSchedulesAPI });
-
-export const useCreateBusRoute = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (data: CreateBusRouteInput) => createBusRouteAPI(data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: busKeys.all }),
-  });
-};
-
-export const useDeleteBusRoute = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => deleteBusRouteAPI(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: busKeys.all }),
-  });
+export {
+  busKeys,
+  useBusSchedules,
+  useBusScheduleDetail,
+  useCreateBusSchedule,
+  useUpdateBusSchedule,
+  useDeleteBusSchedule,
 };
 
 // Student Calendar

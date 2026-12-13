@@ -1,50 +1,69 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { BENTO_COLORS, fontFamily } from "../constants";
 
 export const BusSkeleton = React.memo(function BusSkeleton() {
   return (
     <View style={styles.stateContainer}>
-      <View style={styles.skeletonCard}>
-        <View style={styles.skeletonTopRow}>
-          <View style={styles.skeletonIcon} />
-          <View style={{ flex: 1, marginLeft: 12 }}>
-            <View style={styles.skeletonTitleBar} />
-            <View style={styles.skeletonSubBar} />
+      {[0, 1, 2].map((index) => (
+        <View
+          key={index}
+          style={[styles.skeletonCard, index > 0 && styles.skeletonCardSpaced]}
+        >
+          <View style={styles.skeletonPillRow}>
+            <View style={styles.skeletonPill} />
+            <View style={styles.skeletonPillSmall} />
           </View>
-          <View style={styles.skeletonTimeBadge} />
-        </View>
-        <View style={styles.skeletonToggleBar} />
-      </View>
-      <View style={[styles.skeletonCard, { marginTop: 14 }]}>
-        <View style={styles.skeletonTopRow}>
-          <View style={styles.skeletonIcon} />
-          <View style={{ flex: 1, marginLeft: 12 }}>
-            <View style={styles.skeletonTitleBar} />
-            <View style={styles.skeletonSubBar} />
+          <View style={styles.skeletonTopRow}>
+            <View style={styles.skeletonTextCol}>
+              <View style={styles.skeletonTitleBar} />
+              <View style={styles.skeletonSubBar} />
+            </View>
+            <View style={styles.skeletonTimeBadge} />
           </View>
-          <View style={styles.skeletonTimeBadge} />
         </View>
-        <View style={styles.skeletonToggleBar} />
-      </View>
+      ))}
     </View>
   );
 });
 
 interface BusErrorProps {
+  isOffline?: boolean;
+  message?: string;
   onRetry: () => void;
 }
 
-export const BusError = React.memo(function BusError({ onRetry }: BusErrorProps) {
+export const BusError = React.memo(function BusError({
+  isOffline = false,
+  message,
+  onRetry,
+}: BusErrorProps) {
   return (
     <View style={styles.card}>
-      <View style={styles.errorIconCircle}>
-        <Feather name="alert-circle" size={32} color="#dc2626" />
+      <View
+        style={[
+          styles.errorIconCircle,
+          isOffline && styles.offlineIconCircle,
+        ]}
+      >
+        <Feather
+          name={isOffline ? "wifi-off" : "alert-circle"}
+          size={30}
+          color={
+            isOffline ? colors.semantic.amber.accent : colors.semantic.red.accent
+          }
+        />
       </View>
-      <Text style={styles.title}>Failed to Load Schedules</Text>
+      <Text style={styles.title}>
+        {isOffline ? "You're Offline" : "Failed to Load Schedules"}
+      </Text>
       <Text style={styles.desc}>
-        Unable to load transport schedules. Please check your connection and try again.
+        {isOffline
+          ? "Connect to the internet to load the latest university bus schedules."
+          : message ||
+            "Unable to load transport schedules. Please check your connection and try again."}
       </Text>
       <TouchableOpacity
         style={styles.retryBtn}
@@ -57,81 +76,90 @@ export const BusError = React.memo(function BusError({ onRetry }: BusErrorProps)
         <Feather
           name="refresh-cw"
           size={14}
-          color="#ffffff"
-          style={{ marginRight: 8 }}
+          color={colors.white}
+          style={styles.btnIcon}
         />
-        <Text style={styles.retryBtnText}>Try Again</Text>
+        <Text style={styles.btnText}>Try Again</Text>
       </TouchableOpacity>
     </View>
   );
 });
 
 interface BusEmptyProps {
-  searchQuery: string;
-  directionFilter: string;
+  hasFilters: boolean;
+  searchQuery?: string;
   onReset: () => void;
 }
 
 export const BusEmpty = React.memo(function BusEmpty({
-  searchQuery,
-  directionFilter,
+  hasFilters,
+  searchQuery = "",
   onReset,
 }: BusEmptyProps) {
+  const trimmedSearch = searchQuery.trim();
+
   return (
     <View style={styles.card}>
       <View style={styles.emptyIconCircle}>
-        <Feather name="truck" size={36} color={BENTO_COLORS.subtleText} />
+        <Feather name="truck" size={34} color={colors.slate500} />
       </View>
       <Text style={styles.title}>
-        {searchQuery.trim()
-          ? "No matching routes or stops"
-          : "No Bus Schedules Found"}
+        {trimmedSearch
+          ? "No Matching Routes or Stops"
+          : hasFilters
+            ? "No Routes in This Direction"
+            : "No Bus Schedules Available"}
       </Text>
       <Text style={styles.desc}>
-        {searchQuery.trim()
-          ? `No bus routes matched "${searchQuery}". Try searching for another stop name.`
-          : "There are currently no active bus routes published for this semester."}
+        {trimmedSearch
+          ? `No bus routes or stops matched "${trimmedSearch}". Try searching another stop name or route.`
+          : hasFilters
+            ? "Try switching to All Routes to inspect the full transport timetable."
+            : "There are currently no active bus schedules published."}
       </Text>
-      {(directionFilter !== "ALL" || searchQuery.trim().length > 0) && (
+      {hasFilters ? (
         <TouchableOpacity
           style={styles.resetBtn}
           onPress={onReset}
           activeOpacity={0.8}
           accessible={true}
           accessibilityRole="button"
-          accessibilityLabel="View all bus routes"
+          accessibilityLabel="Reset filters"
         >
-          <Text style={styles.resetBtnText}>View All Routes</Text>
+          <Text style={styles.btnText}>Reset Filters</Text>
         </TouchableOpacity>
-      )}
+      ) : null}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: BENTO_COLORS.white,
+    backgroundColor: colors.white,
     borderRadius: BENTO_COLORS.cardRadius,
-    padding: 32,
+    padding: 30,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: colors.borderSubtle,
     ...BENTO_COLORS.shadow,
   },
   errorIconCircle: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#fef2f2",
+    backgroundColor: colors.semantic.red.tint,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
+  },
+  offlineIconCircle: {
+    backgroundColor: colors.semantic.amber.tint,
   },
   emptyIconCircle: {
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.slate100,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -140,88 +168,101 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 18,
     fontWeight: "800",
-    color: BENTO_COLORS.neutralText,
+    color: colors.onSurface,
     marginBottom: 8,
     textAlign: "center",
   },
   desc: {
     fontFamily,
     fontSize: 13,
-    color: BENTO_COLORS.subtleText,
+    color: colors.slate500,
     textAlign: "center",
-    lineHeight: 18,
+    lineHeight: 19,
     marginBottom: 20,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
   },
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BENTO_COLORS.deepNavy,
+    backgroundColor: colors.navyDeep,
     paddingVertical: 12,
     paddingHorizontal: 22,
+    minHeight: 44,
     borderRadius: BENTO_COLORS.pillRadius,
-  },
-  retryBtnText: {
-    fontFamily,
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#ffffff",
   },
   resetBtn: {
-    backgroundColor: BENTO_COLORS.deepNavy,
+    backgroundColor: colors.navyDeep,
     paddingVertical: 12,
     paddingHorizontal: 24,
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: BENTO_COLORS.pillRadius,
   },
-  resetBtnText: {
+  btnIcon: {
+    marginRight: 8,
+  },
+  btnText: {
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: colors.white,
   },
   stateContainer: {
     paddingVertical: 4,
   },
   skeletonCard: {
-    backgroundColor: BENTO_COLORS.white,
+    backgroundColor: colors.white,
     borderRadius: BENTO_COLORS.cardRadius,
-    padding: 16,
+    padding: 18,
     borderWidth: 1,
-    borderColor: BENTO_COLORS.subtleBorder,
+    borderColor: colors.borderSubtle,
+  },
+  skeletonCardSpaced: {
+    marginTop: 14,
+  },
+  skeletonPillRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 14,
+  },
+  skeletonPill: {
+    width: 88,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.slate100,
+  },
+  skeletonPillSmall: {
+    width: 64,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.slate100,
   },
   skeletonTopRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
   },
-  skeletonIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: "#f1f5f9",
+  skeletonTextCol: {
+    flex: 1,
+    marginRight: 16,
   },
   skeletonTitleBar: {
+    width: "75%",
     height: 16,
-    width: "70%",
-    backgroundColor: "#e2e8f0",
-    borderRadius: 6,
-    marginBottom: 6,
+    borderRadius: 8,
+    backgroundColor: colors.slate200,
+    marginBottom: 8,
   },
   skeletonSubBar: {
+    width: "48%",
     height: 12,
-    width: "40%",
-    backgroundColor: "#f1f5f9",
-    borderRadius: 4,
+    borderRadius: 6,
+    backgroundColor: colors.slate100,
   },
   skeletonTimeBadge: {
-    width: 60,
-    height: 24,
-    backgroundColor: "#f1f5f9",
-    borderRadius: 12,
-  },
-  skeletonToggleBar: {
-    height: 32,
-    backgroundColor: "#f8fafc",
-    borderRadius: 10,
-    marginTop: 14,
+    width: 78,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.slate100,
   },
 });
