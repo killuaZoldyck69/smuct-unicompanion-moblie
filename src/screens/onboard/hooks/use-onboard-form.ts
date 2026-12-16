@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Platform } from "react-native";
 import { useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import Toast from "react-native-toast-message";
@@ -10,6 +11,7 @@ import {
   useOnboardStudent,
   useUpdateInitialProfileImage,
 } from "@/features/auth/useAuth";
+import { confirmLogout, performLogout } from "@/screens/profile/utils";
 import { setStoredOnboardingState } from "@/services/session-storage";
 import type {
   AcademicProgram,
@@ -23,6 +25,7 @@ const COMPRESS_QUALITY = 0.65;
 
 export function useOnboardForm() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { isOnline } = useNetworkStatus();
   const onboardMutation = useOnboardStudent();
   const updateImageMutation = useUpdateInitialProfileImage();
@@ -313,6 +316,12 @@ export function useOnboardForm() {
     router,
   ]);
 
+  const handleSignOut = useCallback(() => {
+    confirmLogout(() => {
+      void performLogout(router, queryClient);
+    });
+  }, [queryClient, router]);
+
   return {
     studentId,
     setStudentId,
@@ -344,5 +353,6 @@ export function useOnboardForm() {
     handleSelectProgram,
     handleSelectBloodGroup,
     handleCompleteProfile,
+    handleSignOut,
   };
 }

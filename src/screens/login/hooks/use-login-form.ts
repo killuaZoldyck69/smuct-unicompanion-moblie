@@ -40,6 +40,7 @@ export function useLoginForm(): LoginFormState {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const passwordInputRef = useRef<TextInput | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -48,6 +49,7 @@ export function useLoginForm(): LoginFormState {
   }, []);
 
   const handleLogin = useCallback(async () => {
+    if (submittingRef.current) return;
     Keyboard.dismiss();
 
     if (!isOnline) {
@@ -69,6 +71,7 @@ export function useLoginForm(): LoginFormState {
       return;
     }
 
+    submittingRef.current = true;
     try {
       setIsSubmitting(true);
       const { data, error } = await authClient.signIn.email({
@@ -88,10 +91,13 @@ export function useLoginForm(): LoginFormState {
         await persistAuthSession({ token: String(rawToken) });
       }
 
-      // Fetch confirmed session
-      const sessionRes = await authClient.getSession();
-      const rawUser = sessionRes.data?.user || (data as any)?.user;
-      const rawSession = sessionRes.data?.session || (data as any)?.session;
+      const signInUser = (data as any)?.user;
+      const signInSession = (data as any)?.session;
+      // Avoid extra network round-trip when signIn already returned both user and session
+      const sessionRes =
+        signInUser && signInSession ? null : await authClient.getSession();
+      const rawUser = sessionRes?.data?.user || signInUser;
+      const rawSession = sessionRes?.data?.session || signInSession;
       const sessionToken = (rawSession as any)?.token || rawToken;
 
       const rawRole = (rawUser as any)?.role;
@@ -110,7 +116,9 @@ export function useLoginForm(): LoginFormState {
           token: sessionToken ? String(sessionToken) : undefined,
           user: rawUser,
           session: rawSession as Record<string, unknown> | undefined,
-          onboarded: userRole === "TEACHER" || userRole === "ADMIN",
+          ...(userRole === "TEACHER" || userRole === "ADMIN"
+            ? { onboarded: true }
+            : {}),
         });
       }
 
@@ -165,20 +173,23 @@ export function useLoginForm(): LoginFormState {
         lower.includes("verify your email")
       ) {
         // Dispatch a fresh verification OTP so the returning user isn't locked on a 2-min countdown with no code
-        await authClient.emailOtp
+        const otpRes = await authClient.emailOtp
           .sendVerificationOtp({
             email: trimmedEmail,
             type: "email-verification",
           })
-          .catch(() => {
-            // If a code was just sent within the rate limit window, proceed to Verify Email screen
-          });
+          .catch((err: any) => ({
+            data: null,
+            error: { message: err?.message },
+          }));
 
         Toast.show({
           type: "info",
           text1: "Email Not Verified",
-          text2:
-            "We sent a 6-digit verification code to your email. Please enter it to activate your account.",
+          text2: otpRes?.error
+            ? otpRes.error.message ||
+              "Please enter your existing verification code or wait before requesting a new one."
+            : "We sent a 6-digit verification code to your email. Please enter it to activate your account.",
           visibilityTime: 4000,
         });
         router.push({
@@ -194,6 +205,7 @@ export function useLoginForm(): LoginFormState {
         text2: rawMessage,
       });
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [email, isOnline, password, queryClient, router]);

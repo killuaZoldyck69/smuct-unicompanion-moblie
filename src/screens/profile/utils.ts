@@ -1,8 +1,15 @@
 import { Linking, Platform, Alert } from "react-native";
 import Toast from "react-native-toast-message";
 import { authClient } from "@/services/auth-client";
-import { unregisterPushNotificationsAsync } from "@/services/push-token.service";
-import { clearStoredAuthSession } from "@/services/session-storage";
+import { clearAllDriveTokensOnDevice } from "@/services/google-drive/drive-auth";
+import {
+  resetPushTokenSyncState,
+  unregisterPushNotificationsAsync,
+} from "@/services/push-token.service";
+import {
+  clearStoredAuthSession,
+  getStoredSessionData,
+} from "@/services/session-storage";
 import { executeLogoutCleanup } from "./logout-logic";
 import { normalizeSafeHttpUrl } from "./profile-form-logic";
 
@@ -134,14 +141,28 @@ export const performLogout = async (
   router: { replace: (href: any) => void },
   queryClient: { setQueryData: (key: any, data: any) => void; clear: () => void }
 ): Promise<void> => {
+  const cachedSession = await getStoredSessionData<{ user?: { id?: string } }>().catch(
+    () => null,
+  );
+  const userId = cachedSession?.user?.id ?? null;
+
   const result = await executeLogoutCleanup({
     unregisterPushToken: async () => {
       await unregisterPushNotificationsAsync();
     },
     signOutRemote: async () => {
-      await authClient.signOut();
+      const res = await authClient.signOut();
+      if ((res as any)?.error) {
+        throw new Error(
+          (res as any).error.message || "Remote sign-out failed.",
+        );
+      }
     },
     clearLocalSession: clearStoredAuthSession,
+    clearDriveTokens: async () => {
+      await clearAllDriveTokensOnDevice(userId);
+      resetPushTokenSyncState();
+    },
     clearQueryCache: () => {
       queryClient.setQueryData(["currentUser"], null);
       queryClient.clear();

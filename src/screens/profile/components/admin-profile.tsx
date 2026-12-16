@@ -24,6 +24,7 @@ import { ProfileLogoutButton } from "./shared/profile-logout-button";
 import { ProfileOfflineBanner } from "./shared/profile-states";
 import { ProfileAccountActions } from "./shared/profile-account-actions";
 import { DeleteAccountModal } from "./shared/delete-account-modal";
+import { ChangePasswordModal } from "./shared/change-password-modal";
 
 interface AdminProfileProps {
   sessionUser: {
@@ -71,6 +72,7 @@ export default function AdminProfile({ sessionUser }: AdminProfileProps) {
   const insets = useSafeAreaInsets();
   const { isOffline } = useNetworkStatus();
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [changePasswordModalVisible, setChangePasswordModalVisible] = useState(false);
   const displayName = sessionUser.name || "Administrator";
 
   return (
@@ -237,12 +239,19 @@ export default function AdminProfile({ sessionUser }: AdminProfileProps) {
         </View>
 
         <ProfileAccountActions
+          onPressChangePassword={() => setChangePasswordModalVisible(true)}
           onPressDeleteAccount={() => setDeleteModalVisible(true)}
           isOffline={isOffline}
         />
 
         <ProfileLogoutButton />
       </ScrollView>
+
+      <ChangePasswordModal
+        visible={changePasswordModalVisible}
+        isOffline={isOffline}
+        onClose={() => setChangePasswordModalVisible(false)}
+      />
 
       <DeleteAccountModal
         visible={deleteModalVisible}

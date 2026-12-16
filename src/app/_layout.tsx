@@ -1,6 +1,6 @@
 import "@/theme/typography";
 import { useEffect } from "react";
-import { Slot } from "expo-router";
+import { Slot, useRouter, useSegments } from "expo-router";
 export { ErrorBoundary } from "expo-router";
 import { Platform, StatusBar } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -27,6 +27,8 @@ import {
 
 import { toastConfig } from "@/components/ui/toast-config";
 import { useNotificationObserver } from "@/features/notifications/useNotificationObserver";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { getStoredOnboardingState } from "@/services/session-storage";
 
 // Complete any pending web auth sessions (for Google OAuth popups on web)
 WebBrowser.maybeCompleteAuthSession();
@@ -125,6 +127,42 @@ function NotificationLifecycle() {
   return null;
 }
 
+const PUBLIC_ROOT_SEGMENTS = new Set(["(auth)", "oauth", "privacy-policy"]);
+
+function AuthRouteGuard() {
+  const router = useRouter();
+  const segments = useSegments();
+  const { role, isPending, isAuthenticated } = useCurrentUser();
+
+  useEffect(() => {
+    if (isPending) return;
+
+    const topSegment = segments[0];
+    if (!topSegment || PUBLIC_ROOT_SEGMENTS.has(topSegment)) {
+      return;
+    }
+
+    if (!isAuthenticated) {
+      router.replace("/(auth)/login");
+      return;
+    }
+
+    if (role === "STUDENT") {
+      let cancelled = false;
+      void getStoredOnboardingState().then((onboarded) => {
+        if (!cancelled && onboarded === false) {
+          router.replace("/(auth)/onboard");
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [isAuthenticated, isPending, role, router, segments]);
+
+  return null;
+}
+
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     BricolageGrotesque_400Regular,
@@ -168,6 +206,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <SafeAreaProvider>
+        <AuthRouteGuard />
         <NotificationLifecycle />
         <StatusBar
           barStyle="dark-content"

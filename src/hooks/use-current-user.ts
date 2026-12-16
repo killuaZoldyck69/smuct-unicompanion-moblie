@@ -30,7 +30,8 @@ export const useCurrentUser = (): CurrentUserResult => {
         }
 
         if (sessionRes?.data?.user) {
-          if ((sessionRes.data.user as any).isRestricted) {
+          const remoteUser = sessionRes.data.user as any;
+          if (remoteUser.isRestricted || remoteUser.emailVerified === false) {
             await clearStoredAuthSession();
             return null;
           }
@@ -47,7 +48,14 @@ export const useCurrentUser = (): CurrentUserResult => {
         // Offline or network failure: fall back to cached session below
       }
 
-      return await getStoredSessionData();
+      const cached = await getStoredSessionData();
+      if (
+        cached?.user?.isRestricted === true ||
+        cached?.user?.emailVerified === false
+      ) {
+        return null;
+      }
+      return cached;
     },
     staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 30,

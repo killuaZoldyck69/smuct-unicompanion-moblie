@@ -1,14 +1,18 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   resolveSplashRoute,
   classifyLoginProfileCheckError,
+  canSplashNavigate,
 } from "../src/features/auth/auth-routing-logic.ts";
 import {
   sanitizeOnboardForm,
   parseOnboardApiError,
 } from "../src/screens/onboard/utils.ts";
 import {
+  MAX_PASSWORD_LENGTH,
   validatePassword,
   getPasswordCriteria,
 } from "../src/utils/password-validator.ts";
@@ -226,16 +230,60 @@ describe("sanitizeOnboardForm & parseOnboardApiError", () => {
 });
 
 describe("validatePassword", () => {
-  it("enforces length, uppercase, lowercase, number, and special character", () => {
+  it("enforces length (8-128), uppercase, lowercase, number, and special character", () => {
     assert.equal(validatePassword("Strong#123").isValid, true);
     assert.equal(validatePassword("weak").isValid, false);
+    assert.equal(
+      validatePassword(`Ab1!${"x".repeat(MAX_PASSWORD_LENGTH)}`).isValid,
+      false
+    );
     assert.deepEqual(getPasswordCriteria("Strong#123"), {
       hasMinLength: true,
+      hasMaxLength: true,
       hasUppercase: true,
       hasLowercase: true,
       hasNumber: true,
       hasSpecialChar: true,
       allValid: true,
     });
+  });
+});
+
+describe("canSplashNavigate", () => {
+  it("blocks navigation until both authResolved and uiReady are true", () => {
+    assert.equal(
+      canSplashNavigate({ authResolved: false, uiReady: true, hasNavigated: false }),
+      false
+    );
+    assert.equal(
+      canSplashNavigate({ authResolved: true, uiReady: false, hasNavigated: false }),
+      false
+    );
+    assert.equal(
+      canSplashNavigate({ authResolved: true, uiReady: true, hasNavigated: true }),
+      false
+    );
+    assert.equal(
+      canSplashNavigate({ authResolved: true, uiReady: true, hasNavigated: false }),
+      true
+    );
+  });
+});
+
+describe("useLoginForm hardening invariants", () => {
+  it("guards double-submit with submittingRef, defers student onboarding state, and inspects OTP resend error", () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), "src/screens/login/hooks/use-login-form.ts"),
+      "utf8"
+    );
+
+    assert.match(src, /const submittingRef = useRef\(false\)/);
+    assert.match(src, /if \(submittingRef\.current\) return;/);
+    assert.match(
+      src,
+      /userRole === "TEACHER" \|\| userRole === "ADMIN"\s*\?\s*\{\s*onboarded:\s*true\s*\}\s*:\s*\{\}/s
+    );
+    assert.match(src, /const otpRes = await authClient\.emailOtp/);
+    assert.match(src, /otpRes\?\.error/);
   });
 });

@@ -4,6 +4,7 @@ import * as WebBrowser from "expo-web-browser";
 import * as SecureStore from "expo-secure-store";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import api from "../api";
+import { registerSessionCleanupListener } from "../session-storage";
 
 export interface GoogleDriveTokens {
   appUserId: string;
@@ -294,6 +295,60 @@ export async function clearDriveTokens(appUserId: string): Promise<void> {
     throw new Error("Could not clear the saved Google Drive connection.");
   }
 }
+
+/**
+ * Best-effort cleanup of all cached Google Drive access tokens on this device
+ * during logout, account deletion, or session invalidation.
+ */
+export async function clearAllDriveTokensOnDevice(
+  appUserId?: string | null,
+): Promise<void> {
+  const userIds = new Set<string>(memoryTokens.keys());
+  const normalized = appUserId?.trim();
+  if (normalized) {
+    userIds.add(normalized);
+  }
+
+  memoryTokens.clear();
+  for (const uid of userIds) {
+    notifyAccountChange(uid);
+  }
+
+  if (Platform.OS === "web") {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < sessionStorage.length; i += 1) {
+          const key = sessionStorage.key(i);
+          if (key && key.startsWith(SECURE_STORE_KEY_PREFIX)) {
+            keysToRemove.push(key);
+          }
+        }
+        keysToRemove.forEach((key) => sessionStorage.removeItem(key));
+      }
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem(LEGACY_SECURE_STORE_KEY);
+      }
+    } catch {
+      // Non-fatal storage cleanup
+    }
+    return;
+  }
+
+  const deletions: Promise<void>[] = [
+    SecureStore.deleteItemAsync(LEGACY_SECURE_STORE_KEY).catch(() => {}),
+  ];
+  for (const uid of userIds) {
+    deletions.push(
+      SecureStore.deleteItemAsync(getTokenStorageKey(uid)).catch(() => {}),
+    );
+  }
+  await Promise.allSettled(deletions);
+}
+
+registerSessionCleanupListener(async (userId) => {
+  await clearAllDriveTokensOnDevice(userId);
+});
 
 /**
  * Resolves the app return URL for the backend HTTPS OAuth relay:

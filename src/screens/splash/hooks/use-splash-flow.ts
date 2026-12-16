@@ -12,11 +12,31 @@ import {
 } from "@/services/session-storage";
 import {
   RemoteSessionCheckResult,
+  SPLASH_AUTH_CHECK_TIMEOUT_MS,
   SplashRouteDecision,
   StudentProfileCheckStatus,
+  canSplashNavigate,
   resolveSplashRoute,
 } from "@/features/auth/auth-routing-logic";
 import { SplashFlowResult } from "../types";
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("Request timed out"));
+    }, timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 function isSessionNetworkError(err: any): boolean {
   if (!err) return false;
@@ -46,10 +66,34 @@ export function useSplashFlow(): SplashFlowResult {
 
   const isMountedRef = useRef(true);
   const hasNavigatedRef = useRef(false);
-  const destinationRef = useRef<SplashRouteDecision["destination"]>("/(auth)/login");
+  const authResolvedRef = useRef(false);
+  const uiReadyRef = useRef(false);
+  const destinationRef = useRef<SplashRouteDecision["destination"] | null>(null);
+
+  const tryNavigate = useCallback(() => {
+    if (
+      !isMountedRef.current ||
+      !destinationRef.current ||
+      !canSplashNavigate({
+        authResolved: authResolvedRef.current,
+        uiReady: uiReadyRef.current,
+        hasNavigated: hasNavigatedRef.current,
+      })
+    ) {
+      return;
+    }
+
+    hasNavigatedRef.current = true;
+    setIsLoading(false);
+    router.replace(destinationRef.current);
+  }, [router]);
 
   useEffect(() => {
     isMountedRef.current = true;
+    hasNavigatedRef.current = false;
+    authResolvedRef.current = false;
+    uiReadyRef.current = false;
+    destinationRef.current = null;
 
     async function checkAuthStatus() {
       const [storedToken, storedSession, storedOnboarded] = await Promise.all([
@@ -57,6 +101,8 @@ export function useSplashFlow(): SplashFlowResult {
         getStoredSessionData<{ user?: any; session?: any }>(),
         getStoredOnboardingState(),
       ]);
+
+      if (!isMountedRef.current) return;
 
       const cachedSession = {
         hasToken: Boolean(storedToken || storedSession?.user),
@@ -68,7 +114,12 @@ export function useSplashFlow(): SplashFlowResult {
       let studentProfileCheck: StudentProfileCheckStatus = "not_applicable";
 
       try {
-        const sessionRes = await authClient.getSession();
+        const sessionRes = await withTimeout(
+          authClient.getSession(),
+          SPLASH_AUTH_CHECK_TIMEOUT_MS,
+        );
+        if (!isMountedRef.current) return;
+
         const remoteUser = sessionRes?.data?.user as any;
 
         if (remoteUser) {
@@ -86,6 +137,7 @@ export function useSplashFlow(): SplashFlowResult {
             user: remoteUser,
             session: sessionRes?.data?.session,
           });
+          if (!isMountedRef.current) return;
 
           const role = String(remoteUser.role || "STUDENT").toUpperCase();
           if (
@@ -94,7 +146,10 @@ export function useSplashFlow(): SplashFlowResult {
             !remoteUser.isRestricted
           ) {
             try {
-              const profileRes = await getStudentProfile();
+              const profileRes = await withTimeout(
+                getStudentProfile(),
+                SPLASH_AUTH_CHECK_TIMEOUT_MS,
+              );
               studentProfileCheck = profileRes ? "exists" : "not_found";
             } catch (profileErr: any) {
               const status = profileErr?.response?.status;
@@ -116,6 +171,8 @@ export function useSplashFlow(): SplashFlowResult {
         sessionCheck = { status: "network_error" };
       }
 
+      if (!isMountedRef.current) return;
+
       const decision = resolveSplashRoute({
         sessionCheck,
         studentProfileCheck,
@@ -128,34 +185,29 @@ export function useSplashFlow(): SplashFlowResult {
         await setStoredOnboardingState(decision.onboardedStateToPersist);
       }
 
+      if (!isMountedRef.current) return;
+
       destinationRef.current = decision.destination;
+      authResolvedRef.current = true;
+      tryNavigate();
     }
 
-    checkAuthStatus();
+    void checkAuthStatus();
 
     return () => {
       isMountedRef.current = false;
     };
-  }, []);
-
-  const navigateToDestination = useCallback(() => {
-    if (hasNavigatedRef.current || !isMountedRef.current) return;
-    hasNavigatedRef.current = true;
-
-    if (isMountedRef.current) {
-      setIsLoading(false);
-    }
-
-    router.replace(destinationRef.current);
-  }, [router]);
+  }, [tryNavigate]);
 
   const handleLoadingComplete = useCallback(() => {
-    navigateToDestination();
-  }, [navigateToDestination]);
+    uiReadyRef.current = true;
+    tryNavigate();
+  }, [tryNavigate]);
 
   const handleSkip = useCallback(() => {
-    setTimeout(navigateToDestination, 100);
-  }, [navigateToDestination]);
+    uiReadyRef.current = true;
+    setTimeout(tryNavigate, 100);
+  }, [tryNavigate]);
 
   return {
     isLoading,

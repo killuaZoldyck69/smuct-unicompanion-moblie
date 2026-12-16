@@ -48,6 +48,7 @@ export function Onboard() {
     handleSelectProgram,
     handleSelectBloodGroup,
     handleCompleteProfile,
+    handleSignOut,
   } = useOnboardForm();
 
   return (
@@ -141,6 +142,20 @@ export function Onboard() {
             <Text style={styles.submitButtonText}>Complete Profile</Text>
           )}
         </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.signOutButton}
+          onPress={handleSignOut}
+          disabled={isSubmitting}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Sign out and use a different account"
+          activeOpacity={0.75}
+        >
+          <Text style={styles.signOutButtonText}>
+            Sign out and use a different account
+          </Text>
+        </TouchableOpacity>
       </AuthKeyboardScrollView>
 
       {/* Program Selection Modal */}
@@ -218,5 +233,17 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: ONBOARD_COLORS.white,
     letterSpacing: -0.2,
+  },
+  signOutButton: {
+    marginTop: 14,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  signOutButtonText: {
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: ONBOARD_COLORS.mutedText,
+    textDecorationLine: "underline",
   },
 });

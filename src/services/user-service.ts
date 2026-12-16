@@ -12,9 +12,10 @@ export interface DeleteMyAccountResult {
  */
 export async function deleteMyAccountAPI(
   confirmation: "DELETE" = "DELETE",
+  password: string,
 ): Promise<DeleteMyAccountResult> {
   const response = await api.delete("/users/me", {
-    data: { confirmation },
+    data: { confirmation, password },
   });
   const data = response.data?.data;
   if (!data || typeof data.deletedUserId !== "string") {

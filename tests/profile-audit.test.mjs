@@ -101,6 +101,53 @@ describe("executeLogoutCleanup", () => {
     });
     assert.deepEqual(events, ["cache", "nav"]);
   });
+
+  it("finishes unregisterPushToken strictly before invoking signOutRemote and clears Drive tokens", async () => {
+    const events = [];
+    const result = await executeLogoutCleanup({
+      unregisterPushToken: async () => {
+        events.push("push:start");
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        events.push("push:end");
+      },
+      signOutRemote: async () => {
+        events.push("signOut:start");
+        assert.ok(
+          events.includes("push:end"),
+          "signOutRemote must not start before unregisterPushToken completes"
+        );
+        events.push("signOut:end");
+      },
+      clearLocalSession: async () => {
+        events.push("local");
+      },
+      clearDriveTokens: async () => {
+        events.push("drive");
+      },
+      clearQueryCache: () => {
+        events.push("cache");
+      },
+      navigateToLogin: () => {
+        events.push("nav");
+      },
+    });
+
+    assert.deepEqual(result, {
+      pushUnregistered: true,
+      remoteRevoked: true,
+      localCleared: true,
+    });
+    assert.deepEqual(events, [
+      "push:start",
+      "push:end",
+      "signOut:start",
+      "signOut:end",
+      "local",
+      "drive",
+      "cache",
+      "nav",
+    ]);
+  });
 });
 
 describe("profile-error-utils", () => {

@@ -6,11 +6,13 @@ import { colors } from "@/theme/colors";
 import { PROFILE_COLORS, SPACING, fontFamily } from "../../constants";
 
 interface ProfileAccountActionsProps {
+  onPressChangePassword: () => void;
   onPressDeleteAccount: () => void;
   isOffline?: boolean;
 }
 
 export const ProfileAccountActions: React.FC<ProfileAccountActionsProps> = ({
+  onPressChangePassword,
   onPressDeleteAccount,
   isOffline = false,
 }) => {
@@ -24,6 +26,27 @@ export const ProfileAccountActions: React.FC<ProfileAccountActionsProps> = ({
         </View>
         <Text style={styles.sectionLabel}>ACCOUNT & PRIVACY</Text>
       </View>
+
+      <TouchableOpacity
+        style={styles.actionRow}
+        onPress={onPressChangePassword}
+        activeOpacity={0.75}
+      >
+        <View style={[styles.iconBadge, styles.privacyBadge]}>
+          <Feather name="lock" size={16} color={colors.semantic.indigo.solid} />
+        </View>
+        <View style={styles.rowTextWrap}>
+          <Text style={styles.rowTitle}>Change Password</Text>
+          <Text style={styles.rowSubtitle}>
+            {isOffline
+              ? "Requires an internet connection"
+              : "Update your password and sign out other devices"}
+          </Text>
+        </View>
+        <Feather name="chevron-right" size={18} color={colors.slate400} />
+      </TouchableOpacity>
+
+      <View style={styles.divider} />
 
       <TouchableOpacity
         style={styles.actionRow}

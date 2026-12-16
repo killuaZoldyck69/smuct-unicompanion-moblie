@@ -3,6 +3,20 @@
  * Kept free of React Native / Expo runtime imports so it can be unit-tested directly under Node.
  */
 
+export const SPLASH_AUTH_CHECK_TIMEOUT_MS = 8000;
+
+/**
+ * Prevents Splash from navigating before both auth/profile resolution
+ * and the UI completion/skip trigger have occurred.
+ */
+export function canSplashNavigate(params: {
+  authResolved: boolean;
+  uiReady: boolean;
+  hasNavigated: boolean;
+}): boolean {
+  return Boolean(params.authResolved && params.uiReady && !params.hasNavigated);
+}
+
 export interface AuthSessionUserSnapshot {
   id?: string;
   role?: string | null;

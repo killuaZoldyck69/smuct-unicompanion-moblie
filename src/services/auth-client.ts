@@ -27,6 +27,17 @@ export interface EmailOtpClientMethods {
   }) => Promise<{ data: any; error: any }>;
 }
 
+export interface ChangePasswordParams {
+  currentPassword: string;
+  newPassword: string;
+  revokeOtherSessions?: boolean;
+}
+
+export interface ChangePasswordResult {
+  data: { token?: string | null } | null;
+  error: { message?: string } | null;
+}
+
 export const authClient = createAuthClient({
   baseURL: AUTH_URL,
   fetchOptions: {
@@ -34,20 +45,21 @@ export const authClient = createAuthClient({
     headers:
       Platform.OS !== "web" ? { Origin: "smuct-unicompanion://" } : undefined,
     onRequest: async (context) => {
-      const token = await getStoredSessionToken();
-
-      if (token) {
-        context.headers.set("Authorization", `Bearer ${token}`);
-        if (Platform.OS !== "web") {
-          context.headers.set("cookie", `better-auth.session_token=${token}`);
-        }
-      }
-
       if (Platform.OS !== "web") {
+        const token = await getStoredSessionToken();
+
+        if (token) {
+          context.headers.set("Authorization", `Bearer ${token}`);
+          if (!context.headers.get("cookie")) {
+            context.headers.set("cookie", `better-auth.session_token=${token}`);
+          }
+        }
+
         context.headers.set("Origin", "smuct-unicompanion://");
       }
     },
     onSuccess: async (context) => {
+      if (Platform.OS === "web") return;
       const rawToken =
         (context.data as any)?.token ||
         (context.data as any)?.session?.token;
@@ -64,6 +76,7 @@ export const authClient = createAuthClient({
   ],
 }) as ReturnType<typeof createAuthClient> & {
   emailOtp: EmailOtpClientMethods;
+  changePassword: (params: ChangePasswordParams) => Promise<ChangePasswordResult>;
 };
 
 

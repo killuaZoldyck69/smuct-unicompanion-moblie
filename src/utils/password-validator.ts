@@ -7,6 +7,8 @@
  * - At least one number (0-9)
  * - At least one special character (!@#$%^&* etc.)
  */
+export const MAX_PASSWORD_LENGTH = 128;
+
 export interface PasswordValidationResult {
   isValid: boolean;
   error?: string;
@@ -14,6 +16,7 @@ export interface PasswordValidationResult {
 
 export interface PasswordCriteria {
   hasMinLength: boolean;
+  hasMaxLength: boolean;
   hasUppercase: boolean;
   hasLowercase: boolean;
   hasNumber: boolean;
@@ -24,6 +27,7 @@ export interface PasswordCriteria {
 export function getPasswordCriteria(password: string): PasswordCriteria {
   const p = password || "";
   const hasMinLength = p.length >= 8;
+  const hasMaxLength = p.length <= MAX_PASSWORD_LENGTH;
   const hasUppercase = /[A-Z]/.test(p);
   const hasLowercase = /[a-z]/.test(p);
   const hasNumber = /[0-9]/.test(p);
@@ -31,12 +35,14 @@ export function getPasswordCriteria(password: string): PasswordCriteria {
 
   return {
     hasMinLength,
+    hasMaxLength,
     hasUppercase,
     hasLowercase,
     hasNumber,
     hasSpecialChar,
     allValid:
       hasMinLength &&
+      hasMaxLength &&
       hasUppercase &&
       hasLowercase &&
       hasNumber &&
@@ -58,6 +64,13 @@ export function validatePassword(password: string): PasswordValidationResult {
     return {
       isValid: false,
       error: "Password must be at least 8 characters long.",
+    };
+  }
+
+  if (!criteria.hasMaxLength) {
+    return {
+      isValid: false,
+      error: `Password must not exceed ${MAX_PASSWORD_LENGTH} characters.`,
     };
   }
 

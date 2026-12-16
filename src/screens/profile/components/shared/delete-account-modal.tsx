@@ -11,7 +11,10 @@ import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { deleteMyAccountAPI } from "@/services/user-service";
+import { clearAllDriveTokensOnDevice } from "@/services/google-drive/drive-auth";
+import { resetPushTokenSyncState } from "@/services/push-token.service";
 import { clearStoredAuthSession } from "@/services/session-storage";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import { colors } from "@/theme/colors";
@@ -32,14 +35,23 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
 }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { user } = useCurrentUser();
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const canConfirm = confirmText.trim() === "DELETE" && !isDeleting && !isOffline;
+  const canConfirm =
+    confirmText.trim() === "DELETE" &&
+    password.length > 0 &&
+    !isDeleting &&
+    !isOffline;
 
   const handleClose = () => {
     if (isDeleting) return;
+    setPassword("");
+    setShowPassword(false);
     setConfirmText("");
     setErrorMsg(null);
     onClose();
@@ -48,6 +60,11 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
   const handleDelete = async () => {
     if (isOffline) {
       setErrorMsg("You appear to be offline. Connect to the internet to delete your account.");
+      return;
+    }
+
+    if (!password) {
+      setErrorMsg("Please enter your current password to confirm deletion.");
       return;
     }
 
@@ -60,12 +77,17 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
     setErrorMsg(null);
 
     try {
-      const result = await deleteMyAccountAPI("DELETE");
+      const result = await deleteMyAccountAPI("DELETE", password);
 
       await clearStoredAuthSession().catch(() => {});
+      await clearAllDriveTokensOnDevice(user?.id).catch(() => {});
+      resetPushTokenSyncState();
+
       queryClient.setQueryData(["currentUser"], null);
       queryClient.clear();
 
+      setPassword("");
+      setShowPassword(false);
       setConfirmText("");
       onClose();
 
@@ -118,6 +140,38 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
         photo. A non-reversible security hash enforces a 30-day re-registration
         cooldown (or permanent block after repeated deletions).
       </Text>
+
+      <View style={styles.inputGroup}>
+        <Text style={styles.inputLabel}>Current Password</Text>
+        <View style={styles.passwordInputRow}>
+          <TextInput
+            style={styles.passwordInput}
+            value={password}
+            onChangeText={(value) => {
+              setPassword(value);
+              if (errorMsg) setErrorMsg(null);
+            }}
+            placeholder="Enter current password"
+            placeholderTextColor={colors.slate400}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!isDeleting}
+          />
+          <TouchableOpacity
+            onPress={() => setShowPassword((prev) => !prev)}
+            style={styles.eyeButton}
+            disabled={isDeleting}
+            accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+          >
+            <Feather
+              name={showPassword ? "eye-off" : "eye"}
+              size={17}
+              color={colors.slate500}
+            />
+          </TouchableOpacity>
+        </View>
+      </View>
 
       <View style={styles.inputGroup}>
         <Text style={styles.inputLabel}>
@@ -241,6 +295,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     letterSpacing: 1,
+  },
+  passwordInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.slate50,
+    borderWidth: 1,
+    borderColor: colors.slate300,
+    borderRadius: 12,
+    paddingLeft: 14,
+    paddingRight: 8,
+  },
+  passwordInput: {
+    flex: 1,
+    fontFamily,
+    fontSize: 14.5,
+    fontWeight: "600",
+    color: colors.navyDeep,
+    paddingVertical: 10,
+  },
+  eyeButton: {
+    padding: 8,
   },
   errorBox: {
     flexDirection: "row",

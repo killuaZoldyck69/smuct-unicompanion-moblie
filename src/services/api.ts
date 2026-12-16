@@ -8,7 +8,10 @@ import { API_BASE_URL } from "./api-config";
 import { authClient } from "./auth-client";
 import { shouldHandleSessionInvalidation } from "./auth-session-policy";
 import { queryClient } from "./query-client";
-import { clearStoredAuthSession } from "./session-storage";
+import {
+  clearStoredAuthSession,
+  getStoredSessionData,
+} from "./session-storage";
 
 export { shouldHandleSessionInvalidation };
 
@@ -31,20 +34,16 @@ async function getAuthCredentials(): Promise<{
   cookie?: string;
 }> {
   try {
-    // 1. Web platform: immediate localStorage resolution
+    // 1. Web platform: rely strictly on HttpOnly cookies via withCredentials
     if (Platform.OS === "web") {
-      const token =
-        typeof localStorage !== "undefined"
-          ? localStorage.getItem("better-auth.session_token") || undefined
-          : undefined;
-      return { token };
+      return {};
     }
 
-    let cookie = (authClient as any).getCookie?.();
+    let cookie: string | undefined = await (authClient as any).getCookie?.();
     let token: string | undefined;
 
     // 2. If authClient returns formatted cookie string, parse session token
-    if (typeof cookie === "string") {
+    if (typeof cookie === "string" && cookie.length > 0) {
       const match = cookie.match(
         /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=([^;]+)/,
       );
@@ -161,7 +160,13 @@ api.interceptors.response.use(
       if (!sessionResetPromise) {
         sessionResetPromise = (async () => {
           try {
-            await clearStoredAuthSession();
+            const cachedSession = await getStoredSessionData<{
+              user?: { id?: string };
+            }>().catch(() => null);
+            const cachedUserId = cachedSession?.user?.id ?? null;
+
+            await clearStoredAuthSession(cachedUserId);
+
             queryClient.setQueryData(["currentUser"], null);
             queryClient.removeQueries({
               predicate: (q) =>

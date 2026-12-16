@@ -33,6 +33,7 @@ import { ProfileLoadingSkeleton } from "./shared/profile-loading-skeleton";
 import { ProfileAccountActions } from "./shared/profile-account-actions";
 import { ProfileDriveCard } from "./shared/profile-drive-card";
 import { DeleteAccountModal } from "./shared/delete-account-modal";
+import { ChangePasswordModal } from "./shared/change-password-modal";
 
 interface TeacherProfileProps {
   sessionUser: {
@@ -47,6 +48,7 @@ export default function TeacherProfile({ sessionUser }: TeacherProfileProps) {
   const insets = useSafeAreaInsets();
   const [bloodModalVisible, setBloodModalVisible] = useState(false);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [changePasswordModalVisible, setChangePasswordModalVisible] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   useEffect(() => {
@@ -240,6 +242,7 @@ export default function TeacherProfile({ sessionUser }: TeacherProfileProps) {
 
         {/* 8. Account, Privacy & Restrained Log Out */}
         <ProfileAccountActions
+          onPressChangePassword={() => setChangePasswordModalVisible(true)}
           onPressDeleteAccount={() => setDeleteModalVisible(true)}
           isOffline={isOffline}
         />
@@ -253,6 +256,12 @@ export default function TeacherProfile({ sessionUser }: TeacherProfileProps) {
         selectedGroup={formData.bloodGroup}
         onSelect={(bg) => updateField("bloodGroup", bg)}
         onClose={() => setBloodModalVisible(false)}
+      />
+
+      <ChangePasswordModal
+        visible={changePasswordModalVisible}
+        isOffline={isOffline}
+        onClose={() => setChangePasswordModalVisible(false)}
       />
 
       <DeleteAccountModal

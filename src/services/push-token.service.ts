@@ -4,10 +4,19 @@ import { Platform } from "react-native";
 import { colors } from "@/theme/colors";
 import api from "./api";
 import { getNotifications, isAndroidExpoGo } from "./notifications-runtime";
+import { registerSessionCleanupListener } from "./session-storage";
 
 const FALLBACK_EAS_PROJECT_ID = "e5163abb-47dc-4ffe-9cf6-40b794db19a3";
 
 let lastRegisteredSync: { userId?: string; token: string } | null = null;
+
+export function resetPushTokenSyncState(): void {
+  lastRegisteredSync = null;
+}
+
+registerSessionCleanupListener(() => {
+  resetPushTokenSyncState();
+});
 
 function resolveEasProjectId(): string | undefined {
   return (
