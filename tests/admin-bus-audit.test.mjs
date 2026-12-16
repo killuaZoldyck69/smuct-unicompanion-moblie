@@ -278,7 +278,7 @@ test("bus-admin-logic filters fleet stats, sorts active-first chronologically, a
     direction: "FROM_CAMPUS",
   });
 
-  const allRes = adminLogic.filterAdminBusSchedules([r1, r2, r3], "ALL", "ALL", "");
+  const allRes = adminLogic.filterAdminBusSchedules([r1, r2, r3], "ALL", "ALL");
   assert.deepEqual(allRes.stats, {
     total: 3,
     active: 2,
@@ -295,7 +295,6 @@ test("bus-admin-logic filters fleet stats, sorts active-first chronologically, a
     [r1, r2, r3],
     "PAUSED",
     "FROM_CAMPUS",
-    "salam",
   );
   assert.deepEqual(
     pausedOnly.items.map((x) => x.id),
@@ -335,7 +334,9 @@ test("bus-admin-logic filters fleet stats, sorts active-first chronologically, a
 });
 
 test("Phase 3 admin bus source contracts and hygiene guards hold", () => {
-  const routeSrc = readMobileFile("src/app/admin-bus-manage.tsx");
+  const routeSrc = readMobileFile("src/app/(tabs)/admin_bus.tsx");
+  const legacyRedirectSrc = readMobileFile("src/app/admin-bus-manage.tsx");
+  const tabsLayoutSrc = readMobileFile("src/app/(tabs)/_layout.tsx");
   const scheduleHookSrc = readMobileFile("src/features/schedule/useSchedule.ts");
   const logicSrc = readMobileFile("src/features/bus/bus-admin-logic.ts");
   const themeSrc = readMobileFile("src/features/bus/bus-theme.ts");
@@ -351,6 +352,9 @@ test("Phase 3 admin bus source contracts and hygiene guards hold", () => {
   );
   const summarySrc = readMobileFile(
     "src/screens/admin-bus/components/admin-bus-summary.tsx",
+  );
+  const filtersSrc = readMobileFile(
+    "src/screens/admin-bus/components/admin-bus-filters.tsx",
   );
   const cardSrc = readMobileFile(
     "src/screens/admin-bus/components/admin-bus-card.tsx",
@@ -384,10 +388,16 @@ test("Phase 3 admin bus source contracts and hygiene guards hold", () => {
   );
   assert.doesNotMatch(logicSrc, /extractBusApiErrorMessage/);
 
-  // Route role guard
+  // Route role guard, (tabs) integration & backward-compatible redirect
   assert.match(routeSrc, /isAuthenticated/);
   assert.match(routeSrc, /user\?\.role !== "ADMIN"/);
   assert.match(routeSrc, /AdminBusManageScreen/);
+  assert.match(legacyRedirectSrc, /Redirect/);
+  assert.match(legacyRedirectSrc, /\/\(tabs\)\/admin_bus/);
+  assert.match(
+    tabsLayoutSrc,
+    /<Tabs\.Screen\s+name="admin_bus"\s+options=\{\{\s*href:\s*null\s*\}\}\s*\/>/,
+  );
 
   // Legacy transition aliases removed from useSchedule.ts
   assert.doesNotMatch(scheduleHookSrc, /useCreateBusRoute|useDeleteBusRoute/);
@@ -431,6 +441,13 @@ test("Phase 3 admin bus source contracts and hygiene guards hold", () => {
     formModalSrc,
     /setDraft\(\([^)]*\)\s*=>\s*\{[\s\S]{0,400}?Toast\.show/,
   );
+  assert.match(controllerSrc, /handleCloseFormNoChanges/);
+  assert.match(screenSrc, /onNoChangesClose=\{handleCloseFormNoChanges\}/);
+  assert.match(formModalSrc, /onNoChangesClose\(\)/);
+  assert.doesNotMatch(
+    formModalSrc,
+    /No changes to save[\s\S]{0,120}?onClose\(\)/,
+  );
 
   assert.match(timePickerSrc, /DateTimePicker/);
   assert.match(timePickerSrc, /onValueChange/);
@@ -441,12 +458,22 @@ test("Phase 3 admin bus source contracts and hygiene guards hold", () => {
   assert.match(pressableSrc, /android_ripple/);
   assert.match(badgeSrc, /includeFontPadding:\s*false/);
   assert.match(screenSrc, /AdminBusSkeleton/);
-  assert.match(screenSrc, /returnKeyType="search"/);
+  assert.match(screenSrc, /from "expo-image"/);
+  assert.match(screenSrc, /header-bg-images\/bus-schedule\.png/);
+  assert.match(screenSrc, /insets\.bottom\s*\+\s*16/);
+  assert.match(screenSrc, /AdminBusFilters/);
+  assert.doesNotMatch(screenSrc, /Go back|arrow-left|TextInput|Search route/);
+  assert.doesNotMatch(controllerSrc, /searchQuery|handleBack/);
   assert.match(screenSrc, /accessibilityRole="header"/);
   assert.match(screenSrc, /accessibilityLiveRegion="polite"/);
   assert.match(screenSrc, /BusPressable/);
+  assert.match(summarySrc, /metricsStrip/);
   assert.match(summarySrc, /BusPressable/);
   assert.match(summarySrc, /tabular-nums/);
+  assert.match(filtersSrc, /BusPressable/);
+  assert.match(filtersSrc, /tabular-nums/);
+  assert.match(filtersSrc, /numberOfLines=\{1\}/);
+  assert.doesNotMatch(filtersSrc, /flexWrap:\s*"wrap"/);
   assert.match(cardSrc, /cardPaused:[\s\S]*?elevation:\s*0/);
   assert.match(cardSrc, /BusDirectionBadge/);
   assert.match(cardSrc, /BusPressable/);
@@ -471,15 +498,17 @@ test("Phase 3 admin bus source contracts and hygiene guards hold", () => {
   assert.match(deleteModalSrc, /BusPressable/);
   assert.match(deleteModalSrc, /includeFontPadding:\s*false/);
 
-  // Zero raw hex colors in src/app/admin-bus-manage.tsx and admin/shared bus UI files
+  // Zero raw hex colors in src/app/(tabs)/admin_bus.tsx and admin/shared bus UI files
   const themedFiles = [
-    ["admin-bus-manage.tsx", routeSrc],
+    ["admin_bus.tsx", routeSrc],
+    ["admin-bus-manage.tsx", legacyRedirectSrc],
     ["bus-theme.ts", themeSrc],
     ["bus-pressable.tsx", pressableSrc],
     ["bus-direction-badge.tsx", badgeSrc],
     ["index.tsx", screenSrc],
     ["use-admin-bus-controller.ts", controllerSrc],
     ["admin-bus-summary.tsx", summarySrc],
+    ["admin-bus-filters.tsx", filtersSrc],
     ["admin-bus-card.tsx", cardSrc],
     ["bus-form-modal.tsx", formModalSrc],
     ["bus-form-modal-styles.ts", formStylesSrc],

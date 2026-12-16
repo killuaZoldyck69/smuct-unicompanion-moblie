@@ -25,7 +25,6 @@ export function useBusScheduleController() {
   const { isOffline } = useNetworkStatus();
 
   const [isFocused, setIsFocused] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
   const [directionFilter, setDirectionFilter] =
     useState<BusDirectionFilter>("ALL");
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -67,11 +66,10 @@ export function useBusScheduleController() {
       filterAndEnrichBusSchedules(
         schedules,
         directionFilter,
-        searchQuery,
         pinnedIds,
         nowTick,
       ),
-    [schedules, directionFilter, searchQuery, pinnedIds, nowTick],
+    [schedules, directionFilter, pinnedIds, nowTick],
   );
 
   const nextDeparture = useMemo(
@@ -133,19 +131,10 @@ export function useBusScheduleController() {
 
   const handleResetFilters = useCallback(() => {
     setDirectionFilter("ALL");
-    setSearchQuery("");
   }, []);
 
-  const handleBack = useCallback(() => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/(tabs)/menu");
-    }
-  }, [router]);
-
   const handleOpenAdminManage = useCallback(() => {
-    router.push("/admin-bus-manage");
+    router.push("/(tabs)/admin_bus");
   }, [router]);
 
   const handleOpenTransportNotices = useCallback(() => {
@@ -186,8 +175,6 @@ export function useBusScheduleController() {
     userRole,
     isFocused,
     isOffline,
-    searchQuery,
-    setSearchQuery,
     directionFilter,
     setDirectionFilter,
     isRefreshing,
@@ -205,7 +192,6 @@ export function useBusScheduleController() {
     onRefresh,
     handleRetry,
     handleResetFilters,
-    handleBack,
     handleOpenAdminManage,
     handleOpenTransportNotices,
     handleCopyPhone,

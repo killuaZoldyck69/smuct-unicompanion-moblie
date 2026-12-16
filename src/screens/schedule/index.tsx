@@ -46,6 +46,8 @@ import {
   ScheduleSkeleton,
 } from "./components/schedule-states";
 
+const SCHEDULE_HEADER_BG = require("@/assets/header-bg-images/my-schedule-bg.png");
+
 export function ScheduleScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -408,18 +410,33 @@ export function ScheduleScreen() {
           <Text
             style={styles.screenTitle}
             numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.25}
             accessibilityRole="header"
           >
             My Schedule
           </Text>
-          <Text style={styles.screenSubtitle}>Weekly class routine</Text>
+          <Text
+            style={styles.screenSubtitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.25}
+          >
+            Weekly class routine
+          </Text>
         </View>
 
-        <View style={styles.headerIllustrationWrap} pointerEvents="none">
+        <View
+          style={styles.headerIllustrationWrap}
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          accessible={false}
+        >
           <Image
-            source={require("@/assets/header-bg-images/my-schedule-bg.png")}
+            source={SCHEDULE_HEADER_BG}
             style={styles.headerIllustration}
             contentFit="contain"
+            contentPosition="right center"
             accessible={false}
           />
         </View>
@@ -480,28 +497,30 @@ const styles = StyleSheet.create({
   },
   screenHeader: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 12,
+    paddingBottom: 10,
     backgroundColor: BENTO_COLORS.background,
   },
   headerTitlesContainer: {
     flex: 1,
-    paddingTop: 6,
+    minWidth: 0,
+    marginRight: 10,
   },
   headerIllustrationWrap: {
-    width: 110,
-    height: 80,
+    width: 132,
+    height: 60,
     justifyContent: "center",
-    alignItems: "center",
+    alignItems: "flex-end",
     overflow: "hidden",
+    flexShrink: 0,
   },
   headerIllustration: {
-    width: 250,
-    height: 120,
-    opacity: 0.7,
+    width: 132,
+    height: 60,
+    opacity: 0.92,
   },
   screenTitle: {
     fontFamily: titleFontFamily,
@@ -516,10 +535,11 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     color: BENTO_COLORS.subtleText,
-    marginTop: 4,
+    marginTop: 2,
     fontWeight: "500",
     lineHeight: 18,
     letterSpacing: -0.1,
+    includeFontPadding: false,
   },
   scrollContent: {
     paddingHorizontal: 20,

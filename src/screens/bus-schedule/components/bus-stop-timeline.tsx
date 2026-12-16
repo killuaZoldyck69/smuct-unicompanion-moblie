@@ -6,13 +6,11 @@ import { fontFamily } from "@/features/bus/bus-theme";
 interface BusStopTimelineProps {
   routeId: string;
   stops: readonly string[];
-  matchedStopIndices: readonly number[];
 }
 
 export const BusStopTimeline = React.memo(function BusStopTimeline({
   routeId,
   stops,
-  matchedStopIndices,
 }: BusStopTimelineProps) {
   if (stops.length === 0) {
     return (
@@ -27,7 +25,6 @@ export const BusStopTimeline = React.memo(function BusStopTimeline({
       {stops.map((stop, idx) => {
         const isFirst = idx === 0;
         const isLast = idx === stops.length - 1;
-        const isMatched = matchedStopIndices.includes(idx);
 
         return (
           <View key={`${routeId}-stop-${idx}`} style={styles.timelineRow}>
@@ -52,29 +49,19 @@ export const BusStopTimeline = React.memo(function BusStopTimeline({
             <View
               style={[
                 styles.stopContentRow,
-                isMatched && styles.stopContentRowMatched,
                 isLast && styles.stopContentRowLast,
               ]}
             >
               <Text
                 style={[
                   styles.stopNameText,
-                  (isFirst || isLast || isMatched) &&
-                    styles.stopNameTextPrimary,
+                  (isFirst || isLast) && styles.stopNameTextPrimary,
                 ]}
               >
                 {stop}
               </Text>
 
               <View style={styles.stopRoleRow}>
-                {isMatched ? (
-                  <Text
-                    style={[styles.rolePill, styles.rolePillMatch]}
-                    maxFontSizeMultiplier={1.2}
-                  >
-                    MATCH
-                  </Text>
-                ) : null}
                 {isFirst ? (
                   <Text
                     style={[styles.rolePill, styles.rolePillStart]}
@@ -147,11 +134,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     borderRadius: 10,
   },
-  stopContentRowMatched: {
-    backgroundColor: colors.semantic.amber.tint,
-    borderWidth: 1,
-    borderColor: colors.semantic.amber.border,
-  },
   stopContentRowLast: {
     marginBottom: 2,
   },
@@ -181,10 +163,6 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
     letterSpacing: 0.4,
-  },
-  rolePillMatch: {
-    color: colors.semantic.amber.darkText,
-    backgroundColor: colors.semantic.amber.soft,
   },
   rolePillStart: {
     color: colors.semantic.emerald.darker,

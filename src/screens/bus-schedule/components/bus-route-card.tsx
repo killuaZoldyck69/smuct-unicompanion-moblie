@@ -20,7 +20,6 @@ import { BusDriverBar } from "./bus-driver-bar";
 interface BusRouteCardProps {
   enriched: EnrichedBusScheduleItem;
   isNextDeparture: boolean;
-  searchQuery: string;
   onTogglePin: (routeId: string) => void;
   onCallDriver: (phone: string) => void;
   onCopyPhone: (phone: string) => void;
@@ -31,21 +30,17 @@ const PIN_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
 export const BusRouteCard = React.memo(function BusRouteCard({
   enriched,
   isNextDeparture,
-  searchQuery,
   onTogglePin,
   onCallDriver,
   onCopyPhone,
 }: BusRouteCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const { item, isPinned, departureStatus, matchedStopIndices, matchedStopNames } =
-    enriched;
+  const { item, isPinned, departureStatus } = enriched;
   const isToCampus = item.direction === "TO_CAMPUS";
   const operatingSummary = formatOperatingDaysSummary(item.operatingDays);
   const dialablePhone = sanitizePhoneForDial(item.driverPhone);
   const hasDriverSection = Boolean(item.driverName || item.driverPhone);
-  const hasMatchedStopsPreview =
-    searchQuery.trim().length > 0 && matchedStopNames.length > 0;
 
   const toggleExpand = useCallback(() => {
     if (Platform.OS === "ios") {
@@ -167,31 +162,11 @@ export const BusRouteCard = React.memo(function BusRouteCard({
         </View>
       </BusPressable>
 
-      {hasMatchedStopsPreview ? (
-        <View style={styles.matchedStopBanner}>
-          <Feather
-            name="map-pin"
-            size={12}
-            color={colors.semantic.amber.darkText}
-          />
-          <Text style={styles.matchedStopBannerText} numberOfLines={1}>
-            Matches stop: {matchedStopNames[0]}
-            {matchedStopNames.length > 1
-              ? ` (+${matchedStopNames.length - 1} more)`
-              : ""}
-          </Text>
-        </View>
-      ) : null}
-
       {isExpanded ? (
         <View style={styles.expandedDrawer}>
           <View style={styles.drawerDivider} />
 
-          <BusStopTimeline
-            routeId={item.id}
-            stops={item.stops}
-            matchedStopIndices={matchedStopIndices}
-          />
+          <BusStopTimeline routeId={item.id} stops={item.stops} />
 
           {item.notes ? (
             <View style={styles.notesCard}>
@@ -375,25 +350,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.slate500,
     includeFontPadding: false,
-  },
-  matchedStopBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 10,
-    backgroundColor: colors.semantic.amber.tint,
-    borderWidth: 1,
-    borderColor: colors.semantic.amber.border,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  matchedStopBannerText: {
-    flex: 1,
-    fontFamily,
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.semantic.amber.darkText,
   },
   expandedDrawer: {
     marginTop: 12,

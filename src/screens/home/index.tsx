@@ -42,7 +42,7 @@ const QUICK_ACTION_BUS = {
   id: "bus",
   title: "Bus Route",
   assetIcon: require("@/assets/icons/bus.png"),
-  route: "/bus-schedule",
+  route: "/(tabs)/bus-schedule",
   color: colors.semantic.blue.accent,
   bg: colors.semantic.blue.tint,
 };

@@ -54,6 +54,7 @@ interface BusFormModalProps {
   isSubmitting: boolean;
   isOffline: boolean;
   onClose: () => void;
+  onNoChangesClose: () => void;
   onSubmitCreate: (payload: CreateBusScheduleInput) => Promise<void>;
   onSubmitUpdate: (
     id: string,
@@ -69,6 +70,7 @@ export const BusFormModal = React.memo(function BusFormModal({
   isSubmitting,
   isOffline,
   onClose,
+  onNoChangesClose,
   onSubmitCreate,
   onSubmitUpdate,
 }: BusFormModalProps) {
@@ -184,8 +186,7 @@ export const BusFormModal = React.memo(function BusFormModal({
         return;
       }
       if (!result.hasChanges) {
-        Toast.show({ type: "info", text1: "No changes to save" });
-        onClose();
+        onNoChangesClose();
         return;
       }
       await onSubmitUpdate(editingRoute.id, result.payload);
@@ -208,7 +209,7 @@ export const BusFormModal = React.memo(function BusFormModal({
     isOffline,
     editingRoute,
     draft,
-    onClose,
+    onNoChangesClose,
     onSubmitCreate,
     onSubmitUpdate,
   ]);

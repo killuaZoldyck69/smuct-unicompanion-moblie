@@ -13,11 +13,7 @@ export const BusSkeleton = React.memo(function BusSkeleton() {
   return (
     <View style={styles.stateContainer}>
       <View style={styles.skeletonHero} />
-      <View style={styles.skeletonFilterRow}>
-        <View style={styles.skeletonFilterPill} />
-        <View style={styles.skeletonFilterPill} />
-        <View style={styles.skeletonFilterPillWide} />
-      </View>
+      <View style={styles.skeletonSegmentedTabs} />
       {[0, 1, 2].map((index) => (
         <View
           key={index}
@@ -101,35 +97,27 @@ export const BusError = React.memo(function BusError({
 
 interface BusEmptyProps {
   hasFilters: boolean;
-  searchQuery?: string;
   onReset: () => void;
 }
 
 export const BusEmpty = React.memo(function BusEmpty({
   hasFilters,
-  searchQuery = "",
   onReset,
 }: BusEmptyProps) {
-  const trimmedSearch = searchQuery.trim();
-
   return (
     <View style={styles.card}>
       <View style={styles.emptyIconCircle}>
         <Feather name="truck" size={34} color={colors.slate500} />
       </View>
       <Text style={styles.title} accessibilityRole="header">
-        {trimmedSearch
-          ? "No Matching Routes or Stops"
-          : hasFilters
-            ? "No Routes in This Direction"
-            : "No Bus Schedules Available"}
+        {hasFilters
+          ? "No Routes in This Direction"
+          : "No Bus Schedules Available"}
       </Text>
       <Text style={styles.desc}>
-        {trimmedSearch
-          ? `No bus routes or stops matched "${trimmedSearch}". Try searching another stop name or route.`
-          : hasFilters
-            ? "Try switching to All Routes to inspect the full transport timetable."
-            : "There are currently no active bus schedules published."}
+        {hasFilters
+          ? "Try switching to All to inspect the full transport timetable."
+          : "There are currently no active bus schedules published."}
       </Text>
       {hasFilters ? (
         <BusPressable
@@ -232,27 +220,16 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   skeletonHero: {
-    height: 184,
-    borderRadius: 28,
+    height: 152,
+    borderRadius: BUS_UI_THEME.cardRadius,
     backgroundColor: colors.slate200,
-    marginBottom: 16,
+    marginBottom: 12,
   },
-  skeletonFilterRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 16,
-  },
-  skeletonFilterPill: {
-    width: 102,
-    height: 44,
-    borderRadius: BUS_UI_THEME.pillRadius,
+  skeletonSegmentedTabs: {
+    height: 48,
+    borderRadius: 16,
     backgroundColor: colors.slate100,
-  },
-  skeletonFilterPillWide: {
-    width: 122,
-    height: 44,
-    borderRadius: BUS_UI_THEME.pillRadius,
-    backgroundColor: colors.slate100,
+    marginBottom: 14,
   },
   skeletonCard: {
     backgroundColor: colors.white,

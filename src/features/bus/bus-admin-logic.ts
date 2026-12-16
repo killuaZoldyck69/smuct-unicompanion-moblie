@@ -5,7 +5,6 @@ import {
   compareBusRoutes,
   format12HourTime,
   isBusOperatingDay,
-  normalizeBusSearchQuery,
 } from "./bus-logic";
 import type {
   BusDirection,
@@ -484,7 +483,6 @@ export function filterAdminBusSchedules(
   schedules: readonly BusScheduleItem[] | undefined,
   statusFilter: AdminBusStatusFilter,
   directionFilter: BusDirectionFilter,
-  searchQuery: string,
 ): { items: BusScheduleItem[]; stats: AdminBusFleetStats } {
   const list: readonly BusScheduleItem[] = Array.isArray(schedules)
     ? schedules
@@ -508,7 +506,6 @@ export function filterAdminBusSchedules(
     }
   }
 
-  const q = normalizeBusSearchQuery(searchQuery);
   const filtered = list.filter((item) => {
     if (statusFilter === "ACTIVE" && !item.isActive) {
       return false;
@@ -519,23 +516,7 @@ export function filterAdminBusSchedules(
     if (directionFilter !== "ALL" && item.direction !== directionFilter) {
       return false;
     }
-    if (!q) {
-      return true;
-    }
-
-    const matchesPrimary = [
-      item.route,
-      item.busNumber,
-      item.departureTime,
-      item.driverName ?? "",
-      item.driverPhone ?? "",
-      item.notes ?? "",
-    ].some((field) => field.toLowerCase().includes(q));
-
-    return (
-      matchesPrimary ||
-      item.stops.some((stop) => stop.toLowerCase().includes(q))
-    );
+    return true;
   });
 
   filtered.sort((a, b) => {

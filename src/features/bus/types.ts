@@ -81,6 +81,4 @@ export interface EnrichedBusScheduleItem {
   item: BusScheduleItem;
   isPinned: boolean;
   departureStatus: BusDepartureStatus;
-  matchedStopIndices: number[];
-  matchedStopNames: string[];
 }

@@ -232,6 +232,7 @@ export default function TabsLayout() {
       {/* 6. HIDDEN SCREENS (Accessible only via router.push) */}
       {/* ========================================== */}
       <Tabs.Screen name="admin_calendar" options={{ href: null }} />
+      <Tabs.Screen name="admin_bus" options={{ href: null }} />
       <Tabs.Screen name="admin_complaints" options={{ href: null }} />
       <Tabs.Screen name="admin_alumni" options={{ href: null }} />
       <Tabs.Screen name="admin_blood" options={{ href: null }} />
@@ -245,6 +246,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="complaints" options={{ href: null }} />
       <Tabs.Screen name="my-schedule" options={{ href: null }} />
       <Tabs.Screen name="notices" options={{ href: null }} />
+      <Tabs.Screen name="bus-schedule" options={{ href: null }} />
       <Tabs.Screen name="events" options={{ href: null }} />
       <Tabs.Screen name="alumni" options={{ href: null }} />
       <Tabs.Screen name="exams" options={{ href: null }} />

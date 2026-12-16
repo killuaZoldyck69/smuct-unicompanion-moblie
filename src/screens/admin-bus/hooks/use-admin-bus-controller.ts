@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import Toast from "react-native-toast-message";
 
 import { useNetworkStatus } from "@/hooks/use-network-status";
@@ -23,11 +23,9 @@ import type {
 } from "@/features/bus/types";
 
 export function useAdminBusController() {
-  const router = useRouter();
   const { isOffline } = useNetworkStatus();
 
   const [isFocused, setIsFocused] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<AdminBusStatusFilter>("ALL");
   const [directionFilter, setDirectionFilter] =
     useState<BusDirectionFilter>("ALL");
@@ -99,20 +97,13 @@ export function useAdminBusController() {
   const showList = !isLoading && !showFullScreenError;
 
   const { items: filteredItems, stats } = useMemo(() => {
-    return filterAdminBusSchedules(
-      schedules,
-      statusFilter,
-      directionFilter,
-      searchQuery,
-    );
-  }, [schedules, statusFilter, directionFilter, searchQuery]);
+    return filterAdminBusSchedules(schedules, statusFilter, directionFilter);
+  }, [schedules, statusFilter, directionFilter]);
 
   const isFleetFull = stats.total >= BUS_ADMIN_LIMITS.maxRoutesList;
 
   const hasActiveFilters =
-    statusFilter !== "ALL" ||
-    directionFilter !== "ALL" ||
-    searchQuery.trim().length > 0;
+    statusFilter !== "ALL" || directionFilter !== "ALL";
 
   const errorMessage = useMemo(
     () =>
@@ -122,14 +113,6 @@ export function useAdminBusController() {
       ),
     [error],
   );
-
-  const handleBack = useCallback(() => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/bus-schedule");
-    }
-  }, [router]);
 
   const onRefresh = useCallback(async () => {
     if (isOffline) {
@@ -202,6 +185,14 @@ export function useAdminBusController() {
     setIsFormOpen(false);
     setEditingRoute(null);
   }, []);
+
+  const handleCloseFormNoChanges = useCallback(() => {
+    handleCloseForm();
+    schedulePostCloseToast({
+      type: "info",
+      text1: "No changes to save",
+    });
+  }, [handleCloseForm, schedulePostCloseToast]);
 
   const handleCreateRoute = useCallback(
     async (payload: CreateBusScheduleInput) => {
@@ -323,14 +314,11 @@ export function useAdminBusController() {
   const handleResetFilters = useCallback(() => {
     setStatusFilter("ALL");
     setDirectionFilter("ALL");
-    setSearchQuery("");
   }, []);
 
   return {
     isFocused,
     isOffline,
-    searchQuery,
-    setSearchQuery,
     statusFilter,
     setStatusFilter,
     directionFilter,
@@ -353,12 +341,12 @@ export function useAdminBusController() {
     hasActiveFilters,
     isSubmittingForm: isCreating || isUpdating,
     isDeleting,
-    handleBack,
     onRefresh,
     handleRetry,
     handleOpenCreate,
     handleOpenEdit,
     handleCloseForm,
+    handleCloseFormNoChanges,
     handleCreateRoute,
     handleUpdateRoute,
     handleToggleActive,

@@ -20,6 +20,8 @@ interface AdminBusSummaryProps {
   onAddRoute: () => void;
 }
 
+const ADD_BTN_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 } as const;
+
 export const AdminBusSummary = React.memo(function AdminBusSummary({
   stats,
   isOffline,
@@ -27,100 +29,128 @@ export const AdminBusSummary = React.memo(function AdminBusSummary({
   onAddRoute,
 }: AdminBusSummaryProps) {
   const isAddDisabled = isOffline || isFleetFull;
+
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
         <View style={styles.badgePill}>
-          <Text style={styles.badgeText} maxFontSizeMultiplier={1.2}>
+          <Text
+            style={styles.badgeText}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.2}
+          >
             FLEET CONTROL
           </Text>
         </View>
-        <View style={styles.directionChip}>
-          <Text style={styles.directionChipText} maxFontSizeMultiplier={1.25}>
-            To Campus: {stats.toCampus} • From: {stats.fromCampus}
+
+        <View
+          style={styles.capacityPill}
+          accessible={true}
+          accessibilityLabel={`${stats.total} of ${BUS_ADMIN_LIMITS.maxRoutesList} route slots used`}
+        >
+          <Text
+            style={styles.capacityText}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.2}
+          >
+            {stats.total}/{BUS_ADMIN_LIMITS.maxRoutesList} SLOTS
           </Text>
         </View>
       </View>
 
-      <Text style={styles.title}>Transport Fleet Manager</Text>
-      <Text style={styles.subtitle}>
-        Create routes, manage stops, update driver contacts, or pause seasonal shuttles.
-      </Text>
+      <View style={styles.calloutRow}>
+        <View style={styles.calloutLeft}>
+          <Text
+            style={styles.title}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.2}
+          >
+            Transport Fleet
+          </Text>
+          <Text
+            style={styles.subtitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.2}
+          >
+            Routes, stops &amp; live timings
+          </Text>
+        </View>
 
-      <View style={styles.statsRow}>
+        <BusPressable
+          containerStyle={[
+            styles.addBtnClip,
+            isAddDisabled && styles.addBtnDisabled,
+          ]}
+          style={styles.addBtn}
+          onPress={onAddRoute}
+          disabled={isAddDisabled}
+          hitSlop={ADD_BTN_HIT_SLOP}
+          rippleColor={colors.navyAlpha08}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isAddDisabled }}
+          accessibilityLabel={
+            isFleetFull
+              ? `Fleet limit reached (${BUS_ADMIN_LIMITS.maxRoutesList} of ${BUS_ADMIN_LIMITS.maxRoutesList})`
+              : "Add new bus route"
+          }
+        >
+          <Feather
+            name={isFleetFull ? "slash" : "plus"}
+            size={14}
+            color={colors.navyDeep}
+          />
+          <Text
+            style={styles.addBtnText}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.2}
+          >
+            {isFleetFull ? "Fleet Full" : "Add Route"}
+          </Text>
+        </BusPressable>
+      </View>
+
+      <View style={styles.metricsStrip}>
         <View
-          style={styles.statItem}
+          style={styles.metricCell}
           accessible={true}
           accessibilityLabel={`${stats.total} total routes`}
         >
-          <Text style={styles.statValue} maxFontSizeMultiplier={1.25}>
-            {stats.total}
-          </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
-            Total Routes
+          <Text style={styles.metricText} maxFontSizeMultiplier={1.2}>
+            <Text style={styles.metricValue}>{stats.total}</Text>{" "}
+            <Text style={styles.metricLabel}>Total</Text>
           </Text>
         </View>
-        <View style={styles.statDivider} />
+
+        <View style={styles.metricDivider} />
+
         <View
-          style={styles.statItem}
+          style={styles.metricCell}
           accessible={true}
           accessibilityLabel={`${stats.active} active routes`}
         >
-          <Text style={styles.statValueActive} maxFontSizeMultiplier={1.25}>
-            {stats.active}
-          </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
-            Active
+          <Text style={styles.metricText} maxFontSizeMultiplier={1.2}>
+            <Text style={styles.metricValueActive}>{stats.active}</Text>{" "}
+            <Text style={styles.metricLabel}>Active</Text>
           </Text>
         </View>
-        <View style={styles.statDivider} />
+
+        <View style={styles.metricDivider} />
+
         <View
-          style={styles.statItem}
+          style={styles.metricCell}
           accessible={true}
           accessibilityLabel={`${stats.paused} paused routes`}
         >
-          <Text style={styles.statValuePaused} maxFontSizeMultiplier={1.25}>
-            {stats.paused}
-          </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
-            Paused
+          <Text style={styles.metricText} maxFontSizeMultiplier={1.2}>
+            <Text style={styles.metricValuePaused}>{stats.paused}</Text>{" "}
+            <Text style={styles.metricLabel}>Paused</Text>
           </Text>
         </View>
       </View>
-
-      <BusPressable
-        containerStyle={[
-          styles.addBtnClip,
-          isAddDisabled && styles.addBtnDisabled,
-        ]}
-        style={styles.addBtn}
-        onPress={onAddRoute}
-        disabled={isAddDisabled}
-        accessible={true}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: isAddDisabled }}
-        accessibilityLabel={
-          isFleetFull
-            ? `Fleet limit reached (${BUS_ADMIN_LIMITS.maxRoutesList} of ${BUS_ADMIN_LIMITS.maxRoutesList})`
-            : "Add new bus route"
-        }
-      >
-        <Feather
-          name={isFleetFull ? "slash" : "plus"}
-          size={16}
-          color={colors.navyDeep}
-        />
-        <Text
-          style={styles.addBtnText}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          maxFontSizeMultiplier={1.25}
-        >
-          {isFleetFull
-            ? `Fleet Limit Reached (${BUS_ADMIN_LIMITS.maxRoutesList}/${BUS_ADMIN_LIMITS.maxRoutesList})`
-            : "Add New Bus Route"}
-        </Text>
-      </BusPressable>
     </View>
   );
 });
@@ -128,23 +158,23 @@ export const AdminBusSummary = React.memo(function AdminBusSummary({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.navyDeep,
-    borderRadius: 28,
-    padding: 20,
-    marginBottom: 16,
+    borderRadius: BUS_UI_THEME.cardRadius,
+    padding: 16,
+    marginBottom: 12,
     ...BUS_UI_THEME.heroShadow,
   },
   topRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    flexWrap: "wrap",
+    marginBottom: 10,
     gap: 8,
-    marginBottom: 12,
   },
   badgePill: {
+    flexShrink: 1,
     backgroundColor: colors.whiteAlpha15,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: BUS_UI_THEME.pillRadius,
   },
   badgeText: {
@@ -153,114 +183,120 @@ const styles = StyleSheet.create({
     lineHeight: 13,
     fontWeight: "800",
     color: colors.white,
-    letterSpacing: 0.8,
+    letterSpacing: 0.7,
     includeFontPadding: false,
   },
-  directionChip: {
-    backgroundColor: colors.whiteAlpha10,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  capacityPill: {
+    flexShrink: 0,
+    backgroundColor: colors.whiteAlpha12,
+    borderWidth: 1,
+    borderColor: colors.whiteAlpha18,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: BUS_UI_THEME.pillRadius,
   },
-  directionChipText: {
+  capacityText: {
     fontFamily,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 10,
+    lineHeight: 13,
     fontWeight: "700",
     color: colors.slate300,
     fontVariant: ["tabular-nums"],
     includeFontPadding: false,
   },
+  calloutRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 12,
+  },
+  calloutLeft: {
+    flex: 1,
+    minWidth: 0,
+  },
   title: {
     fontFamily: titleFontFamily,
-    fontSize: 21,
+    fontSize: 17,
+    lineHeight: 22,
     fontWeight: "800",
     color: colors.white,
-    letterSpacing: -0.3,
-    marginBottom: 4,
+    letterSpacing: -0.2,
+    marginBottom: 2,
   },
   subtitle: {
     fontFamily,
     fontSize: 12,
-    lineHeight: 18,
+    lineHeight: 16,
     color: colors.slate300,
-    marginBottom: 16,
-  },
-  statsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.whiteAlpha10,
-    borderRadius: 18,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    marginBottom: 14,
-  },
-  statItem: {
-    flex: 1,
-    alignItems: "center",
-  },
-  statValue: {
-    fontFamily,
-    fontSize: 18,
-    lineHeight: 22,
-    fontWeight: "800",
-    color: colors.white,
-    fontVariant: ["tabular-nums"],
-    includeFontPadding: false,
-  },
-  statValueActive: {
-    fontFamily,
-    fontSize: 18,
-    lineHeight: 22,
-    fontWeight: "800",
-    color: colors.semantic.emerald.light,
-    fontVariant: ["tabular-nums"],
-    includeFontPadding: false,
-  },
-  statValuePaused: {
-    fontFamily,
-    fontSize: 18,
-    lineHeight: 22,
-    fontWeight: "800",
-    color: colors.semantic.amber.solid,
-    fontVariant: ["tabular-nums"],
-    includeFontPadding: false,
-  },
-  statLabel: {
-    fontFamily,
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: "600",
-    color: colors.slate300,
-    marginTop: 2,
-    includeFontPadding: false,
-  },
-  statDivider: {
-    width: 1,
-    height: 22,
-    backgroundColor: colors.whiteAlpha15,
   },
   addBtnClip: {
+    flexShrink: 0,
     borderRadius: BUS_UI_THEME.pillRadius,
     backgroundColor: colors.white,
+  },
+  addBtnDisabled: {
+    opacity: 0.55,
   },
   addBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    minHeight: 48,
-    paddingHorizontal: 18,
-  },
-  addBtnDisabled: {
-    opacity: 0.6,
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: 13,
   },
   addBtnText: {
     fontFamily,
-    fontSize: 13,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 15,
     fontWeight: "800",
     color: colors.navyDeep,
     includeFontPadding: false,
+  },
+  metricsStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.whiteAlpha10,
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  metricCell: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  metricText: {
+    fontFamily,
+    fontSize: 12,
+    lineHeight: 16,
+    includeFontPadding: false,
+    textAlign: "center",
+  },
+  metricValue: {
+    fontWeight: "800",
+    color: colors.white,
+    fontVariant: ["tabular-nums"],
+  },
+  metricValueActive: {
+    fontWeight: "800",
+    color: colors.semantic.emerald.light,
+    fontVariant: ["tabular-nums"],
+  },
+  metricValuePaused: {
+    fontWeight: "800",
+    color: colors.semantic.amber.solid,
+    fontVariant: ["tabular-nums"],
+  },
+  metricLabel: {
+    fontWeight: "600",
+    color: colors.slate300,
+  },
+  metricDivider: {
+    width: 1,
+    height: 14,
+    backgroundColor: colors.whiteAlpha15,
   },
 });

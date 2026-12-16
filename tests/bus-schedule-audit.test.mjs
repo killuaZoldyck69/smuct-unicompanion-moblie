@@ -250,7 +250,7 @@ test("bus-logic summarizes operating days accurately", () => {
   assert.equal(fleetLabel, "Sun – Thu");
 });
 
-test("bus-logic filters, enriches matched stops, counts unique stops, and sorts pinned-first", () => {
+test("bus-logic filters by direction, counts unique stops, and sorts pinned-first", () => {
   const logic = loadTsModule("src/features/bus/bus-logic.ts");
   const monMorning = new Date("2026-12-14T01:45:00.000Z");
 
@@ -283,7 +283,6 @@ test("bus-logic filters, enriches matched stops, counts unique stops, and sorts 
   const res = logic.filterAndEnrichBusSchedules(
     [r1, r2, r3],
     "ALL",
-    "mirpur",
     pinned,
     monMorning,
   );
@@ -302,13 +301,10 @@ test("bus-logic filters, enriches matched stops, counts unique stops, and sorts 
     [UUID_2, UUID_3, UUID_1],
   );
   assert.equal(res.items[0].isPinned, true);
-  assert.deepEqual(res.items[0].matchedStopIndices, [1]);
-  assert.deepEqual(res.items[0].matchedStopNames, ["Mirpur Link"]);
 
   const toCampusOnly = logic.filterAndEnrichBusSchedules(
     [r1, r2, r3],
     "TO_CAMPUS",
-    "",
     pinned,
     monMorning,
   );
@@ -390,14 +386,27 @@ test("Phase 2 mobile bus source contracts and hygiene guards hold", () => {
   assert.match(hooksSrc, /usePinnedBusRoutes/);
 
   // Screen & Reader contracts
-  const routeSrc = readMobileFile("src/app/bus-schedule.tsx");
+  const routeSrc = readMobileFile("src/app/(tabs)/bus-schedule.tsx");
   assert.match(routeSrc, /useCurrentUser/);
   assert.match(routeSrc, /isPending/);
   assert.match(routeSrc, /!isAuthenticated/);
   assert.match(routeSrc, /\/\(auth\)\/login/);
   assert.match(routeSrc, /\/\(tabs\)/);
 
+  const legacyRedirectSrc = readMobileFile("src/app/bus-schedule.tsx");
+  assert.match(legacyRedirectSrc, /Redirect/);
+  assert.match(legacyRedirectSrc, /\/\(tabs\)\/bus-schedule/);
+
+  const tabsLayoutSrc = readMobileFile("src/app/(tabs)/_layout.tsx");
+  assert.match(
+    tabsLayoutSrc,
+    /<Tabs\.Screen\s+name="bus-schedule"\s+options=\{\{\s*href:\s*null\s*\}\}\s*\/>/,
+  );
+
   assert.match(screenSrc, /useBusScheduleController/);
+  assert.match(screenSrc, /from "expo-image"/);
+  assert.match(screenSrc, /header-bg-images\/bus-schedule\.png/);
+  assert.match(screenSrc, /insets\.bottom\s*\+\s*16/);
   assert.match(screenSrc, /FlatList/);
   assert.match(screenSrc, /initialNumToRender=\{8\}/);
   assert.match(screenSrc, /maxToRenderPerBatch=\{8\}/);
@@ -419,13 +428,21 @@ test("Phase 2 mobile bus source contracts and hygiene guards hold", () => {
   assert.match(screenSrc, /includeFontPadding:\s*false/);
   assert.match(pressableSrc, /android_ripple/);
 
-  // Android UI/UX & accessibility regression guards
-  assert.match(heroSrc, /topRow:[\s\S]*?flexWrap:\s*"wrap"/);
-  assert.match(heroSrc, /nextCalloutBox:[\s\S]*?flexWrap:\s*"wrap"/);
+  // Back button & search bar removed from commuter bus schedule screen
+  assert.doesNotMatch(screenSrc, /Go back|arrow-left|TextInput|Search by stop/);
+  assert.doesNotMatch(controllerSrc, /searchQuery|handleBack/);
+
+  // Compact hero & single-row segmented filter tabs + accessibility regression guards
+  assert.match(heroSrc, /metricsStrip/);
+  assert.match(heroSrc, /Notices/);
+  assert.match(heroSrc, /onManageFleet/);
+  assert.match(heroSrc, /Manage bus routes/);
   assert.match(heroSrc, /BusPressable/);
   assert.match(heroSrc, /tabular-nums/);
   assert.match(pillsSrc, /BusPressable/);
   assert.match(pillsSrc, /tabular-nums/);
+  assert.match(pillsSrc, /numberOfLines=\{1\}/);
+  assert.doesNotMatch(pillsSrc, /flexWrap:\s*"wrap"/);
   assert.match(routeCardSrc, /BusDirectionBadge/);
   assert.match(routeCardSrc, /BusStopTimeline/);
   assert.match(routeCardSrc, /BusDriverBar/);
@@ -452,6 +469,18 @@ test("Phase 2 mobile bus source contracts and hygiene guards hold", () => {
   assert.match(
     hooksSrc,
     /\[direction,\s*includeInactiveRequested,\s*user\?\.role\]/,
+  );
+
+  // Dead search logic removed from shared bus modules
+  const typesSrc = readMobileFile("src/features/bus/types.ts");
+  const logicSrc = readMobileFile("src/features/bus/bus-logic.ts");
+  assert.doesNotMatch(
+    logicSrc,
+    /BUS_SEARCH_MAX_LENGTH|normalizeBusSearchQuery/,
+  );
+  assert.doesNotMatch(
+    typesSrc,
+    /matchedStopIndices|matchedStopNames/,
   );
 
   // Dead legacy wrappers & screen-local constants removed

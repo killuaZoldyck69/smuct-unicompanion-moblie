@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { colors } from "@/theme/colors";
-import { BUS_UI_THEME, fontFamily } from "@/features/bus/bus-theme";
+import { fontFamily } from "@/features/bus/bus-theme";
 import { BusPressable } from "@/features/bus/components/bus-pressable";
 import type {
   BusDirectionFilter,
@@ -14,17 +14,35 @@ interface BusFilterPillsProps {
   counts: BusScheduleCounts;
 }
 
-const PILL_HIT_SLOP = { top: 4, bottom: 4, left: 2, right: 2 } as const;
+const TAB_HIT_SLOP = { top: 4, bottom: 4, left: 2, right: 2 } as const;
 
 export const BusFilterPills = React.memo(function BusFilterPills({
   directionFilter,
   onSelectDirection,
   counts,
 }: BusFilterPillsProps) {
-  const filters: { key: DirectionFilter; label: string; count: number }[] = [
-    { key: "ALL", label: "All Routes", count: counts.total },
-    { key: "TO_CAMPUS", label: "To Campus", count: counts.toCampus },
-    { key: "FROM_CAMPUS", label: "From Campus", count: counts.fromCampus },
+  const filters = [
+    {
+      key: "ALL" as const,
+      label: "All",
+      a11yLabel: "All Routes",
+      count: counts.total,
+      flexStyle: styles.tabAll,
+    },
+    {
+      key: "TO_CAMPUS" as const,
+      label: "To Campus",
+      a11yLabel: "To Campus",
+      count: counts.toCampus,
+      flexStyle: styles.tabToCampus,
+    },
+    {
+      key: "FROM_CAMPUS" as const,
+      label: "From Campus",
+      a11yLabel: "From Campus",
+      count: counts.fromCampus,
+      flexStyle: styles.tabFromCampus,
+    },
   ];
 
   return (
@@ -34,19 +52,25 @@ export const BusFilterPills = React.memo(function BusFilterPills({
         return (
           <BusPressable
             key={f.key}
-            containerStyle={[styles.pillClip, isActive && styles.pillClipActive]}
-            style={styles.pill}
+            containerStyle={[
+              styles.tabClip,
+              f.flexStyle,
+              isActive && styles.tabClipActive,
+            ]}
+            style={styles.tab}
             onPress={() => onSelectDirection(f.key)}
-            hitSlop={PILL_HIT_SLOP}
+            hitSlop={TAB_HIT_SLOP}
             rippleColor={isActive ? colors.whiteAlpha20 : colors.navyAlpha08}
             accessible={true}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            accessibilityLabel={`${f.label}, ${f.count} routes available`}
+            accessibilityLabel={`${f.a11yLabel}, ${f.count} routes available`}
           >
             <Text
-              style={[styles.pillText, isActive && styles.pillTextActive]}
-              maxFontSizeMultiplier={1.25}
+              style={[styles.tabText, isActive && styles.tabTextActive]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={1.15}
             >
               {f.label} ({f.count})
             </Text>
@@ -57,41 +81,51 @@ export const BusFilterPills = React.memo(function BusFilterPills({
   );
 });
 
-type DirectionFilter = BusDirectionFilter;
-
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    gap: 8,
-    marginBottom: 16,
-    flexWrap: "wrap",
-  },
-  pillClip: {
-    borderRadius: BUS_UI_THEME.pillRadius,
+    alignItems: "center",
     backgroundColor: colors.white,
+    borderRadius: 16,
+    padding: 4,
     borderWidth: 1,
     borderColor: colors.slate200,
+    marginBottom: 14,
+    gap: 4,
   },
-  pillClipActive: {
+  tabClip: {
+    borderRadius: 12,
+    backgroundColor: colors.white,
+  },
+  tabClipActive: {
     backgroundColor: colors.navyDeep,
-    borderColor: colors.navyDeep,
   },
-  pill: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    minHeight: 44,
+  tabAll: {
+    flex: 0.78,
+  },
+  tabToCampus: {
+    flex: 1.08,
+  },
+  tabFromCampus: {
+    flex: 1.14,
+  },
+  tab: {
+    minHeight: 40,
+    paddingHorizontal: 4,
+    alignItems: "center",
     justifyContent: "center",
   },
-  pillText: {
+  tabText: {
     fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11.5,
+    lineHeight: 15,
     fontWeight: "700",
     color: colors.slate600,
     fontVariant: ["tabular-nums"],
     includeFontPadding: false,
+    textAlign: "center",
   },
-  pillTextActive: {
+  tabTextActive: {
     color: colors.white,
   },
 });

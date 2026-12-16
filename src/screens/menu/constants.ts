@@ -202,7 +202,7 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     assetIcon: require("@/assets/icons/bus.png"),
     fallbackIcon: "truck",
     roles: ["STUDENT", "TEACHER"],
-    route: "/bus-schedule" as Href,
+    route: "/(tabs)/bus-schedule" as Href,
   },
   {
     id: "campus_events",
@@ -330,7 +330,7 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     assetIcon: require("@/assets/icons/bus.png"),
     fallbackIcon: "truck",
     roles: ["ADMIN"],
-    route: "/admin-bus-manage" as Href,
+    route: "/(tabs)/admin_bus" as Href,
   },
   {
     id: "upload_event",

@@ -18,30 +18,33 @@ interface BusHeroCardProps {
   nextDeparture: NextBusDepartureInfo | null;
   operatingDaysLabel: string;
   onOpenTransportNotices: () => void;
+  onManageFleet?: () => void;
 }
+
+const NOTICES_HIT_SLOP = { top: 8, bottom: 8, left: 6, right: 6 } as const;
 
 export const BusHeroCard = React.memo(function BusHeroCard({
   counts,
   nextDeparture,
   operatingDaysLabel,
   onOpenTransportNotices,
+  onManageFleet,
 }: BusHeroCardProps) {
   const isTodayNext = nextDeparture?.isToday ?? false;
+  const countdownBadgeText = nextDeparture
+    ? isTodayNext
+      ? nextDeparture.label
+      : nextDeparture.dayLabel
+    : "";
 
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
-        <View style={styles.tagPill}>
-          <Text style={styles.tagText} maxFontSizeMultiplier={1.2}>
-            CAMPUS TRANSPORT
-          </Text>
-        </View>
-
         {nextDeparture ? (
           <View
             style={[
-              styles.nextBadgePill,
-              isTodayNext ? styles.nextBadgeToday : styles.nextBadgeScheduled,
+              styles.statusPill,
+              isTodayNext ? styles.statusPillToday : styles.statusPillScheduled,
             ]}
           >
             <View
@@ -52,29 +55,78 @@ export const BusHeroCard = React.memo(function BusHeroCard({
             />
             <Text
               style={[
-                styles.nextBadgeText,
+                styles.statusText,
                 isTodayNext
-                  ? styles.nextBadgeTextToday
-                  : styles.nextBadgeTextScheduled,
+                  ? styles.statusTextToday
+                  : styles.statusTextScheduled,
               ]}
+              numberOfLines={1}
               maxFontSizeMultiplier={1.2}
             >
               {isTodayNext ? "NEXT DEPARTURE" : "NEXT SCHEDULED"}
             </Text>
           </View>
-        ) : null}
+        ) : (
+          <View style={styles.tagPill}>
+            <Text
+              style={styles.tagText}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+            >
+              CAMPUS TRANSPORT
+            </Text>
+          </View>
+        )}
+
+        <View style={styles.topActionsRow}>
+          {onManageFleet ? (
+            <BusPressable
+              containerStyle={styles.manageChipClip}
+              style={styles.manageChip}
+              onPress={onManageFleet}
+              hitSlop={NOTICES_HIT_SLOP}
+              rippleColor={colors.whiteAlpha20}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Manage bus routes"
+            >
+              <Feather name="edit-2" size={13} color={colors.whiteAlpha92} />
+            </BusPressable>
+          ) : null}
+
+          <BusPressable
+            containerStyle={styles.noticesChipClip}
+            style={styles.noticesChip}
+            onPress={onOpenTransportNotices}
+            hitSlop={NOTICES_HIT_SLOP}
+            rippleColor={colors.whiteAlpha20}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="View transport notices"
+          >
+            <Feather name="bell" size={12} color={colors.whiteAlpha92} />
+            <Text style={styles.noticesText} maxFontSizeMultiplier={1.2}>
+              Notices
+            </Text>
+            <Feather name="chevron-right" size={13} color={colors.slate300} />
+          </BusPressable>
+        </View>
       </View>
 
       {nextDeparture ? (
-        <View style={styles.nextCalloutBox}>
-          <View style={styles.nextCalloutLeft}>
-            <Text style={styles.nextRouteTitle} numberOfLines={2}>
+        <View style={styles.calloutRow}>
+          <View style={styles.calloutLeft}>
+            <Text
+              style={styles.nextRouteTitle}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
               {nextDeparture.route.route}
             </Text>
             <View style={styles.nextMetaRow}>
               <Feather
                 name="clock"
-                size={12}
+                size={11}
                 color={colors.slate300}
                 style={styles.metaIcon}
               />
@@ -82,7 +134,7 @@ export const BusHeroCard = React.memo(function BusHeroCard({
                 {nextDeparture.route.departureTime}
               </Text>
               <Text style={styles.nextMetaDot}>•</Text>
-              <Text style={styles.nextMetaText}>
+              <Text style={styles.nextMetaText} numberOfLines={1}>
                 {nextDeparture.route.busNumber}
               </Text>
             </View>
@@ -103,84 +155,70 @@ export const BusHeroCard = React.memo(function BusHeroCard({
                   ? styles.countdownTextToday
                   : styles.countdownTextScheduled,
               ]}
-              maxFontSizeMultiplier={1.25}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
             >
-              {nextDeparture.label}
+              {countdownBadgeText}
             </Text>
           </View>
         </View>
       ) : (
-        <View style={styles.emptyCalloutBox}>
-          <Text style={styles.title}>University Bus Network</Text>
-          <Text style={styles.subtitle}>
-            Check routes, live Dhaka departure timings, and campus shuttle stops below.
+        <View style={styles.emptyCallout}>
+          <Text style={styles.emptyTitle} numberOfLines={1}>
+            University Bus Network
+          </Text>
+          <Text style={styles.emptySubtitle} numberOfLines={1}>
+            Live Dhaka timings & campus shuttle stops
           </Text>
         </View>
       )}
 
-      <View style={styles.statsRow}>
+      <View style={styles.metricsStrip}>
         <View
-          style={styles.statItem}
+          style={styles.metricCell}
           accessible={true}
           accessibilityLabel={`${counts.total} active routes`}
         >
-          <Text style={styles.statValue} maxFontSizeMultiplier={1.25}>
-            {counts.total}
-          </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
-            Active Routes
+          <Text style={styles.metricText} maxFontSizeMultiplier={1.2}>
+            <Text style={styles.metricValue}>{counts.total}</Text>{" "}
+            <Text style={styles.metricLabel}>
+              {counts.total === 1 ? "Route" : "Routes"}
+            </Text>
           </Text>
         </View>
-        <View style={styles.statDivider} />
+
+        <View style={styles.metricDivider} />
+
         <View
-          style={styles.statItem}
+          style={styles.metricCell}
           accessible={true}
           accessibilityLabel={`${counts.totalStops} unique stops`}
         >
-          <Text style={styles.statValue} maxFontSizeMultiplier={1.25}>
-            {counts.totalStops}
-          </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
-            Unique Stops
+          <Text style={styles.metricText} maxFontSizeMultiplier={1.2}>
+            <Text style={styles.metricValue}>{counts.totalStops}</Text>{" "}
+            <Text style={styles.metricLabel}>
+              {counts.totalStops === 1 ? "Stop" : "Stops"}
+            </Text>
           </Text>
         </View>
-        <View style={styles.statDivider} />
+
+        <View style={styles.metricDivider} />
+
         <View
-          style={styles.statItem}
+          style={styles.metricCell}
           accessible={true}
           accessibilityLabel={`Service days ${operatingDaysLabel}`}
         >
           <Text
-            style={styles.statValueCompact}
+            style={styles.metricDays}
             numberOfLines={1}
             ellipsizeMode="tail"
-            maxFontSizeMultiplier={1.25}
+            maxFontSizeMultiplier={1.2}
           >
             {operatingDaysLabel}
           </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
-            Service Days
-          </Text>
         </View>
       </View>
-
-      <BusPressable
-        containerStyle={styles.noticesButtonClip}
-        style={styles.noticesButton}
-        onPress={onOpenTransportNotices}
-        rippleColor={colors.whiteAlpha20}
-        accessible={true}
-        accessibilityRole="button"
-        accessibilityLabel="View transport notices"
-      >
-        <View style={styles.noticesLeft}>
-          <Feather name="bell" size={14} color={colors.whiteAlpha92} />
-          <Text style={styles.noticesText} maxFontSizeMultiplier={1.25}>
-            Transport Notices
-          </Text>
-        </View>
-        <Feather name="chevron-right" size={15} color={colors.slate300} />
-      </BusPressable>
     </View>
   );
 });
@@ -188,23 +226,23 @@ export const BusHeroCard = React.memo(function BusHeroCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.navyDeep,
-    borderRadius: 28,
-    padding: 20,
-    marginBottom: 16,
+    borderRadius: BUS_UI_THEME.cardRadius,
+    padding: 16,
+    marginBottom: 12,
     ...BUS_UI_THEME.heroShadow,
   },
   topRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 14,
+    marginBottom: 10,
     gap: 8,
   },
   tagPill: {
+    flexShrink: 1,
     backgroundColor: colors.whiteAlpha15,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: BUS_UI_THEME.pillRadius,
   },
   tagText: {
@@ -213,21 +251,22 @@ const styles = StyleSheet.create({
     lineHeight: 13,
     fontWeight: "800",
     color: colors.white,
-    letterSpacing: 0.8,
+    letterSpacing: 0.7,
     includeFontPadding: false,
   },
-  nextBadgePill: {
+  statusPill: {
+    flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: BUS_UI_THEME.pillRadius,
     gap: 5,
   },
-  nextBadgeToday: {
+  statusPillToday: {
     backgroundColor: colors.semantic.emerald.alpha15,
   },
-  nextBadgeScheduled: {
+  statusPillScheduled: {
     backgroundColor: colors.semantic.blue.alpha20,
   },
   pulseDot: {
@@ -241,7 +280,7 @@ const styles = StyleSheet.create({
   pulseDotScheduled: {
     backgroundColor: colors.semantic.sky.light,
   },
-  nextBadgeText: {
+  statusText: {
     fontFamily,
     fontSize: 10,
     lineHeight: 13,
@@ -249,38 +288,74 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     includeFontPadding: false,
   },
-  nextBadgeTextToday: {
+  statusTextToday: {
     color: colors.semantic.emerald.light,
   },
-  nextBadgeTextScheduled: {
+  statusTextScheduled: {
     color: colors.semantic.sky.light,
   },
-  nextCalloutBox: {
+  topActionsRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0,
+  },
+  manageChipClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.whiteAlpha12,
+    borderWidth: 1,
+    borderColor: colors.whiteAlpha18,
+  },
+  manageChip: {
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  noticesChipClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.whiteAlpha12,
+    borderWidth: 1,
+    borderColor: colors.whiteAlpha18,
+  },
+  noticesChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    minHeight: 32,
+  },
+  noticesText: {
+    fontFamily,
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "700",
+    color: colors.whiteAlpha92,
+    includeFontPadding: false,
+  },
+  calloutRow: {
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
-    marginBottom: 16,
+    marginBottom: 12,
   },
-  nextCalloutLeft: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minWidth: 160,
+  calloutLeft: {
+    flex: 1,
+    minWidth: 0,
   },
   nextRouteTitle: {
     fontFamily: titleFontFamily,
-    fontSize: 20,
+    fontSize: 17,
     fontWeight: "800",
     color: colors.white,
-    letterSpacing: -0.3,
-    lineHeight: 26,
-    marginBottom: 5,
+    letterSpacing: -0.2,
+    lineHeight: 22,
+    marginBottom: 3,
   },
   nextMetaRow: {
     flexDirection: "row",
     alignItems: "center",
-    flexWrap: "wrap",
   },
   metaIcon: {
     marginRight: 5,
@@ -300,9 +375,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 6,
   },
   countdownPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
+    flexShrink: 0,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -318,8 +394,8 @@ const styles = StyleSheet.create({
   },
   countdownText: {
     fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11,
+    lineHeight: 15,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
     includeFontPadding: false,
@@ -330,93 +406,66 @@ const styles = StyleSheet.create({
   countdownTextScheduled: {
     color: colors.white,
   },
-  emptyCalloutBox: {
-    marginBottom: 16,
-  },
-  title: {
-    fontFamily: titleFontFamily,
-    fontSize: 22,
-    fontWeight: "800",
-    color: colors.white,
-    letterSpacing: -0.3,
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontFamily,
-    fontSize: 13,
-    color: colors.slate300,
-    lineHeight: 18,
-  },
-  statsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.whiteAlpha10,
-    borderRadius: 18,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
+  emptyCallout: {
     marginBottom: 12,
   },
-  statItem: {
+  emptyTitle: {
+    fontFamily: titleFontFamily,
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: "800",
+    color: colors.white,
+    letterSpacing: -0.2,
+    marginBottom: 2,
+  },
+  emptySubtitle: {
+    fontFamily,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.slate300,
+  },
+  metricsStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.whiteAlpha10,
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  metricCell: {
     flex: 1,
     alignItems: "center",
+    justifyContent: "center",
     paddingHorizontal: 4,
   },
-  statValue: {
+  metricText: {
     fontFamily,
-    fontSize: 18,
-    lineHeight: 22,
+    fontSize: 12,
+    lineHeight: 16,
+    includeFontPadding: false,
+    textAlign: "center",
+  },
+  metricValue: {
     fontWeight: "800",
     color: colors.white,
     fontVariant: ["tabular-nums"],
-    includeFontPadding: false,
   },
-  statValueCompact: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.white,
-    lineHeight: 22,
-    includeFontPadding: false,
-  },
-  statLabel: {
-    fontFamily,
-    fontSize: 10,
-    lineHeight: 13,
-    color: colors.slate300,
-    marginTop: 2,
+  metricLabel: {
     fontWeight: "600",
-    textAlign: "center",
-    includeFontPadding: false,
+    color: colors.slate300,
   },
-  statDivider: {
-    width: 1,
-    height: 22,
-    backgroundColor: colors.whiteAlpha15,
-  },
-  noticesButtonClip: {
-    borderRadius: 14,
-    backgroundColor: colors.whiteAlpha12,
-  },
-  noticesButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 48,
-  },
-  noticesLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  noticesText: {
+  metricDays: {
     fontFamily,
     fontSize: 12,
     lineHeight: 16,
     fontWeight: "700",
     color: colors.whiteAlpha92,
     includeFontPadding: false,
+    textAlign: "center",
+  },
+  metricDivider: {
+    width: 1,
+    height: 14,
+    backgroundColor: colors.whiteAlpha15,
   },
 });

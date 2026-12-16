@@ -11,7 +11,6 @@ import type {
 
 export const BUS_REQUEST_TIMEOUT_MS = 45_000;
 export const BUS_MAX_PINNED_ROUTES = 20;
-export const BUS_SEARCH_MAX_LENGTH = 100;
 export const DHAKA_UTC_OFFSET_MINUTES = 360;
 
 export const BUS_OPERATING_DAYS = [
@@ -298,14 +297,9 @@ export function summarizeFleetOperatingDays(
   return formatOperatingDaysSummary(Array.from(union));
 }
 
-export function normalizeBusSearchQuery(query: string): string {
-  return query.trim().slice(0, BUS_SEARCH_MAX_LENGTH).toLowerCase();
-}
-
 export function filterAndEnrichBusSchedules(
   schedules: readonly BusScheduleItem[] | undefined,
   directionFilter: BusDirectionFilter,
-  searchQuery: string,
   pinnedIds: ReadonlySet<string>,
   now: Date = new Date(),
 ): {
@@ -348,7 +342,6 @@ export function filterAndEnrichBusSchedules(
     pinnedCount,
   };
 
-  const q = normalizeBusSearchQuery(searchQuery);
   const enriched: EnrichedBusScheduleItem[] = [];
 
   for (const item of list) {
@@ -356,36 +349,10 @@ export function filterAndEnrichBusSchedules(
       continue;
     }
 
-    const matchedStopIndices: number[] = [];
-    const matchedStopNames: string[] = [];
-
-    if (q.length > 0) {
-      item.stops.forEach((stop, index) => {
-        if (stop.toLowerCase().includes(q)) {
-          matchedStopIndices.push(index);
-          matchedStopNames.push(stop);
-        }
-      });
-
-      const matchesPrimaryFields = [
-        item.route,
-        item.busNumber,
-        item.departureTime,
-        item.driverName ?? "",
-        item.notes ?? "",
-      ].some((field) => field.toLowerCase().includes(q));
-
-      if (matchedStopIndices.length === 0 && !matchesPrimaryFields) {
-        continue;
-      }
-    }
-
     enriched.push({
       item,
       isPinned: pinnedIds.has(item.id),
       departureStatus: computeBusDepartureStatus(item, now),
-      matchedStopIndices,
-      matchedStopNames,
     });
   }
 
