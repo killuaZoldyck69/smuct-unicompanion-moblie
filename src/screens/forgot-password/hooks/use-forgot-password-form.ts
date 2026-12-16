@@ -1,23 +1,20 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Keyboard } from "react-native";
 import { useRouter } from "expo-router";
 import Toast from "react-native-toast-message";
 
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { authClient } from "@/services/auth-client";
+import { EMAIL_REGEX, getErrorMessage } from "@/features/auth/auth-helpers";
 import { ForgotPasswordFormState } from "../types";
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * Decoupled form state, validation, and password-reset OTP request hook for the Forgot Password screen.
- */
 export function useForgotPasswordForm(): ForgotPasswordFormState {
   const router = useRouter();
   const { isOnline } = useNetworkStatus();
 
   const [email, setEmail] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -35,13 +32,15 @@ export function useForgotPasswordForm(): ForgotPasswordFormState {
   }, [router]);
 
   const handleRequestReset = useCallback(async () => {
+    if (submittingRef.current) return;
     Keyboard.dismiss();
 
     if (!isOnline) {
       Toast.show({
         type: "error",
         text1: "No Internet Connection",
-        text2: "Please connect to the internet before requesting a reset code.",
+        text2:
+          "Please connect to the internet before requesting a reset code.",
       });
       return;
     }
@@ -66,9 +65,9 @@ export function useForgotPasswordForm(): ForgotPasswordFormState {
       return;
     }
 
+    submittingRef.current = true;
+    setIsSubmitting(true);
     try {
-      setIsSubmitting(true);
-
       const { error } = await authClient.emailOtp.requestPasswordReset({
         email: trimmedEmail,
       });
@@ -87,8 +86,11 @@ export function useForgotPasswordForm(): ForgotPasswordFormState {
         pathname: "/(auth)/reset-password",
         params: { email: trimmedEmail },
       });
-    } catch (error: any) {
-      const msg = error?.message || "Failed to send reset code. Please try again.";
+    } catch (error: unknown) {
+      const msg = getErrorMessage(
+        error,
+        "Failed to send reset code. Please try again.",
+      );
       const isNotFound = msg.toLowerCase().includes("no account found");
 
       Toast.show({
@@ -98,6 +100,7 @@ export function useForgotPasswordForm(): ForgotPasswordFormState {
         visibilityTime: 4500,
       });
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [email, isOnline, router]);

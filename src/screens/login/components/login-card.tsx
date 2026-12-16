@@ -1,14 +1,17 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
   TextInput,
+  Pressable,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { LOGIN_COLORS, LOGIN_STRINGS } from "../constants";
 import { LoginFormState } from "../types";
 
@@ -18,6 +21,9 @@ interface LoginCardProps {
 
 export const LoginCard = React.memo(function LoginCard({ form }: LoginCardProps) {
   const router = useRouter();
+  const [focusedField, setFocusedField] = useState<"email" | "password" | null>(
+    null,
+  );
 
   const {
     email,
@@ -26,18 +32,16 @@ export const LoginCard = React.memo(function LoginCard({ form }: LoginCardProps)
     setPassword,
     showPassword,
     setShowPassword,
-    isEmailFocused,
-    setIsEmailFocused,
-    isPasswordFocused,
-    setIsPasswordFocused,
     isSubmitting,
     passwordInputRef,
     handleLogin,
   } = form;
 
+  const isEmailFocused = focusedField === "email";
+  const isPasswordFocused = focusedField === "password";
+
   return (
     <View style={styles.card}>
-      {/* 1. EMAIL INPUT */}
       <View
         style={[
           styles.inputContainer,
@@ -57,18 +61,23 @@ export const LoginCard = React.memo(function LoginCard({ form }: LoginCardProps)
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
           keyboardType="email-address"
           returnKeyType="next"
           onSubmitEditing={() => passwordInputRef.current?.focus()}
           blurOnSubmit={false}
-          onFocus={() => setIsEmailFocused(true)}
-          onBlur={() => setIsEmailFocused(false)}
+          onFocus={() => setFocusedField("email")}
+          onBlur={() =>
+            setFocusedField((prev) => (prev === "email" ? null : prev))
+          }
+          editable={!isSubmitting}
           accessible={true}
           accessibilityLabel="Student or Faculty Email"
         />
       </View>
 
-      {/* 2. PASSWORD INPUT */}
       <View
         style={[
           styles.inputContainer,
@@ -91,16 +100,25 @@ export const LoginCard = React.memo(function LoginCard({ form }: LoginCardProps)
           value={password}
           onChangeText={setPassword}
           secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="password"
+          textContentType="password"
           returnKeyType="done"
           onSubmitEditing={handleLogin}
-          onFocus={() => setIsPasswordFocused(true)}
-          onBlur={() => setIsPasswordFocused(false)}
+          onFocus={() => setFocusedField("password")}
+          onBlur={() =>
+            setFocusedField((prev) => (prev === "password" ? null : prev))
+          }
+          editable={!isSubmitting}
           accessible={true}
           accessibilityLabel="Password"
         />
         <TouchableOpacity
           onPress={() => setShowPassword(!showPassword)}
           style={styles.trailingIconButton}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          disabled={isSubmitting}
           activeOpacity={0.7}
           accessible={true}
           accessibilityRole="button"
@@ -114,10 +132,11 @@ export const LoginCard = React.memo(function LoginCard({ form }: LoginCardProps)
         </TouchableOpacity>
       </View>
 
-      {/* 3. FORGOT PASSWORD LINK */}
       <TouchableOpacity
         style={styles.forgotPasswordButton}
         onPress={() => router.push("/(auth)/forgot-password")}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        disabled={isSubmitting}
         activeOpacity={0.7}
         accessible={true}
         accessibilityRole="button"
@@ -128,27 +147,30 @@ export const LoginCard = React.memo(function LoginCard({ form }: LoginCardProps)
         </Text>
       </TouchableOpacity>
 
-      {/* 4. SIGN IN BUTTON */}
-      <TouchableOpacity
-        style={[
-          styles.submitButton,
-          isSubmitting && styles.submitButtonDisabled,
-        ]}
-        onPress={handleLogin}
-        disabled={isSubmitting}
-        activeOpacity={0.85}
-        accessible={true}
-        accessibilityRole="button"
-        accessibilityLabel={LOGIN_STRINGS.SIGN_IN_BUTTON}
-      >
-        {isSubmitting ? (
-          <ActivityIndicator color={LOGIN_COLORS.primaryButtonText} />
-        ) : (
-          <Text style={styles.submitButtonText}>
-            {LOGIN_STRINGS.SIGN_IN_BUTTON}
-          </Text>
-        )}
-      </TouchableOpacity>
+      <View style={styles.submitButtonClip}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.submitButton,
+            isSubmitting && styles.submitButtonDisabled,
+            pressed && Platform.OS !== "android" && styles.pressedOpacity,
+          ]}
+          onPress={handleLogin}
+          disabled={isSubmitting}
+          android_ripple={{ color: colors.whiteAlpha20 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={LOGIN_STRINGS.SIGN_IN_BUTTON}
+          accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator color={LOGIN_COLORS.primaryButtonText} />
+          ) : (
+            <Text style={styles.submitButtonText}>
+              {LOGIN_STRINGS.SIGN_IN_BUTTON}
+            </Text>
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 });
@@ -192,18 +214,33 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   trailingIconButton: {
-    padding: 6,
-    marginLeft: 4,
+    width: 44,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: -8,
   },
   forgotPasswordButton: {
     alignSelf: "flex-end",
-    marginBottom: 18,
-    paddingVertical: 2,
+    marginBottom: 14,
+    minHeight: 36,
+    justifyContent: "center",
+    paddingVertical: 4,
+    paddingHorizontal: 4,
   },
   forgotPasswordText: {
     fontSize: 14,
     fontWeight: "600",
     color: LOGIN_COLORS.accentBlue,
+  },
+  submitButtonClip: {
+    borderRadius: 9999,
+    overflow: "hidden",
+    shadowColor: LOGIN_COLORS.primaryButton,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.15,
+    shadowRadius: 14,
+    elevation: 4,
   },
   submitButton: {
     height: 54,
@@ -211,14 +248,12 @@ const styles = StyleSheet.create({
     backgroundColor: LOGIN_COLORS.primaryButton,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: LOGIN_COLORS.primaryButton,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 14,
-    elevation: 4,
   },
   submitButtonDisabled: {
     opacity: 0.7,
+  },
+  pressedOpacity: {
+    opacity: 0.88,
   },
   submitButtonText: {
     fontSize: 16,

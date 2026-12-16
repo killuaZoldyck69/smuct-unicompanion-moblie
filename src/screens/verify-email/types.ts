@@ -10,7 +10,6 @@ export interface VerifyEmailState {
   canResend: boolean;
   handleVerify: () => Promise<void>;
   handleResend: () => Promise<void>;
-  handleBack: () => void;
   handleChangeEmail: () => void;
   handleLogin: () => void;
 }

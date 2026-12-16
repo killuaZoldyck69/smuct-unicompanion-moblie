@@ -30,7 +30,6 @@ export const REGISTER_COLORS = {
 
   // Primary action button (unified Deep Navy across all Auth CTA buttons)
   primaryButton: colors.auth.navyDark,
-  primaryButtonHover: colors.auth.navyMedium,
   primaryButtonText: colors.white,
   accentBlue: colors.auth.accentBlue,
 
@@ -54,8 +53,4 @@ export const REGISTER_COLORS = {
   cornerBlue: colors.auth.cornerBlue,
   sproutLeaf: colors.auth.sproutLeaf,
   sproutStem: colors.auth.sproutStem,
-
-  // Bottom stage dots
-  dotActive: colors.auth.tealPrimary,
-  dotInactive: colors.auth.dotInactive,
 };

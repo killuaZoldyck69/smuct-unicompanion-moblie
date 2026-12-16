@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Path, Ellipse, G } from "react-native-svg";
+import { colors } from "@/theme/colors";
 import { REGISTER_COLORS } from "../constants";
 
 /**
@@ -9,7 +10,11 @@ import { REGISTER_COLORS } from "../constants";
 export const RegisterBackgroundDecorations = React.memo(
   function RegisterBackgroundDecorations() {
     return (
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <View
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+      >
         <Svg
           width="100%"
           height="100%"
@@ -71,7 +76,7 @@ export const RegisterBackgroundDecorations = React.memo(
             {/* Right curved leaf */}
             <Path
               d="M 18 16 C 24 12, 30 14, 32 6 C 24 6, 20 12, 18 16 Z"
-              fill="#34D399"
+              fill={colors.semantic.emerald.light}
             />
           </G>
         </Svg>

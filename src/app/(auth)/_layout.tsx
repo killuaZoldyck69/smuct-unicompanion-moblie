@@ -1,12 +1,13 @@
 import React from "react";
 import { Stack } from "expo-router";
+import { colors } from "@/theme/colors";
 
 export default function AuthLayout() {
   return (
     <Stack
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: "#f7f9fb" },
+        contentStyle: { backgroundColor: colors.auth.background },
         animation: "fade_from_bottom",
       }}
     >

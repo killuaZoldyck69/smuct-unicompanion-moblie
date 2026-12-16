@@ -8,23 +8,48 @@ import { getStoredSessionToken, setStoredSessionToken } from "./session-storage"
 
 const AUTH_URL = `${API_BASE_URL}/api/auth`;
 
+export interface AuthClientError {
+  message?: string;
+  status?: number;
+  statusText?: string;
+  code?: string;
+}
+
+export interface AuthSessionRecord {
+  id?: string;
+  token?: string | null;
+  expiresAt?: string | Date;
+  [key: string]: unknown;
+}
+
+export interface AuthSessionPayload {
+  token?: string | null;
+  user?: Record<string, unknown> | null;
+  session?: AuthSessionRecord | null;
+}
+
+export interface AuthClientResponse<T = AuthSessionPayload> {
+  data: T | null;
+  error: AuthClientError | null;
+}
+
 export interface EmailOtpClientMethods {
   sendVerificationOtp: (params: {
     email: string;
     type: "email-verification" | "forget-password" | "sign-in" | "change-email";
-  }) => Promise<{ data: any; error: any }>;
+  }) => Promise<AuthClientResponse>;
   verifyEmail: (params: {
     email: string;
     otp: string;
-  }) => Promise<{ data: any; error: any }>;
+  }) => Promise<AuthClientResponse>;
   requestPasswordReset: (params: {
     email: string;
-  }) => Promise<{ data: any; error: any }>;
+  }) => Promise<AuthClientResponse>;
   resetPassword: (params: {
     email: string;
     otp: string;
     password: string;
-  }) => Promise<{ data: any; error: any }>;
+  }) => Promise<AuthClientResponse>;
 }
 
 export interface ChangePasswordParams {
@@ -60,9 +85,8 @@ export const authClient = createAuthClient({
     },
     onSuccess: async (context) => {
       if (Platform.OS === "web") return;
-      const rawToken =
-        (context.data as any)?.token ||
-        (context.data as any)?.session?.token;
+      const payload = context.data as AuthSessionPayload | null | undefined;
+      const rawToken = payload?.token || payload?.session?.token;
       if (rawToken) {
         await setStoredSessionToken(String(rawToken));
       }
@@ -71,12 +95,16 @@ export const authClient = createAuthClient({
   plugins: [
     emailOTPClient(),
     ...(Platform.OS !== "web"
-      ? [expoClient({ scheme: "smuct-unicompanion", storage: SecureStore }) as any]
+      ? [
+          // @better-auth/expo ships a slightly older BetterAuthClientPlugin signature than better-auth/react
+          expoClient({
+            scheme: "smuct-unicompanion",
+            storage: SecureStore,
+          }) as unknown as ReturnType<typeof emailOTPClient>,
+        ]
       : []),
   ],
 }) as ReturnType<typeof createAuthClient> & {
   emailOtp: EmailOtpClientMethods;
   changePassword: (params: ChangePasswordParams) => Promise<ChangePasswordResult>;
 };
-
-

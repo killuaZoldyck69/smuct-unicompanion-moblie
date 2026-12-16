@@ -2,13 +2,15 @@ import React from "react";
 import {
   View,
   Text,
+  Pressable,
   TouchableOpacity,
   StyleSheet,
   Platform,
-  StatusBar,
   ActivityIndicator,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { colors } from "@/theme/colors";
 
 import { AuthKeyboardScrollView } from "../../components/ui";
 import { ONBOARD_COLORS } from "./constants";
@@ -53,11 +55,7 @@ export function Onboard() {
 
   return (
     <View style={styles.safeArea}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <StatusBar style="dark" />
 
       {/* 1. BACKGROUND DECORATIONS (Pastel wave corners & sprout motifs) */}
       <OnboardBackgroundDecorations />
@@ -72,7 +70,9 @@ export function Onboard() {
       >
         {/* Header Title & Subtitle */}
         <View style={styles.header}>
-          <Text style={styles.title}>Complete Your Profile</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            Complete Your Profile
+          </Text>
           <Text style={styles.subtitle}>Tell us more about yourself</Text>
         </View>
 
@@ -117,39 +117,45 @@ export function Onboard() {
         />
 
         {/* 4. SUBMIT BUTTON (Complete Profile) */}
-        <TouchableOpacity
-          style={[
-            styles.submitButton,
-            isSubmitting && styles.submitButtonDisabled,
-          ]}
-          onPress={handleCompleteProfile}
-          disabled={isSubmitting}
-          accessible={true}
-          accessibilityRole="button"
-          accessibilityLabel="Complete Profile"
-          activeOpacity={0.85}
-        >
-          {isSubmitting ? (
-            <View style={styles.buttonContent}>
-              <ActivityIndicator
-                color={ONBOARD_COLORS.white}
-                size="small"
-                style={{ marginRight: 8 }}
-              />
-              <Text style={styles.submitButtonText}>Saving Profile...</Text>
-            </View>
-          ) : (
-            <Text style={styles.submitButtonText}>Complete Profile</Text>
-          )}
-        </TouchableOpacity>
+        <View style={styles.submitButtonClip}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.submitButton,
+              isSubmitting && styles.submitButtonDisabled,
+              pressed && Platform.OS !== "android" && styles.pressedOpacity,
+            ]}
+            onPress={handleCompleteProfile}
+            disabled={isSubmitting}
+            android_ripple={{ color: colors.whiteAlpha20 }}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Complete Profile"
+            accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
+          >
+            {isSubmitting ? (
+              <View style={styles.buttonContent}>
+                <ActivityIndicator
+                  color={ONBOARD_COLORS.white}
+                  size="small"
+                  style={styles.submitSpinner}
+                />
+                <Text style={styles.submitButtonText}>Saving Profile...</Text>
+              </View>
+            ) : (
+              <Text style={styles.submitButtonText}>Complete Profile</Text>
+            )}
+          </Pressable>
+        </View>
 
         <TouchableOpacity
           style={styles.signOutButton}
           onPress={handleSignOut}
           disabled={isSubmitting}
+          hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Sign out and use a different account"
+          accessibilityState={{ disabled: isSubmitting }}
           activeOpacity={0.75}
         >
           <Text style={styles.signOutButtonText}>
@@ -206,13 +212,10 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 22,
   },
-  submitButton: {
-    backgroundColor: ONBOARD_COLORS.deepNavy,
-    borderRadius: 9999,
-    height: 54,
+  submitButtonClip: {
     width: "100%",
-    justifyContent: "center",
-    alignItems: "center",
+    borderRadius: 9999,
+    overflow: "hidden",
     marginTop: 6,
     shadowColor: ONBOARD_COLORS.deepNavy,
     shadowOffset: { width: 0, height: 6 },
@@ -220,8 +223,22 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 3,
   },
+  submitButton: {
+    backgroundColor: ONBOARD_COLORS.deepNavy,
+    borderRadius: 9999,
+    height: 54,
+    width: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  },
   submitButtonDisabled: {
     opacity: 0.7,
+  },
+  pressedOpacity: {
+    opacity: 0.88,
+  },
+  submitSpinner: {
+    marginRight: 8,
   },
   buttonContent: {
     flexDirection: "row",
@@ -236,7 +253,9 @@ const styles = StyleSheet.create({
   },
   signOutButton: {
     marginTop: 14,
+    minHeight: 44,
     paddingVertical: 10,
+    paddingHorizontal: 16,
     alignItems: "center",
     justifyContent: "center",
   },

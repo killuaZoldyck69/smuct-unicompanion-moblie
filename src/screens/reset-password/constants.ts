@@ -3,16 +3,12 @@ import { colors } from "@/theme/colors";
 export const RESET_PASSWORD_COLORS = {
   navyDark: colors.auth.navyDark,
   navyMedium: colors.auth.navyMedium,
-  navyLight: colors.auth.navyLight,
   brandBlue: colors.auth.brandBlue,
-  brandBlueLight: colors.auth.brandBlueLight,
-  textMuted: colors.auth.textMuted,
   textSecondary: colors.auth.textSecondary,
   borderLight: colors.auth.borderResetLight,
-  borderFocused: colors.auth.navyDark,
   cardBg: colors.white,
   inputBg: colors.auth.inputBgSubtle,
-  screenBg: colors.auth.screenBgSoft,
+  screenBg: colors.auth.background,
 };
 
 export const RESET_PASSWORD_STRINGS = {

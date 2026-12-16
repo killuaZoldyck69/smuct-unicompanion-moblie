@@ -3,11 +3,13 @@ import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
+  Pressable,
   StyleSheet,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { FORGOT_PASSWORD_COLORS, FORGOT_PASSWORD_STRINGS } from "../constants";
 import { ForgotPasswordCardProps } from "../types";
 
@@ -16,7 +18,6 @@ export const ForgotPasswordCard = React.memo(function ForgotPasswordCard({
   setEmail,
   isSubmitting,
   onSubmit,
-  onFocus,
 }: ForgotPasswordCardProps) {
   const [isFocused, setIsFocused] = useState(false);
 
@@ -49,12 +50,11 @@ export const ForgotPasswordCard = React.memo(function ForgotPasswordCard({
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
           value={email}
           onChangeText={setEmail}
-          onFocus={() => {
-            setIsFocused(true);
-            onFocus?.();
-          }}
+          onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           editable={!isSubmitting}
           accessible={true}
@@ -65,26 +65,30 @@ export const ForgotPasswordCard = React.memo(function ForgotPasswordCard({
       </View>
 
       {/* 3. SEND RESET LINK (PILL BUTTON WITH ARROW) */}
-      <TouchableOpacity
-        style={[
-          styles.submitButton,
-          isSubmitting && styles.submitButtonDisabled,
-        ]}
-        onPress={onSubmit}
-        disabled={isSubmitting}
-        activeOpacity={0.88}
-        accessible={true}
-        accessibilityRole="button"
-        accessibilityLabel="Send Password Reset Link"
-      >
-        {isSubmitting ? (
-          <ActivityIndicator color={FORGOT_PASSWORD_COLORS.primaryButtonText} size="small" />
-        ) : (
-          <Text style={styles.buttonText}>
-            {FORGOT_PASSWORD_STRINGS.BUTTON_TEXT}
-          </Text>
-        )}
-      </TouchableOpacity>
+      <View style={styles.submitButtonClip}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.submitButton,
+            isSubmitting && styles.submitButtonDisabled,
+            pressed && Platform.OS !== "android" && styles.pressedOpacity,
+          ]}
+          onPress={onSubmit}
+          disabled={isSubmitting}
+          android_ripple={{ color: colors.whiteAlpha20 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Send Password Reset Link"
+          accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator color={FORGOT_PASSWORD_COLORS.primaryButtonText} size="small" />
+          ) : (
+            <Text style={styles.buttonText}>
+              {FORGOT_PASSWORD_STRINGS.BUTTON_TEXT}
+            </Text>
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 });
@@ -137,12 +141,9 @@ const styles = StyleSheet.create({
     color: FORGOT_PASSWORD_COLORS.inputText,
     paddingVertical: 0,
   },
-  submitButton: {
-    backgroundColor: FORGOT_PASSWORD_COLORS.primaryButton,
+  submitButtonClip: {
     borderRadius: 9999,
-    height: 54,
-    alignItems: "center",
-    justifyContent: "center",
+    overflow: "hidden",
     marginTop: 20,
     shadowColor: FORGOT_PASSWORD_COLORS.primaryButton,
     shadowOffset: { width: 0, height: 6 },
@@ -150,8 +151,18 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 4,
   },
+  submitButton: {
+    backgroundColor: FORGOT_PASSWORD_COLORS.primaryButton,
+    borderRadius: 9999,
+    height: 54,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   submitButtonDisabled: {
     opacity: 0.7,
+  },
+  pressedOpacity: {
+    opacity: 0.88,
   },
   buttonText: {
     color: FORGOT_PASSWORD_COLORS.primaryButtonText,

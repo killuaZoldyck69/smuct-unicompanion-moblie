@@ -1,10 +1,6 @@
 import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  StatusBar,
-} from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AuthKeyboardScrollView } from "../../components/ui";
@@ -20,11 +16,7 @@ export function VerifyEmail() {
 
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <StatusBar style="dark" />
 
       {/* 1. BACKGROUND PASTEL DECORATIONS & BOTTOM SPROUT */}
       <VerifyEmailBackgroundDecorations />
@@ -37,12 +29,18 @@ export function VerifyEmail() {
       >
         {/* 3. TITLE & SUBTITLE SECTION (Matching exact typography of reference image) */}
         <View style={styles.textSection}>
-          <Text style={styles.mainTitle}>{VERIFY_EMAIL_STRINGS.title}</Text>
+          <Text style={styles.mainTitle} accessibilityRole="header">
+            {VERIFY_EMAIL_STRINGS.title}
+          </Text>
 
           <Text style={styles.subtitleSentence}>
             {VERIFY_EMAIL_STRINGS.subtitlePrefix}
           </Text>
-          <Text style={styles.emailHighlighted}>
+          <Text
+            style={styles.emailHighlighted}
+            numberOfLines={1}
+            ellipsizeMode="middle"
+          >
             {form.email || "student@smuct.edu.bd"}
           </Text>
 

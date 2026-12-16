@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { View, StyleSheet, Animated, Easing, Platform } from "react-native";
 import LottieView from "lottie-react-native";
-import { SPLASH_COLORS, SPLASH_DURATION_MS } from "../constants";
+import { SPLASH_COLORS, SPLASH_DURATION_MS, SPLASH_STRINGS } from "../constants";
 import { SplashLoadingBarProps } from "../types";
 
 const GIBLI_ICON_SOURCE = require("@/assets/icons/Gibli-Tribute.json");
@@ -52,7 +52,7 @@ export const SplashLoadingBar = React.memo(function SplashLoadingBar({
       style={styles.container}
       accessible={true}
       accessibilityRole="progressbar"
-      accessibilityLabel="Splash Screen Loading"
+      accessibilityLabel={SPLASH_STRINGS.ACCESSIBILITY_LABEL}
     >
       <View pointerEvents="none" style={styles.iconTrack}>
         <Animated.View

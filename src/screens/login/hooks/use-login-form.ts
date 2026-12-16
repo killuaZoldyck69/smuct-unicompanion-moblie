@@ -5,7 +5,7 @@ import Toast from "react-native-toast-message";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useNetworkStatus } from "@/hooks/use-network-status";
-import { authClient } from "@/services/auth-client";
+import { authClient, type AuthSessionPayload } from "@/services/auth-client";
 import { getStudentProfile } from "@/services/student-service";
 import {
   clearStoredAuthSession,
@@ -13,34 +13,33 @@ import {
   setStoredOnboardingState,
 } from "@/services/session-storage";
 import { classifyLoginProfileCheckError } from "@/features/auth/auth-routing-logic";
+import {
+  getErrorMessage,
+  normalizeUserRole,
+  readRouteParam,
+} from "@/features/auth/auth-helpers";
 import { LoginFormState } from "../types";
 
-/**
- * Decoupled authentication and form handling hook for the Login screen.
- */
 export function useLoginForm(): LoginFormState {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { isOnline } = useNetworkStatus();
   const params = useLocalSearchParams<{ email?: string }>();
-  const initialEmail = Array.isArray(params.email) ? params.email[0] : params.email || "";
+  const initialEmail = readRouteParam(params.email);
 
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-
-  useEffect(() => {
-    if (initialEmail) {
-      setEmail((prev: string) => prev || initialEmail);
-    }
-  }, [initialEmail]);
-
-  const [isEmailFocused, setIsEmailFocused] = useState(false);
-  const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const passwordInputRef = useRef<TextInput | null>(null);
   const submittingRef = useRef(false);
+
+  useEffect(() => {
+    if (initialEmail) {
+      setEmail((prev) => prev || initialEmail);
+    }
+  }, [initialEmail]);
 
   useEffect(() => {
     return () => {
@@ -83,28 +82,26 @@ export function useLoginForm(): LoginFormState {
         throw new Error(error.message || "Invalid credentials.");
       }
 
-      const rawToken =
-        (data as any)?.token ||
-        (data as any)?.session?.token;
+      const payload = (data ?? null) as AuthSessionPayload | null;
+      const rawToken = payload?.token || payload?.session?.token;
 
       if (rawToken) {
         await persistAuthSession({ token: String(rawToken) });
       }
 
-      const signInUser = (data as any)?.user;
-      const signInSession = (data as any)?.session;
-      // Avoid extra network round-trip when signIn already returned both user and session
+      const signInUser = payload?.user ?? null;
+      const signInSession = payload?.session ?? null;
+      // Avoid extra network round-trip when signIn already returned both user and session.
       const sessionRes =
         signInUser && signInSession ? null : await authClient.getSession();
-      const rawUser = sessionRes?.data?.user || signInUser;
-      const rawSession = sessionRes?.data?.session || signInSession;
-      const sessionToken = (rawSession as any)?.token || rawToken;
+      const sessionPayload = (sessionRes?.data ?? null) as
+        | AuthSessionPayload
+        | null;
+      const rawUser = sessionPayload?.user ?? signInUser ?? undefined;
+      const rawSession = sessionPayload?.session ?? signInSession ?? undefined;
+      const sessionToken = rawSession?.token || rawToken;
 
-      const rawRole = (rawUser as any)?.role;
-      const userRole =
-        rawRole === "TEACHER" || rawRole === "ADMIN" || rawRole === "STUDENT"
-          ? rawRole
-          : "STUDENT";
+      const userRole = normalizeUserRole(rawUser?.role);
 
       if (rawUser) {
         queryClient.setQueryData(["currentUser"], {
@@ -115,7 +112,7 @@ export function useLoginForm(): LoginFormState {
         await persistAuthSession({
           token: sessionToken ? String(sessionToken) : undefined,
           user: rawUser,
-          session: rawSession as Record<string, unknown> | undefined,
+          session: rawSession,
           ...(userRole === "TEACHER" || userRole === "ADMIN"
             ? { onboarded: true }
             : {}),
@@ -129,7 +126,6 @@ export function useLoginForm(): LoginFormState {
         return;
       }
 
-      // Check student onboarding status
       try {
         const studentProfileRes = await getStudentProfile();
         const hasStudentProfile = Boolean(studentProfileRes);
@@ -143,7 +139,7 @@ export function useLoginForm(): LoginFormState {
           await setStoredOnboardingState(false);
           router.replace("/(auth)/onboard");
         }
-      } catch (profileError: any) {
+      } catch (profileError: unknown) {
         const decision = classifyLoginProfileCheckError(profileError);
         if (decision.action === "route_to_onboard") {
           await setStoredOnboardingState(false);
@@ -163,8 +159,8 @@ export function useLoginForm(): LoginFormState {
           text2: decision.message,
         });
       }
-    } catch (error: any) {
-      const rawMessage = error?.message || "An unexpected error occurred.";
+    } catch (error: unknown) {
+      const rawMessage = getErrorMessage(error, "An unexpected error occurred.");
       const lower = rawMessage.toLowerCase();
 
       if (
@@ -172,15 +168,17 @@ export function useLoginForm(): LoginFormState {
         lower.includes("email_not_verified") ||
         lower.includes("verify your email")
       ) {
-        // Dispatch a fresh verification OTP so the returning user isn't locked on a 2-min countdown with no code
+        // Dispatch a fresh OTP so unverified sign-ins don't land on a cooldown with an unknown code.
         const otpRes = await authClient.emailOtp
           .sendVerificationOtp({
             email: trimmedEmail,
             type: "email-verification",
           })
-          .catch((err: any) => ({
+          .catch((err: unknown) => ({
             data: null,
-            error: { message: err?.message },
+            error: {
+              message: getErrorMessage(err, ""),
+            },
           }));
 
         Toast.show({
@@ -217,10 +215,6 @@ export function useLoginForm(): LoginFormState {
     setPassword,
     showPassword,
     setShowPassword,
-    isEmailFocused,
-    setIsEmailFocused,
-    isPasswordFocused,
-    setIsPasswordFocused,
     isSubmitting,
     passwordInputRef,
     handleLogin,

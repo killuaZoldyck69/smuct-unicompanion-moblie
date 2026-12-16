@@ -1,16 +1,25 @@
-import React, { memo, useState, useMemo, useCallback } from "react";
+import React, { memo, useState, useMemo, useCallback, useEffect } from "react";
 import {
   View,
   Text,
   Modal,
   FlatList,
   TextInput,
+  Pressable,
   TouchableOpacity,
   StyleSheet,
+  Keyboard,
+  Platform,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { universityPrograms } from "@/data/programs";
+import { colors } from "@/theme/colors";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import type { AcademicProgram } from "../types";
 import { ONBOARD_COLORS } from "../constants";
 
@@ -27,6 +36,39 @@ export const ProgramSelectModal = memo(function ProgramSelectModal({
 }: ProgramSelectModalProps) {
   const insets = useSafeAreaInsets();
   const [searchQuery, setSearchQuery] = useState("");
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useModalStatusBar(visible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(visible);
+
+  useEffect(() => {
+    if (!visible) {
+      setKeyboardHeight(0);
+      return;
+    }
+
+    const showEvent =
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent =
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e?.endCoordinates?.height ?? 0);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [visible]);
+
+  const handleCloseModal = useCallback(() => {
+    setSearchQuery("");
+    onClose();
+  }, [onClose]);
 
   const filteredPrograms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -41,22 +83,27 @@ export const ProgramSelectModal = memo(function ProgramSelectModal({
 
   const renderItem = useCallback(
     ({ item }: { item: AcademicProgram }) => (
-      <TouchableOpacity
-        style={styles.programItem}
+      <Pressable
+        style={({ pressed }) => [
+          styles.programItem,
+          pressed && Platform.OS !== "android" && styles.pressedItem,
+        ]}
         onPress={() => {
           onSelectProgram(item);
           setSearchQuery("");
         }}
-        activeOpacity={0.7}
+        android_ripple={{ color: colors.navyAlpha06 }}
         accessible={true}
         accessibilityRole="button"
         accessibilityLabel={`${item.name}, ${item.faculty}, ${item.department}`}
       >
-        <Text style={styles.programName}>{item.name}</Text>
-        <Text style={styles.programFaculty}>
+        <Text style={styles.programName} numberOfLines={2}>
+          {item.name}
+        </Text>
+        <Text style={styles.programFaculty} numberOfLines={1}>
           {item.faculty} • {item.department}
         </Text>
-      </TouchableOpacity>
+      </Pressable>
     ),
     [onSelectProgram],
   );
@@ -68,19 +115,17 @@ export const ProgramSelectModal = memo(function ProgramSelectModal({
       visible={visible}
       animationType="slide"
       transparent={true}
-      onRequestClose={onClose}
+      onRequestClose={handleCloseModal}
       statusBarTranslucent={true}
       navigationBarTranslucent={true}
     >
+      {nativeVisible ? <StatusBar style="light" /> : null}
       <View style={styles.modalOverlay} accessibilityViewIsModal={true}>
         {/* Backdrop Dismiss */}
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={() => {
-            setSearchQuery("");
-            onClose();
-          }}
+          onPress={handleCloseModal}
           accessible={false}
         />
 
@@ -92,18 +137,26 @@ export const ProgramSelectModal = memo(function ProgramSelectModal({
           </View>
 
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Select Program</Text>
-            <TouchableOpacity
-              onPress={() => {
-                setSearchQuery("");
-                onClose();
+            <Text style={styles.modalTitle} accessibilityRole="header">
+              Select Program
+            </Text>
+            <Pressable
+              onPress={handleCloseModal}
+              android_ripple={{
+                color: colors.navyAlpha08,
+                borderless: true,
+                radius: 24,
               }}
+              style={({ pressed }) => [
+                styles.closeButton,
+                pressed && Platform.OS !== "android" && styles.pressedOpacity,
+              ]}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Close program selection"
             >
-              <Feather name="x" size={24} color={ONBOARD_COLORS.deepNavy} />
-            </TouchableOpacity>
+              <Feather name="x" size={22} color={ONBOARD_COLORS.deepNavy} />
+            </Pressable>
           </View>
 
           <View style={styles.searchWrapper}>
@@ -119,8 +172,27 @@ export const ProgramSelectModal = memo(function ProgramSelectModal({
               placeholderTextColor={ONBOARD_COLORS.placeholderText}
               value={searchQuery}
               onChangeText={setSearchQuery}
-              clearButtonMode="while-editing"
+              returnKeyType="search"
+              autoCorrect={false}
+              accessible={true}
+              accessibilityLabel="Search academic programs"
             />
+            {searchQuery.length > 0 ? (
+              <Pressable
+                onPress={() => setSearchQuery("")}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={styles.clearSearchButton}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Clear program search"
+              >
+                <Feather
+                  name="x-circle"
+                  size={18}
+                  color={ONBOARD_COLORS.placeholderText}
+                />
+              </Pressable>
+            ) : null}
           </View>
 
           <FlatList
@@ -129,9 +201,16 @@ export const ProgramSelectModal = memo(function ProgramSelectModal({
             renderItem={renderItem}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={7}
             contentContainerStyle={[
               styles.listContent,
-              { paddingBottom: Math.max(insets.bottom + 16, 24) },
+              {
+                paddingBottom:
+                  Math.max(insets.bottom + 16, 24) + keyboardHeight,
+              },
             ]}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
@@ -150,7 +229,7 @@ export const ProgramSelectModal = memo(function ProgramSelectModal({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(19, 27, 46, 0.45)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "flex-end",
   },
   modalContent: {
@@ -159,11 +238,11 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 32,
     height: "82%",
     maxHeight: "88%",
-    shadowColor: "#000",
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.12,
     shadowRadius: 16,
-    elevation: 8,
+    elevation: 6,
   },
   dragIndicatorWrapper: {
     alignItems: "center",
@@ -174,21 +253,35 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#CBD5E1",
+    backgroundColor: colors.slate300,
   },
   modalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 24,
+    paddingLeft: 24,
+    paddingRight: 12,
     paddingTop: 4,
-    paddingBottom: 16,
+    paddingBottom: 12,
+  },
+  closeButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pressedOpacity: {
+    opacity: 0.7,
+  },
+  pressedItem: {
+    backgroundColor: colors.navyAlpha05,
   },
   listContent: {
     paddingBottom: 24,
   },
   modalTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: "800",
     color: ONBOARD_COLORS.deepNavy,
   },
@@ -199,7 +292,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginHorizontal: 24,
     marginBottom: 12,
-    paddingHorizontal: 16,
+    paddingLeft: 16,
+    paddingRight: 10,
     height: 48,
     borderWidth: 1,
     borderColor: ONBOARD_COLORS.borderLight,
@@ -214,11 +308,19 @@ const styles = StyleSheet.create({
     color: ONBOARD_COLORS.neutralText,
     height: "100%",
   },
+  clearSearchButton: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   programItem: {
-    paddingVertical: 16,
+    minHeight: 56,
+    paddingVertical: 14,
     paddingHorizontal: 24,
     borderBottomWidth: 1,
     borderBottomColor: ONBOARD_COLORS.borderLight,
+    justifyContent: "center",
   },
   programName: {
     fontSize: 16,
@@ -227,7 +329,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   programFaculty: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "600",
     color: ONBOARD_COLORS.placeholderText,
   },
@@ -239,5 +341,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: ONBOARD_COLORS.placeholderText,
     fontWeight: "500",
+    textAlign: "center",
   },
 });

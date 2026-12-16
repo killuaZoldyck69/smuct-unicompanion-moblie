@@ -18,7 +18,9 @@ export const BrandHeader = React.memo(function BrandHeader({
         <CampusLogoSvg size={92} />
       </View>
 
-      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.title} accessibilityRole="header">
+        {title}
+      </Text>
       <Text style={styles.subtitle}>{subtitle}</Text>
     </View>
   );

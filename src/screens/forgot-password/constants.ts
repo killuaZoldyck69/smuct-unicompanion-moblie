@@ -12,7 +12,7 @@ export const FORGOT_PASSWORD_STRINGS = {
 };
 
 export const FORGOT_PASSWORD_COLORS = {
-  background: colors.auth.forgotBackground,
+  background: colors.auth.background,
   titleText: colors.auth.navyDark,
   subtitleText: colors.auth.textSecondary,
 

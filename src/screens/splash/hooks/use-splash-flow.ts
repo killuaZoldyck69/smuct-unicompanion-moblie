@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { useRouter } from "expo-router";
-import { authClient } from "@/services/auth-client";
+import { authClient, type AuthSessionRecord } from "@/services/auth-client";
 import { getStudentProfile } from "@/services/student-service";
 import {
   clearStoredAuthSession,
@@ -18,7 +18,27 @@ import {
   canSplashNavigate,
   resolveSplashRoute,
 } from "@/features/auth/auth-routing-logic";
+import { normalizeUserRole } from "@/features/auth/auth-helpers";
 import { SplashFlowResult } from "../types";
+
+interface RemoteSessionUserSnapshot {
+  id: string;
+  role?: string;
+  emailVerified?: boolean;
+  isRestricted?: boolean | null;
+}
+
+interface StoredSplashSession {
+  user?: RemoteSessionUserSnapshot | null;
+  session?: AuthSessionRecord | null;
+}
+
+interface SessionErrorShape {
+  status?: number;
+  statusText?: string;
+  message?: string;
+  response?: { status?: number };
+}
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -38,13 +58,14 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   });
 }
 
-function isSessionNetworkError(err: any): boolean {
-  if (!err) return false;
-  const status = err?.status ?? err?.response?.status;
+function isSessionNetworkError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const shape = err as SessionErrorShape;
+  const status = shape.status ?? shape.response?.status;
   if (typeof status === "number" && status > 0) {
     return status >= 500;
   }
-  const msg = String(err?.message || err?.statusText || "").toLowerCase();
+  const msg = String(shape.message || shape.statusText || "").toLowerCase();
   return (
     msg.includes("network") ||
     msg.includes("fetch") ||
@@ -56,10 +77,6 @@ function isSessionNetworkError(err: any): boolean {
   );
 }
 
-/**
- * Decoupled hook managing splash screen session verification,
- * onboarding status enforcement, and secure routing (Mobile-19, Mobile-20).
- */
 export function useSplashFlow(): SplashFlowResult {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(true);
@@ -69,6 +86,7 @@ export function useSplashFlow(): SplashFlowResult {
   const authResolvedRef = useRef(false);
   const uiReadyRef = useRef(false);
   const destinationRef = useRef<SplashRouteDecision["destination"] | null>(null);
+  const skipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const tryNavigate = useCallback(() => {
     if (
@@ -98,7 +116,7 @@ export function useSplashFlow(): SplashFlowResult {
     async function checkAuthStatus() {
       const [storedToken, storedSession, storedOnboarded] = await Promise.all([
         getStoredSessionToken(),
-        getStoredSessionData<{ user?: any; session?: any }>(),
+        getStoredSessionData<StoredSplashSession>(),
         getStoredOnboardingState(),
       ]);
 
@@ -120,7 +138,9 @@ export function useSplashFlow(): SplashFlowResult {
         );
         if (!isMountedRef.current) return;
 
-        const remoteUser = sessionRes?.data?.user as any;
+        const remoteUser = sessionRes?.data?.user as
+          | RemoteSessionUserSnapshot
+          | undefined;
 
         if (remoteUser) {
           sessionCheck = {
@@ -129,7 +149,7 @@ export function useSplashFlow(): SplashFlowResult {
               id: remoteUser.id,
               role: remoteUser.role,
               emailVerified: remoteUser.emailVerified,
-              isRestricted: remoteUser.isRestricted,
+              isRestricted: remoteUser.isRestricted ?? undefined,
             },
           };
 
@@ -139,7 +159,7 @@ export function useSplashFlow(): SplashFlowResult {
           });
           if (!isMountedRef.current) return;
 
-          const role = String(remoteUser.role || "STUDENT").toUpperCase();
+          const role = normalizeUserRole(remoteUser.role);
           if (
             role === "STUDENT" &&
             remoteUser.emailVerified !== false &&
@@ -151,8 +171,9 @@ export function useSplashFlow(): SplashFlowResult {
                 SPLASH_AUTH_CHECK_TIMEOUT_MS,
               );
               studentProfileCheck = profileRes ? "exists" : "not_found";
-            } catch (profileErr: any) {
-              const status = profileErr?.response?.status;
+            } catch (profileErr: unknown) {
+              const status = (profileErr as SessionErrorShape | null)?.response
+                ?.status;
               if (status === 404) {
                 studentProfileCheck = "not_found";
               } else if (status === 401 || status === 403) {
@@ -196,6 +217,10 @@ export function useSplashFlow(): SplashFlowResult {
 
     return () => {
       isMountedRef.current = false;
+      if (skipTimerRef.current) {
+        clearTimeout(skipTimerRef.current);
+        skipTimerRef.current = null;
+      }
     };
   }, [tryNavigate]);
 
@@ -206,7 +231,10 @@ export function useSplashFlow(): SplashFlowResult {
 
   const handleSkip = useCallback(() => {
     uiReadyRef.current = true;
-    setTimeout(tryNavigate, 100);
+    if (skipTimerRef.current) {
+      clearTimeout(skipTimerRef.current);
+    }
+    skipTimerRef.current = setTimeout(tryNavigate, 100);
   }, [tryNavigate]);
 
   return {

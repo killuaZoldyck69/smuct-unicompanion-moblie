@@ -29,7 +29,6 @@ export const ONBOARD_COLORS = {
   warningText: colors.auth.warningText,
   warningBorder: colors.auth.warningBorder,
   errorBorder: colors.semantic.red.solid,
-  errorBg: colors.semantic.red.tint,
 };
 
 export { MIN_SEMESTER, MAX_SEMESTER, MAX_SECTION_LENGTH } from "./utils";

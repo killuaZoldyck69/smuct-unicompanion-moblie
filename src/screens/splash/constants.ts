@@ -1,3 +1,4 @@
+import { colors } from "@/theme/colors";
 import { FloatingDotConfig } from "./types";
 
 export const SPLASH_DURATION_MS = 5000;
@@ -9,32 +10,21 @@ export const SPLASH_STRINGS = {
 };
 
 export const SPLASH_COLORS = {
-  background: "#FAFCFF",
-  titleText: "#0D1E42",
-  subtitleText: "#5A6B82",
-
-  // Brand logo palette
-  capNavy: "#0E2350",
-  capNavyDark: "#081736",
-  capNavyLight: "#163473",
-  bookGreen: "#10B981",
-  bookGreenLight: "#34D399",
-  bookGreenDark: "#059669",
-  bookWhite: "#FFFFFF",
-  tasselGold: "#F59E0B",
+  background: colors.auth.background,
+  titleText: colors.auth.titleText,
+  subtitleText: colors.auth.subtitleText,
 
   // Progress bar
-  progressTrack: "#E2E8F0",
-  progressBar: "#2563EB",
-  progressGlow: "#3B82F6",
+  progressTrack: colors.slate200,
+  progressBar: colors.auth.accentBlue,
 
   // Corner decorations & signature arcs
-  cornerBlue: "#DDF0FF",
-  cornerGreen: "#DCFCE7",
-  cornerPurple: "#EDE9FE",
-  cornerPurpleDark: "rgba(221, 214, 254, 0.45)",
-  arcBlue: "#93C5FD",
-  arcPurple: "#C084FC",
+  cornerBlue: colors.auth.cornerBlue,
+  cornerGreen: colors.auth.cornerGreen,
+  cornerPurple: colors.auth.cornerPurple,
+  cornerPurpleDark: colors.semantic.violet.halo,
+  arcBlue: colors.auth.dotInactive,
+  arcPurple: colors.auth.dotPurple,
 };
 
 /**
@@ -43,10 +33,9 @@ export const SPLASH_COLORS = {
  * physics-like floating movement intervals and offsets.
  */
 export const FLOATING_DOTS: FloatingDotConfig[] = [
-  // 1. Light Purple (Top Left)
   {
     id: "dot-purple-tl",
-    color: "#D8B4FE",
+    color: colors.semantic.violet.halo,
     size: 22,
     top: "14%",
     left: "8%",
@@ -56,10 +45,9 @@ export const FLOATING_DOTS: FloatingDotConfig[] = [
     distanceX: 6,
     opacity: 0.9,
   },
-  // 2. Light Yellow (Top Right)
   {
     id: "dot-yellow-tr",
-    color: "#FDE047",
+    color: colors.auth.dotSun,
     size: 18,
     top: "18%",
     right: "8%",
@@ -69,10 +57,9 @@ export const FLOATING_DOTS: FloatingDotConfig[] = [
     distanceX: -5,
     opacity: 0.9,
   },
-  // 3. Light Green (Middle Left)
   {
     id: "dot-green-ml",
-    color: "#86EFAC",
+    color: colors.auth.dotGreen,
     size: 14,
     top: "38%",
     left: "6%",
@@ -82,10 +69,9 @@ export const FLOATING_DOTS: FloatingDotConfig[] = [
     distanceX: 5,
     opacity: 0.85,
   },
-  // 4. Light Blue (Left Edge)
   {
     id: "dot-blue-le",
-    color: "#93C5FD",
+    color: colors.auth.dotInactive,
     size: 26,
     top: "43%",
     left: "-2%",
@@ -95,10 +81,9 @@ export const FLOATING_DOTS: FloatingDotConfig[] = [
     distanceX: 7,
     opacity: 0.85,
   },
-  // 5. Light Red / Coral (Middle Right)
   {
     id: "dot-red-mr",
-    color: "#FDA4AF",
+    color: colors.semantic.rose.border,
     size: 16,
     top: "42%",
     right: "5%",
@@ -108,10 +93,9 @@ export const FLOATING_DOTS: FloatingDotConfig[] = [
     distanceX: -6,
     opacity: 0.9,
   },
-  // 6. Light Purple (Right Edge)
   {
     id: "dot-purple-re",
-    color: "#E9D5FF",
+    color: colors.semantic.violet.halo,
     size: 30,
     top: "48%",
     right: "-4%",
@@ -121,10 +105,9 @@ export const FLOATING_DOTS: FloatingDotConfig[] = [
     distanceX: -8,
     opacity: 0.85,
   },
-  // 7. Light Green (Lower Right)
   {
     id: "dot-green-lr",
-    color: "#86EFAC",
+    color: colors.auth.dotGreen,
     size: 15,
     top: "81%",
     right: "8%",
@@ -134,10 +117,9 @@ export const FLOATING_DOTS: FloatingDotConfig[] = [
     distanceX: 6,
     opacity: 0.85,
   },
-  // 8. Light Yellow (Bottom Left-Center)
   {
     id: "dot-yellow-bl",
-    color: "#FDE68A",
+    color: colors.semantic.amber.border,
     size: 18,
     bottom: "5%",
     left: "38%",
@@ -147,10 +129,9 @@ export const FLOATING_DOTS: FloatingDotConfig[] = [
     distanceX: -6,
     opacity: 0.85,
   },
-  // 9. Light Red (Lower Left)
   {
     id: "dot-red-ll",
-    color: "#FCA5A5",
+    color: colors.semantic.red.borderStrong,
     size: 14,
     bottom: "22%",
     left: "5%",
@@ -160,10 +141,9 @@ export const FLOATING_DOTS: FloatingDotConfig[] = [
     distanceX: 5,
     opacity: 0.85,
   },
-  // 10. Light Blue (Bottom Right)
   {
     id: "dot-blue-br",
-    color: "#BAE6FD",
+    color: colors.semantic.sky.border,
     size: 20,
     bottom: "16%",
     right: "12%",

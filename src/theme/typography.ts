@@ -409,12 +409,11 @@ const originalStyleSheetFlatten = StyleSheet.flatten;
 };
 
 // ============================================================================
-// SYSTEM FONT SCALING LOCK (FOR ANDROID & ALL DEVICES)
+// SYSTEM FONT SCALING GUARDRAILS (BOUNDED ACCESSIBILITY FOR ANDROID & iOS)
 // ============================================================================
-// In React 19, functional components do not read defaultProps.
-// By wrapping React Native's Text & TextInput on the common module export,
-// every element in the application receives `allowFontScaling={false}` and
-// `maxFontSizeMultiplier={1}` at render time, locking font sizes against OS settings.
+// Preserve Android system font scaling for low-vision users while capping the
+// multiplier at a safe upper bound (overridable per compact badge/OTP input)
+// so large OS font sizes stay readable without clipping fixed containers.
 function applyFontLock(targetRN: any) {
   if (!targetRN) return;
 
@@ -425,8 +424,8 @@ function applyFontLock(targetRN: any) {
         function LockedText(props, ref) {
           return React.createElement(OriginalText, {
             ...props,
-            allowFontScaling: false,
-            maxFontSizeMultiplier: 1,
+            allowFontScaling: props?.allowFontScaling ?? true,
+            maxFontSizeMultiplier: props?.maxFontSizeMultiplier ?? 1.3,
             ref,
           });
         },
@@ -452,8 +451,8 @@ function applyFontLock(targetRN: any) {
         function LockedTextInput(props, ref) {
           return React.createElement(OriginalTextInput, {
             ...props,
-            allowFontScaling: false,
-            maxFontSizeMultiplier: 1,
+            allowFontScaling: props?.allowFontScaling ?? true,
+            maxFontSizeMultiplier: props?.maxFontSizeMultiplier ?? 1.25,
             ref,
           });
         },
@@ -469,27 +468,6 @@ function applyFontLock(targetRN: any) {
         configurable: true,
         enumerable: true,
       });
-    }
-  } catch {}
-
-  try {
-    if (
-      targetRN.PixelRatio &&
-      typeof targetRN.PixelRatio.getFontScale === "function"
-    ) {
-      targetRN.PixelRatio.getFontScale = () => 1;
-    }
-  } catch {}
-
-  try {
-    if (targetRN.Dimensions && typeof targetRN.Dimensions.get === "function") {
-      const origGet = targetRN.Dimensions.get.bind(targetRN.Dimensions);
-      targetRN.Dimensions.get = function (dim: "window" | "screen") {
-        const metrics = origGet(dim);
-        return metrics && typeof metrics === "object"
-          ? { ...metrics, fontScale: 1 }
-          : metrics;
-      };
     }
   } catch {}
 }

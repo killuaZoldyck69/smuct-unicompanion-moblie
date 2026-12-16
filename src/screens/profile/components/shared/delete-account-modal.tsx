@@ -1,6 +1,8 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -41,6 +43,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
   const [confirmText, setConfirmText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const confirmInputRef = useRef<TextInput | null>(null);
 
   const canConfirm =
     confirmText.trim() === "DELETE" &&
@@ -134,7 +137,9 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
         <Feather name="alert-triangle" size={22} color={colors.semantic.red.accent} />
       </View>
 
-      <Text style={styles.title}>Delete Account</Text>
+      <Text style={styles.title} accessibilityRole="header">
+        Delete Account
+      </Text>
       <Text style={styles.description}>
         This permanently erases your profile, sessions, push tokens, and uploaded
         photo. A non-reversible security hash enforces a 30-day re-registration
@@ -156,17 +161,24 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
             secureTextEntry={!showPassword}
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => confirmInputRef.current?.focus()}
             editable={!isDeleting}
+            accessible={true}
+            accessibilityLabel="Current Password"
           />
           <TouchableOpacity
             onPress={() => setShowPassword((prev) => !prev)}
             style={styles.eyeButton}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             disabled={isDeleting}
+            accessibilityRole="button"
             accessibilityLabel={showPassword ? "Hide password" : "Show password"}
           >
             <Feather
-              name={showPassword ? "eye-off" : "eye"}
-              size={17}
+              name={showPassword ? "eye" : "eye-off"}
+              size={18}
               color={colors.slate500}
             />
           </TouchableOpacity>
@@ -178,6 +190,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
           Type <Text style={styles.keyword}>DELETE</Text> to confirm
         </Text>
         <TextInput
+          ref={confirmInputRef}
           style={styles.input}
           value={confirmText}
           onChangeText={(value) => {
@@ -188,7 +201,15 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
           placeholderTextColor={colors.slate400}
           autoCapitalize="characters"
           autoCorrect={false}
+          returnKeyType="done"
+          onSubmitEditing={() => {
+            if (canConfirm) {
+              void handleDelete();
+            }
+          }}
           editable={!isDeleting}
+          accessible={true}
+          accessibilityLabel="Type DELETE to confirm account deletion"
         />
       </View>
 
@@ -200,27 +221,46 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
       ) : null}
 
       <View style={styles.actionsRow}>
-        <TouchableOpacity
-          style={styles.cancelButton}
-          onPress={handleClose}
-          disabled={isDeleting}
-          activeOpacity={0.75}
-        >
-          <Text style={styles.cancelText}>Cancel</Text>
-        </TouchableOpacity>
+        <View style={styles.actionButtonClip}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.cancelButton,
+              pressed && Platform.OS !== "android" && styles.pressedOpacity,
+            ]}
+            onPress={handleClose}
+            disabled={isDeleting}
+            android_ripple={{ color: colors.navyAlpha08 }}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel account deletion"
+            accessibilityState={{ disabled: isDeleting }}
+          >
+            <Text style={styles.cancelText}>Cancel</Text>
+          </Pressable>
+        </View>
 
-        <TouchableOpacity
-          style={[styles.deleteButton, !canConfirm && styles.deleteButtonDisabled]}
-          onPress={handleDelete}
-          disabled={!canConfirm}
-          activeOpacity={0.8}
-        >
-          {isDeleting ? (
-            <ActivityIndicator size="small" color={colors.white} />
-          ) : (
-            <Text style={styles.deleteText}>Delete Forever</Text>
-          )}
-        </TouchableOpacity>
+        <View style={styles.actionButtonClip}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.deleteButton,
+              !canConfirm && styles.deleteButtonDisabled,
+              pressed && Platform.OS !== "android" && styles.pressedOpacity,
+            ]}
+            onPress={handleDelete}
+            disabled={!canConfirm}
+            android_ripple={{ color: colors.whiteAlpha20 }}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Delete account forever"
+            accessibilityState={{ disabled: !canConfirm, busy: isDeleting }}
+          >
+            {isDeleting ? (
+              <ActivityIndicator size="small" color={colors.white} />
+            ) : (
+              <Text style={styles.deleteText}>Delete Forever</Text>
+            )}
+          </Pressable>
+        </View>
       </View>
     </ProfileModalFrame>
   );
@@ -239,7 +279,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 0.16,
     shadowRadius: 24,
-    elevation: 10,
+    elevation: 6,
   },
   iconCircle: {
     width: 48,
@@ -304,7 +344,8 @@ const styles = StyleSheet.create({
     borderColor: colors.slate300,
     borderRadius: 12,
     paddingLeft: 14,
-    paddingRight: 8,
+    paddingRight: 4,
+    minHeight: 48,
   },
   passwordInput: {
     flex: 1,
@@ -315,7 +356,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   eyeButton: {
-    padding: 8,
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   errorBox: {
     flexDirection: "row",
@@ -339,8 +383,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
   },
-  cancelButton: {
+  actionButtonClip: {
     flex: 1,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  cancelButton: {
+    minHeight: 46,
     paddingVertical: 12,
     borderRadius: 12,
     backgroundColor: colors.slate100,
@@ -354,7 +403,7 @@ const styles = StyleSheet.create({
     color: colors.slate600,
   },
   deleteButton: {
-    flex: 1,
+    minHeight: 46,
     paddingVertical: 12,
     borderRadius: 12,
     backgroundColor: colors.semantic.red.accent,
@@ -363,7 +412,10 @@ const styles = StyleSheet.create({
   },
   deleteButtonDisabled: {
     backgroundColor: colors.semantic.red.light,
-    opacity: 0.75,
+    opacity: 0.55,
+  },
+  pressedOpacity: {
+    opacity: 0.85,
   },
   deleteText: {
     fontFamily,

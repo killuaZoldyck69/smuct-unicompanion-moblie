@@ -4,11 +4,19 @@ import {
   Text,
   Modal,
   FlatList,
+  Pressable,
   TouchableOpacity,
   StyleSheet,
+  Platform,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { BLOOD_GROUPS, ONBOARD_COLORS } from "../constants";
 import type { BloodGroupOption } from "../types";
 
@@ -27,25 +35,33 @@ export const BloodGroupModal = memo(function BloodGroupModal({
 }: BloodGroupModalProps) {
   const insets = useSafeAreaInsets();
 
+  useModalStatusBar(visible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(visible);
+
   const renderItem = useCallback(
     ({ item }: { item: BloodGroupOption }) => {
       const isSelected = selectedBloodGroup === item.value;
       return (
-        <TouchableOpacity
-          style={[styles.item, isSelected && styles.itemSelected]}
+        <Pressable
+          style={({ pressed }) => [
+            styles.item,
+            isSelected && styles.itemSelected,
+            pressed && Platform.OS !== "android" && styles.pressedItem,
+          ]}
           onPress={() => onSelectBloodGroup(item.value)}
-          activeOpacity={0.7}
+          android_ripple={{ color: colors.navyAlpha06 }}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel={item.label}
+          accessibilityState={{ selected: isSelected }}
         >
           <Text style={[styles.itemText, isSelected && styles.itemTextSelected]}>
             {item.label}
           </Text>
-          {isSelected && (
+          {isSelected ? (
             <Feather name="check" size={18} color={ONBOARD_COLORS.deepNavy} />
-          )}
-        </TouchableOpacity>
+          ) : null}
+        </Pressable>
       );
     },
     [onSelectBloodGroup, selectedBloodGroup],
@@ -62,6 +78,7 @@ export const BloodGroupModal = memo(function BloodGroupModal({
       statusBarTranslucent={true}
       navigationBarTranslucent={true}
     >
+      {nativeVisible ? <StatusBar style="light" /> : null}
       <View style={styles.modalOverlay} accessibilityViewIsModal={true}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
@@ -76,15 +93,26 @@ export const BloodGroupModal = memo(function BloodGroupModal({
           </View>
 
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Blood Group</Text>
-            <TouchableOpacity
+            <Text style={styles.modalTitle} accessibilityRole="header">
+              Blood Group
+            </Text>
+            <Pressable
               onPress={onClose}
+              android_ripple={{
+                color: colors.navyAlpha08,
+                borderless: true,
+                radius: 24,
+              }}
+              style={({ pressed }) => [
+                styles.closeButton,
+                pressed && Platform.OS !== "android" && styles.pressedOpacity,
+              ]}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Close blood group selection"
             >
-              <Feather name="x" size={24} color={ONBOARD_COLORS.deepNavy} />
-            </TouchableOpacity>
+              <Feather name="x" size={22} color={ONBOARD_COLORS.deepNavy} />
+            </Pressable>
           </View>
 
           <FlatList
@@ -105,7 +133,7 @@ export const BloodGroupModal = memo(function BloodGroupModal({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(19, 27, 46, 0.45)",
+    backgroundColor: colors.scrimDark,
     justifyContent: "flex-end",
   },
   modalContent: {
@@ -114,11 +142,11 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 32,
     height: "60%",
     maxHeight: "75%",
-    shadowColor: "#000",
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.12,
     shadowRadius: 16,
-    elevation: 8,
+    elevation: 6,
   },
   dragIndicatorWrapper: {
     alignItems: "center",
@@ -129,32 +157,47 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#CBD5E1",
+    backgroundColor: colors.slate300,
   },
   modalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 24,
+    paddingLeft: 24,
+    paddingRight: 12,
     paddingTop: 4,
-    paddingBottom: 16,
+    paddingBottom: 12,
+  },
+  closeButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pressedOpacity: {
+    opacity: 0.7,
+  },
+  pressedItem: {
+    backgroundColor: colors.navyAlpha05,
   },
   modalTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: "800",
     color: ONBOARD_COLORS.deepNavy,
   },
   item: {
+    minHeight: 54,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 16,
+    paddingVertical: 14,
     paddingHorizontal: 24,
     borderBottomWidth: 1,
     borderBottomColor: ONBOARD_COLORS.borderLight,
   },
   itemSelected: {
-    backgroundColor: "rgba(19, 27, 46, 0.04)",
+    backgroundColor: colors.navyAlpha05,
   },
   itemText: {
     fontSize: 18,

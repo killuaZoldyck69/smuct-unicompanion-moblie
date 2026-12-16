@@ -3,11 +3,13 @@ import {
   View,
   Text,
   StyleSheet,
-  StatusBar,
-  TouchableOpacity,
+  Pressable,
+  Platform,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 
 import { AuthKeyboardScrollView } from "../../components/ui";
 import { RESET_PASSWORD_COLORS, RESET_PASSWORD_STRINGS } from "./constants";
@@ -22,11 +24,7 @@ export function ResetPassword() {
 
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <StatusBar style="dark" />
 
       {/* 1. BACKGROUND PASTEL DECORATIONS & BOTTOM SPROUT */}
       <ResetPasswordBackgroundDecorations />
@@ -35,16 +33,19 @@ export function ResetPassword() {
       <AuthKeyboardScrollView
         topBar={
           <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
-            <TouchableOpacity
+            <Pressable
               onPress={form.handleBack}
-              style={styles.backButton}
-              activeOpacity={0.7}
+              android_ripple={{ color: colors.navyAlpha08, borderless: true, radius: 24 }}
+              style={({ pressed }) => [
+                styles.backButton,
+                pressed && Platform.OS !== "android" && styles.pressedOpacity,
+              ]}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
               <Feather name="arrow-left" size={24} color={RESET_PASSWORD_COLORS.navyDark} />
-            </TouchableOpacity>
+            </Pressable>
           </View>
         }
         collapsibleHero={<ResetPasswordHeroIllustration />}
@@ -54,7 +55,7 @@ export function ResetPassword() {
       >
         {/* 3. TITLE & SUBTITLE SECTION */}
         <View style={styles.textSection}>
-          <Text style={styles.mainTitle}>
+          <Text style={styles.mainTitle} accessibilityRole="header">
             {RESET_PASSWORD_STRINGS.title}
           </Text>
 
@@ -107,11 +108,14 @@ const styles = StyleSheet.create({
     zIndex: 40,
   },
   backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
+  },
+  pressedOpacity: {
+    opacity: 0.7,
   },
   textSection: {
     width: "100%",

@@ -16,6 +16,12 @@ import {
   validatePassword,
   getPasswordCriteria,
 } from "../src/utils/password-validator.ts";
+import {
+  EMAIL_REGEX,
+  normalizeUserRole,
+  readRouteParam,
+  getErrorMessage,
+} from "../src/features/auth/auth-helpers.ts";
 
 describe("resolveSplashRoute (Mobile-19 & Mobile-20)", () => {
   it("clears stale local session and routes to login when online and unauthenticated", () => {
@@ -285,5 +291,128 @@ describe("useLoginForm hardening invariants", () => {
     );
     assert.match(src, /const otpRes = await authClient\.emailOtp/);
     assert.match(src, /otpRes\?\.error/);
+  });
+});
+
+describe("Auth UI/UX & Android Ergonomics Audit", () => {
+  const read = (rel) =>
+    fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+
+  it("OtpInputGroup uses responsive flex sizing, gap, one-time-code autofill, and tabular numerals", () => {
+    const src = read("src/screens/verify-email/components/otp-input-group.tsx");
+    assert.match(src, /flex:\s*1/);
+    assert.match(src, /gap:\s*8/);
+    assert.match(src, /autoComplete=\{index === 0 \? "one-time-code" : "off"\}/);
+    assert.match(src, /fontVariant:\s*\["tabular-nums"\]/);
+    assert.match(src, /includeFontPadding:\s*false/);
+    assert.equal(src.includes("maxLength={index === 0 ? OTP_LENGTH : 1}"), false);
+  });
+
+  it("ProgramSelectModal and BloodGroupModal implement modal StatusBar sync, Android keyboard padding, and tokenized colors", () => {
+    const programSrc = read("src/screens/onboard/components/program-select-modal.tsx");
+    assert.match(programSrc, /useModalStatusBar/);
+    assert.match(programSrc, /useStatusBarSyncedModalVisible/);
+    assert.match(programSrc, /keyboardHeight/);
+    assert.match(programSrc, /keyboardDismissMode="on-drag"/);
+    assert.equal(programSrc.includes("clearButtonMode"), false);
+    assert.equal(programSrc.includes("#CBD5E1"), false);
+    assert.equal(programSrc.includes("rgba(19, 27, 46, 0.45)"), false);
+
+    const bloodSrc = read("src/screens/onboard/components/blood-group-modal.tsx");
+    assert.match(bloodSrc, /useModalStatusBar/);
+    assert.match(bloodSrc, /useStatusBarSyncedModalVisible/);
+    assert.equal(bloodSrc.includes("#CBD5E1"), false);
+    assert.equal(bloodSrc.includes("rgba(19, 27, 46, 0.45)"), false);
+  });
+
+  it("AuthKeyboardScrollView constrains tablet width, Splash is reactive/tokenized, and typography permits bounded scaling", () => {
+    const scrollSrc = read("src/components/ui/auth-keyboard-scroll-view.tsx");
+    assert.match(scrollSrc, /maxWidth:\s*460/);
+    assert.match(scrollSrc, /stopAnimation\(\)/);
+
+    const splashSrc = read("src/screens/splash/index.tsx");
+    assert.match(splashSrc, /useWindowDimensions\(\)/);
+    assert.equal(splashSrc.includes("Dimensions.get("), false);
+
+    const splashConstantsSrc = read("src/screens/splash/constants.ts");
+    assert.match(splashConstantsSrc, /colors\.auth\.background/);
+
+    const typographySrc = read("src/theme/typography.ts");
+    assert.equal(typographySrc.includes("allowFontScaling: false"), false);
+    assert.equal(typographySrc.includes("getFontScale = () => 1"), false);
+  });
+
+  it("Password eye icons and PasswordCriteriaChips are consistent across auth cards and profile modals", () => {
+    const cardFiles = [
+      "src/screens/login/components/login-card.tsx",
+      "src/screens/register/components/register-card.tsx",
+      "src/screens/reset-password/components/reset-password-card.tsx",
+      "src/screens/profile/components/shared/change-password-modal.tsx",
+      "src/screens/profile/components/shared/delete-account-modal.tsx",
+    ];
+    for (const file of cardFiles) {
+      const src = read(file);
+      assert.match(src, /\? "eye" : "eye-off"/);
+      assert.equal(src.includes('? "eye-off" : "eye"'), false);
+    }
+
+    assert.match(
+      read("src/screens/register/components/register-card.tsx"),
+      /<PasswordCriteriaChips\s+password=\{password\}/
+    );
+    assert.match(
+      read("src/screens/reset-password/components/reset-password-card.tsx"),
+      /<PasswordCriteriaChips\s+password=\{newPassword\}/
+    );
+    assert.match(
+      read("src/screens/profile/components/shared/change-password-modal.tsx"),
+      /<PasswordCriteriaChips\s+password=\{newPassword\}/
+    );
+  });
+});
+
+describe("auth-helpers & code-quality refactoring invariants", () => {
+  const read = (rel) =>
+    fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+
+  it("normalizeUserRole validates allowed roles and falls back to STUDENT", () => {
+    assert.equal(normalizeUserRole("TEACHER"), "TEACHER");
+    assert.equal(normalizeUserRole(" teacher "), "TEACHER");
+    assert.equal(normalizeUserRole("admin"), "ADMIN");
+    assert.equal(normalizeUserRole("STUDENT"), "STUDENT");
+    assert.equal(normalizeUserRole("SUPERADMIN"), "STUDENT");
+    assert.equal(normalizeUserRole(null), "STUDENT");
+    assert.equal(normalizeUserRole(undefined), "STUDENT");
+  });
+
+  it("readRouteParam trims strings and handles array or missing route params", () => {
+    assert.equal(readRouteParam(["  student@smuct.edu.bd ", "other"]), "student@smuct.edu.bd");
+    assert.equal(readRouteParam("  user@smuct.edu.bd  "), "user@smuct.edu.bd");
+    assert.equal(readRouteParam(undefined), "");
+  });
+
+  it("getErrorMessage extracts non-empty Error/object messages and uses fallback otherwise", () => {
+    assert.equal(getErrorMessage(new Error("  Invalid OTP  "), "fallback"), "Invalid OTP");
+    assert.equal(getErrorMessage({ message: "  Server busy  " }, "fallback"), "Server busy");
+    assert.equal(getErrorMessage({ message: "   " }, "fallback"), "fallback");
+    assert.equal(getErrorMessage(null, "fallback"), "fallback");
+  });
+
+  it("EMAIL_REGEX accepts valid emails and rejects malformed values", () => {
+    assert.equal(EMAIL_REGEX.test("student@smuct.edu.bd"), true);
+    assert.equal(EMAIL_REGEX.test("bad-email"), false);
+    assert.equal(EMAIL_REGEX.test("a b@smuct.edu.bd"), false);
+  });
+
+  it("enforces clean hook boundaries after auth code-quality refactoring", () => {
+    const currentUserSrc = read("src/hooks/use-current-user.ts");
+    assert.equal(currentUserSrc.includes("data?.session || data"), false);
+    assert.equal(currentUserSrc.includes("isPending || isLoading"), false);
+
+    assert.match(read("src/screens/verify-email/hooks/use-verify-email-form.ts"), /useOtpCodeFlow/);
+    assert.match(read("src/screens/reset-password/hooks/use-reset-password-form.ts"), /useOtpCodeFlow/);
+
+    assert.equal(read("src/screens/login/hooks/use-login-form.ts").includes("isEmailFocused"), false);
+    assert.equal(read("src/screens/register/hooks/use-register-form.ts").includes("isEmailFocused"), false);
   });
 });

@@ -9,7 +9,11 @@ import Svg, { Path, Circle, G } from "react-native-svg";
 export const ResetPasswordBackgroundDecorations = React.memo(
   function ResetPasswordBackgroundDecorations() {
     return (
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <View
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+      >
         <Svg
           width="100%"
           height="100%"

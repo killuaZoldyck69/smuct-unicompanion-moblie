@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Path, G } from "react-native-svg";
+import { colors } from "@/theme/colors";
 import { ONBOARD_COLORS } from "../constants";
 
 /**
@@ -10,7 +11,11 @@ import { ONBOARD_COLORS } from "../constants";
 export const OnboardBackgroundDecorations = React.memo(
   function OnboardBackgroundDecorations() {
     return (
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <View
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+      >
         <Svg
           width="100%"
           height="100%"
@@ -50,17 +55,17 @@ export const OnboardBackgroundDecorations = React.memo(
           <G transform="translate(20, 725)">
             <Path
               d="M 16 36 C 16 26, 17 20, 18 16"
-              stroke="#059669"
+              stroke={colors.semantic.emerald.accent}
               strokeWidth={2}
               strokeLinecap="round"
             />
             <Path
               d="M 18 20 C 10 18, 4 12, 6 4 C 14 4, 18 12, 18 20 Z"
-              fill="#10B981"
+              fill={colors.semantic.emerald.solid}
             />
             <Path
               d="M 18 16 C 24 12, 30 14, 32 6 C 24 6, 20 12, 18 16 Z"
-              fill="#34D399"
+              fill={colors.semantic.emerald.light}
             />
           </G>
 
@@ -70,7 +75,7 @@ export const OnboardBackgroundDecorations = React.memo(
                C 345 750, 285 790, 285 844
                L 390 844
                Z"
-            fill={ONBOARD_COLORS.blueBox || "#D0E4FF"}
+            fill={ONBOARD_COLORS.blueBox}
             opacity={0.65}
           />
 
@@ -78,17 +83,17 @@ export const OnboardBackgroundDecorations = React.memo(
           <G transform="translate(345, 730)">
             <Path
               d="M 16 36 C 16 26, 17 20, 18 16"
-              stroke="#059669"
+              stroke={colors.semantic.emerald.accent}
               strokeWidth={2}
               strokeLinecap="round"
             />
             <Path
               d="M 18 20 C 10 18, 4 12, 6 4 C 14 4, 18 12, 18 20 Z"
-              fill="#10B981"
+              fill={colors.semantic.emerald.solid}
             />
             <Path
               d="M 18 16 C 24 12, 30 14, 32 6 C 24 6, 20 12, 18 16 Z"
-              fill="#34D399"
+              fill={colors.semantic.emerald.light}
             />
           </G>
         </Svg>

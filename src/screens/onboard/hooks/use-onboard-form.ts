@@ -1,9 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import * as ImagePicker from "expo-image-picker";
-import * as FileSystem from "expo-file-system/legacy";
 import Toast from "react-native-toast-message";
 
 import { useNetworkStatus } from "@/hooks/use-network-status";
@@ -18,10 +15,8 @@ import type {
   OnboardFormData,
   OnboardFormField,
 } from "../types";
+import { pickCompressedAvatar } from "../avatar-picker-helper";
 import { sanitizeOnboardForm, parseOnboardApiError } from "../utils";
-
-const MAX_AVATAR_BYTES = 3 * 1024 * 1024; // 3 MB
-const COMPRESS_QUALITY = 0.65;
 
 export function useOnboardForm() {
   const router = useRouter();
@@ -30,11 +25,17 @@ export function useOnboardForm() {
   const onboardMutation = useOnboardStudent();
   const updateImageMutation = useUpdateInitialProfileImage();
   const isMounted = useRef(true);
+  const submittingRef = useRef(false);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     isMounted.current = true;
     return () => {
       isMounted.current = false;
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+        redirectTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -55,125 +56,60 @@ export function useOnboardForm() {
   const [isProgramModalVisible, setProgramModalVisible] = useState(false);
   const [isBloodGroupModalVisible, setBloodGroupModalVisible] = useState(false);
 
-  // Wrapped field setters that auto-clear error highlight upon modification
+  const clearFieldError = useCallback((field: OnboardFormField) => {
+    setErrorField((prev) => (prev === field ? null : prev));
+  }, []);
+
+  const updateTextField = useCallback(
+    (
+      setter: (text: string) => void,
+      field: OnboardFormField,
+      text: string,
+    ) => {
+      setter(text);
+      clearFieldError(field);
+    },
+    [clearFieldError],
+  );
+
   const handleStudentIdChange = useCallback(
-    (text: string) => {
-      setStudentId(text);
-      if (errorField === "studentId") setErrorField(null);
-    },
-    [errorField]
+    (text: string) => updateTextField(setStudentId, "studentId", text),
+    [updateTextField],
   );
-
   const handleBatchChange = useCallback(
-    (text: string) => {
-      setBatch(text);
-      if (errorField === "batch") setErrorField(null);
-    },
-    [errorField]
+    (text: string) => updateTextField(setBatch, "batch", text),
+    [updateTextField],
   );
-
   const handleSemesterChange = useCallback(
-    (text: string) => {
-      setCurrentSemester(text);
-      if (errorField === "currentSemester") setErrorField(null);
-    },
-    [errorField]
+    (text: string) => updateTextField(setCurrentSemester, "currentSemester", text),
+    [updateTextField],
   );
-
   const handleSectionChange = useCallback(
-    (text: string) => {
-      setSection(text);
-      if (errorField === "section") setErrorField(null);
-    },
-    [errorField]
+    (text: string) => updateTextField(setSection, "section", text),
+    [updateTextField],
   );
-
   const handlePhoneNumberChange = useCallback(
-    (text: string) => {
-      setPhoneNumber(text);
-      if (errorField === "phoneNumber") setErrorField(null);
-    },
-    [errorField]
+    (text: string) => updateTextField(setPhoneNumber, "phoneNumber", text),
+    [updateTextField],
   );
 
   const pickImage = useCallback(async () => {
-    try {
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        Toast.show({
-          type: "error",
-          text1: "Permission Denied",
-          text2:
-            "Photo library access is required to select a profile picture. Please enable it in device settings.",
-          visibilityTime: 4000,
-        });
-        return;
-      }
+    const result = await pickCompressedAvatar();
+    if (result.status === "canceled") return;
 
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: COMPRESS_QUALITY,
-        base64: false,
-      });
-
-      if (result.canceled || !result.assets || result.assets.length === 0) {
-        return;
-      }
-
-      const rawAsset = result.assets[0];
-
-      let fileSize: number | undefined =
-        typeof rawAsset.fileSize === "number" && rawAsset.fileSize > 0
-          ? rawAsset.fileSize
-          : undefined;
-
-      if (!fileSize && Platform.OS !== "web") {
-        try {
-          const fileInfo = await FileSystem.getInfoAsync(rawAsset.uri);
-          if (fileInfo.exists && typeof fileInfo.size === "number") {
-            fileSize = fileInfo.size;
-          }
-        } catch {
-          // Non-fatal fallback
-        }
-      } else if (!fileSize && Platform.OS === "web" && typeof fetch === "function") {
-        try {
-          const blob = await fetch(rawAsset.uri).then((res) => res.blob());
-          if (typeof blob.size === "number") {
-            fileSize = blob.size;
-          }
-        } catch {
-          // Non-fatal fallback
-        }
-      }
-
-      if (fileSize && fileSize >= MAX_AVATAR_BYTES) {
-        const sizeMb = (fileSize / (1024 * 1024)).toFixed(1);
-        Toast.show({
-          type: "error",
-          text1: "Image Too Large",
-          text2: `Selected photo is ${sizeMb} MB after compression. Profile picture must be smaller than 3 MB.`,
-          visibilityTime: 4500,
-        });
-        return;
-      }
-
-      setImageUri(rawAsset.uri);
-      if (errorField === "image") {
-        setErrorField(null);
-      }
-    } catch (err: any) {
+    if (result.status === "error") {
       Toast.show({
         type: "error",
-        text1: "Image Selection Error",
-        text2: err?.message || "Could not select photo. Please try again.",
-        visibilityTime: 4000,
+        text1: result.title,
+        text2: result.message,
+        visibilityTime: result.visibilityTime,
       });
+      return;
     }
-  }, [errorField]);
+
+    setImageUri(result.uri);
+    clearFieldError("image");
+  }, [clearFieldError]);
 
   const handleSelectProgram = useCallback(
     (selected: AcademicProgram) => {
@@ -181,30 +117,43 @@ export function useOnboardForm() {
       setFaculty(selected.faculty);
       setDepartment(selected.department);
       setProgramModalVisible(false);
-      if (errorField === "program") {
-        setErrorField(null);
-      }
+      clearFieldError("program");
     },
-    [errorField]
+    [clearFieldError],
   );
 
   const handleSelectBloodGroup = useCallback(
     (value: string) => {
       setBloodGroup(value);
       setBloodGroupModalVisible(false);
-      if (errorField === "bloodGroup") {
-        setErrorField(null);
-      }
+      clearFieldError("bloodGroup");
     },
-    [errorField]
+    [clearFieldError],
+  );
+
+  const scheduleRedirect = useCallback(
+    (destination: "/(tabs)" | "/(auth)/login") => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+      redirectTimerRef.current = setTimeout(() => {
+        if (isMounted.current) {
+          router.replace(destination);
+        }
+      }, 1500);
+    },
+    [router],
   );
 
   const handleCompleteProfile = useCallback(async () => {
+    if (submittingRef.current) return;
+
     if (!isOnline) {
       Toast.show({
         type: "error",
         text1: "No Internet Connection",
-        text2: "Please connect to the internet before completing your profile.",
+        text2:
+          "Please connect to the internet before completing your profile.",
       });
       return;
     }
@@ -222,7 +171,6 @@ export function useOnboardForm() {
       imageUri,
     };
 
-    // 1. Mandatory Fields Validation
     const validated = sanitizeOnboardForm(formData);
     if (validated.error) {
       setErrorField(validated.error.field);
@@ -235,20 +183,17 @@ export function useOnboardForm() {
       return;
     }
 
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    setErrorField(null);
     try {
-      setIsSubmitting(true);
-      setErrorField(null);
-
-      // 2. Atomically onboard student academic profile + phoneNumber + bloodGroup
       await onboardMutation.mutateAsync(validated.payload);
       await setStoredOnboardingState(true);
 
-      // 3. Upload compressed initial profile photo to Cloudinary via multipart FormData
       if (imageUri) {
         try {
           await updateImageMutation.mutateAsync(imageUri);
-        } catch (uploadErr: any) {
-          console.warn("[Onboard] Profile image upload issue:", uploadErr);
+        } catch (uploadErr: unknown) {
           const parsedImgErr = parseOnboardApiError(uploadErr);
           Toast.show({
             type: "info",
@@ -274,7 +219,7 @@ export function useOnboardForm() {
       if (isMounted.current) {
         router.replace("/(tabs)");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       const parsed = parseOnboardApiError(error);
       Toast.show({
         type: "error",
@@ -283,18 +228,14 @@ export function useOnboardForm() {
         visibilityTime: 4500,
       });
 
-      // Smart redirection for edge cases
       if (parsed.isAlreadyOnboarded) {
         await setStoredOnboardingState(true);
-        setTimeout(() => {
-          if (isMounted.current) router.replace("/(tabs)");
-        }, 1500);
+        scheduleRedirect("/(tabs)");
       } else if (parsed.isSessionExpired) {
-        setTimeout(() => {
-          if (isMounted.current) router.replace("/(auth)/login");
-        }, 1500);
+        scheduleRedirect("/(auth)/login");
       }
     } finally {
+      submittingRef.current = false;
       if (isMounted.current) {
         setIsSubmitting(false);
       }
@@ -314,6 +255,7 @@ export function useOnboardForm() {
     onboardMutation,
     updateImageMutation,
     router,
+    scheduleRedirect,
   ]);
 
   const handleSignOut = useCallback(() => {

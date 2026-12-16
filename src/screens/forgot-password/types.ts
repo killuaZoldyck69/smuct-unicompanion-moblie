@@ -11,5 +11,4 @@ export interface ForgotPasswordCardProps {
   setEmail: (email: string) => void;
   isSubmitting: boolean;
   onSubmit: () => void;
-  onFocus?: () => void;
 }

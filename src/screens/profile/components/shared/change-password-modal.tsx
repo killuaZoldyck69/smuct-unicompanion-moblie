@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -12,6 +13,7 @@ import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { authClient } from "@/services/auth-client";
 import { setStoredSessionToken } from "@/services/session-storage";
+import { PasswordCriteriaChips } from "@/features/auth/components/password-criteria-chips";
 import {
   getPasswordCriteria,
   validatePassword,
@@ -40,6 +42,8 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const newPasswordRef = useRef<TextInput | null>(null);
+  const confirmPasswordRef = useRef<TextInput | null>(null);
 
   const criteria = getPasswordCriteria(newPassword);
   const passwordsMatch =
@@ -158,7 +162,9 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
         <Feather name="lock" size={22} color={colors.semantic.indigo.solid} />
       </View>
 
-      <Text style={styles.title}>Change Password</Text>
+      <Text style={styles.title} accessibilityRole="header">
+        Change Password
+      </Text>
       <Text style={styles.description}>
         Updating your password automatically signs out all other devices.
       </Text>
@@ -178,17 +184,24 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             secureTextEntry={!showCurrent}
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => newPasswordRef.current?.focus()}
             editable={!isSubmitting}
+            accessible={true}
+            accessibilityLabel="Current Password"
           />
           <TouchableOpacity
             onPress={() => setShowCurrent((prev) => !prev)}
             style={styles.eyeButton}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             disabled={isSubmitting}
+            accessibilityRole="button"
             accessibilityLabel={showCurrent ? "Hide current password" : "Show current password"}
           >
             <Feather
-              name={showCurrent ? "eye-off" : "eye"}
-              size={17}
+              name={showCurrent ? "eye" : "eye-off"}
+              size={18}
               color={colors.slate500}
             />
           </TouchableOpacity>
@@ -199,6 +212,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
         <Text style={styles.inputLabel}>New Password</Text>
         <View style={styles.inputRow}>
           <TextInput
+            ref={newPasswordRef}
             style={styles.input}
             value={newPassword}
             onChangeText={(value) => {
@@ -210,17 +224,24 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             secureTextEntry={!showNew}
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => confirmPasswordRef.current?.focus()}
             editable={!isSubmitting}
+            accessible={true}
+            accessibilityLabel="New Password"
           />
           <TouchableOpacity
             onPress={() => setShowNew((prev) => !prev)}
             style={styles.eyeButton}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             disabled={isSubmitting}
+            accessibilityRole="button"
             accessibilityLabel={showNew ? "Hide new password" : "Show new password"}
           >
             <Feather
-              name={showNew ? "eye-off" : "eye"}
-              size={17}
+              name={showNew ? "eye" : "eye-off"}
+              size={18}
               color={colors.slate500}
             />
           </TouchableOpacity>
@@ -228,37 +249,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       </View>
 
       {newPassword.length > 0 ? (
-        <View style={styles.criteriaBox}>
-          {[
-            { ok: criteria.hasMinLength && criteria.hasMaxLength, label: "8–128 characters" },
-            { ok: criteria.hasUppercase, label: "One uppercase letter (A-Z)" },
-            { ok: criteria.hasLowercase, label: "One lowercase letter (a-z)" },
-            { ok: criteria.hasNumber, label: "One number (0-9)" },
-            { ok: criteria.hasSpecialChar, label: "One special character (!@#$%)" },
-          ].map((item) => (
-            <View key={item.label} style={styles.criteriaRow}>
-              <Feather
-                name={item.ok ? "check-circle" : "circle"}
-                size={13}
-                color={item.ok ? colors.semantic.emerald.solid : colors.slate400}
-              />
-              <Text
-                style={[
-                  styles.criteriaText,
-                  item.ok && styles.criteriaTextValid,
-                ]}
-              >
-                {item.label}
-              </Text>
-            </View>
-          ))}
-        </View>
+        <PasswordCriteriaChips password={newPassword} />
       ) : null}
 
       <View style={styles.inputGroup}>
         <Text style={styles.inputLabel}>Confirm New Password</Text>
         <View style={styles.inputRow}>
           <TextInput
+            ref={confirmPasswordRef}
             style={styles.input}
             value={confirmPassword}
             onChangeText={(value) => {
@@ -270,17 +268,27 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             secureTextEntry={!showConfirm}
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="done"
+            onSubmitEditing={() => {
+              if (canSubmit) {
+                void handleSubmit();
+              }
+            }}
             editable={!isSubmitting}
+            accessible={true}
+            accessibilityLabel="Confirm New Password"
           />
           <TouchableOpacity
             onPress={() => setShowConfirm((prev) => !prev)}
             style={styles.eyeButton}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             disabled={isSubmitting}
+            accessibilityRole="button"
             accessibilityLabel={showConfirm ? "Hide confirm password" : "Show confirm password"}
           >
             <Feather
-              name={showConfirm ? "eye-off" : "eye"}
-              size={17}
+              name={showConfirm ? "eye" : "eye-off"}
+              size={18}
               color={colors.slate500}
             />
           </TouchableOpacity>
@@ -295,27 +303,46 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       ) : null}
 
       <View style={styles.actionsRow}>
-        <TouchableOpacity
-          style={styles.cancelButton}
-          onPress={handleClose}
-          disabled={isSubmitting}
-          activeOpacity={0.75}
-        >
-          <Text style={styles.cancelText}>Cancel</Text>
-        </TouchableOpacity>
+        <View style={styles.actionButtonClip}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.cancelButton,
+              pressed && Platform.OS !== "android" && styles.pressedOpacity,
+            ]}
+            onPress={handleClose}
+            disabled={isSubmitting}
+            android_ripple={{ color: colors.navyAlpha08 }}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel password change"
+            accessibilityState={{ disabled: isSubmitting }}
+          >
+            <Text style={styles.cancelText}>Cancel</Text>
+          </Pressable>
+        </View>
 
-        <TouchableOpacity
-          style={[styles.submitButton, !canSubmit && styles.submitButtonDisabled]}
-          onPress={handleSubmit}
-          disabled={!canSubmit}
-          activeOpacity={0.8}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator size="small" color={colors.white} />
-          ) : (
-            <Text style={styles.submitText}>Update Password</Text>
-          )}
-        </TouchableOpacity>
+        <View style={styles.actionButtonClip}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.submitButton,
+              !canSubmit && styles.submitButtonDisabled,
+              pressed && Platform.OS !== "android" && styles.pressedOpacity,
+            ]}
+            onPress={handleSubmit}
+            disabled={!canSubmit}
+            android_ripple={{ color: colors.whiteAlpha20 }}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Update Password"
+            accessibilityState={{ disabled: !canSubmit, busy: isSubmitting }}
+          >
+            {isSubmitting ? (
+              <ActivityIndicator size="small" color={colors.white} />
+            ) : (
+              <Text style={styles.submitText}>Update Password</Text>
+            )}
+          </Pressable>
+        </View>
       </View>
     </ProfileModalFrame>
   );
@@ -334,7 +361,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 0.16,
     shadowRadius: 24,
-    elevation: 10,
+    elevation: 6,
   },
   iconCircle: {
     width: 48,
@@ -382,7 +409,8 @@ const styles = StyleSheet.create({
     borderColor: colors.slate300,
     borderRadius: 12,
     paddingLeft: 14,
-    paddingRight: 8,
+    paddingRight: 4,
+    minHeight: 48,
   },
   input: {
     flex: 1,
@@ -393,30 +421,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   eyeButton: {
-    padding: 8,
-  },
-  criteriaBox: {
-    backgroundColor: colors.slate50,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 12,
-    gap: 5,
-  },
-  criteriaRow: {
-    flexDirection: "row",
+    width: 44,
+    height: 44,
     alignItems: "center",
-    gap: 7,
-  },
-  criteriaText: {
-    fontFamily,
-    fontSize: 12,
-    color: colors.slate500,
-  },
-  criteriaTextValid: {
-    color: colors.semantic.emerald.darker,
-    fontWeight: "600",
+    justifyContent: "center",
   },
   errorBox: {
     flexDirection: "row",
@@ -441,8 +449,13 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 4,
   },
-  cancelButton: {
+  actionButtonClip: {
     flex: 1,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  cancelButton: {
+    minHeight: 46,
     paddingVertical: 12,
     borderRadius: 12,
     backgroundColor: colors.slate100,
@@ -456,7 +469,7 @@ const styles = StyleSheet.create({
     color: colors.slate600,
   },
   submitButton: {
-    flex: 1,
+    minHeight: 46,
     paddingVertical: 12,
     borderRadius: 12,
     backgroundColor: colors.navyDeep,
@@ -464,7 +477,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   submitButtonDisabled: {
-    opacity: 0.55,
+    opacity: 0.48,
+  },
+  pressedOpacity: {
+    opacity: 0.85,
   },
   submitText: {
     fontFamily,

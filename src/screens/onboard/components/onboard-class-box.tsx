@@ -1,4 +1,4 @@
-import React, { memo } from "react";
+import React, { memo, useRef } from "react";
 import { View, Text, TextInput, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
@@ -27,6 +27,9 @@ export const OnboardClassBox = memo(function OnboardClassBox({
   onChangePhoneNumber,
   hasPhoneError,
 }: OnboardClassBoxProps) {
+  const sectionInputRef = useRef<TextInput | null>(null);
+  const phoneInputRef = useRef<TextInput | null>(null);
+
   // Strip country code (+880 or 880) and leading zero so user always inputs the 10 digits
   const handlePhoneChange = (text: string) => {
     let digits = text.replace(/[^0-9]/g, "");
@@ -43,7 +46,9 @@ export const OnboardClassBox = memo(function OnboardClassBox({
     <View style={styles.bentoBox}>
       <View style={styles.bentoHeader}>
         <Feather name="layers" size={14} color={colors.semantic.emerald.darkText} />
-        <Text style={styles.bentoHeaderText}>CLASS & CONTACT</Text>
+        <Text style={styles.bentoHeaderText} maxFontSizeMultiplier={1.2}>
+          CLASS & CONTACT
+        </Text>
       </View>
 
       {/* 1. SEMESTER AND SECTION (ROW) */}
@@ -72,6 +77,9 @@ export const OnboardClassBox = memo(function OnboardClassBox({
             placeholderTextColor={ONBOARD_COLORS.placeholderText}
             keyboardType="number-pad"
             maxLength={2}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => sectionInputRef.current?.focus()}
             value={currentSemester}
             onChangeText={(text) => onChangeSemester(text.replace(/[^0-9]/g, ""))}
             accessible={true}
@@ -98,11 +106,16 @@ export const OnboardClassBox = memo(function OnboardClassBox({
             style={styles.inputIcon}
           />
           <TextInput
+            ref={sectionInputRef}
             style={styles.input}
             placeholder="Section"
             placeholderTextColor={ONBOARD_COLORS.placeholderText}
             autoCapitalize="characters"
+            autoCorrect={false}
             maxLength={MAX_SECTION_LENGTH}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => phoneInputRef.current?.focus()}
             value={section}
             onChangeText={(text) =>
               onChangeSection(
@@ -134,16 +147,20 @@ export const OnboardClassBox = memo(function OnboardClassBox({
         />
         {/* Country Code Prefix */}
         <View style={styles.countryCodeContainer}>
-          <Text style={styles.countryCodeText}>+880</Text>
+          <Text style={styles.countryCodeText} maxFontSizeMultiplier={1.2}>
+            +880
+          </Text>
         </View>
 
         {/* 10-digit Phone Number Input */}
         <TextInput
+          ref={phoneInputRef}
           style={styles.input}
           placeholder="1XXXXXXXXX"
           placeholderTextColor={ONBOARD_COLORS.placeholderText}
           keyboardType="number-pad"
           maxLength={10}
+          returnKeyType="done"
           value={phoneNumber}
           onChangeText={handlePhoneChange}
           accessible={true}
@@ -170,13 +187,15 @@ const styles = StyleSheet.create({
   },
   bentoHeaderText: {
     fontSize: 11.5,
+    lineHeight: 16,
     fontWeight: "800",
     letterSpacing: 0.7,
     color: colors.semantic.emerald.darkText,
+    includeFontPadding: false,
   },
   row: {
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
   },
   halfFlex: {
     flex: 1,
@@ -208,7 +227,10 @@ const styles = StyleSheet.create({
   },
   countryCodeText: {
     fontSize: 15,
+    lineHeight: 20,
     fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
     color: ONBOARD_COLORS.neutralText,
     letterSpacing: 0.2,
   },

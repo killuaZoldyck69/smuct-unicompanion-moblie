@@ -220,6 +220,7 @@ export function AuthKeyboardScrollView({
 
     return () => {
       clearScheduledScrolls();
+      heroProgress.stopAnimation();
       showSub.remove();
       hideSub.remove();
     };
@@ -377,7 +378,7 @@ export function AuthKeyboardScrollView({
           </Animated.View>
         ) : null}
 
-        {children}
+        <View style={styles.responsiveBody}>{children}</View>
       </ScrollView>
     </View>
   );
@@ -406,6 +407,11 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+    alignItems: "center",
+  },
+  responsiveBody: {
+    width: "100%",
+    maxWidth: 460,
     alignItems: "center",
   },
   heroCollapsibleWrapper: {

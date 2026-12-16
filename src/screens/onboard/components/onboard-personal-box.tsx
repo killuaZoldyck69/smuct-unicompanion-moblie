@@ -1,5 +1,5 @@
 import React, { memo } from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
 import { ONBOARD_COLORS, BLOOD_GROUPS } from "../constants";
@@ -23,49 +23,54 @@ export const OnboardPersonalBox = memo(function OnboardPersonalBox({
     <View style={styles.bentoBox}>
       <View style={styles.bentoHeader}>
         <Feather name="heart" size={14} color={colors.semantic.rose.darkText} />
-        <Text style={styles.bentoHeaderText}>HEALTH & EMERGENCY</Text>
+        <Text style={styles.bentoHeaderText} maxFontSizeMultiplier={1.2}>
+          HEALTH & EMERGENCY
+        </Text>
       </View>
 
-      <TouchableOpacity
-        style={[
-          styles.inputWrapper,
-          hasBloodGroupError && styles.inputWrapperError,
-        ]}
-        onPress={onOpenBloodGroupModal}
-        accessible={true}
-        accessibilityRole="button"
-        accessibilityLabel={`Blood Group: ${selectedLabel || "Not selected"}`}
-        activeOpacity={0.7}
-      >
-        <Feather
-          name="droplet"
-          size={19}
-          color={
-            hasBloodGroupError
-              ? ONBOARD_COLORS.errorBorder
-              : colors.semantic.red.accent
-          }
-          style={styles.inputIcon}
-        />
-        <Text
-          style={[
-            styles.dropdownText,
-            !bloodGroup && { color: ONBOARD_COLORS.placeholderText },
+      <View style={styles.dropdownClip}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.inputWrapper,
+            hasBloodGroupError && styles.inputWrapperError,
+            pressed && Platform.OS !== "android" && styles.pressedOpacity,
           ]}
-          numberOfLines={1}
+          onPress={onOpenBloodGroupModal}
+          android_ripple={{ color: colors.navyAlpha06 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={`Blood Group: ${selectedLabel || "Not selected"}`}
         >
-          {selectedLabel || "Blood Group (Optional)"}
-        </Text>
-        <Feather
-          name="chevron-down"
-          size={20}
-          color={
-            hasBloodGroupError
-              ? ONBOARD_COLORS.errorBorder
-              : ONBOARD_COLORS.placeholderText
-          }
-        />
-      </TouchableOpacity>
+          <Feather
+            name="droplet"
+            size={19}
+            color={
+              hasBloodGroupError
+                ? ONBOARD_COLORS.errorBorder
+                : colors.semantic.red.accent
+            }
+            style={styles.inputIcon}
+          />
+          <Text
+            style={[
+              styles.dropdownText,
+              !bloodGroup && { color: ONBOARD_COLORS.placeholderText },
+            ]}
+            numberOfLines={1}
+          >
+            {selectedLabel || "Blood Group (Optional)"}
+          </Text>
+          <Feather
+            name="chevron-down"
+            size={20}
+            color={
+              hasBloodGroupError
+                ? ONBOARD_COLORS.errorBorder
+                : ONBOARD_COLORS.placeholderText
+            }
+          />
+        </Pressable>
+      </View>
     </View>
   );
 });
@@ -86,9 +91,18 @@ const styles = StyleSheet.create({
   },
   bentoHeaderText: {
     fontSize: 11.5,
+    lineHeight: 16,
     fontWeight: "800",
     letterSpacing: 0.7,
     color: colors.semantic.rose.darkText,
+    includeFontPadding: false,
+  },
+  dropdownClip: {
+    borderRadius: 16,
+    overflow: "hidden",
+  },
+  pressedOpacity: {
+    opacity: 0.78,
   },
   inputWrapper: {
     flexDirection: "row",

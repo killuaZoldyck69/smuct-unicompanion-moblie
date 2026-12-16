@@ -1,15 +1,18 @@
-import React, { useState, useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   TextInput,
+  Pressable,
   TouchableOpacity,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
 import { OtpInputGroup } from "@/screens/verify-email/components/otp-input-group";
+import { PasswordCriteriaChips } from "@/features/auth/components/password-criteria-chips";
 import {
   RESET_PASSWORD_COLORS,
   RESET_PASSWORD_STRINGS,
@@ -60,6 +63,8 @@ export function ResetPasswordCard({
 }: Props) {
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   const [isConfirmPasswordFocused, setIsConfirmPasswordFocused] = useState(false);
+  const newPasswordInputRef = useRef<TextInput | null>(null);
+  const confirmPasswordInputRef = useRef<TextInput | null>(null);
 
   const criteria = useMemo(() => getPasswordCriteria(newPassword), [newPassword]);
   const showCriteria = newPassword.length > 0 || isPasswordFocused;
@@ -67,6 +72,8 @@ export function ResetPasswordCard({
   const isOtpComplete = otp.filter(Boolean).length === OTP_LENGTH;
   const isFormComplete =
     isOtpComplete && criteria.allValid && confirmPassword.length >= 8;
+  const isCtaDisabled = !isFormComplete || isSubmitting;
+  const linkHitSlop = { top: 12, bottom: 12, left: 12, right: 12 };
 
   const minutes = Math.floor(countdown / 60);
   const seconds = countdown % 60;
@@ -83,6 +90,7 @@ export function ResetPasswordCard({
         setOtpDigit={setOtpDigit}
         setFullOtp={setFullOtp}
         disabled={isSubmitting}
+        onCompleteSubmit={() => newPasswordInputRef.current?.focus()}
       />
 
       {/* 2. RESEND COUNTDOWN (Right Aligned under inputs) */}
@@ -94,10 +102,13 @@ export function ResetPasswordCard({
           <TouchableOpacity
             onPress={onResend}
             disabled={isResending}
+            hitSlop={linkHitSlop}
+            style={styles.inlineLinkTouch}
             activeOpacity={0.7}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Resend verification code"
+            accessibilityState={{ disabled: isResending, busy: isResending }}
           >
             {isResending ? (
               <ActivityIndicator
@@ -140,6 +151,7 @@ export function ResetPasswordCard({
           style={styles.inputLeftIcon}
         />
         <TextInput
+          ref={newPasswordInputRef}
           style={styles.textInput}
           placeholder={RESET_PASSWORD_STRINGS.newPasswordPlaceholder}
           placeholderTextColor={colors.auth.inputPlaceholder}
@@ -150,11 +162,17 @@ export function ResetPasswordCard({
           onBlur={() => setIsPasswordFocused(false)}
           autoCapitalize="none"
           autoCorrect={false}
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onSubmitEditing={() => confirmPasswordInputRef.current?.focus()}
           editable={!isSubmitting}
+          accessible={true}
+          accessibilityLabel="New Password"
         />
         <TouchableOpacity
           onPress={() => setShowPassword((prev) => !prev)}
           activeOpacity={0.7}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           style={styles.eyeToggle}
           accessible={true}
           accessibilityRole="button"
@@ -169,135 +187,7 @@ export function ResetPasswordCard({
       </View>
 
       {/* LIVE PASSWORD REQUIREMENT CHIPS */}
-      {showCriteria && (
-        <View style={styles.criteriaContainer}>
-          <View style={styles.criteriaHeaderRow}>
-            <Text style={styles.criteriaHeaderTitle}>Password requirements:</Text>
-            {criteria.allValid && (
-              <View style={styles.strongBadge}>
-                <Feather name="check" size={11} color={colors.semantic.emerald.accent} />
-                <Text style={styles.strongBadgeText}>Strong</Text>
-              </View>
-            )}
-          </View>
-          <View style={styles.criteriaGrid}>
-            <View
-              style={[
-                styles.criteriaChip,
-                criteria.hasMinLength && styles.criteriaChipMet,
-              ]}
-            >
-              <Feather
-                name={criteria.hasMinLength ? "check" : "circle"}
-                size={11}
-                color={
-                  criteria.hasMinLength ? colors.semantic.teal.solid : colors.slate400
-                }
-              />
-              <Text
-                style={[
-                  styles.criteriaChipText,
-                  criteria.hasMinLength && styles.criteriaChipTextMet,
-                ]}
-              >
-                8+ characters
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.criteriaChip,
-                criteria.hasUppercase && styles.criteriaChipMet,
-              ]}
-            >
-              <Feather
-                name={criteria.hasUppercase ? "check" : "circle"}
-                size={11}
-                color={
-                  criteria.hasUppercase ? colors.semantic.teal.solid : colors.slate400
-                }
-              />
-              <Text
-                style={[
-                  styles.criteriaChipText,
-                  criteria.hasUppercase && styles.criteriaChipTextMet,
-                ]}
-              >
-                Uppercase (A-Z)
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.criteriaChip,
-                criteria.hasLowercase && styles.criteriaChipMet,
-              ]}
-            >
-              <Feather
-                name={criteria.hasLowercase ? "check" : "circle"}
-                size={11}
-                color={
-                  criteria.hasLowercase ? colors.semantic.teal.solid : colors.slate400
-                }
-              />
-              <Text
-                style={[
-                  styles.criteriaChipText,
-                  criteria.hasLowercase && styles.criteriaChipTextMet,
-                ]}
-              >
-                Lowercase (a-z)
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.criteriaChip,
-                criteria.hasNumber && styles.criteriaChipMet,
-              ]}
-            >
-              <Feather
-                name={criteria.hasNumber ? "check" : "circle"}
-                size={11}
-                color={
-                  criteria.hasNumber ? colors.semantic.teal.solid : colors.slate400
-                }
-              />
-              <Text
-                style={[
-                  styles.criteriaChipText,
-                  criteria.hasNumber && styles.criteriaChipTextMet,
-                ]}
-              >
-                Number (0-9)
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.criteriaChip,
-                criteria.hasSpecialChar && styles.criteriaChipMet,
-              ]}
-            >
-              <Feather
-                name={criteria.hasSpecialChar ? "check" : "circle"}
-                size={11}
-                color={
-                  criteria.hasSpecialChar ? colors.semantic.teal.solid : colors.slate400
-                }
-              />
-              <Text
-                style={[
-                  styles.criteriaChipText,
-                  criteria.hasSpecialChar && styles.criteriaChipTextMet,
-                ]}
-              >
-                Special char (!@#$)
-              </Text>
-            </View>
-          </View>
-        </View>
-      )}
+      {showCriteria ? <PasswordCriteriaChips password={newPassword} /> : null}
 
       {/* 4. CONFIRM PASSWORD FIELD */}
       <Text style={styles.fieldLabel}>
@@ -320,6 +210,7 @@ export function ResetPasswordCard({
           style={styles.inputLeftIcon}
         />
         <TextInput
+          ref={confirmPasswordInputRef}
           style={styles.textInput}
           placeholder={RESET_PASSWORD_STRINGS.confirmPasswordPlaceholder}
           placeholderTextColor={colors.auth.inputPlaceholder}
@@ -330,11 +221,16 @@ export function ResetPasswordCard({
           onBlur={() => setIsConfirmPasswordFocused(false)}
           autoCapitalize="none"
           autoCorrect={false}
+          returnKeyType="done"
+          onSubmitEditing={onSubmit}
           editable={!isSubmitting}
+          accessible={true}
+          accessibilityLabel="Confirm New Password"
         />
         <TouchableOpacity
           onPress={() => setShowConfirmPassword((prev) => !prev)}
           activeOpacity={0.7}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           style={styles.eyeToggle}
           accessible={true}
           accessibilityRole="button"
@@ -351,31 +247,38 @@ export function ResetPasswordCard({
       </View>
 
       {/* 5. SET NEW PASSWORD BUTTON */}
-      <TouchableOpacity
-        onPress={onSubmit}
-        disabled={!isFormComplete || isSubmitting}
-        style={[
-          styles.submitButton,
-          !isFormComplete && styles.submitButtonIncomplete,
-        ]}
-        activeOpacity={0.85}
-        accessible={true}
-        accessibilityRole="button"
-        accessibilityLabel="Set new password"
-      >
-        {isSubmitting ? (
-          <ActivityIndicator color={RESET_PASSWORD_COLORS.cardBg} size="small" />
-        ) : (
-          <Text style={styles.submitButtonText}>
-            {RESET_PASSWORD_STRINGS.ctaButtonText}
-          </Text>
-        )}
-      </TouchableOpacity>
+      <View style={styles.submitButtonClip}>
+        <Pressable
+          onPress={onSubmit}
+          disabled={isCtaDisabled}
+          android_ripple={{ color: colors.whiteAlpha20 }}
+          style={({ pressed }) => [
+            styles.submitButton,
+            !isFormComplete && styles.submitButtonIncomplete,
+            isSubmitting && styles.submitButtonIncomplete,
+            pressed && Platform.OS !== "android" && styles.pressedOpacity,
+          ]}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Set new password"
+          accessibilityState={{ disabled: isCtaDisabled, busy: isSubmitting }}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator color={RESET_PASSWORD_COLORS.cardBg} size="small" />
+          ) : (
+            <Text style={styles.submitButtonText}>
+              {RESET_PASSWORD_STRINGS.ctaButtonText}
+            </Text>
+          )}
+        </Pressable>
+      </View>
 
       {/* 6. FOOTER BACK TO SIGN IN */}
       <View style={styles.footerRow}>
         <TouchableOpacity
           onPress={onLogin}
+          hitSlop={linkHitSlop}
+          style={styles.inlineLinkTouch}
           activeOpacity={0.7}
           accessible={true}
           accessibilityRole="button"
@@ -433,8 +336,16 @@ const styles = StyleSheet.create({
   },
   resendTimerText: {
     fontSize: 12.5,
-    color: RESET_PASSWORD_COLORS.brandBlueLight,
+    lineHeight: 18,
+    color: RESET_PASSWORD_COLORS.textSecondary,
     fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
+  },
+  inlineLinkTouch: {
+    minHeight: 36,
+    justifyContent: "center",
+    paddingHorizontal: 4,
   },
   resendSpinner: {
     marginLeft: 4,
@@ -470,82 +381,18 @@ const styles = StyleSheet.create({
     height: "100%",
   },
   eyeToggle: {
-    padding: 6,
+    width: 44,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: -8,
   },
   inputContainerWithCriteria: {
     marginBottom: 8,
   },
-  criteriaContainer: {
-    backgroundColor: RESET_PASSWORD_COLORS.inputBg,
-    borderRadius: 14,
-    padding: 10,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-  },
-  criteriaHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-    paddingHorizontal: 2,
-  },
-  criteriaHeaderTitle: {
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: RESET_PASSWORD_COLORS.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
-  strongBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.semantic.emerald.soft,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    gap: 3,
-  },
-  strongBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.semantic.emerald.accent,
-  },
-  criteriaGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  criteriaChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: RESET_PASSWORD_COLORS.cardBg,
-    paddingHorizontal: 8,
-    paddingVertical: 4.5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    gap: 4.5,
-  },
-  criteriaChipMet: {
-    backgroundColor: colors.semantic.emerald.tint,
-    borderColor: colors.semantic.emerald.mintBorderStrong,
-  },
-  criteriaChipText: {
-    fontSize: 11,
-    fontWeight: "500",
-    color: RESET_PASSWORD_COLORS.textMuted,
-  },
-  criteriaChipTextMet: {
-    color: colors.semantic.emerald.darkText,
-    fontWeight: "700",
-  },
-  submitButton: {
-    backgroundColor: RESET_PASSWORD_COLORS.navyDark,
+  submitButtonClip: {
     borderRadius: 9999,
-    height: 54,
-    alignItems: "center",
-    justifyContent: "center",
+    overflow: "hidden",
     width: "100%",
     marginTop: 8,
     marginBottom: 16,
@@ -555,23 +402,26 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 4,
   },
-  submitButtonIncomplete: {
+  submitButton: {
     backgroundColor: RESET_PASSWORD_COLORS.navyDark,
-    opacity: 0.88,
-  },
-  buttonContent: {
-    flexDirection: "row",
+    borderRadius: 9999,
+    height: 54,
     alignItems: "center",
     justifyContent: "center",
+    width: "100%",
+  },
+  submitButtonIncomplete: {
+    backgroundColor: RESET_PASSWORD_COLORS.navyDark,
+    opacity: 0.48,
+  },
+  pressedOpacity: {
+    opacity: 0.88,
   },
   submitButtonText: {
     color: RESET_PASSWORD_COLORS.cardBg,
     fontSize: 16,
     fontWeight: "700",
     letterSpacing: 0.2,
-  },
-  buttonIcon: {
-    marginLeft: 8,
   },
   footerRow: {
     alignItems: "center",

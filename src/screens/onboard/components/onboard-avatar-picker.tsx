@@ -1,5 +1,6 @@
 import React, { memo, useState, useEffect } from "react";
-import { View, TouchableOpacity, Image, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
 import { ONBOARD_COLORS } from "../constants";
@@ -38,12 +39,9 @@ export const OnboardAvatarPicker = memo(function OnboardAvatarPicker({
             <Image
               source={{ uri: imageUri }}
               style={styles.profileImage}
-              resizeMode="cover"
-              onError={(e) => {
-                console.warn(
-                  "Profile image preview failed to load:",
-                  e.nativeEvent.error,
-                );
+              contentFit="cover"
+              transition={150}
+              onError={() => {
                 setLoadError(true);
               }}
               accessible={true}
@@ -75,6 +73,11 @@ export const OnboardAvatarPicker = memo(function OnboardAvatarPicker({
           />
         </View>
       </TouchableOpacity>
+      {loadError ? (
+        <Text style={styles.previewErrorText}>
+          Could not preview selected photo. Tap to pick another image.
+        </Text>
+      ) : null}
     </View>
   );
 });
@@ -124,5 +127,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 3,
     elevation: 3,
+  },
+  previewErrorText: {
+    marginTop: 8,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.semantic.red.deep,
+    textAlign: "center",
   },
 });

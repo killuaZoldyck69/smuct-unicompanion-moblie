@@ -2,13 +2,13 @@ import React, { useEffect, useRef } from "react";
 import {
   View,
   StyleSheet,
-  StatusBar,
-  Image,
-  Dimensions,
   Animated,
   TouchableOpacity,
   Platform,
+  useWindowDimensions,
 } from "react-native";
+import { Image } from "expo-image";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SPLASH_COLORS, SPLASH_DURATION_MS } from "./constants";
@@ -18,15 +18,14 @@ import { BrandHeader } from "./components/brand-header";
 import { SplashLoadingBar } from "./components/splash-loading-bar";
 import { useSplashFlow } from "./hooks/use-splash-flow";
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
-
 // Proportional illustration dimensions matching native 1456x1080 aspect ratio
 const ILLUSTRATION_ASPECT_RATIO = 1456 / 1080;
-const ILLUSTRATION_WIDTH = Math.min(SCREEN_WIDTH * 0.95, 390);
-const ILLUSTRATION_HEIGHT = ILLUSTRATION_WIDTH / ILLUSTRATION_ASPECT_RATIO;
 
 export default function SplashScreen() {
   const insets = useSafeAreaInsets();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const illustrationWidth = Math.min(screenWidth * 0.92, 390);
+  const illustrationHeight = illustrationWidth / ILLUSTRATION_ASPECT_RATIO;
   const { handleLoadingComplete, handleSkip } = useSplashFlow();
 
   // Entrance animations for a buttery-smooth aesthetic
@@ -51,11 +50,7 @@ export default function SplashScreen() {
 
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <StatusBar style="dark" />
 
       {/* Decorative Pastel Corner Waves & Gradients */}
       <BackgroundDecorations />
@@ -67,10 +62,13 @@ export default function SplashScreen() {
       <TouchableOpacity
         activeOpacity={1}
         onPress={handleSkip}
+        accessible={true}
+        accessibilityRole="button"
+        accessibilityLabel="Continue to app"
         style={[
           styles.contentWrapper,
           {
-            paddingTop: insets.top + (SCREEN_HEIGHT < 700 ? 6 : 14),
+            paddingTop: insets.top + (screenHeight < 700 ? 6 : 14),
             paddingBottom: Math.max(insets.bottom + 12, 28),
           },
         ]}
@@ -91,8 +89,11 @@ export default function SplashScreen() {
             <View style={styles.illustrationWrapper}>
               <Image
                 source={require("@/assets/splash-screen-bg.png")}
-                style={styles.illustrationImage}
-                resizeMode="contain"
+                style={{
+                  width: illustrationWidth,
+                  height: illustrationHeight,
+                }}
+                contentFit="contain"
                 accessible={true}
                 accessibilityLabel="Campus life illustration with student and university building"
               />
@@ -138,10 +139,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 14,
     paddingHorizontal: 8,
-  },
-  illustrationImage: {
-    width: ILLUSTRATION_WIDTH,
-    height: ILLUSTRATION_HEIGHT,
   },
   bottomSection: {
     width: "100%",

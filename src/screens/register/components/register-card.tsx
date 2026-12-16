@@ -1,25 +1,31 @@
-import React, { useMemo } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
   TextInput,
+  Pressable,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
+import { PasswordCriteriaChips } from "@/features/auth/components/password-criteria-chips";
 import { REGISTER_COLORS, REGISTER_STRINGS } from "../constants";
 import { RegisterFormState } from "../types";
-import { getPasswordCriteria } from "@/utils/password-validator";
 
 interface RegisterCardProps {
   form: RegisterFormState;
 }
 
+type FocusedField = "name" | "email" | "password" | "confirmPassword" | null;
+
 export const RegisterCard = React.memo(function RegisterCard({
   form,
 }: RegisterCardProps) {
+  const [focusedField, setFocusedField] = useState<FocusedField>(null);
+
   const {
     fullName,
     setFullName,
@@ -30,34 +36,27 @@ export const RegisterCard = React.memo(function RegisterCard({
     confirmPassword,
     setConfirmPassword,
     isSubmitting,
-
     showPassword,
     setShowPassword,
     showConfirmPassword,
     setShowConfirmPassword,
-
-    isNameFocused,
-    setIsNameFocused,
-    isEmailFocused,
-    setIsEmailFocused,
-    isPasswordFocused,
-    setIsPasswordFocused,
-    isConfirmPasswordFocused,
-    setIsConfirmPasswordFocused,
-
     emailInputRef,
     passwordInputRef,
     confirmPasswordInputRef,
-
     handleRegister,
   } = form;
 
-  const criteria = useMemo(() => getPasswordCriteria(password), [password]);
+  const isNameFocused = focusedField === "name";
+  const isEmailFocused = focusedField === "email";
+  const isPasswordFocused = focusedField === "password";
+  const isConfirmPasswordFocused = focusedField === "confirmPassword";
   const showCriteria = password.length > 0 || isPasswordFocused;
+
+  const clearFocusIfMatch = (field: Exclude<FocusedField, null>) => () =>
+    setFocusedField((prev) => (prev === field ? null : prev));
 
   return (
     <View style={styles.card}>
-      {/* 1. FULL NAME INPUT */}
       <View
         style={[
           styles.inputContainer,
@@ -82,15 +81,14 @@ export const RegisterCard = React.memo(function RegisterCard({
           returnKeyType="next"
           onSubmitEditing={() => emailInputRef.current?.focus()}
           blurOnSubmit={false}
-          onFocus={() => setIsNameFocused(true)}
-          onBlur={() => setIsNameFocused(false)}
+          onFocus={() => setFocusedField("name")}
+          onBlur={clearFocusIfMatch("name")}
           editable={!isSubmitting}
           accessible={true}
           accessibilityLabel="Full Name"
         />
       </View>
 
-      {/* 2. UNIVERSITY EMAIL INPUT */}
       <View
         style={[
           styles.inputContainer,
@@ -113,19 +111,21 @@ export const RegisterCard = React.memo(function RegisterCard({
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
           keyboardType="email-address"
           returnKeyType="next"
           onSubmitEditing={() => passwordInputRef.current?.focus()}
           blurOnSubmit={false}
-          onFocus={() => setIsEmailFocused(true)}
-          onBlur={() => setIsEmailFocused(false)}
+          onFocus={() => setFocusedField("email")}
+          onBlur={clearFocusIfMatch("email")}
           editable={!isSubmitting}
           accessible={true}
           accessibilityLabel="University Email"
         />
       </View>
 
-      {/* 3. PASSWORD INPUT */}
       <View
         style={[
           styles.inputContainer,
@@ -151,11 +151,15 @@ export const RegisterCard = React.memo(function RegisterCard({
           value={password}
           onChangeText={setPassword}
           secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="new-password"
+          textContentType="newPassword"
           returnKeyType="next"
           onSubmitEditing={() => confirmPasswordInputRef.current?.focus()}
           blurOnSubmit={false}
-          onFocus={() => setIsPasswordFocused(true)}
-          onBlur={() => setIsPasswordFocused(false)}
+          onFocus={() => setFocusedField("password")}
+          onBlur={clearFocusIfMatch("password")}
           editable={!isSubmitting}
           accessible={true}
           accessibilityLabel="Password"
@@ -163,6 +167,8 @@ export const RegisterCard = React.memo(function RegisterCard({
         <TouchableOpacity
           onPress={() => setShowPassword(!showPassword)}
           style={styles.trailingIconButton}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          disabled={isSubmitting}
           activeOpacity={0.7}
           accessible={true}
           accessibilityRole="button"
@@ -176,138 +182,8 @@ export const RegisterCard = React.memo(function RegisterCard({
         </TouchableOpacity>
       </View>
 
-      {/* LIVE PASSWORD REQUIREMENT CHIPS */}
-      {showCriteria && (
-        <View style={styles.criteriaContainer}>
-          <View style={styles.criteriaHeaderRow}>
-            <Text style={styles.criteriaHeaderTitle}>Password requirements:</Text>
-            {criteria.allValid && (
-              <View style={styles.strongBadge}>
-                <Feather name="check" size={11} color={colors.semantic.emerald.accent} />
-                <Text style={styles.strongBadgeText}>Strong</Text>
-              </View>
-            )}
-          </View>
-          <View style={styles.criteriaGrid}>
-            <View
-              style={[
-                styles.criteriaChip,
-                criteria.hasMinLength && styles.criteriaChipMet,
-              ]}
-            >
-              <Feather
-                name={criteria.hasMinLength ? "check" : "circle"}
-                size={11}
-                color={
-                  criteria.hasMinLength ? colors.semantic.teal.solid : colors.slate400
-                }
-              />
-              <Text
-                style={[
-                  styles.criteriaChipText,
-                  criteria.hasMinLength && styles.criteriaChipTextMet,
-                ]}
-              >
-                8+ characters
-              </Text>
-            </View>
+      {showCriteria ? <PasswordCriteriaChips password={password} /> : null}
 
-            <View
-              style={[
-                styles.criteriaChip,
-                criteria.hasUppercase && styles.criteriaChipMet,
-              ]}
-            >
-              <Feather
-                name={criteria.hasUppercase ? "check" : "circle"}
-                size={11}
-                color={
-                  criteria.hasUppercase ? colors.semantic.teal.solid : colors.slate400
-                }
-              />
-              <Text
-                style={[
-                  styles.criteriaChipText,
-                  criteria.hasUppercase && styles.criteriaChipTextMet,
-                ]}
-              >
-                Uppercase (A-Z)
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.criteriaChip,
-                criteria.hasLowercase && styles.criteriaChipMet,
-              ]}
-            >
-              <Feather
-                name={criteria.hasLowercase ? "check" : "circle"}
-                size={11}
-                color={
-                  criteria.hasLowercase ? colors.semantic.teal.solid : colors.slate400
-                }
-              />
-              <Text
-                style={[
-                  styles.criteriaChipText,
-                  criteria.hasLowercase && styles.criteriaChipTextMet,
-                ]}
-              >
-                Lowercase (a-z)
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.criteriaChip,
-                criteria.hasNumber && styles.criteriaChipMet,
-              ]}
-            >
-              <Feather
-                name={criteria.hasNumber ? "check" : "circle"}
-                size={11}
-                color={
-                  criteria.hasNumber ? colors.semantic.teal.solid : colors.slate400
-                }
-              />
-              <Text
-                style={[
-                  styles.criteriaChipText,
-                  criteria.hasNumber && styles.criteriaChipTextMet,
-                ]}
-              >
-                Number (0-9)
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.criteriaChip,
-                criteria.hasSpecialChar && styles.criteriaChipMet,
-              ]}
-            >
-              <Feather
-                name={criteria.hasSpecialChar ? "check" : "circle"}
-                size={11}
-                color={
-                  criteria.hasSpecialChar ? colors.semantic.teal.solid : colors.slate400
-                }
-              />
-              <Text
-                style={[
-                  styles.criteriaChipText,
-                  criteria.hasSpecialChar && styles.criteriaChipTextMet,
-                ]}
-              >
-                Special char (!@#$)
-              </Text>
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* 4. CONFIRM PASSWORD INPUT */}
       <View
         style={[
           styles.inputContainer,
@@ -332,10 +208,12 @@ export const RegisterCard = React.memo(function RegisterCard({
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           secureTextEntry={!showConfirmPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
           returnKeyType="done"
           onSubmitEditing={handleRegister}
-          onFocus={() => setIsConfirmPasswordFocused(true)}
-          onBlur={() => setIsConfirmPasswordFocused(false)}
+          onFocus={() => setFocusedField("confirmPassword")}
+          onBlur={clearFocusIfMatch("confirmPassword")}
           editable={!isSubmitting}
           accessible={true}
           accessibilityLabel="Confirm Password"
@@ -343,6 +221,8 @@ export const RegisterCard = React.memo(function RegisterCard({
         <TouchableOpacity
           onPress={() => setShowConfirmPassword(!showConfirmPassword)}
           style={styles.trailingIconButton}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          disabled={isSubmitting}
           activeOpacity={0.7}
           accessible={true}
           accessibilityRole="button"
@@ -358,27 +238,30 @@ export const RegisterCard = React.memo(function RegisterCard({
         </TouchableOpacity>
       </View>
 
-      {/* 5. CREATE ACCOUNT BUTTON */}
-      <TouchableOpacity
-        style={[
-          styles.submitButton,
-          isSubmitting && styles.submitButtonDisabled,
-        ]}
-        onPress={handleRegister}
-        disabled={isSubmitting}
-        activeOpacity={0.85}
-        accessible={true}
-        accessibilityRole="button"
-        accessibilityLabel={REGISTER_STRINGS.BUTTON_TEXT}
-      >
-        {isSubmitting ? (
-          <ActivityIndicator color={REGISTER_COLORS.primaryButtonText} />
-        ) : (
-          <Text style={styles.submitButtonText}>
-            {REGISTER_STRINGS.BUTTON_TEXT}
-          </Text>
-        )}
-      </TouchableOpacity>
+      <View style={styles.submitButtonClip}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.submitButton,
+            isSubmitting && styles.submitButtonDisabled,
+            pressed && Platform.OS !== "android" && styles.pressedOpacity,
+          ]}
+          onPress={handleRegister}
+          disabled={isSubmitting}
+          android_ripple={{ color: colors.whiteAlpha20 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={REGISTER_STRINGS.BUTTON_TEXT}
+          accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator color={REGISTER_COLORS.primaryButtonText} />
+          ) : (
+            <Text style={styles.submitButtonText}>
+              {REGISTER_STRINGS.BUTTON_TEXT}
+            </Text>
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 });
@@ -422,15 +305,15 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   trailingIconButton: {
-    padding: 6,
-    marginLeft: 4,
-  },
-  submitButton: {
-    height: 54,
-    borderRadius: 9999,
-    backgroundColor: REGISTER_COLORS.primaryButton,
+    width: 44,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
+    marginRight: -8,
+  },
+  submitButtonClip: {
+    borderRadius: 9999,
+    overflow: "hidden",
     marginTop: 4,
     shadowColor: colors.auth.primaryNavy,
     shadowOffset: { width: 0, height: 6 },
@@ -438,8 +321,18 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 4,
   },
+  submitButton: {
+    height: 54,
+    borderRadius: 9999,
+    backgroundColor: REGISTER_COLORS.primaryButton,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   submitButtonDisabled: {
     opacity: 0.7,
+  },
+  pressedOpacity: {
+    opacity: 0.88,
   },
   submitButtonText: {
     fontSize: 16,
@@ -448,70 +341,5 @@ const styles = StyleSheet.create({
   },
   inputContainerWithCriteria: {
     marginBottom: 8,
-  },
-  criteriaContainer: {
-    backgroundColor: colors.slate50,
-    borderRadius: 14,
-    padding: 10,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-  },
-  criteriaHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-    paddingHorizontal: 2,
-  },
-  criteriaHeaderTitle: {
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: colors.slate500,
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
-  strongBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.semantic.emerald.soft,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    gap: 3,
-  },
-  strongBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.semantic.emerald.accent,
-  },
-  criteriaGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  criteriaChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.white,
-    paddingHorizontal: 8,
-    paddingVertical: 4.5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    gap: 4.5,
-  },
-  criteriaChipMet: {
-    backgroundColor: colors.semantic.emerald.tint,
-    borderColor: colors.semantic.emerald.mintBorderStrong,
-  },
-  criteriaChipText: {
-    fontSize: 11,
-    fontWeight: "500",
-    color: colors.slate500,
-  },
-  criteriaChipTextMet: {
-    color: colors.semantic.emerald.darkText,
-    fontWeight: "700",
   },
 });

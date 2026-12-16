@@ -3,13 +3,15 @@ import {
   View,
   Text,
   StyleSheet,
+  Pressable,
   TouchableOpacity,
-  StatusBar,
   Platform,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 
 import { AuthKeyboardScrollView } from "../../components/ui";
 import {
@@ -36,27 +38,26 @@ export function ForgotPassword() {
     handleRequestReset,
   } = useForgotPasswordForm();
 
+  const linkHitSlop = { top: 12, bottom: 12, left: 12, right: 12 };
+
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <StatusBar style="dark" />
 
       {/* 1. BACKGROUND DECORATIONS (Pastel wave corners & sprout motif) */}
       <ForgotPasswordBackgroundDecorations />
 
       {/* 2. TOP BACK BUTTON (Fixed with safe area padding) */}
-      <TouchableOpacity
+      <Pressable
         onPress={handleBack}
-        style={[
+        android_ripple={{ color: colors.navyAlpha08, borderless: true, radius: 24 }}
+        style={({ pressed }) => [
           styles.backButton,
           {
             top: insets.top + (Platform.OS === "ios" ? 6 : 12),
           },
+          pressed && Platform.OS !== "android" && styles.pressedOpacity,
         ]}
-        activeOpacity={0.7}
         accessible={true}
         accessibilityRole="button"
         accessibilityLabel="Go back"
@@ -66,7 +67,7 @@ export function ForgotPassword() {
           size={24}
           color={FORGOT_PASSWORD_COLORS.titleText}
         />
-      </TouchableOpacity>
+      </Pressable>
 
       {/* 3. ADAPTIVE KEYBOARD-AWARE SCROLLABLE CONTENT */}
       <AuthKeyboardScrollView
@@ -78,7 +79,9 @@ export function ForgotPassword() {
       >
         {/* Header Title & Subtitle */}
         <View style={styles.typographyContainer}>
-          <Text style={styles.title}>{FORGOT_PASSWORD_STRINGS.TITLE}</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            {FORGOT_PASSWORD_STRINGS.TITLE}
+          </Text>
           <Text style={styles.subtitle}>
             {FORGOT_PASSWORD_STRINGS.SUBTITLE}
           </Text>
@@ -101,6 +104,8 @@ export function ForgotPassword() {
           </Text>
           <TouchableOpacity
             onPress={() => router.push("/(auth)/login")}
+            hitSlop={linkHitSlop}
+            style={styles.inlineLinkTouch}
             activeOpacity={0.7}
             accessible={true}
             accessibilityRole="button"
@@ -125,13 +130,16 @@ const styles = StyleSheet.create({
   },
   backButton: {
     position: "absolute",
-    left: 18,
+    left: 14,
     zIndex: 10,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
+  },
+  pressedOpacity: {
+    opacity: 0.7,
   },
   formScrollContent: {
     paddingHorizontal: 22,
@@ -174,6 +182,11 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: "500",
     color: FORGOT_PASSWORD_COLORS.subtitleText,
+  },
+  inlineLinkTouch: {
+    minHeight: 36,
+    justifyContent: "center",
+    paddingHorizontal: 2,
   },
   signInLink: {
     fontSize: 14.5,

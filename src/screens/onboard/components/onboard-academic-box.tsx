@@ -1,10 +1,11 @@
-import React, { memo } from "react";
+import React, { memo, useRef } from "react";
 import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
+  Pressable,
   StyleSheet,
+  Platform,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
@@ -33,20 +34,24 @@ export const OnboardAcademicBox = memo(function OnboardAcademicBox({
   onChangeBatch,
   hasBatchError,
 }: OnboardAcademicBoxProps) {
+  const batchInputRef = useRef<TextInput | null>(null);
+
   return (
     <View style={styles.bentoBox}>
       <View style={styles.bentoHeader}>
         <Feather name="award" size={14} color={colors.semantic.blue.deep} />
-        <Text style={styles.bentoHeaderText}>ACADEMIC IDENTITY</Text>
+        <Text style={styles.bentoHeaderText} maxFontSizeMultiplier={1.2}>
+          ACADEMIC IDENTITY
+        </Text>
       </View>
 
-      {/* 1. STUDENT ID AND BATCH NUMBER (SAME ROW, 2 COLUMNS) */}
+      {/* 1. STUDENT ID AND BATCH NUMBER (SAME ROW, PROPORTIONAL 1.45 : 1) */}
       <View style={styles.row}>
         {/* Student ID Column */}
         <View
           style={[
             styles.inputWrapper,
-            styles.halfFlex,
+            styles.studentIdCol,
             hasStudentIdError && styles.inputWrapperError,
           ]}
         >
@@ -62,9 +67,13 @@ export const OnboardAcademicBox = memo(function OnboardAcademicBox({
           />
           <TextInput
             style={styles.input}
-            placeholder="Student ID"
+            placeholder="9-digit ID"
             placeholderTextColor={ONBOARD_COLORS.placeholderText}
             keyboardType="number-pad"
+            maxLength={9}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => batchInputRef.current?.focus()}
             value={studentId}
             onChangeText={(text) => onChangeStudentId(text.replace(/[^0-9]/g, ""))}
             accessible={true}
@@ -76,7 +85,7 @@ export const OnboardAcademicBox = memo(function OnboardAcademicBox({
         <View
           style={[
             styles.inputWrapper,
-            styles.halfFlex,
+            styles.batchCol,
             hasBatchError && styles.inputWrapperError,
           ]}
         >
@@ -91,11 +100,13 @@ export const OnboardAcademicBox = memo(function OnboardAcademicBox({
             style={styles.inputIcon}
           />
           <TextInput
+            ref={batchInputRef}
             style={styles.input}
             placeholder="Batch"
             placeholderTextColor={ONBOARD_COLORS.placeholderText}
             keyboardType="number-pad"
             maxLength={4}
+            returnKeyType="done"
             value={batch}
             onChangeText={(text) => onChangeBatch(text.replace(/[^0-9]/g, ""))}
             accessible={true}
@@ -105,42 +116,45 @@ export const OnboardAcademicBox = memo(function OnboardAcademicBox({
       </View>
 
       {/* 2. ACADEMIC PROGRAM (FULL WIDTH) */}
-      <TouchableOpacity
-        style={[
-          styles.inputWrapper,
-          hasProgramError && styles.inputWrapperError,
-        ]}
-        onPress={onOpenProgramModal}
-        accessible={true}
-        accessibilityRole="button"
-        accessibilityLabel={`Academic Program: ${program || "Not selected"}`}
-        activeOpacity={0.7}
-      >
-        <Feather
-          name="book-open"
-          size={19}
-          color={
-            hasProgramError
-              ? ONBOARD_COLORS.errorBorder
-              : ONBOARD_COLORS.placeholderText
-          }
-          style={styles.inputIcon}
-        />
-        <Text
-          style={[
-            styles.dropdownText,
-            !program && { color: ONBOARD_COLORS.placeholderText },
+      <View style={styles.dropdownClip}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.inputWrapper,
+            hasProgramError && styles.inputWrapperError,
+            pressed && Platform.OS !== "android" && styles.pressedOpacity,
           ]}
-          numberOfLines={1}
+          onPress={onOpenProgramModal}
+          android_ripple={{ color: colors.navyAlpha06 }}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={`Academic Program: ${program || "Not selected"}`}
         >
-          {program || "Academic Program"}
-        </Text>
-        <Feather
-          name="chevron-down"
-          size={20}
-          color={ONBOARD_COLORS.placeholderText}
-        />
-      </TouchableOpacity>
+          <Feather
+            name="book-open"
+            size={19}
+            color={
+              hasProgramError
+                ? ONBOARD_COLORS.errorBorder
+                : ONBOARD_COLORS.placeholderText
+            }
+            style={styles.inputIcon}
+          />
+          <Text
+            style={[
+              styles.dropdownText,
+              !program && { color: ONBOARD_COLORS.placeholderText },
+            ]}
+            numberOfLines={1}
+          >
+            {program || "Academic Program"}
+          </Text>
+          <Feather
+            name="chevron-down"
+            size={20}
+            color={ONBOARD_COLORS.placeholderText}
+          />
+        </Pressable>
+      </View>
 
       {/* 3. WARNING CALLOUT BANNER */}
       <View style={styles.warningContainer}>
@@ -175,17 +189,30 @@ const styles = StyleSheet.create({
   },
   bentoHeaderText: {
     fontSize: 11.5,
+    lineHeight: 16,
     fontWeight: "800",
     letterSpacing: 0.7,
     color: colors.semantic.blue.deep,
+    includeFontPadding: false,
   },
   row: {
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
   },
-  halfFlex: {
+  studentIdCol: {
+    flex: 1.45,
+    paddingHorizontal: 12,
+  },
+  batchCol: {
     flex: 1,
     paddingHorizontal: 12,
+  },
+  dropdownClip: {
+    borderRadius: 16,
+    overflow: "hidden",
+  },
+  pressedOpacity: {
+    opacity: 0.78,
   },
   inputWrapper: {
     flexDirection: "row",

@@ -4,8 +4,8 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  StatusBar,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 
@@ -24,13 +24,11 @@ export function Register() {
   const insets = useSafeAreaInsets();
   const form = useRegisterForm();
 
+  const linkHitSlop = { top: 12, bottom: 12, left: 12, right: 12 };
+
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <StatusBar style="dark" />
 
       {/* 1. FIXED BACKGROUND DECORATIONS (Pastel shapes & sprout) */}
       <RegisterBackgroundDecorations />
@@ -45,7 +43,9 @@ export function Register() {
       >
         {/* Header Title & Subtitle */}
         <View style={styles.typographyContainer}>
-          <Text style={styles.title}>{REGISTER_STRINGS.TITLE}</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            {REGISTER_STRINGS.TITLE}
+          </Text>
           <Text style={styles.subtitle}>{REGISTER_STRINGS.SUBTITLE}</Text>
         </View>
 
@@ -61,6 +61,8 @@ export function Register() {
           </Text>
           <TouchableOpacity
             onPress={() => router.push("/(auth)/login")}
+            hitSlop={linkHitSlop}
+            style={styles.inlineLinkTouch}
             activeOpacity={0.7}
             accessible={true}
             accessibilityRole="button"
@@ -74,6 +76,7 @@ export function Register() {
         <TouchableOpacity
           style={styles.privacyPolicyButton}
           onPress={() => router.push("/privacy-policy")}
+          hitSlop={linkHitSlop}
           activeOpacity={0.7}
           accessible={true}
           accessibilityRole="link"
@@ -139,9 +142,16 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: REGISTER_COLORS.accentBlue,
   },
+  inlineLinkTouch: {
+    minHeight: 36,
+    justifyContent: "center",
+    paddingHorizontal: 2,
+  },
   privacyPolicyButton: {
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    minHeight: 40,
+    justifyContent: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     marginBottom: 8,
   },
   privacyPolicyLink: {

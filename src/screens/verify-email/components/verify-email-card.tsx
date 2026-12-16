@@ -3,9 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
+  Pressable,
   TouchableOpacity,
   ActivityIndicator,
+  Platform,
 } from "react-native";
+import { colors } from "@/theme/colors";
 import { OtpInputGroup } from "./otp-input-group";
 import {
   VERIFY_EMAIL_COLORS,
@@ -41,6 +44,8 @@ export function VerifyEmailCard({
   onLogin,
 }: Props) {
   const isComplete = otp.filter(Boolean).length === OTP_LENGTH;
+  const isCtaDisabled = !isComplete || isVerifying;
+  const linkHitSlop = { top: 12, bottom: 12, left: 12, right: 12 };
   const minutes = Math.floor(countdown / 60);
   const seconds = countdown % 60;
   const formattedCountdown = `(in ${minutes < 10 ? `0${minutes}` : minutes}:${seconds < 10 ? `0${seconds}` : seconds})`;
@@ -53,29 +58,35 @@ export function VerifyEmailCard({
         setOtpDigit={setOtpDigit}
         setFullOtp={setFullOtp}
         disabled={isVerifying}
+        onCompleteSubmit={isComplete ? onVerify : undefined}
       />
 
       {/* 2. VERIFY & PROCEED BUTTON (Solid Navy matching reference mockup) */}
-      <TouchableOpacity
-        onPress={onVerify}
-        disabled={!isComplete || isVerifying}
-        style={[
-          styles.submitButton,
-          !isComplete && styles.submitButtonIncomplete,
-        ]}
-        activeOpacity={0.85}
-        accessible={true}
-        accessibilityRole="button"
-        accessibilityLabel="Verify and proceed"
-      >
-        {isVerifying ? (
-          <ActivityIndicator color={VERIFY_EMAIL_COLORS.cardBg} size="small" />
-        ) : (
-          <Text style={styles.submitButtonText}>
-            {VERIFY_EMAIL_STRINGS.ctaButtonText}
-          </Text>
-        )}
-      </TouchableOpacity>
+      <View style={styles.submitButtonClip}>
+        <Pressable
+          onPress={onVerify}
+          disabled={isCtaDisabled}
+          android_ripple={{ color: colors.whiteAlpha20 }}
+          style={({ pressed }) => [
+            styles.submitButton,
+            !isComplete && styles.submitButtonIncomplete,
+            isVerifying && styles.submitButtonIncomplete,
+            pressed && Platform.OS !== "android" && styles.pressedOpacity,
+          ]}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Verify and proceed"
+          accessibilityState={{ disabled: isCtaDisabled, busy: isVerifying }}
+        >
+          {isVerifying ? (
+            <ActivityIndicator color={VERIFY_EMAIL_COLORS.cardBg} size="small" />
+          ) : (
+            <Text style={styles.submitButtonText}>
+              {VERIFY_EMAIL_STRINGS.ctaButtonText}
+            </Text>
+          )}
+        </Pressable>
+      </View>
 
       {/* 3. RESEND COUNTDOWN ROW (Didn't receive the code? Resend (in 00:55)) */}
       <View style={styles.resendContainer}>
@@ -86,10 +97,13 @@ export function VerifyEmailCard({
           <TouchableOpacity
             onPress={onResend}
             disabled={isResending}
+            hitSlop={linkHitSlop}
+            style={styles.inlineLinkTouch}
             activeOpacity={0.7}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Resend verification code"
+            accessibilityState={{ disabled: isResending, busy: isResending }}
           >
             {isResending ? (
               <ActivityIndicator
@@ -118,6 +132,8 @@ export function VerifyEmailCard({
         <Text style={styles.footerText}>{VERIFY_EMAIL_STRINGS.orSeparator} </Text>
         <TouchableOpacity
           onPress={onChangeEmail}
+          hitSlop={linkHitSlop}
+          style={styles.inlineLinkTouch}
           activeOpacity={0.7}
           accessible={true}
           accessibilityRole="button"
@@ -128,6 +144,8 @@ export function VerifyEmailCard({
         <Text style={styles.footerText}> {VERIFY_EMAIL_STRINGS.orSeparator} </Text>
         <TouchableOpacity
           onPress={onLogin}
+          hitSlop={linkHitSlop}
+          style={styles.inlineLinkTouch}
           activeOpacity={0.7}
           accessible={true}
           accessibilityRole="button"
@@ -158,12 +176,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: VERIFY_EMAIL_COLORS.borderLight,
   },
-  submitButton: {
-    backgroundColor: VERIFY_EMAIL_COLORS.navyDark,
+  submitButtonClip: {
     borderRadius: 9999,
-    height: 54,
-    alignItems: "center",
-    justifyContent: "center",
+    overflow: "hidden",
     width: "100%",
     marginTop: 6,
     marginBottom: 20,
@@ -173,23 +188,26 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 4,
   },
-  submitButtonIncomplete: {
+  submitButton: {
     backgroundColor: VERIFY_EMAIL_COLORS.navyDark,
-    opacity: 0.88,
-  },
-  buttonContent: {
-    flexDirection: "row",
+    borderRadius: 9999,
+    height: 54,
     alignItems: "center",
     justifyContent: "center",
+    width: "100%",
+  },
+  submitButtonIncomplete: {
+    backgroundColor: VERIFY_EMAIL_COLORS.navyDark,
+    opacity: 0.48,
+  },
+  pressedOpacity: {
+    opacity: 0.88,
   },
   submitButtonText: {
     color: VERIFY_EMAIL_COLORS.cardBg,
     fontSize: 16,
     fontWeight: "700",
     letterSpacing: 0.2,
-  },
-  buttonIcon: {
-    marginLeft: 8,
   },
   resendContainer: {
     flexDirection: "row",
@@ -219,8 +237,16 @@ const styles = StyleSheet.create({
   },
   resendTimerText: {
     fontSize: 14,
+    lineHeight: 20,
     color: VERIFY_EMAIL_COLORS.navyLight,
-    fontWeight: "400",
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
+  },
+  inlineLinkTouch: {
+    minHeight: 36,
+    justifyContent: "center",
+    paddingHorizontal: 4,
   },
   resendSpinner: {
     marginLeft: 6,

@@ -9,9 +9,11 @@ export interface User {
   phoneNumber?: string | null;
   bloodGroup?: string | null;
   emailVerified?: boolean;
+  isRestricted?: boolean | null;
+  ugcTermsAcceptedAt?: string | Date | null;
+  studentProfile?: { isCR?: boolean } | null;
   createdAt?: string | Date;
   updatedAt?: string | Date;
-  [key: string]: any;
 }
 
 export interface OnboardStudentInput {
@@ -24,8 +26,4 @@ export interface OnboardStudentInput {
   section: string;
   phoneNumber?: string | null;
   bloodGroup?: string | null;
-}
-
-export interface UpdateProfileImageInput {
-  imageUrl: string;
 }

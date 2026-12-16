@@ -6,18 +6,18 @@ import Toast from "react-native-toast-message";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { authClient } from "@/services/auth-client";
 import { validatePassword } from "@/utils/password-validator";
+import {
+  EMAIL_REGEX,
+  getErrorMessage,
+  readRouteParam,
+} from "@/features/auth/auth-helpers";
 import { RegisterFormState } from "../types";
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * Custom hook to manage registration form state, validation, and submission.
- */
 export function useRegisterForm(): RegisterFormState {
   const router = useRouter();
   const { isOnline } = useNetworkStatus();
   const params = useLocalSearchParams<{ email?: string }>();
-  const initialEmail = Array.isArray(params.email) ? params.email[0] : params.email || "";
+  const initialEmail = readRouteParam(params.email);
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState(initialEmail);
@@ -28,19 +28,14 @@ export function useRegisterForm(): RegisterFormState {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const [isNameFocused, setIsNameFocused] = useState(false);
-  const [isEmailFocused, setIsEmailFocused] = useState(false);
-  const [isPasswordFocused, setIsPasswordFocused] = useState(false);
-  const [isConfirmPasswordFocused, setIsConfirmPasswordFocused] =
-    useState(false);
-
   const emailInputRef = useRef<TextInput | null>(null);
   const passwordInputRef = useRef<TextInput | null>(null);
   const confirmPasswordInputRef = useRef<TextInput | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (initialEmail) {
-      setEmail((prev: string) => prev || initialEmail);
+      setEmail((prev) => prev || initialEmail);
     }
   }, [initialEmail]);
 
@@ -51,6 +46,7 @@ export function useRegisterForm(): RegisterFormState {
   }, []);
 
   const handleRegister = useCallback(async () => {
+    if (submittingRef.current) return;
     Keyboard.dismiss();
 
     if (!isOnline) {
@@ -103,9 +99,9 @@ export function useRegisterForm(): RegisterFormState {
       return;
     }
 
+    submittingRef.current = true;
+    setIsSubmitting(true);
     try {
-      setIsSubmitting(true);
-
       const { error } = await authClient.signUp.email({
         email: trimmedEmail,
         password,
@@ -128,9 +124,8 @@ export function useRegisterForm(): RegisterFormState {
         pathname: "/(auth)/verify-email",
         params: { email: trimmedEmail },
       });
-    } catch (error: any) {
-      const rawMessage: string =
-        error?.message || "An unexpected error occurred.";
+    } catch (error: unknown) {
+      const rawMessage = getErrorMessage(error, "An unexpected error occurred.");
       const lower = rawMessage.toLowerCase();
 
       const isDuplicate =
@@ -138,23 +133,16 @@ export function useRegisterForm(): RegisterFormState {
         lower.includes("user_already_exists") ||
         lower.includes("already registered");
 
-      if (isDuplicate) {
-        Toast.show({
-          type: "error",
-          text1: "Account Already Exists",
-          text2:
-            "An account with this email address already exists. Please log in instead.",
-          visibilityTime: 4000,
-        });
-      } else {
-        Toast.show({
-          type: "error",
-          text1: "Registration Failed",
-          text2: rawMessage,
-          visibilityTime: 4000,
-        });
-      }
+      Toast.show({
+        type: "error",
+        text1: isDuplicate ? "Account Already Exists" : "Registration Failed",
+        text2: isDuplicate
+          ? "An account with this email address already exists. Please log in instead."
+          : rawMessage,
+        visibilityTime: 4000,
+      });
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [fullName, email, isOnline, password, confirmPassword, router]);
@@ -169,25 +157,13 @@ export function useRegisterForm(): RegisterFormState {
     confirmPassword,
     setConfirmPassword,
     isSubmitting,
-
     showPassword,
     setShowPassword,
     showConfirmPassword,
     setShowConfirmPassword,
-
-    isNameFocused,
-    setIsNameFocused,
-    isEmailFocused,
-    setIsEmailFocused,
-    isPasswordFocused,
-    setIsPasswordFocused,
-    isConfirmPasswordFocused,
-    setIsConfirmPasswordFocused,
-
     emailInputRef,
     passwordInputRef,
     confirmPasswordInputRef,
-
     handleRegister,
   };
 }
