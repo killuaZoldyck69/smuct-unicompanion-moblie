@@ -1,5 +1,11 @@
-import React from "react";
-import { Text, TextInput, TouchableOpacity, View } from "react-native";
+import React, { useRef } from "react";
+import {
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { GoogleDriveAccountBanner } from "@/components/google-drive/GoogleDriveAccountBanner";
 import { formatFileSize } from "@/utils/file-format";
@@ -61,6 +67,10 @@ export function AnnouncementAttachmentsCard({
   onChangeTempLinkTitle,
   driveState,
 }: AnnouncementAttachmentsCardProps) {
+  const { width } = useWindowDimensions();
+  const isCompactPhone = width < 380;
+  const linkTitleInputRef = useRef<TextInput>(null);
+
   return (
     <View style={[styles.bentoCard, { marginTop: 14 }]}>
       <View style={styles.bentoCardHeader}>
@@ -70,12 +80,16 @@ export function AnnouncementAttachmentsCard({
             size={12}
             color={BENTO_THEME.subtleText}
             style={{ marginRight: 5 }}
+            importantForAccessibility="no"
           />
           <Text style={styles.cardHeaderLabel}>ATTACHMENTS & LINKS</Text>
         </View>
         {attachments.length > 0 && (
           <View style={styles.attachmentCountPill}>
-            <Text style={styles.attachmentCountText}>
+            <Text
+              style={styles.attachmentCountText}
+              maxFontSizeMultiplier={1.25}
+            >
               {attachments.length}/{MAX_ANNOUNCEMENT_ATTACHMENTS} files
             </Text>
           </View>
@@ -97,10 +111,16 @@ export function AnnouncementAttachmentsCard({
         />
       ) : null}
 
-      <View style={styles.attachmentActionsRow}>
+      <View
+        style={[
+          styles.attachmentActionsRow,
+          isCompactPhone && { flexDirection: "column" },
+        ]}
+      >
         <TouchableOpacity
           style={[
             styles.attachmentActionBtn,
+            isCompactPhone && { flex: undefined },
             {
               backgroundColor: colors.semantic.emerald.softTint,
               borderColor: colors.semantic.emerald.mintBorder,
@@ -113,6 +133,9 @@ export function AnnouncementAttachmentsCard({
             attachments.length >= MAX_ANNOUNCEMENT_ATTACHMENTS
           }
           activeOpacity={0.8}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Attach files from device"
         >
           <View
             style={[
@@ -124,6 +147,7 @@ export function AnnouncementAttachmentsCard({
               name="file-plus"
               size={15}
               color={colors.semantic.emerald.darker}
+              importantForAccessibility="no"
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -149,6 +173,7 @@ export function AnnouncementAttachmentsCard({
         <TouchableOpacity
           style={[
             styles.attachmentActionBtn,
+            isCompactPhone && { flex: undefined },
             {
               backgroundColor: colors.semantic.blue.tint,
               borderColor: colors.semantic.blue.border,
@@ -158,6 +183,9 @@ export function AnnouncementAttachmentsCard({
           onPress={onOpenLinkDrawer}
           disabled={isUploadingFiles || isPending}
           activeOpacity={0.8}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={linkUrl ? "Edit reference link" : "Add reference link"}
         >
           <View
             style={[
@@ -169,6 +197,7 @@ export function AnnouncementAttachmentsCard({
               name="link-2"
               size={15}
               color={colors.semantic.blue.darker}
+              importantForAccessibility="no"
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -198,9 +227,17 @@ export function AnnouncementAttachmentsCard({
             <Text style={styles.linkDrawerTitle}>Reference Link Details</Text>
             <TouchableOpacity
               onPress={onCancelLink}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Close link drawer"
             >
-              <Feather name="x" size={15} color={colors.slate500} />
+              <Feather
+                name="x"
+                size={15}
+                color={colors.slate500}
+                importantForAccessibility="no"
+              />
             </TouchableOpacity>
           </View>
 
@@ -210,6 +247,7 @@ export function AnnouncementAttachmentsCard({
               size={13}
               color={colors.slate500}
               style={{ marginRight: 8 }}
+              importantForAccessibility="no"
             />
             <TextInput
               style={styles.linkTextInput}
@@ -218,12 +256,19 @@ export function AnnouncementAttachmentsCard({
               value={tempLinkUrl}
               onChangeText={onChangeTempLinkUrl}
               autoCapitalize="none"
+              autoCorrect={false}
               keyboardType="url"
+              maxLength={2048}
               returnKeyType="next"
+              onSubmitEditing={() => linkTitleInputRef.current?.focus()}
+              accessible={true}
+              accessibilityLabel="Reference link URL"
             />
           </View>
           {linkUrlError ? (
-            <Text style={styles.linkErrorText}>{linkUrlError}</Text>
+            <Text style={styles.linkErrorText} accessibilityRole="alert">
+              {linkUrlError}
+            </Text>
           ) : null}
 
           <View style={[styles.linkInputField, { marginTop: 8 }]}>
@@ -232,14 +277,20 @@ export function AnnouncementAttachmentsCard({
               size={13}
               color={colors.slate500}
               style={{ marginRight: 8 }}
+              importantForAccessibility="no"
             />
             <TextInput
+              ref={linkTitleInputRef}
               style={styles.linkTextInput}
               placeholder="Title (e.g. Chapter 4 Slides, Syllabus)"
               placeholderTextColor={colors.slate400}
               value={tempLinkTitle}
               onChangeText={onChangeTempLinkTitle}
+              maxLength={200}
               returnKeyType="done"
+              onSubmitEditing={onSaveLink}
+              accessible={true}
+              accessibilityLabel="Reference link title"
             />
           </View>
 
@@ -247,6 +298,9 @@ export function AnnouncementAttachmentsCard({
             <TouchableOpacity
               style={styles.linkDrawerCancelBtn}
               onPress={onCancelLink}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel reference link"
             >
               <Text style={styles.linkDrawerCancelText}>Cancel</Text>
             </TouchableOpacity>
@@ -257,6 +311,9 @@ export function AnnouncementAttachmentsCard({
               ]}
               disabled={!tempLinkUrl.trim()}
               onPress={onSaveLink}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Attach reference link"
             >
               <Text style={styles.linkDrawerDoneText}>Attach Link</Text>
             </TouchableOpacity>
@@ -271,6 +328,7 @@ export function AnnouncementAttachmentsCard({
               name="link-2"
               size={14}
               color={colors.semantic.sky.accent}
+              importantForAccessibility="no"
             />
           </View>
           <TouchableOpacity
@@ -278,6 +336,9 @@ export function AnnouncementAttachmentsCard({
             onPress={onOpenLinkDrawer}
             disabled={isUploadingFiles || isPending}
             activeOpacity={0.7}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={`Edit reference link ${linkTitle.trim() || linkUrl}`}
           >
             <Text style={styles.attachedLinkTitle} numberOfLines={1}>
               {linkTitle.trim() || linkUrl}
@@ -292,9 +353,17 @@ export function AnnouncementAttachmentsCard({
             onPress={onRemoveLink}
             disabled={isUploadingFiles || isPending}
             style={styles.removeChipBtn}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Remove reference link"
           >
-            <Feather name="x" size={13} color={colors.slate500} />
+            <Feather
+              name="x"
+              size={13}
+              color={colors.slate500}
+              importantForAccessibility="no"
+            />
           </TouchableOpacity>
         </View>
       ) : null}
@@ -308,6 +377,7 @@ export function AnnouncementAttachmentsCard({
                   name={file.type?.includes("image") ? "image" : "file-text"}
                   size={14}
                   color={colors.semantic.sky.accent}
+                  importantForAccessibility="no"
                 />
               </View>
               <View style={{ flex: 1, marginRight: 6 }}>
@@ -324,9 +394,17 @@ export function AnnouncementAttachmentsCard({
                 onPress={() => onRemoveAttachment(idx)}
                 disabled={isUploadingFiles || isPending}
                 style={styles.removeChipBtn}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                hitSlop={{ top: 13, bottom: 13, left: 13, right: 13 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove attachment ${file.name}`}
               >
-                <Feather name="x" size={13} color={colors.slate500} />
+                <Feather
+                  name="x"
+                  size={13}
+                  color={colors.slate500}
+                  importantForAccessibility="no"
+                />
               </TouchableOpacity>
             </View>
           ))}

@@ -89,7 +89,7 @@ function ExamCard({
                 ? { color: colors.semantic.rose.alpha14, borderless: false }
                 : undefined
             }
-            hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessible
             accessibilityRole="button"
             accessibilityLabel={`Clear ${label.toLowerCase()}`}

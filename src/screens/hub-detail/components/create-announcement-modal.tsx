@@ -13,7 +13,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 
 import type { AttachmentItem, HubAnnouncementItem } from "@/features/hubs/types";
@@ -58,6 +61,7 @@ export default function CreateAnnouncementModal({
   const insets = useSafeAreaInsets();
   const isKeyboardOpen = useSoftKeyboardOpen(isVisible);
   useModalStatusBar(isVisible, "dark-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
   const composer = useAnnouncementComposer({
     isVisible,
     isPending,
@@ -88,14 +92,14 @@ export default function CreateAnnouncementModal({
 
   return (
     <Modal
-      visible={isVisible}
+      visible={nativeVisible}
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={true}
       navigationBarTranslucent={true}
       onRequestClose={handleClose}
     >
-      {isVisible ? <ExpoStatusBar style="dark" /> : null}
+      {nativeVisible ? <ExpoStatusBar style="dark" /> : null}
 
       <View
         style={[
@@ -108,7 +112,7 @@ export default function CreateAnnouncementModal({
         accessibilityViewIsModal={true}
       >
         <ModalKeyboardAvoidingView
-          enabled={isVisible}
+          enabled={nativeVisible}
           statusBarTranslucent
           style={{ flex: 1 }}
         >
@@ -117,12 +121,18 @@ export default function CreateAnnouncementModal({
               onPress={handleClose}
               disabled={isPending || composer.isUploadingFiles}
               style={styles.closeBtn}
+              hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
               activeOpacity={0.75}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Cancel announcement"
             >
-              <Feather name="x" size={20} color={BENTO_THEME.deepNavy} />
+              <Feather
+                name="x"
+                size={20}
+                color={BENTO_THEME.deepNavy}
+                importantForAccessibility="no"
+              />
             </TouchableOpacity>
 
             <View style={styles.headerTitleWrap}>
@@ -145,6 +155,7 @@ export default function CreateAnnouncementModal({
                   name="radio"
                   size={16}
                   color={BENTO_THEME.mintSubtext}
+                  importantForAccessibility="no"
                 />
               </View>
               <View style={{ flex: 1 }}>
@@ -161,6 +172,7 @@ export default function CreateAnnouncementModal({
                 size={12}
                 color={BENTO_THEME.subtleText}
                 style={{ marginRight: 5 }}
+                importantForAccessibility="no"
               />
               <Text style={styles.sectionLabel}>CAMPUS TOPICS & PRESETS</Text>
             </View>
@@ -175,19 +187,27 @@ export default function CreateAnnouncementModal({
                 <TouchableOpacity
                   key={t.label}
                   onPress={() => composer.handleApplyTag(t.prefix)}
+                  hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
                   style={[
                     styles.tagPill,
                     { backgroundColor: t.bg, borderColor: t.border },
                   ]}
                   activeOpacity={0.75}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Insert ${t.label} tag`}
                 >
                   <Feather
                     name={t.icon}
                     size={11}
                     color={t.text}
                     style={{ marginRight: 4 }}
+                    importantForAccessibility="no"
                   />
-                  <Text style={[styles.tagPillText, { color: t.text }]}>
+                  <Text
+                    style={[styles.tagPillText, { color: t.text }]}
+                    maxFontSizeMultiplier={1.25}
+                  >
                     {t.label}
                   </Text>
                 </TouchableOpacity>
@@ -203,7 +223,10 @@ export default function CreateAnnouncementModal({
                   </Text>
                 </View>
                 <View style={styles.charCountBadge}>
-                  <Text style={styles.charCountText}>
+                  <Text
+                    style={styles.charCountText}
+                    maxFontSizeMultiplier={1.25}
+                  >
                     {composer.contentLength} / 2000
                   </Text>
                 </View>
@@ -225,13 +248,18 @@ export default function CreateAnnouncementModal({
                   <TouchableOpacity
                     onPress={() => composer.handleEditorChange("", "")}
                     style={styles.clearBtn}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     activeOpacity={0.7}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear announcement text"
                   >
                     <Feather
                       name="trash-2"
                       size={12}
-                      color={colors.slate400}
+                      color={colors.slate600}
                       style={{ marginRight: 4 }}
+                      importantForAccessibility="no"
                     />
                     <Text style={styles.clearBtnText}>Clear text</Text>
                   </TouchableOpacity>
@@ -314,14 +342,16 @@ export default function CreateAnnouncementModal({
                   <Feather
                     name="send"
                     size={16}
-                    color={composer.canSubmit ? colors.white : colors.slate400}
+                    color={composer.canSubmit ? colors.white : colors.slate600}
                     style={{ marginRight: 8 }}
+                    importantForAccessibility="no"
                   />
                   <Text
                     style={[
                       styles.publishBtnText,
                       !composer.canSubmit && styles.publishBtnTextDisabled,
                     ]}
+                    maxFontSizeMultiplier={1.25}
                   >
                     {composer.isEditing
                       ? "Save Changes"
@@ -333,7 +363,7 @@ export default function CreateAnnouncementModal({
           </View>
         </ModalKeyboardAvoidingView>
       </View>
-      {isVisible ? (
+      {nativeVisible ? (
         <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
       ) : null}
     </Modal>

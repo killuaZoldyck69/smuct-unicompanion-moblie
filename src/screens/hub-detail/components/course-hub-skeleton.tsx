@@ -90,9 +90,11 @@ export default React.memo(function CourseHubSkeleton({
       contentContainerStyle={[
         styles.container,
         isWorkspace && { paddingTop: Math.max(insets.top, 0) + 12 },
+        { paddingBottom: Math.max(insets.bottom, 0) + 24 },
       ]}
       showsVerticalScrollIndicator={false}
       accessible={false}
+      importantForAccessibility="no-hide-descendants"
     >
       {isWorkspace && (
         <>

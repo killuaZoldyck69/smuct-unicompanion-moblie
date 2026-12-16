@@ -4,6 +4,10 @@ import Toast from "react-native-toast-message";
 import type { DateTimePickerChangeEvent } from "@react-native-community/datetimepicker";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import {
+  MAX_HUB_ROOM_LENGTH,
+  MAX_HUB_SCHEDULE_SLOTS,
+} from "@/features/hubs/hub-core-logic";
+import {
   formatDateTo12hTime,
   validateScheduleTimeRanges,
 } from "@/screens/schedule/schedule-logic";
@@ -116,7 +120,17 @@ export function useCreateHub({
 
   const addSchedule = useCallback(() => {
     setLocalError(null);
-    setSchedules((prev) => [...prev, createDefaultScheduleBlock("Monday")]);
+    setSchedules((prev) => {
+      if (prev.length >= MAX_HUB_SCHEDULE_SLOTS) {
+        Toast.show({
+          type: "info",
+          text1: "Schedule Limit Reached",
+          text2: `You can add up to ${MAX_HUB_SCHEDULE_SLOTS} weekly class slots.`,
+        });
+        return prev;
+      }
+      return [...prev, createDefaultScheduleBlock("Monday")];
+    });
   }, []);
 
   const removeSchedule = useCallback(
@@ -192,6 +206,28 @@ export function useCreateHub({
       return;
     }
 
+    if (schedules.length > MAX_HUB_SCHEDULE_SLOTS) {
+      const limitMsg = `A course hub can have at most ${MAX_HUB_SCHEDULE_SLOTS} weekly class slots.`;
+      setLocalError(limitMsg);
+      Toast.show({
+        type: "error",
+        text1: "Too Many Class Slots",
+        text2: limitMsg,
+      });
+      return;
+    }
+
+    if (schedules.some((s) => s.room.trim().length > MAX_HUB_ROOM_LENGTH)) {
+      const roomMsg = `Room or lab name must be at most ${MAX_HUB_ROOM_LENGTH} characters.`;
+      setLocalError(roomMsg);
+      Toast.show({
+        type: "error",
+        text1: "Invalid Room Name",
+        text2: roomMsg,
+      });
+      return;
+    }
+
     const rangeCheck = validateScheduleTimeRanges(schedules);
     if (!rangeCheck.ok) {
       const rangeMsg =
@@ -239,7 +275,6 @@ export function useCreateHub({
 
   return {
     form,
-    setForm,
     updateFormField,
     schedules,
     addSchedule,

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { CourseHubMember } from "@/types/member.types";
@@ -31,9 +31,9 @@ export const MemberRowItem = React.memo(function MemberRowItem({
     : "Google Drive not linked";
 
   return (
-    <TouchableOpacity
-      style={styles.row}
-      activeOpacity={0.7}
+    <Pressable
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+      android_ripple={{ color: colors.navyAlpha06, borderless: false }}
       onPress={() => onPress(member)}
       accessible={true}
       accessibilityRole="button"
@@ -82,9 +82,10 @@ export const MemberRowItem = React.memo(function MemberRowItem({
             size={11}
             color={
               isDriveConnected
-                ? colors.semantic.emerald.accent
-                : colors.slate400
+                ? colors.semantic.emerald.darker
+                : colors.slate500
             }
+            importantForAccessibility="no"
           />
           <Text
             style={[
@@ -94,6 +95,7 @@ export const MemberRowItem = React.memo(function MemberRowItem({
                 : styles.driveMetaTextDisconnected,
             ]}
             numberOfLines={1}
+            maxFontSizeMultiplier={1.25}
           >
             {driveLabel}
           </Text>
@@ -103,22 +105,33 @@ export const MemberRowItem = React.memo(function MemberRowItem({
       <View style={styles.rightSection}>
         {isTeacher && (
           <View style={[styles.pill, styles.pillTeacher]}>
-            <Text style={[styles.pillText, styles.pillTextTeacher]}>Teacher</Text>
+            <Text
+              style={[styles.pillText, styles.pillTextTeacher]}
+              maxFontSizeMultiplier={1.25}
+            >
+              Teacher
+            </Text>
           </View>
         )}
         {isCR && (
           <View style={[styles.pill, styles.pillCR]}>
-            <Text style={[styles.pillText, styles.pillTextCR]}>CR</Text>
+            <Text
+              style={[styles.pillText, styles.pillTextCR]}
+              maxFontSizeMultiplier={1.25}
+            >
+              CR
+            </Text>
           </View>
         )}
         <Feather
           name="chevron-right"
           size={17}
-          color={colors.slate300}
+          color={colors.slate400}
           style={styles.chevron}
+          importantForAccessibility="no"
         />
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 });
 
@@ -126,10 +139,14 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 68,
     paddingVertical: 13,
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
     borderBottomWidth: 1,
     borderBottomColor: BENTO.border,
+  },
+  rowPressed: {
+    opacity: 0.72,
   },
   avatarWrapper: {
     position: "relative",
@@ -164,7 +181,7 @@ const styles = StyleSheet.create({
     color: colors.semantic.emerald.darker,
   },
   driveMetaTextDisconnected: {
-    color: colors.slate400,
+    color: colors.slate500,
   },
   avatarFallback: {
     width: "100%",
@@ -228,18 +245,20 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "600",
     color: colors.slate600,
+    includeFontPadding: false,
   },
   pillTeacher: {
     backgroundColor: BENTO.blueSoft,
   },
   pillTextTeacher: {
-    color: colors.semantic.blue.accent,
+    color: BENTO.blueText,
+    fontWeight: "700",
   },
   pillCR: {
-    backgroundColor: BENTO.blueSoft,
+    backgroundColor: BENTO.amberSoft,
   },
   pillTextCR: {
-    color: colors.semantic.sky.accent,
+    color: BENTO.amberText,
     fontWeight: "700",
   },
   chevron: {

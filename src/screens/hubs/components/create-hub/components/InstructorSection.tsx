@@ -70,6 +70,7 @@ export const InstructorSection = React.memo(function InstructorSection({
             ]}
           >
             <Text
+              maxFontSizeMultiplier={1.2}
               style={[
                 styles.requiredBadgeText,
                 { color: BENTO_THEME.purpleIcon },
@@ -139,14 +140,27 @@ export const InstructorSection = React.memo(function InstructorSection({
               <Feather name="user" size={18} color={BENTO_THEME.purpleIcon} />
             )}
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.teacherSelfName}>{teacherName}</Text>
-            <Text style={styles.teacherSelfSub}>{dept}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={styles.teacherSelfName}
+            >
+              {teacherName}
+            </Text>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={styles.teacherSelfSub}
+            >
+              {dept}
+            </Text>
           </View>
           <Feather
             name="check-circle"
             size={18}
             color={colors.semantic.emerald.darker}
+            importantForAccessibility="no"
           />
         </View>
       </View>

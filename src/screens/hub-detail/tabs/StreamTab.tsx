@@ -33,6 +33,8 @@ interface StreamTabProps {
   hubDetails?: CourseHubDetails | null;
 }
 
+const keyExtractor = (item: HubAnnouncementItem) => item.id;
+
 export default function StreamTab({
   hubId,
   canManage,
@@ -158,22 +160,27 @@ export default function StreamTab({
       ) : (
         <FlatList
           data={stream.announcementList}
-          keyExtractor={(item) => item.id}
+          keyExtractor={keyExtractor}
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
           removeClippedSubviews={Platform.OS === "android"}
+          keyboardShouldPersistTaps="handled"
           onEndReached={stream.handleLoadMore}
           onEndReachedThreshold={0.4}
           ListHeaderComponent={
             <>
               {stream.streamErrorInfo ? (
-                <View style={styles.refreshErrorBanner}>
+                <View
+                  style={styles.refreshErrorBanner}
+                  accessibilityRole="alert"
+                >
                   <Feather
                     name={stream.isOffline ? "wifi-off" : "alert-circle"}
                     size={14}
                     color={colors.semantic.red.deep}
                     style={{ marginRight: 8 }}
+                    importantForAccessibility="no"
                   />
                   <Text style={styles.refreshErrorText} numberOfLines={2}>
                     {stream.streamErrorInfo.message}
@@ -181,6 +188,7 @@ export default function StreamTab({
                   <TouchableOpacity
                     style={styles.refreshRetryBtn}
                     onPress={() => void stream.refetch()}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     accessible={true}
                     accessibilityRole="button"
                     accessibilityLabel="Retry refreshing announcements"
@@ -204,6 +212,7 @@ export default function StreamTab({
                       size={15}
                       color={colors.white}
                       style={{ marginRight: 6 }}
+                      importantForAccessibility="no"
                     />
                     <Text style={styles.newAnnouncementBtnText}>
                       New Announcement
@@ -217,6 +226,24 @@ export default function StreamTab({
             stream.isFetchingNextPage ? (
               <View style={styles.footerLoader}>
                 <ActivityIndicator size="small" color={colors.navyDeep} />
+              </View>
+            ) : stream.isFetchNextPageError ? (
+              <View style={styles.footerErrorCard}>
+                <Text style={styles.footerErrorText}>
+                  {stream.isOffline
+                    ? "You're offline. Connect to load older announcements."
+                    : "Could not load older announcements."}
+                </Text>
+                <TouchableOpacity
+                  style={styles.refreshRetryBtn}
+                  onPress={stream.handleRetryNextPage}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading older announcements"
+                >
+                  <Text style={styles.refreshRetryText}>Retry</Text>
+                </TouchableOpacity>
               </View>
             ) : null
           }
@@ -238,27 +265,31 @@ export default function StreamTab({
         />
       )}
 
-      <CreateAnnouncementModal
-        isVisible={stream.isComposerVisible}
-        onClose={stream.closeComposer}
-        onSubmit={
-          stream.editingItem
-            ? stream.handleUpdateAnnouncement
-            : stream.handleCreateAnnouncement
-        }
-        isPending={stream.isComposerPending}
-        initialData={stream.editingItem}
-        courseTitle={stream.courseTitle}
-      />
+      {stream.canPost ? (
+        <>
+          <CreateAnnouncementModal
+            isVisible={stream.isComposerVisible}
+            onClose={stream.closeComposer}
+            onSubmit={
+              stream.editingItem
+                ? stream.handleUpdateAnnouncement
+                : stream.handleCreateAnnouncement
+            }
+            isPending={stream.isComposerPending}
+            initialData={stream.editingItem}
+            courseTitle={stream.courseTitle}
+          />
 
-      <DeleteAnnouncementModal
-        isVisible={Boolean(stream.deletingItem)}
-        onClose={stream.closeDeleteConfirm}
-        onConfirm={stream.handleConfirmDelete}
-        announcementContent={stream.deletingItem?.content}
-        isPending={stream.isDeletePending}
-        willDeleteFromDrive={stream.willDeleteFromDrive}
-      />
+          <DeleteAnnouncementModal
+            isVisible={Boolean(stream.deletingItem)}
+            onClose={stream.closeDeleteConfirm}
+            onConfirm={stream.handleConfirmDelete}
+            announcementContent={stream.deletingItem?.content}
+            isPending={stream.isDeletePending}
+            willDeleteFromDrive={stream.willDeleteFromDrive}
+          />
+        </>
+      ) : null}
     </View>
   );
 }
@@ -277,9 +308,10 @@ const styles = StyleSheet.create({
   newAnnouncementBtn: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
     backgroundColor: colors.navyInk,
     paddingHorizontal: 16,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderRadius: 10,
     shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 2 },
@@ -320,14 +352,17 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   refreshRetryBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 8,
     backgroundColor: colors.semantic.red.softBorder,
+    justifyContent: "center",
+    alignItems: "center",
   },
   refreshRetryText: {
     fontFamily,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700",
     color: colors.semantic.red.deep,
   },
@@ -335,6 +370,25 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: "center",
     justifyContent: "center",
+  },
+  footerErrorCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    backgroundColor: colors.semantic.red.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.red.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginTop: 8,
+  },
+  footerErrorText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 12,
+    color: colors.semantic.red.darkText,
   },
   emptyContainer: {
     flex: 1,
@@ -373,6 +427,7 @@ const styles = StyleSheet.create({
   emptyActionBtn: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 48,
     backgroundColor: colors.navyInk,
     paddingHorizontal: 20,
     paddingVertical: 12,

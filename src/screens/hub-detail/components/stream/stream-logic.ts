@@ -17,10 +17,36 @@ const HTML_ENTITY_MAP: Record<string, string> = {
   mdash: "-",
 };
 
+const PRIVATE_OR_LOCAL_IPV4_RE =
+  /^(?:0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+|100\.(?:6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\.\d+\.\d+)$/;
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !clean ||
+    clean === "localhost" ||
+    clean.endsWith(".localhost") ||
+    clean.endsWith(".local") ||
+    clean.endsWith(".internal")
+  ) {
+    return true;
+  }
+  if (PRIVATE_OR_LOCAL_IPV4_RE.test(clean)) {
+    return true;
+  }
+  return (
+    clean === "::1" ||
+    clean === "::" ||
+    clean.startsWith("fe80:") ||
+    clean.startsWith("fc") ||
+    clean.startsWith("fd")
+  );
+}
+
 /**
  * Validates and normalizes user-entered URLs for announcement reference links.
- * Accepts http(s) URLs and bare domains with a host dot (auto-prefixed with https://).
- * Explicitly rejects javascript:, data:, file:, vbscript:, mailto:, and tel: URIs.
+ * Accepts public http(s) URLs and bare domains with a host dot (auto-prefixed with https://).
+ * Explicitly rejects javascript:, data:, file:, vbscript:, mailto:, tel:, and private/local IPs.
  */
 export function normalizeSafeStreamUrl(raw?: string | null): string | null {
   if (!raw || typeof raw !== "string") return null;
@@ -46,7 +72,8 @@ export function normalizeSafeStreamUrl(raw?: string | null): string | null {
     if (
       (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
       !parsed.hostname ||
-      !parsed.hostname.includes(".")
+      !parsed.hostname.includes(".") ||
+      isPrivateOrLocalHostname(parsed.hostname)
     ) {
       return null;
     }
@@ -54,6 +81,22 @@ export function normalizeSafeStreamUrl(raw?: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Deduplicates infinite-scroll announcement pages by `id`, preserving first-seen order.
+ */
+export function dedupeAnnouncementsById<T extends { id: string }>(
+  items: readonly T[],
+): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const item of items) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    result.push(item);
+  }
+  return result;
 }
 
 const ANNOUNCEMENT_HTML_TAGS = new Set([

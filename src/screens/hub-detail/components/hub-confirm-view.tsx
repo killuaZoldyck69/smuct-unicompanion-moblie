@@ -29,7 +29,7 @@ const ACTION_CONFIG = {
     message:
       "Archiving will lock new announcements, assignments, and coursework submissions. The hub will remain read-only for future reference. You can restore it anytime.",
     confirmLabel: "Archive Hub",
-    confirmBg: colors.semantic.amber.accent,
+    confirmBg: colors.semantic.amber.darkText,
   },
   unarchive: {
     icon: "rotate-ccw" as const,
@@ -44,7 +44,7 @@ const ACTION_CONFIG = {
     message:
       "Restoring this course hub will re-enable active announcements, coursework submissions, and student discussions.",
     confirmLabel: "Restore Hub",
-    confirmBg: colors.semantic.emerald.accent,
+    confirmBg: colors.semantic.emerald.darker,
   },
   delete: {
     icon: "trash-2" as const,
@@ -74,7 +74,7 @@ const ACTION_CONFIG = {
     message:
       "Are you sure you want to leave this hub? You will lose access to course materials and will need the course invite code to rejoin later.",
     confirmLabel: "Leave Hub",
-    confirmBg: colors.semantic.orange.accent,
+    confirmBg: colors.semantic.orange.deep,
   },
 };
 
@@ -101,9 +101,14 @@ export default function HubConfirmView({
   const courseCode =
     hubDetails?.courseCode || hubDetails?.code || null;
 
-  const semesterOrdinal = splitOrdinal(
-    hubDetails?.semesterNumber || hubDetails?.semester || hubDetails?.termOffer,
-  );
+  const hasNumericSemester =
+    hubDetails?.semesterNumber != null || hubDetails?.semester != null;
+  const semesterOrdinal = hasNumericSemester
+    ? splitOrdinal(hubDetails?.semesterNumber ?? hubDetails?.semester)
+    : null;
+  const fallbackTermOffer = !hasNumericSemester
+    ? hubDetails?.termOffer?.trim() || null
+    : null;
 
   const sectionText = hubDetails?.section
     ? `Sec ${hubDetails.section}`
@@ -154,7 +159,7 @@ export default function HubConfirmView({
             </View>
           )}
 
-          {semesterOrdinal.number ? (
+          {semesterOrdinal ? (
             <View style={styles.metaChip}>
               <Feather
                 name="calendar"
@@ -171,6 +176,16 @@ export default function HubConfirmView({
                 ) : null}
                 <Text style={styles.metaChipText}> Sem</Text>
               </View>
+            </View>
+          ) : fallbackTermOffer ? (
+            <View style={styles.metaChip}>
+              <Feather
+                name="calendar"
+                size={11}
+                color={colors.semantic.sky.accent}
+                style={styles.chipIcon}
+              />
+              <Text style={styles.metaChipText}>{fallbackTermOffer}</Text>
             </View>
           ) : null}
 

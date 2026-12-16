@@ -312,11 +312,16 @@ export function Hubs() {
       />
 
       {isOffline && (
-        <View style={styles.offlineBanner}>
+        <View
+          style={styles.offlineBanner}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+        >
           <Feather
             name="wifi-off"
             size={14}
             color={colors.semantic.amber.darkText}
+            importantForAccessibility="no"
           />
           <Text style={styles.offlineBannerText}>
             You are offline. Showing cached courses if available.
@@ -325,14 +330,22 @@ export function Hubs() {
       )}
 
       {isHubsError && Array.isArray(myHubs) && myHubs.length > 0 && hubsErrorMessage && (
-        <View style={styles.refreshErrorBanner}>
+        <View
+          style={styles.refreshErrorBanner}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+        >
           <Text style={styles.refreshErrorText} numberOfLines={2}>
             {hubsErrorMessage}
           </Text>
           <TouchableOpacity
             onPress={() => void refetch()}
+            hitSlop={10}
             activeOpacity={0.7}
             style={styles.inlineRetryBtn}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading course hubs"
           >
             <Text style={styles.inlineRetryText}>Retry</Text>
           </TouchableOpacity>
@@ -358,6 +371,9 @@ export function Hubs() {
             style={styles.primaryActionButton}
             onPress={() => void refetch()}
             activeOpacity={0.8}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Try again loading courses"
           >
             <Feather
               name="refresh-cw"
@@ -445,19 +461,44 @@ export function Hubs() {
           </Text>
 
           {activeTab === "ACTIVE" && !isAdmin && (
-            <TouchableOpacity
-              style={styles.primaryActionButton}
-              onPress={openJoinModal}
-              activeOpacity={0.8}
-            >
-              <Feather
-                name="plus-circle"
-                size={16}
-                color={colors.white}
-                style={{ marginRight: 6 }}
-              />
-              <Text style={styles.primaryActionText}>Join with Code</Text>
-            </TouchableOpacity>
+            <View style={styles.emptyActionsRow}>
+              <TouchableOpacity
+                style={styles.primaryActionButton}
+                onPress={openJoinModal}
+                activeOpacity={0.8}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Join course hub with code"
+              >
+                <Feather
+                  name="plus-circle"
+                  size={16}
+                  color={colors.white}
+                  style={{ marginRight: 6 }}
+                  importantForAccessibility="no"
+                />
+                <Text style={styles.primaryActionText}>Join with Code</Text>
+              </TouchableOpacity>
+              {canCreateHub && (
+                <TouchableOpacity
+                  style={styles.secondaryActionButton}
+                  onPress={openCreateModal}
+                  activeOpacity={0.8}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Create new course hub"
+                >
+                  <Feather
+                    name="folder-plus"
+                    size={16}
+                    color={BENTO_COLORS.deepNavy}
+                    style={{ marginRight: 6 }}
+                    importantForAccessibility="no"
+                  />
+                  <Text style={styles.secondaryActionText}>Create Hub</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           )}
         </View>
       ) : (
@@ -572,9 +613,11 @@ const styles = StyleSheet.create({
     color: colors.semantic.red.darkText,
   },
   inlineRetryBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 10,
     backgroundColor: colors.semantic.red.accent,
   },
   inlineRetryText: {
@@ -642,6 +685,8 @@ const styles = StyleSheet.create({
   },
   emptyActionsRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
     gap: 10,
     marginTop: 6,
   },
@@ -651,7 +696,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: BENTO_COLORS.deepNavy,
     paddingHorizontal: 20,
-    paddingVertical: 12,
+    minHeight: 48,
     borderRadius: BENTO_COLORS.pillRadius,
     shadowColor: BENTO_COLORS.deepNavy,
     shadowOffset: { width: 0, height: 4 },
@@ -671,7 +716,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.white,
     paddingHorizontal: 18,
-    paddingVertical: 12,
+    minHeight: 48,
     borderRadius: BENTO_COLORS.pillRadius,
     borderWidth: 1,
     borderColor: BENTO_COLORS.border,

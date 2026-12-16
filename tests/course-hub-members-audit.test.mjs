@@ -10,7 +10,6 @@ import {
   sortHubMembers,
 } from "../src/screens/hub-detail/components/members/member-logic.ts";
 import {
-  formatBatchSection,
   isDialableEmail,
   joinMetaParts,
   normalizeTimeText,
@@ -244,12 +243,12 @@ test("Member profile modal helpers normalize consultation slots, phone, email, a
 
   assert.equal(isDialableEmail("tousif.lavlu@smuct.ac.bd"), true);
   assert.equal(isDialableEmail("not an email"), false);
+  assert.equal(isDialableEmail("user@smuct.ac.bd?subject=hi"), false);
+  assert.equal(isDialableEmail("user@smuct.ac.bd#frag"), false);
+  assert.equal(isDialableEmail("user@smuct.ac.bd\r\nbcc:x@y.com"), false);
   assert.equal(isDialableEmail(""), false);
 
   assert.equal(joinMetaParts(["Lecturer", " ", null, "CSE"]), "Lecturer · CSE");
-  assert.equal(formatBatchSection("31", "B"), "Batch 31 · Sec B");
-  assert.equal(formatBatchSection("31", null), "Batch 31");
-  assert.equal(formatBatchSection(null, ""), "");
 });
 
 test("Member profile modal redesign keeps grouped sections, contact actions, radio roles, and privacy gates", () => {
@@ -262,7 +261,7 @@ test("Member profile modal redesign keeps grouped sections, contact actions, rad
     'title="Consultation hours"',
     "toConsultationRows(",
     "sanitizePhoneForDial(",
-    "`mailto:${email}`",
+    "`mailto:${encodeURIComponent(email)}`",
     "`tel:${dialablePhone}`",
     "Clipboard.setStringAsync",
     "isTeacher || canViewPhone || Boolean(phone)",
@@ -309,4 +308,40 @@ test("Member profile modal redesign keeps grouped sections, contact actions, rad
   const membersTabSrc = readMobileFile("src/screens/hub-detail/tabs/MembersTab.tsx");
   assert.ok(membersTabSrc.includes("selectedMemberId"));
   assert.ok(membersTabSrc.includes("countDriveConnectedMembers"));
+  assert.ok(membersTabSrc.includes("scheduleSuccessToast"));
+  assert.ok(membersTabSrc.includes("toastTimerRef"));
+  assert.ok(membersTabSrc.includes("memberKeyExtractor"));
+  assert.equal(membersTabSrc.includes("{selectedMember &&"), false);
+  assert.equal(membersTabSrc.includes("offlineBanner"), false);
+
+  assert.ok(modalSrc.includes("useStatusBarSyncedModalVisible"));
+  assert.ok(modalSrc.includes("lastMemberRef"));
+  assert.ok(modalSrc.includes("SelfDriveSyncedBody"));
+
+  assert.equal(gridSrc.includes("useGoogleDrive"), false);
+  assert.equal(gridSrc.includes("colors.semantic.emerald.accent"), false);
+
+  assert.ok(rowSrc.includes("<Pressable"));
+  assert.ok(rowSrc.includes("android_ripple="));
+  assert.ok(rowSrc.includes("BENTO.amberSoft"));
+  assert.equal(rowSrc.includes("colors.semantic.sky.accent"), false);
+
+  const destructiveSrc = readMobileFile(`${dir}/MemberDestructiveAction.tsx`);
+  assert.ok(destructiveSrc.includes("minHeight: 48"));
+  assert.ok(destructiveSrc.includes("colors.semantic.rose.deep"));
+
+  const statusCardSrc = readMobileFile(
+    "src/screens/hub-detail/components/members/MemberStatusCard.tsx",
+  );
+  assert.ok(statusCardSrc.includes('flexWrap: "wrap"'));
+  assert.ok(statusCardSrc.includes("tabular-nums"));
+
+  const membersConstantsSrc = readMobileFile(
+    "src/screens/hub-detail/components/members/constants.ts",
+  );
+  assert.equal(membersConstantsSrc.includes("formatSemester"), false);
+  assert.equal(membersConstantsSrc.includes("colors.semantic.rose.solid"), false);
+
+  const modalLogicSrc = readMobileFile(`${dir}/profile-modal-logic.ts`);
+  assert.equal(modalLogicSrc.includes("formatBatchSection"), false);
 });

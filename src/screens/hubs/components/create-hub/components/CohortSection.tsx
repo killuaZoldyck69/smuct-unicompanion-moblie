@@ -30,6 +30,7 @@ interface CohortSectionProps {
   onChangeSection: (val: string) => void;
   onChangeSemester: (val: string) => void;
   onChangeTerm: (val: string) => void;
+  onOpenDepartmentPicker?: () => void;
 }
 
 export const CohortSection = React.memo(function CohortSection({
@@ -49,16 +50,16 @@ export const CohortSection = React.memo(function CohortSection({
   onChangeSection,
   onChangeSemester,
   onChangeTerm,
+  onOpenDepartmentPicker,
 }: CohortSectionProps) {
   const [isDepartmentPickerOpen, setIsDepartmentPickerOpen] = useState(false);
 
-  // CR View: Clean auto-assigned cohort chips
   if (isCR) {
     const displayDept =
       resolveCanonicalDepartmentName(department || userDepartment) ||
       "Department";
     const displayBatch = batch || userBatch || "—";
-    const displaySection = section || userSection || "A";
+    const rawDisplaySection = section.trim() || userSection?.trim() || "";
     const displaySemester = semesterNumber || userSemester || "—";
     const fallbackTerm = `Fall ${new Date().getFullYear()}`;
     const displayTerm = termOffer || userTerm || fallbackTerm;
@@ -128,7 +129,9 @@ export const CohortSection = React.memo(function CohortSection({
           <View style={styles.crCohortChip}>
             <Feather name="users" size={12} color={BENTO_THEME.mintIcon} />
             <Text style={styles.crCohortChipText}>
-              Batch {displayBatch} (Sec {displaySection})
+              {rawDisplaySection
+                ? `Batch ${displayBatch} (Sec ${rawDisplaySection})`
+                : `Batch ${displayBatch}`}
             </Text>
           </View>
 
@@ -179,7 +182,9 @@ export const CohortSection = React.memo(function CohortSection({
         </Text>
         <TouchableOpacity
           style={[styles.inputBox, styles.mintInputBox]}
-          onPress={() => setIsDepartmentPickerOpen(true)}
+          onPress={
+            onOpenDepartmentPicker ?? (() => setIsDepartmentPickerOpen(true))
+          }
           activeOpacity={0.75}
           accessible={true}
           accessibilityRole="button"
@@ -323,12 +328,14 @@ export const CohortSection = React.memo(function CohortSection({
         </View>
       </View>
 
-      <DepartmentPickerModal
-        visible={isDepartmentPickerOpen}
-        selectedDepartment={department}
-        onSelectDepartment={onChangeDepartment}
-        onClose={() => setIsDepartmentPickerOpen(false)}
-      />
+      {!onOpenDepartmentPicker && (
+        <DepartmentPickerModal
+          visible={isDepartmentPickerOpen}
+          selectedDepartment={department}
+          onSelectDepartment={onChangeDepartment}
+          onClose={() => setIsDepartmentPickerOpen(false)}
+        />
+      )}
     </View>
   );
 });

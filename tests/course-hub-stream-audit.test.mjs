@@ -8,6 +8,7 @@ import {
   MAX_ANNOUNCEMENT_PLAIN_LENGTH,
   MAX_COMMENT_LENGTH,
   classifyStreamError,
+  dedupeAnnouncementsById,
   extractPlainTextFromHtml,
   isStreamEntryEdited,
   normalizeSafeStreamUrl,
@@ -40,6 +41,21 @@ test("Stream domain: normalizeSafeStreamUrl accepts http(s)/bare domains and rej
   assert.equal(normalizeSafeStreamUrl("mailto:user@smuct.ac.bd"), null);
   assert.equal(normalizeSafeStreamUrl("   "), null);
   assert.equal(normalizeSafeStreamUrl("localhost"), null);
+  assert.equal(normalizeSafeStreamUrl("http://127.0.0.1:8080/test"), null);
+  assert.equal(normalizeSafeStreamUrl("http://192.168.1.50/file"), null);
+  assert.equal(normalizeSafeStreamUrl("https://10.0.0.1/admin"), null);
+
+  assert.deepEqual(
+    dedupeAnnouncementsById([
+      { id: "a1", content: "first" },
+      { id: "a2", content: "second" },
+      { id: "a1", content: "duplicate" },
+    ]),
+    [
+      { id: "a1", content: "first" },
+      { id: "a2", content: "second" },
+    ],
+  );
 });
 
 test("Stream domain: stripHtmlToPlainPreview removes markup safely and truncates cleanly", () => {
@@ -238,6 +254,12 @@ test("Stream Mobile contract: dead discussion files deleted, timeouts/auth/error
   const attachmentsCardSrc = readMobileFile(
     "src/screens/hub-detail/components/stream/AnnouncementAttachmentsCard.tsx",
   );
+  const actionModalsSrc = readMobileFile(
+    "src/screens/hub-detail/components/stream/AnnouncementActionModals.tsx",
+  );
+  const cardStylesSrc = readMobileFile(
+    "src/screens/hub-detail/components/stream/announcement-card.styles.ts",
+  );
   const cardSrc = readMobileFile("src/screens/hub-detail/components/announcement-card.tsx");
   const composerSrc = readMobileFile("src/screens/hub-detail/components/create-announcement-modal.tsx");
   const deleteModalSrc = readMobileFile("src/screens/hub-detail/components/delete-announcement-modal.tsx");
@@ -255,21 +277,27 @@ test("Stream Mobile contract: dead discussion files deleted, timeouts/auth/error
   );
   assert.match(
     hooksSrc,
-    /useAnnouncementsInfinite[\s\S]*?useInfiniteQuery[\s\S]*?enabled:\s*isAuthenticated && !!hubId/,
+    /useAnnouncementsInfinite[\s\S]*?enabled:\s*isAuthenticated && isValidHubUuid\(hubId\)[\s\S]*?retry:\s*shouldRetryHubQuery[\s\S]*?refetchOnReconnect:\s*true/,
   );
 
   // StreamTab + useStreamActions pagination & resilience
   assert.match(hubDetailSrc, /<StreamTab[\s\S]*?isArchived=\{isArchived\}[\s\S]*?isAdmin=\{isAdmin\}/);
   assert.match(streamActionsSrc, /useAnnouncementsInfinite/);
+  assert.match(streamActionsSrc, /useGoogleDrive\(\{\s*enabled:\s*canPost\s*\}\)/);
+  assert.match(streamActionsSrc, /dedupeAnnouncementsById/);
+  assert.match(streamActionsSrc, /schedulePostModalToast/);
+  assert.match(streamActionsSrc, /isFetchNextPageError/);
   assert.match(streamActionsSrc, /fetchNextPage/);
   assert.match(streamActionsSrc, /useNetworkStatus/);
   assert.match(streamActionsSrc, /extractApiErrorMessage/);
-  assert.match(streamActionsSrc, /mutateAsync/);
+  assert.match(streamActionsSrc, /const \{ mutateAsync: createAnnouncementAsync/);
   assert.match(streamTabSrc, /useStreamActions/);
   assert.match(streamTabSrc, /streamErrorInfo/);
   assert.match(streamTabSrc, /refreshErrorBanner/);
   assert.match(streamTabSrc, /onEndReached/);
   assert.match(streamTabSrc, /ListFooterComponent/);
+  assert.match(streamTabSrc, /isFetchNextPageError/);
+  assert.match(streamTabSrc, /keyboardShouldPersistTaps="handled"/);
   assert.match(streamTabSrc, /removeClippedSubviews/);
   assert.equal(/(#[0-9a-fA-F]{3,8}|rgba?\()/.test(streamTabSrc), false);
 
@@ -287,6 +315,7 @@ test("Stream Mobile contract: dead discussion files deleted, timeouts/auth/error
   assert.match(streamAvatarSrc, /from "expo-image"/);
   assert.match(streamAvatarSrc, /cachePolicy="memory-disk"/);
 
+  assert.match(composerHookSrc, /useGoogleDrive\(\{\s*enabled:\s*isVisible\s*\}\)/);
   assert.match(composerHookSrc, /unsavedDriveIdsRef/);
   assert.match(composerHookSrc, /extractPlainTextFromHtml/);
   assert.match(attachmentsCardSrc, /key=\{file\.id\}/);
@@ -294,15 +323,24 @@ test("Stream Mobile contract: dead discussion files deleted, timeouts/auth/error
 
   assert.match(composerSrc, /normalizeSafeStreamUrl/);
   assert.match(composerSrc, /from "expo-status-bar"/);
-  assert.match(composerSrc, /useModalStatusBar/);
+  assert.match(composerSrc, /useStatusBarSyncedModalVisible/);
   assert.match(composerSrc, /statusBarTranslucent/);
   assert.match(composerSrc, /navigationBarTranslucent=\{true\}/);
   assert.match(composerSrc, /disabled=\{isPending \|\| composer\.isUploadingFiles\}/);
 
   assert.match(deleteModalSrc, /stripHtmlToPlainPreview/);
   assert.match(deleteModalSrc, /from "expo-status-bar"/);
-  assert.match(deleteModalSrc, /useModalStatusBar/);
+  assert.match(deleteModalSrc, /useStatusBarSyncedModalVisible/);
+  assert.match(deleteModalSrc, /<Toast config=\{toastConfig\}/);
+  assert.match(deleteModalSrc, /colors\.semantic\.rose\.deep/);
   assert.match(deleteModalSrc, /navigationBarTranslucent=\{true\}/);
+
+  assert.match(actionModalsSrc, /useStatusBarSyncedModalVisible/);
+  assert.match(actionModalsSrc, /<Toast config=\{toastConfig\}/);
+  assert.match(actionModalsSrc, /accessibilityViewIsModal=\{true\}/);
+
+  assert.match(cardStylesSrc, /roleBadgeCr:\s*\{[\s\S]*?colors\.semantic\.amber\.soft/);
+  assert.match(cardStylesSrc, /confirmDeleteBtn:\s*\{[\s\S]*?colors\.semantic\.rose\.deep/);
 
   assert.match(fileActionsSrc, /if \(!\/\^https\?:\\\/\\\/\/i\.test\(trimmed\)\)/);
 });

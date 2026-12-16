@@ -156,6 +156,7 @@ export function AnnouncementCommentsSection({
               ]}
               onPress={onSendComment}
               disabled={!commentText.trim() || isAddingComment}
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
               activeOpacity={0.8}
               accessible={true}
               accessibilityRole="button"
@@ -168,8 +169,9 @@ export function AnnouncementCommentsSection({
               ) : (
                 <Feather
                   name={editingComment ? "check" : "send"}
-                  size={13}
-                  color={commentText.trim() ? colors.white : colors.slate400}
+                  size={14}
+                  color={commentText.trim() ? colors.white : colors.slate500}
+                  importantForAccessibility="no"
                 />
               )}
             </TouchableOpacity>
@@ -196,8 +198,9 @@ export function AnnouncementCommentsSection({
           <Feather
             name="message-square"
             size={15}
-            color={colors.slate400}
+            color={colors.slate500}
             style={{ marginRight: 6 }}
+            importantForAccessibility="no"
           />
           <Text style={styles.emptyCommentsText}>
             {canAddComment
@@ -241,14 +244,22 @@ export function AnnouncementCommentsSection({
                         <View
                           style={[styles.roleBadge, styles.roleBadgeTeacher]}
                         >
-                          <Text style={styles.roleBadgeTextTeacher}>
+                          <Text
+                            style={styles.roleBadgeTextTeacher}
+                            maxFontSizeMultiplier={1.25}
+                          >
                             Teacher
                           </Text>
                         </View>
                       )}
                       {isCr && (
                         <View style={[styles.roleBadge, styles.roleBadgeCr]}>
-                          <Text style={styles.roleBadgeTextCr}>CR</Text>
+                          <Text
+                            style={styles.roleBadgeTextCr}
+                            maxFontSizeMultiplier={1.25}
+                          >
+                            CR
+                          </Text>
                         </View>
                       )}
                     </View>
@@ -391,7 +402,10 @@ export function AnnouncementCommentsSection({
                                       styles.roleBadgeTeacher,
                                     ]}
                                   >
-                                    <Text style={styles.roleBadgeTextTeacher}>
+                                    <Text
+                                      style={styles.roleBadgeTextTeacher}
+                                      maxFontSizeMultiplier={1.25}
+                                    >
                                       Teacher
                                     </Text>
                                   </View>
@@ -403,7 +417,10 @@ export function AnnouncementCommentsSection({
                                       styles.roleBadgeCr,
                                     ]}
                                   >
-                                    <Text style={styles.roleBadgeTextCr}>
+                                    <Text
+                                      style={styles.roleBadgeTextCr}
+                                      maxFontSizeMultiplier={1.25}
+                                    >
                                       CR
                                     </Text>
                                   </View>

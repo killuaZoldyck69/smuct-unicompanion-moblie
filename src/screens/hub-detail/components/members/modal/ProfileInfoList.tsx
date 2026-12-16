@@ -56,7 +56,12 @@ export const InfoRow = React.memo(function InfoRow({
       accessibilityLabel={!action ? `${label}: ${value}` : undefined}
     >
       <View style={[styles.iconBox, { backgroundColor: iconBg }]}>
-        <Feather name={icon} size={15} color={iconColor} />
+        <Feather
+          name={icon}
+          size={15}
+          color={iconColor}
+          importantForAccessibility="no"
+        />
       </View>
 
       <View style={styles.textCol}>
@@ -84,7 +89,12 @@ export const InfoRow = React.memo(function InfoRow({
           accessibilityRole="button"
           accessibilityLabel={action.accessibilityLabel}
         >
-          <Feather name={action.icon} size={15} color={BENTO.blueText} />
+          <Feather
+            name={action.icon}
+            size={15}
+            color={BENTO.blueText}
+            importantForAccessibility="no"
+          />
         </Pressable>
       ) : null}
     </View>
@@ -99,7 +109,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: BENTO.slateLight,
+    color: BENTO.slate,
     letterSpacing: 0.7,
     textTransform: "uppercase",
     marginBottom: 8,
@@ -151,7 +161,7 @@ const styles = StyleSheet.create({
   valuePlaceholder: {
     fontWeight: "500",
     fontStyle: "italic",
-    color: BENTO.slateLight,
+    color: BENTO.slate,
   },
   actionBtn: {
     width: 36,

@@ -1,5 +1,4 @@
 import api from "./api";
-import type { Teacher } from "@/screens/hubs/components/teacher-profile-modal";
 import type {
   AttachmentItem,
   CgpaHubMembership,
@@ -19,6 +18,7 @@ import type {
   LinkItem,
   SubmitAssessmentInput,
   SubmitReviewInput,
+  Teacher,
   TermExamItem,
   UnsubmitAssessmentInput,
   UpdateAssessmentInput,

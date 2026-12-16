@@ -21,17 +21,10 @@ export type CourseVisualThemeIcon =
 
 export type CourseVisualTheme = {
   category: string;
-  paletteName: string;
   bg: string;
   cardBorderColor: string;
   accent: string;
-  accentSoft: string;
   squircleBg: string;
-  textPrimary: string;
-  textSecondary: string;
-  tagBg: string;
-  tagText: string;
-  codeBadgeBg: string;
   codeBadgeText: string;
   caughtUpBg: string;
   caughtUpText: string;

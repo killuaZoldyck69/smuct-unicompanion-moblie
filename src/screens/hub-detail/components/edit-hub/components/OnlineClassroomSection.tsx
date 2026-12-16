@@ -1,6 +1,8 @@
 import React from "react";
 import { View, Text, TextInput, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { MAX_HUB_MEET_URL_LENGTH } from "@/screens/schedule/schedule-logic";
+import { colors } from "@/theme/colors";
 import { BENTO_THEME } from "@/screens/hubs/components/create-hub";
 import { editHubStyles as s } from "../styles";
 import type { EditHubFormState } from "../types";
@@ -31,7 +33,7 @@ export function OnlineClassroomSection({ meetUrl, onMeetUrlChange }: Props) {
             <Text style={[s.statusBadgeText, { color: BENTO_THEME.mintIcon }]}>ACTIVE</Text>
           </View>
         ) : (
-          <View style={[s.statusBadge, { backgroundColor: "rgba(19, 27, 46, 0.06)" }]}>
+          <View style={[s.statusBadge, { backgroundColor: colors.navyAlpha06 }]}>
             <Text style={[s.statusBadgeText, { color: BENTO_THEME.slateMuted }]}>OPTIONAL</Text>
           </View>
         )}
@@ -51,6 +53,7 @@ export function OnlineClassroomSection({ meetUrl, onMeetUrlChange }: Props) {
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
+            maxLength={MAX_HUB_MEET_URL_LENGTH}
             accessible
             accessibilityLabel="Google Meet or Zoom link"
           />
@@ -58,7 +61,7 @@ export function OnlineClassroomSection({ meetUrl, onMeetUrlChange }: Props) {
             <TouchableOpacity
               onPress={() => onMeetUrlChange("")}
               style={s.clearBtn}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              hitSlop={12}
               accessible
               accessibilityRole="button"
               accessibilityLabel="Clear meeting URL"

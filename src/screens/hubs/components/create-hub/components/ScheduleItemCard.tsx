@@ -1,6 +1,13 @@
 import React from "react";
-import { View, Text, TouchableOpacity, TextInput } from "react-native";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  TextInput,
+  useWindowDimensions,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { MAX_HUB_ROOM_LENGTH } from "@/features/hubs/hub-core-logic";
 import { formatDateTo12hTime } from "@/screens/schedule/schedule-logic";
 import { BENTO_THEME } from "../constants";
 import { ScheduleBlock, TimePickerType } from "../types";
@@ -25,6 +32,9 @@ export const ScheduleItemCard = React.memo(function ScheduleItemCard({
   onUpdateRoom,
   onRemove,
 }: ScheduleItemCardProps) {
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
+
   return (
     <View style={styles.amberScheduleItemCard}>
       {/* Schedule Header */}
@@ -78,8 +88,8 @@ export const ScheduleItemCard = React.memo(function ScheduleItemCard({
       </View>
 
       {/* Start & End Time Grid */}
-      <View style={styles.gridRow}>
-        <View style={styles.gridItem}>
+      <View style={[styles.gridRow, isCompact && styles.gridRowStacked]}>
+        <View style={[styles.gridItem, isCompact && styles.gridItemStacked]}>
           <Text style={[styles.inputLabel, { color: BENTO_THEME.amberLabel }]}>
             START TIME
           </Text>
@@ -96,14 +106,20 @@ export const ScheduleItemCard = React.memo(function ScheduleItemCard({
               size={15}
               color={BENTO_THEME.amberIcon}
               style={styles.inputLeadingIcon}
+              importantForAccessibility="no"
             />
-            <Text style={styles.timeValueText}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={1.2}
+              style={styles.timeValueText}
+            >
               {formatDateTo12hTime(schedule.startTime)}
             </Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.gridItem}>
+        <View style={[styles.gridItem, isCompact && styles.gridItemStacked]}>
           <Text style={[styles.inputLabel, { color: BENTO_THEME.amberLabel }]}>
             END TIME
           </Text>
@@ -120,8 +136,14 @@ export const ScheduleItemCard = React.memo(function ScheduleItemCard({
               size={15}
               color={BENTO_THEME.amberIcon}
               style={styles.inputLeadingIcon}
+              importantForAccessibility="no"
             />
-            <Text style={styles.timeValueText}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={1.2}
+              style={styles.timeValueText}
+            >
               {formatDateTo12hTime(schedule.endTime)}
             </Text>
           </TouchableOpacity>
@@ -139,11 +161,14 @@ export const ScheduleItemCard = React.memo(function ScheduleItemCard({
             size={15}
             color={BENTO_THEME.amberIcon}
             style={styles.inputLeadingIcon}
+            importantForAccessibility="no"
           />
           <TextInput
             style={styles.input}
             value={schedule.room}
             onChangeText={(t) => onUpdateRoom(schedule.id, t)}
+            maxLength={MAX_HUB_ROOM_LENGTH}
+            autoCapitalize="words"
             placeholder="e.g. Room 402 / Lab 3"
             placeholderTextColor={BENTO_THEME.slateMuted}
             accessible={true}

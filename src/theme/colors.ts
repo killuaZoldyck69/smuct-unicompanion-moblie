@@ -68,6 +68,7 @@ export const colors = {
   navyAlpha05: "rgba(19, 27, 46, 0.05)",
   navyAlpha06: "rgba(19, 27, 46, 0.06)",
   navyAlpha08: "rgba(19, 27, 46, 0.08)",
+  navyAlpha15: "rgba(19, 27, 46, 0.15)",
   inkAlpha08: "rgba(15, 23, 42, 0.08)",
   inkAlpha25: "rgba(15, 23, 42, 0.25)",
   inkAlpha40: "rgba(15, 23, 42, 0.4)",
@@ -119,6 +120,7 @@ export const colors = {
       solid: "#0ea5e9",
       accent: "#0284c7",
       deep: "#0369a1",
+      alpha22: "rgba(14, 165, 233, 0.22)",
     },
     cyan: {
       light: "#22d3ee",
@@ -139,6 +141,7 @@ export const colors = {
       darker: "#047857",
       darkText: "#065f46",
       alpha15: "rgba(16, 185, 129, 0.15)",
+      alpha22: "rgba(16, 185, 129, 0.22)",
     },
     teal: {
       tint: "#f0fdfa",
@@ -168,19 +171,26 @@ export const colors = {
     yellow: {
       tint: "#fefce8",
       soft: "#fef9c3",
+      bg: "#fef08a",
+      border: "#fde047",
+      solid: "#eab308",
+      accent: "#ca8a04",
       darkText: "#854d0e",
       alpha08: "rgba(202, 138, 4, 0.08)",
       alpha10: "rgba(202, 138, 4, 0.10)",
       alpha14: "rgba(202, 138, 4, 0.14)",
       alpha18: "rgba(202, 138, 4, 0.18)",
+      alpha25: "rgba(234, 179, 8, 0.25)",
     },
     orange: {
       tint: "#fff7ed",
       soft: "#ffedd5",
+      border: "#fed7aa",
       solid: "#f97316",
       accent: "#ea580c",
       deep: "#c2410c",
       darkText: "#9a3412",
+      alpha22: "rgba(249, 115, 22, 0.22)",
     },
     violet: {
       tint: "#f5f3ff",
@@ -193,6 +203,7 @@ export const colors = {
       deep: "#6d28d9",
       deepest: "#6b21a8",
       darkText: "#5b21b6",
+      alpha22: "rgba(168, 85, 247, 0.22)",
     },
     rose: {
       tint: "#fff1f2",

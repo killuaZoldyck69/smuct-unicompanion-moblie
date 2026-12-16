@@ -146,6 +146,10 @@ export const AdminCourseHubsFilterModal: React.FC<
                   ]}
                   onPress={() => onStatusChange("ALL")}
                   activeOpacity={0.75}
+                  accessible={true}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: status === "ALL" }}
+                  accessibilityLabel="All Classes"
                 >
                   <Text
                     style={[
@@ -164,6 +168,10 @@ export const AdminCourseHubsFilterModal: React.FC<
                   ]}
                   onPress={() => onStatusChange("ACTIVE")}
                   activeOpacity={0.75}
+                  accessible={true}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: status === "ACTIVE" }}
+                  accessibilityLabel={`Active courses (${totalActive})`}
                 >
                   <View
                     style={[
@@ -193,6 +201,10 @@ export const AdminCourseHubsFilterModal: React.FC<
                   ]}
                   onPress={() => onStatusChange("ARCHIVED")}
                   activeOpacity={0.75}
+                  accessible={true}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: status === "ARCHIVED" }}
+                  accessibilityLabel={`Archived courses (${totalArchived})`}
                 >
                   <Feather
                     name="archive"
@@ -225,6 +237,10 @@ export const AdminCourseHubsFilterModal: React.FC<
                   ]}
                   onPress={() => onDepartmentChange("ALL")}
                   activeOpacity={0.75}
+                  accessible={true}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: !department || department === "ALL" }}
+                  accessibilityLabel="All Departments"
                 >
                   <Text
                     style={[
@@ -250,6 +266,10 @@ export const AdminCourseHubsFilterModal: React.FC<
                         onDepartmentChange(isSelected ? "ALL" : dept.name)
                       }
                       activeOpacity={0.75}
+                      accessible={true}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={dept.name}
                     >
                       <Ionicons
                         name="school-outline"
@@ -391,7 +411,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: colors.slate400,
+    color: colors.slate500,
     letterSpacing: 0.6,
     marginBottom: 10,
   },
@@ -408,6 +428,7 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 40,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 9999,

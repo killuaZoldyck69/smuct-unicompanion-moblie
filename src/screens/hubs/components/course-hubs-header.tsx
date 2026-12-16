@@ -1,9 +1,9 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Platform } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
-import { BENTO_COLORS } from "../constants";
+import { BENTO_COLORS, fontFamily, titleFontFamily } from "../constants";
 import { NotificationBell } from "@/components/ui/notification-bell";
 
 interface CourseHubsHeaderProps {
@@ -16,7 +16,12 @@ export const CourseHubsHeader = React.memo(function CourseHubsHeader({
   return (
     <View style={styles.headerContainer}>
       {/* Background Illustration & Glow */}
-      <View style={styles.decorativeLayer} pointerEvents="none">
+      <View
+        style={styles.decorativeLayer}
+        pointerEvents="none"
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+      >
         <View style={styles.glowCircle} />
         <Image
           source={require("@/assets/icons/student-benefits.png")}
@@ -45,12 +50,18 @@ export const CourseHubsHeader = React.memo(function CourseHubsHeader({
           <TouchableOpacity
             style={styles.iconButton}
             onPress={onOpenSettings}
+            hitSlop={6}
             activeOpacity={0.7}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Course Hub options and settings"
           >
-            <Feather name="settings" size={19} color={BENTO_COLORS.deepNavy} />
+            <Feather
+              name="settings"
+              size={19}
+              color={BENTO_COLORS.deepNavy}
+              importantForAccessibility="no"
+            />
           </TouchableOpacity>
         </View>
       </View>
@@ -100,11 +111,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontFamily: Platform.select({
-      web: "'Bricolage Grotesque', sans-serif",
-      android: "BricolageGrotesque_800ExtraBold",
-      default: "BricolageGrotesque_800ExtraBold",
-    }),
+    fontFamily: titleFontFamily,
     fontSize: 24,
     fontWeight: "800",
     color: BENTO_COLORS.deepNavy,
@@ -112,11 +119,7 @@ const styles = StyleSheet.create({
     lineHeight: 30,
   },
   subtitle: {
-    fontFamily: Platform.select({
-      web: "'Onest', sans-serif",
-      android: "Onest_500Medium",
-      default: "Onest_500Medium",
-    }),
+    fontFamily,
     fontSize: 13,
     fontWeight: "500",
     color: BENTO_COLORS.textSecondary,

@@ -137,7 +137,7 @@ export const announcementCardStyles = StyleSheet.create({
     letterSpacing: -0.1,
   },
   dropdownItemTextDelete: {
-    color: colors.semantic.rose.solid,
+    color: colors.semantic.rose.darkText,
   },
   dropdownDivider: {
     height: 1,
@@ -159,6 +159,7 @@ export const announcementCardStyles = StyleSheet.create({
   attachmentFilePill: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
     backgroundColor: colors.semantic.sky.tint,
     borderWidth: 1,
     borderColor: colors.semantic.sky.soft,
@@ -180,6 +181,7 @@ export const announcementCardStyles = StyleSheet.create({
   linkPill: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
     backgroundColor: colors.semantic.blue.tint,
     borderWidth: 1,
     borderColor: colors.semantic.blue.soft,
@@ -206,6 +208,7 @@ export const announcementCardStyles = StyleSheet.create({
   },
   commentToggleBtn: {
     flex: 1,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -223,6 +226,7 @@ export const announcementCardStyles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: ANNOUNCEMENT_CARD_COLORS.deepNavy,
+    fontVariant: ["tabular-nums"],
   },
   commentActionIconBtn: {
     padding: 3,
@@ -245,7 +249,7 @@ export const announcementCardStyles = StyleSheet.create({
   emptyCommentsText: {
     fontFamily,
     fontSize: 12,
-    color: colors.slate400,
+    color: colors.slate500,
     fontStyle: "italic",
   },
   commentsList: {
@@ -327,7 +331,7 @@ export const announcementCardStyles = StyleSheet.create({
   commentBottomTimestamp: {
     fontFamily,
     fontSize: 10,
-    color: colors.slate400,
+    color: colors.slate500,
     marginLeft: "auto",
   },
   composerContainer: {
@@ -384,9 +388,9 @@ export const announcementCardStyles = StyleSheet.create({
     minHeight: 32,
   },
   commentSendBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: ANNOUNCEMENT_CARD_COLORS.deepNavy,
     justifyContent: "center",
     alignItems: "center",
@@ -424,8 +428,8 @@ export const announcementCardStyles = StyleSheet.create({
     padding: 2,
   },
   roleBadge: {
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
     borderRadius: 4,
     alignItems: "center",
     justifyContent: "center",
@@ -435,19 +439,23 @@ export const announcementCardStyles = StyleSheet.create({
     backgroundColor: colors.semantic.indigo.border,
   },
   roleBadgeCr: {
-    backgroundColor: colors.semantic.sky.soft,
+    backgroundColor: colors.semantic.amber.soft,
+    borderWidth: 1,
+    borderColor: colors.semantic.amber.border,
   },
   roleBadgeTextTeacher: {
     fontFamily,
     fontSize: 9,
     fontWeight: "700",
     color: colors.semantic.indigo.deep,
+    includeFontPadding: false,
   },
   roleBadgeTextCr: {
     fontFamily,
     fontSize: 9,
     fontWeight: "700",
-    color: colors.semantic.sky.deep,
+    color: colors.semantic.amber.darkText,
+    includeFontPadding: false,
   },
   replyActionBtn: {
     flexDirection: "row",
@@ -571,13 +579,13 @@ export const announcementCardStyles = StyleSheet.create({
   replyBottomTimestamp: {
     fontFamily,
     fontSize: 9.5,
-    color: colors.slate400,
+    color: colors.slate500,
     marginLeft: "auto",
   },
   editedLabelText: {
     fontFamily,
     fontSize: 9.5,
-    color: colors.slate400,
+    color: colors.slate500,
     fontStyle: "italic",
   },
   readOnlyCommentsBanner: {
@@ -650,7 +658,7 @@ export const announcementCardStyles = StyleSheet.create({
   },
   confirmCancelBtn: {
     flex: 1,
-    height: 42,
+    minHeight: 48,
     borderRadius: 12,
     backgroundColor: colors.slate50,
     borderWidth: 1,
@@ -662,13 +670,13 @@ export const announcementCardStyles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: colors.slate500,
+    color: colors.slate600,
   },
   confirmDeleteBtn: {
     flex: 1,
-    height: 42,
+    minHeight: 48,
     borderRadius: 12,
-    backgroundColor: colors.semantic.red.accent,
+    backgroundColor: colors.semantic.rose.deep,
     alignItems: "center",
     justifyContent: "center",
   },

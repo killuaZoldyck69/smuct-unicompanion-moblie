@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import {
   View,
   Text,
@@ -12,15 +12,51 @@ import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { CourseHubMember, HubRole } from "@/types/member.types";
 import { colors } from "@/theme/colors";
 import { BENTO, fontFamily } from "../constants";
-import { getMemberManagementPermissions } from "../member-logic";
+import {
+  getMemberManagementPermissions,
+  type MemberManagementPermissions,
+} from "../member-logic";
 import { ProfileHeroCard } from "./ProfileHeroCard";
 import { ProfileDetailsGrid } from "./ProfileDetailsGrid";
 import { RoleSelectorSection } from "./RoleSelectorSection";
 import { MemberDestructiveAction } from "./MemberDestructiveAction";
+
+interface SelfDriveSyncedBodyProps {
+  displayMember: CourseHubMember;
+  canViewPhone: boolean;
+  permissions: MemberManagementPermissions;
+}
+
+function SelfDriveSyncedBody({
+  displayMember,
+  canViewPhone,
+  permissions,
+}: SelfDriveSyncedBodyProps) {
+  const googleDrive = useGoogleDrive();
+  return (
+    <>
+      <ProfileHeroCard
+        member={displayMember}
+        isSelf={permissions.isSelf}
+        driveConnectedOverride={googleDrive.isConnected}
+      />
+      <ProfileDetailsGrid
+        member={displayMember}
+        canViewPhone={canViewPhone}
+        isSelf={permissions.isSelf}
+        selfDrive={googleDrive}
+      />
+    </>
+  );
+}
 
 interface ManageMemberModalProps {
   isVisible: boolean;
@@ -50,22 +86,27 @@ export function ManageMemberModal({
   isPending,
 }: ManageMemberModalProps) {
   const insets = useSafeAreaInsets();
-  useModalStatusBar(
-    Boolean(isVisible && selectedMember),
-    "light-content",
-    "dark-content",
-  );
-  if (!selectedMember) return null;
+  const lastMemberRef = useRef<CourseHubMember | null>(null);
+  if (selectedMember) {
+    lastMemberRef.current = selectedMember;
+  }
+  const displayMember = selectedMember ?? lastMemberRef.current;
+
+  const isActive = Boolean(isVisible && selectedMember);
+  useModalStatusBar(isActive, "light-content", "dark-content");
+  const modalVisible = useStatusBarSyncedModalVisible(isActive);
+
+  if (!displayMember) return null;
 
   const canViewPhone =
-    selectedMember.userId === myUserId ||
-    selectedMember.user?.id === myUserId ||
+    displayMember.userId === myUserId ||
+    displayMember.user?.id === myUserId ||
     myRole !== "STUDENT";
 
   const permissions = getMemberManagementPermissions({
     myRole,
     myUserId,
-    targetMember: selectedMember,
+    targetMember: displayMember,
     isArchived,
     teacherCount,
   });
@@ -79,15 +120,15 @@ export function ManageMemberModal({
       : "Member Details";
 
   return (
-      <Modal
-        visible={isVisible}
-        animationType="slide"
-        transparent
-        statusBarTranslucent
-        navigationBarTranslucent
-        onRequestClose={isPending ? undefined : onClose}
-      >
-        {isVisible && <ExpoStatusBar style="light" />}
+    <Modal
+      visible={modalVisible}
+      animationType="slide"
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={isPending ? undefined : onClose}
+    >
+      {isActive && <ExpoStatusBar style="light" />}
 
         <View
           style={[
@@ -115,7 +156,13 @@ export function ManageMemberModal({
             </View>
 
             <View style={styles.headerRow}>
-              <Text style={styles.headerTitle}>{modalTitle}</Text>
+              <Text
+                style={styles.headerTitle}
+                accessibilityRole="header"
+                numberOfLines={1}
+              >
+                {modalTitle}
+              </Text>
               <TouchableOpacity
                 onPress={onClose}
                 disabled={isPending}
@@ -125,8 +172,14 @@ export function ManageMemberModal({
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Close member details"
+                accessibilityState={{ disabled: isPending }}
               >
-                <Feather name="x" size={18} color={BENTO.navy} />
+                <Feather
+                  name="x"
+                  size={18}
+                  color={BENTO.navy}
+                  importantForAccessibility="no"
+                />
               </TouchableOpacity>
             </View>
 
@@ -135,16 +188,22 @@ export function ManageMemberModal({
               showsVerticalScrollIndicator={false}
               bounces={false}
             >
-              <ProfileHeroCard
-                member={selectedMember}
-                isSelf={permissions.isSelf}
-              />
-
-              <ProfileDetailsGrid
-                member={selectedMember}
-                canViewPhone={canViewPhone}
-                isSelf={permissions.isSelf}
-              />
+              {permissions.isSelf ? (
+                <SelfDriveSyncedBody
+                  displayMember={displayMember}
+                  canViewPhone={canViewPhone}
+                  permissions={permissions}
+                />
+              ) : (
+                <>
+                  <ProfileHeroCard member={displayMember} isSelf={false} />
+                  <ProfileDetailsGrid
+                    member={displayMember}
+                    canViewPhone={canViewPhone}
+                    isSelf={false}
+                  />
+                </>
+              )}
 
               {permissions.noticeMessage ? (
                 <View style={styles.noticeBox} accessible>
@@ -153,6 +212,7 @@ export function ManageMemberModal({
                       name="shield"
                       size={14}
                       color={BENTO.amberText}
+                      importantForAccessibility="no"
                     />
                   </View>
                   <Text style={styles.noticeText}>
@@ -163,7 +223,7 @@ export function ManageMemberModal({
 
               {permissions.canChangeRole ? (
                 <RoleSelectorSection
-                  currentRole={selectedMember.role}
+                  currentRole={displayMember.role}
                   availableRoles={availableRoles}
                   pendingRole={pendingRole}
                   isPending={isPending}
@@ -174,7 +234,7 @@ export function ManageMemberModal({
               {permissions.canLeaveSelf || permissions.canRemoveOther ? (
                 <MemberDestructiveAction
                   isSelf={permissions.isSelf}
-                  memberName={selectedMember.user?.name}
+                  memberName={displayMember.user?.name}
                   isPending={isPending}
                   onConfirm={onRemoveMember}
                 />
@@ -183,7 +243,7 @@ export function ManageMemberModal({
           </View>
         </View>
       </View>
-      {isVisible && (
+      {isActive && (
         <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
       )}
     </Modal>
@@ -246,6 +306,9 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   headerTitle: {
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 10,
     fontFamily,
     fontSize: 17,
     fontWeight: "800",

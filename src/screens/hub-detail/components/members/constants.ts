@@ -1,7 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { CourseHubMember, HubRole } from "@/types/member.types";
 import { colors } from "@/theme/colors";
-import { parseOrdinalParts } from "@/utils/academic-ordinal";
 import { fontFamily } from "@/theme/typography";
 export { fontFamily };
 
@@ -20,7 +19,7 @@ export const BENTO = {
   mintText: colors.semantic.emerald.darker,
   roseSoft: colors.semantic.rose.tint,
   roseBorder: colors.semantic.rose.border,
-  roseText: colors.semantic.rose.solid,
+  roseText: colors.semantic.rose.darkText,
   amberSoft: colors.semantic.amber.tint,
   amberText: colors.semantic.amber.deep,
 };
@@ -57,13 +56,6 @@ export const ROLE_CONFIG: Record<
     bg: colors.slate100,
   },
 };
-
-export function formatSemester(sem?: number | string | null): string {
-  if (!sem) return "";
-  const { numberPart, suffix } = parseOrdinalParts(sem);
-  if (!numberPart) return "";
-  return suffix ? `${numberPart}${suffix} Semester` : `${numberPart} Semester`;
-}
 
 export function getMemberSubtext(member: CourseHubMember): string {
   if (member.role === "TEACHER") {

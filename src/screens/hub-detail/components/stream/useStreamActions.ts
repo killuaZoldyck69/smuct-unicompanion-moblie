@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Toast from "react-native-toast-message";
 import {
   extractAttachmentDriveFileIds,
@@ -24,6 +24,7 @@ import type {
 } from "@/features/hubs/types";
 import {
   classifyStreamError,
+  dedupeAnnouncementsById,
   resolveStreamPermissions,
 } from "./stream-logic";
 
@@ -58,7 +59,6 @@ export function useStreamActions({
   const { isOffline } = useNetworkStatus();
   const { user: authUser } = useCurrentUser();
   const effectiveUserId = currentUserId || authUser?.id;
-  const { deleteFiles } = useGoogleDrive();
   const effectiveArchived = Boolean(isArchived || hubDetails?.isArchived);
 
   const permissions = resolveStreamPermissions({
@@ -75,6 +75,8 @@ export function useStreamActions({
       ? canPostAnnouncement && canManage
       : permissions.canPostAnnouncement);
 
+  const { deleteFiles } = useGoogleDrive({ enabled: canPost });
+
   const {
     data,
     isLoading,
@@ -85,14 +87,21 @@ export function useStreamActions({
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
   } = useAnnouncementsInfinite(hubId, STREAM_PAGE_LIMIT);
 
-  const createMutation = useCreateAnnouncement(hubId);
-  const updateMutation = useUpdateAnnouncement(hubId);
-  const deleteMutation = useDeleteAnnouncement(hubId);
-  const commentMutation = useAddAnnouncementComment(hubId);
-  const updateCommentMutation = useUpdateAnnouncementComment(hubId);
-  const deleteCommentMutation = useDeleteAnnouncementComment(hubId);
+  const { mutateAsync: createAnnouncementAsync, isPending: isCreating } =
+    useCreateAnnouncement(hubId);
+  const { mutateAsync: updateAnnouncementAsync, isPending: isUpdating } =
+    useUpdateAnnouncement(hubId);
+  const { mutateAsync: deleteAnnouncementAsync, isPending: isDeleting } =
+    useDeleteAnnouncement(hubId);
+  const { mutateAsync: addCommentAsync, isPending: isAddingComment } =
+    useAddAnnouncementComment(hubId);
+  const { mutateAsync: updateCommentAsync, isPending: isUpdatingComment } =
+    useUpdateAnnouncementComment(hubId);
+  const { mutateAsync: deleteCommentAsync, isPending: isDeletingComment } =
+    useDeleteAnnouncementComment(hubId);
 
   const [isComposerVisible, setIsComposerVisible] = useState(false);
   const [editingItem, setEditingItem] = useState<HubAnnouncementItem | null>(
@@ -103,22 +112,61 @@ export function useStreamActions({
   );
   const [isDeletingDriveFiles, setIsDeletingDriveFiles] = useState(false);
   const mutationInFlightRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const schedulePostModalToast = useCallback(
+    (params: Parameters<typeof Toast.show>[0]) => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = setTimeout(() => {
+        toastTimerRef.current = null;
+        Toast.show(params);
+      }, 150);
+    },
+    [],
+  );
 
   const announcementList = useMemo(
-    () => data?.pages.flatMap((page) => page.data) ?? [],
+    () => dedupeAnnouncementsById(data?.pages.flatMap((page) => page.data) ?? []),
     [data],
   );
 
   const handleLoadMore = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) {
+    if (
+      hasNextPage &&
+      !isFetchingNextPage &&
+      !isFetchNextPageError &&
+      !isOffline
+    ) {
       void fetchNextPage();
     }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    isOffline,
+    fetchNextPage,
+  ]);
+
+  const handleRetryNextPage = useCallback(() => {
+    if (!isFetchingNextPage && !isOffline) {
+      void fetchNextPage();
+    }
+  }, [isFetchingNextPage, isOffline, fetchNextPage]);
 
   const canCleanupAnnouncementDriveFiles = useCallback(
     (item: HubAnnouncementItem) => {
       const ownerId = item.creatorId || item.creator?.id;
-      return !ownerId || !effectiveUserId || ownerId === effectiveUserId;
+      return Boolean(ownerId && effectiveUserId && ownerId === effectiveUserId);
     },
     [effectiveUserId],
   );
@@ -163,9 +211,9 @@ export function useStreamActions({
 
       mutationInFlightRef.current = true;
       try {
-        await createMutation.mutateAsync(payload);
+        await createAnnouncementAsync(payload);
         setIsComposerVisible(false);
-        Toast.show({ type: "success", text1: "Announcement Posted" });
+        schedulePostModalToast({ type: "success", text1: "Announcement Posted" });
       } catch (err: unknown) {
         Toast.show({
           type: "error",
@@ -179,9 +227,10 @@ export function useStreamActions({
     },
     [
       canPost,
-      createMutation,
+      createAnnouncementAsync,
       isOffline,
       permissions.isReadOnly,
+      schedulePostModalToast,
       showOfflineError,
       showReadOnlyError,
     ],
@@ -202,7 +251,7 @@ export function useStreamActions({
       const previousItem = editingItem;
       mutationInFlightRef.current = true;
       try {
-        await updateMutation.mutateAsync({
+        await updateAnnouncementAsync({
           announcementId: previousItem.id,
           data: payload,
         });
@@ -228,14 +277,17 @@ export function useStreamActions({
         setEditingItem(null);
         setIsComposerVisible(false);
         if (driveCleanupFailed) {
-          Toast.show({
+          schedulePostModalToast({
             type: "info",
             text1: "Announcement Updated",
             text2:
               "Changes saved, but removed Google Drive file(s) could not be deleted.",
           });
         } else {
-          Toast.show({ type: "success", text1: "Announcement Updated" });
+          schedulePostModalToast({
+            type: "success",
+            text1: "Announcement Updated",
+          });
         }
       } catch (err: unknown) {
         Toast.show({
@@ -254,9 +306,10 @@ export function useStreamActions({
       editingItem,
       isOffline,
       permissions.isReadOnly,
+      schedulePostModalToast,
       showOfflineError,
       showReadOnlyError,
-      updateMutation,
+      updateAnnouncementAsync,
     ],
   );
 
@@ -274,7 +327,7 @@ export function useStreamActions({
     const targetItem = deletingItem;
     mutationInFlightRef.current = true;
     try {
-      await deleteMutation.mutateAsync(targetItem.id);
+      await deleteAnnouncementAsync(targetItem.id);
 
       const driveIds = canCleanupAnnouncementDriveFiles(targetItem)
         ? extractAttachmentDriveFileIds(targetItem.attachments)
@@ -293,16 +346,19 @@ export function useStreamActions({
 
       setDeletingItem(null);
       if (driveIds.length === 0) {
-        Toast.show({ type: "success", text1: "Announcement Deleted" });
+        schedulePostModalToast({
+          type: "success",
+          text1: "Announcement Deleted",
+        });
       } else if (driveCleanupFailed) {
-        Toast.show({
+        schedulePostModalToast({
           type: "info",
           text1: "Announcement Deleted",
           text2:
             "Announcement removed, but some Google Drive file(s) could not be deleted.",
         });
       } else {
-        Toast.show({
+        schedulePostModalToast({
           type: "success",
           text1: "Announcement Deleted",
           text2: "Attached file(s) were also removed from Google Drive.",
@@ -319,11 +375,12 @@ export function useStreamActions({
     }
   }, [
     canCleanupAnnouncementDriveFiles,
+    deleteAnnouncementAsync,
     deleteFiles,
-    deleteMutation,
     deletingItem,
     isOffline,
     permissions.isReadOnly,
+    schedulePostModalToast,
     showOfflineError,
     showReadOnlyError,
   ]);
@@ -346,7 +403,7 @@ export function useStreamActions({
 
       mutationInFlightRef.current = true;
       try {
-        await commentMutation.mutateAsync({
+        await addCommentAsync({
           announcementId,
           content,
           parentId,
@@ -368,7 +425,7 @@ export function useStreamActions({
       }
     },
     [
-      commentMutation,
+      addCommentAsync,
       isOffline,
       permissions.isReadOnly,
       showReadOnlyError,
@@ -394,7 +451,7 @@ export function useStreamActions({
 
       mutationInFlightRef.current = true;
       try {
-        await updateCommentMutation.mutateAsync({
+        await updateCommentAsync({
           announcementId,
           commentId,
           content,
@@ -413,7 +470,7 @@ export function useStreamActions({
       }
     },
     [
-      updateCommentMutation,
+      updateCommentAsync,
       isOffline,
       permissions.isReadOnly,
       showReadOnlyError,
@@ -435,11 +492,11 @@ export function useStreamActions({
 
       mutationInFlightRef.current = true;
       try {
-        await deleteCommentMutation.mutateAsync({
+        await deleteCommentAsync({
           announcementId,
           commentId,
         });
-        Toast.show({ type: "success", text1: "Comment deleted" });
+        schedulePostModalToast({ type: "success", text1: "Comment deleted" });
         return true;
       } catch (err: unknown) {
         Toast.show({
@@ -453,9 +510,10 @@ export function useStreamActions({
       }
     },
     [
-      deleteCommentMutation,
+      deleteCommentAsync,
       isOffline,
       permissions.isReadOnly,
+      schedulePostModalToast,
       showReadOnlyError,
       showOfflineError,
     ],
@@ -485,14 +543,11 @@ export function useStreamActions({
   }, []);
 
   const isCommentBusy =
-    commentMutation.isPending ||
-    updateCommentMutation.isPending ||
-    deleteCommentMutation.isPending;
+    isAddingComment || isUpdatingComment || isDeletingComment;
 
-  const isComposerPending =
-    createMutation.isPending || updateMutation.isPending;
+  const isComposerPending = isCreating || isUpdating;
 
-  const isDeletePending = deleteMutation.isPending || isDeletingDriveFiles;
+  const isDeletePending = isDeleting || isDeletingDriveFiles;
 
   const willDeleteFromDrive = Boolean(
     deletingItem &&
@@ -512,9 +567,11 @@ export function useStreamActions({
     isLoading,
     isRefetching,
     isFetchingNextPage,
+    isFetchNextPageError,
     streamErrorInfo,
     refetch,
     handleLoadMore,
+    handleRetryNextPage,
     isComposerVisible,
     editingItem,
     deletingItem,

@@ -189,11 +189,16 @@ export function HubDetail({ hubId }: HubDetailProps) {
       </View>
 
       {isOffline && (
-        <View style={styles.offlineBanner}>
+        <View
+          style={styles.offlineBanner}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+        >
           <Feather
             name="wifi-off"
             size={14}
             color={colors.semantic.amber.darkText}
+            importantForAccessibility="no"
           />
           <Text style={styles.offlineBannerText}>
             You are offline. Changes are disabled until you reconnect.
@@ -202,11 +207,16 @@ export function HubDetail({ hubId }: HubDetailProps) {
       )}
 
       {isArchived && (
-        <View style={styles.archivedBanner}>
+        <View
+          style={styles.archivedBanner}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+        >
           <Feather
             name="archive"
             size={14}
             color={colors.semantic.amber.darkText}
+            importantForAccessibility="no"
           />
           <Text style={styles.archivedBannerText}>
             This Course Hub is archived and in read-only mode.
@@ -444,14 +454,17 @@ const styles = StyleSheet.create({
   },
   recoveryActionsRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
     gap: 10,
   },
   recoveryPrimaryBtn: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     backgroundColor: BENTO_COLORS.deepNavy,
     paddingHorizontal: 18,
-    paddingVertical: 11,
+    minHeight: 48,
     borderRadius: 9999,
   },
   recoveryBtnIcon: {
@@ -466,9 +479,10 @@ const styles = StyleSheet.create({
   recoverySecondaryBtn: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     backgroundColor: colors.slate100,
     paddingHorizontal: 18,
-    paddingVertical: 11,
+    minHeight: 48,
     borderRadius: 9999,
   },
   recoverySecondaryText: {

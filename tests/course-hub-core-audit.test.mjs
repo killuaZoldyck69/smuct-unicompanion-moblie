@@ -4,9 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
+  HUB_MAX_ADMIN_PAGE,
   JOIN_CODE_LENGTH,
   MIN_HUB_CREDIT,
   MAX_HUB_CREDIT,
+  MAX_HUB_ROOM_LENGTH,
+  MAX_HUB_SCHEDULE_SLOTS,
   MAX_HUB_SEMESTER,
   canUserArchiveHub,
   canUserDeleteHub,
@@ -14,12 +17,19 @@ import {
   canUserLeaveHub,
   classifyHubDetailError,
   formatAssessmentCountdown,
+  isAssessmentCountdownDueSoon,
+  isValidHubUuid,
   normalizeJoinCodeInput,
+  resolveEffectiveClientHubRole,
   resolveHubDetailBackHref,
   resolveLeaveMembershipId,
+  shouldRetryHubQuery,
   validateJoinCode,
 } from "../src/features/hubs/hub-core-logic.ts";
-import { normalizeSafeMeetUrl } from "../src/screens/schedule/schedule-logic.ts";
+import {
+  MAX_HUB_MEET_URL_LENGTH,
+  normalizeSafeMeetUrl,
+} from "../src/screens/schedule/schedule-logic.ts";
 import { normalizeSafeHttpUrl } from "../src/screens/profile/profile-form-logic.ts";
 
 const MOBILE_ROOT = process.cwd();
@@ -333,4 +343,64 @@ test("Edit Course Hub supports collapsible Weekly Class Schedule and Term Examin
     assert.ok(src.includes("borderless: false"), `Expected bounded ripple in ${relPath}`);
     assert.ok(src.includes("{isExpanded ? ("), `Expected collapsible body in ${relPath}`);
   }
+});
+
+test("Sub-cycle 2 mobile core hardening: UUID gate, effective role, retry policy, dueSoon, meetUrl, Admin DTO & form parity", () => {
+  // isValidHubUuid & 400 error mapping
+  assert.equal(isValidHubUuid("11111111-1111-4111-8111-111111111111"), true);
+  assert.equal(isValidHubUuid("not-a-uuid"), false);
+  assert.equal(isValidHubUuid(""), false);
+  assert.equal(classifyHubDetailError({ response: { status: 400 } }, false).kind, "not_found");
+
+  // resolveEffectiveClientHubRole mirrors backend verifyHubRole
+  assert.equal(resolveEffectiveClientHubRole("STUDENT", "ADMIN", false), "ADMIN");
+  assert.equal(resolveEffectiveClientHubRole("STUDENT", "TEACHER", false), "TEACHER");
+  assert.equal(resolveEffectiveClientHubRole("STUDENT", "STUDENT", true), "CR");
+  assert.equal(resolveEffectiveClientHubRole("TEACHER", "STUDENT", true), "TEACHER");
+  assert.equal(resolveEffectiveClientHubRole(undefined, "STUDENT", false), "STUDENT");
+
+  // shouldRetryHubQuery suppresses 4xx & ERR_CANCELED, retries 5xx up to 2 failures
+  assert.equal(shouldRetryHubQuery(0, { response: { status: 403 } }), false);
+  assert.equal(shouldRetryHubQuery(0, { response: { status: 404 } }), false);
+  assert.equal(shouldRetryHubQuery(0, { code: "ERR_CANCELED" }), false);
+  assert.equal(shouldRetryHubQuery(0, { response: { status: 503 } }), true);
+  assert.equal(shouldRetryHubQuery(2, { response: { status: 503 } }), false);
+
+  // isAssessmentCountdownDueSoon avoids matching 11h/12h/21h/22h
+  assert.equal(isAssessmentCountdownDueSoon("Due Soon"), true);
+  assert.equal(isAssessmentCountdownDueSoon("Past Due"), true);
+  assert.equal(isAssessmentCountdownDueSoon("15m left"), true);
+  assert.equal(isAssessmentCountdownDueSoon("1h left"), true);
+  assert.equal(isAssessmentCountdownDueSoon("2h left"), true);
+  assert.equal(isAssessmentCountdownDueSoon("11h left"), false);
+  assert.equal(isAssessmentCountdownDueSoon("12h left"), false);
+  assert.equal(isAssessmentCountdownDueSoon("21h left"), false);
+  assert.equal(isAssessmentCountdownDueSoon("22h left"), false);
+
+  // normalizeSafeMeetUrl blocks loopback/private IPs & oversized URLs
+  assert.equal(MAX_HUB_MEET_URL_LENGTH, 500);
+  assert.equal(normalizeSafeMeetUrl("https://meet.google.com/abc-defg-hij"), "https://meet.google.com/abc-defg-hij");
+  assert.equal(normalizeSafeMeetUrl("http://localhost:3000/room"), null);
+  assert.equal(normalizeSafeMeetUrl("http://127.0.0.1/room"), null);
+  assert.equal(normalizeSafeMeetUrl("http://10.0.0.5/room"), null);
+  assert.equal(normalizeSafeMeetUrl("http://192.168.1.20/room"), null);
+  assert.equal(normalizeSafeMeetUrl("https://example.com/" + "a".repeat(500)), null);
+
+  // Constants and contract checks
+  assert.equal(MAX_HUB_SCHEDULE_SLOTS, 21);
+  assert.equal(MAX_HUB_ROOM_LENGTH, 60);
+  assert.equal(HUB_MAX_ADMIN_PAGE, 200);
+
+  const adminDtoSrc = readMobileFile("src/services/admin-course-hubs.ts");
+  assert.ok(adminDtoSrc.includes("export interface AdminCourseHubEntry"));
+  assert.ok(adminDtoSrc.includes("resources?: number"));
+  assert.equal(adminDtoSrc.includes("announcements?: number"), false);
+
+  const createUtilsSrc = readMobileFile("src/screens/hubs/components/create-hub/utils.ts");
+  assert.ok(createUtilsSrc.includes(".slice(0, 120)"));
+  assert.ok(createUtilsSrc.includes("[^A-Za-z0-9\\s-]"));
+
+  const editUtilsSrc = readMobileFile("src/screens/hub-detail/components/edit-hub/utils.ts");
+  assert.ok(editUtilsSrc.includes("MAX_HUB_SCHEDULE_SLOTS"));
+  assert.ok(editUtilsSrc.includes("MAX_HUB_ROOM_LENGTH"));
 });

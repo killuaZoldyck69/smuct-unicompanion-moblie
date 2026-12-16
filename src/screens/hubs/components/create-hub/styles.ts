@@ -169,12 +169,8 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderColor: BENTO_THEME.amberBorder,
   },
-  disabledInputBox: {
-    backgroundColor: colors.slate50,
-    borderColor: colors.navyAlpha08,
-  },
   inputLeadingIcon: {
-    marginRight: 9,
+    marginRight: 8,
   },
   input: {
     flex: 1,
@@ -183,19 +179,22 @@ export const styles = StyleSheet.create({
     fontWeight: "600",
     color: BENTO_THEME.navy,
     paddingVertical: 0,
-    height: "100%",
   },
-  disabledInputText: {
-    color: BENTO_THEME.slateMuted,
-  },
-
   gridRow: {
     flexDirection: "row",
     gap: 10,
   },
+  gridRowStacked: {
+    flexDirection: "column",
+    gap: 0,
+  },
   gridItem: {
     flex: 1,
+    minWidth: 0,
     marginBottom: 12,
+  },
+  gridItemStacked: {
+    flex: 0,
   },
 
   // 4. CR Auto-Assigned Cohort Card
@@ -240,6 +239,7 @@ export const styles = StyleSheet.create({
   crCohortChip: {
     flexDirection: "row",
     alignItems: "center",
+    maxWidth: "100%",
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: BENTO_THEME.mintBorder,
@@ -249,6 +249,7 @@ export const styles = StyleSheet.create({
     gap: 6,
   },
   crCohortChipText: {
+    flexShrink: 1,
     fontFamily: BENTO_FONT_FAMILY,
     fontSize: 12,
     fontWeight: "600",
@@ -293,6 +294,7 @@ export const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: "600",
     color: BENTO_THEME.navy,
+    includeFontPadding: false,
   },
   timeValueText: {
     flex: 1,
@@ -300,6 +302,8 @@ export const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: "600",
     color: BENTO_THEME.navy,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   amberAddScheduleBtn: {
     flexDirection: "row",
@@ -430,7 +434,7 @@ export const styles = StyleSheet.create({
   modalSheetHandle: {
     width: 36,
     height: 4,
-    backgroundColor: "rgba(19, 27, 46, 0.15)",
+    backgroundColor: colors.navyAlpha15,
     borderRadius: 2,
     alignSelf: "center",
     marginBottom: 14,
@@ -550,6 +554,10 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 12,
     marginBottom: 4,
+    overflow: "hidden",
+  },
+  deptOptionRowPressed: {
+    opacity: 0.78,
   },
   deptOptionRowSelected: {
     backgroundColor: BENTO_THEME.mintCardBg,

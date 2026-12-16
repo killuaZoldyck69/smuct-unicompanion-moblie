@@ -13,12 +13,13 @@ interface DriveUploadProgressCardProps {
 export const DriveUploadProgressCard: React.FC<DriveUploadProgressCardProps> =
   React.memo(({ progress }) => {
     const animatedPercent = useRef(new Animated.Value(0)).current;
+    const hasProgress = Boolean(progress);
     const targetPercent = progress
       ? Math.max(0, Math.min(100, progress.overallPercent))
       : 0;
 
     useEffect(() => {
-      if (!progress) {
+      if (!hasProgress) {
         animatedPercent.setValue(0);
         return;
       }
@@ -29,7 +30,7 @@ export const DriveUploadProgressCard: React.FC<DriveUploadProgressCardProps> =
       });
       anim.start();
       return () => anim.stop();
-    }, [animatedPercent, progress, targetPercent]);
+    }, [animatedPercent, hasProgress, targetPercent]);
 
     if (!progress) {
       return null;

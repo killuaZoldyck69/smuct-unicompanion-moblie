@@ -17,10 +17,14 @@ import { Feather, Ionicons } from "@expo/vector-icons";
 
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useNetworkStatus } from "@/hooks/use-network-status";
+import {
+  HUB_MAX_ADMIN_PAGE,
+  shouldRetryHubQuery,
+} from "@/features/hubs/hub-core-logic";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
 import {
   fetchAdminCourseHubs,
-  type AdminCourseHubItem,
+  type AdminCourseHubEntry,
 } from "@/services/admin-course-hubs";
 import { CourseCard } from "@/screens/hubs/components/course-card";
 import { CourseHubsSkeleton } from "@/screens/hubs/components/course-hubs-skeleton";
@@ -58,6 +62,7 @@ export function AdminCourseHubsScreen() {
     isError,
     error,
     isFetchingNextPage,
+    isFetchNextPageError,
     hasNextPage,
     fetchNextPage,
     refetch,
@@ -76,18 +81,30 @@ export function AdminCourseHubsScreen() {
         signal,
       ),
     getNextPageParam: (lastPage) =>
-      lastPage?.pagination?.hasMore
+      lastPage?.pagination?.hasMore &&
+      lastPage.pagination.page < HUB_MAX_ADMIN_PAGE
         ? lastPage.pagination.page + 1
         : undefined,
     initialPageParam: 1,
     enabled: isAuthenticated && isAdmin,
     staleTime: 30000,
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 
-  // Flatten paginated pages into single array
-  const courseHubs = useMemo<AdminCourseHubItem[]>(() => {
+  // Flatten paginated pages and deduplicate across page shifts
+  const courseHubs = useMemo<AdminCourseHubEntry[]>(() => {
     if (!data?.pages) return [];
-    return data.pages.flatMap((page) => page?.hubs || []);
+    const seen = new Set<string>();
+    const entries: AdminCourseHubEntry[] = [];
+    for (const page of data.pages) {
+      for (const entry of page?.hubs ?? []) {
+        if (!entry?.id || seen.has(entry.id)) continue;
+        seen.add(entry.id);
+        entries.push(entry);
+      }
+    }
+    return entries;
   }, [data]);
 
   const errorBannerMessage = useMemo(() => {
@@ -116,12 +133,37 @@ export function AdminCourseHubsScreen() {
   }, []);
 
   const handleEndReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) {
+    if (
+      !isOffline &&
+      !isFetchNextPageError &&
+      hasNextPage &&
+      !isFetchingNextPage
+    ) {
       fetchNextPage();
     }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [isOffline, isFetchNextPageError, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const renderFooter = useCallback(() => {
+    if (isFetchNextPageError) {
+      return (
+        <View style={styles.footerLoader}>
+          <Text style={styles.footerLoaderText}>
+            Could not load more course hubs.
+          </Text>
+          <TouchableOpacity
+            style={styles.footerRetryBtn}
+            onPress={() => void fetchNextPage()}
+            hitSlop={8}
+            activeOpacity={0.8}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading more course hubs"
+          >
+            <Text style={styles.footerRetryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
     if (!isFetchingNextPage) return null;
     return (
       <View style={styles.footerLoader}>
@@ -129,17 +171,17 @@ export function AdminCourseHubsScreen() {
         <Text style={styles.footerLoaderText}>Loading more course hubs...</Text>
       </View>
     );
-  }, [isFetchingNextPage]);
+  }, [isFetchNextPageError, isFetchingNextPage, fetchNextPage]);
 
   const renderAdminHubItem = useCallback(
-    ({ item, index }: { item: AdminCourseHubItem; index: number }) => (
+    ({ item, index }: { item: AdminCourseHubEntry; index: number }) => (
       <CourseCard item={item} index={index} />
     ),
     [],
   );
 
   const adminHubKeyExtractor = useCallback(
-    (item: AdminCourseHubItem) => item.id,
+    (item: AdminCourseHubEntry) => item.id,
     [],
   );
 
@@ -164,11 +206,16 @@ export function AdminCourseHubsScreen() {
       />
 
       {isOffline && (
-        <View style={styles.offlineBanner}>
+        <View
+          style={styles.offlineBanner}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+        >
           <Feather
             name="wifi-off"
             size={14}
             color={colors.semantic.amber.darkText}
+            importantForAccessibility="no"
           />
           <Text style={styles.offlineBannerText}>
             You are offline. Showing cached course hubs if available.
@@ -177,14 +224,22 @@ export function AdminCourseHubsScreen() {
       )}
 
       {isError && courseHubs.length > 0 && errorBannerMessage && (
-        <View style={styles.refreshErrorBanner}>
+        <View
+          style={styles.refreshErrorBanner}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+        >
           <Text style={styles.refreshErrorText} numberOfLines={2}>
             {errorBannerMessage}
           </Text>
           <TouchableOpacity
             onPress={() => void refetch()}
+            hitSlop={10}
             activeOpacity={0.7}
             style={styles.inlineRetryBtn}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading course hubs"
           >
             <Text style={styles.inlineRetryText}>Retry</Text>
           </TouchableOpacity>
@@ -211,12 +266,16 @@ export function AdminCourseHubsScreen() {
             style={styles.resetAllBtn}
             onPress={() => void refetch()}
             activeOpacity={0.8}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel="Try again loading course hubs"
           >
             <Feather
               name="refresh-cw"
               size={14}
               color={colors.white}
               style={{ marginRight: 6 }}
+              importantForAccessibility="no"
             />
             <Text style={styles.resetAllBtnText}>Try Again</Text>
           </TouchableOpacity>
@@ -246,12 +305,16 @@ export function AdminCourseHubsScreen() {
               style={styles.resetAllBtn}
               onPress={handleResetFilters}
               activeOpacity={0.8}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Reset all search filters"
             >
               <Feather
                 name="rotate-ccw"
                 size={14}
                 color={colors.white}
                 style={{ marginRight: 6 }}
+                importantForAccessibility="no"
               />
               <Text style={styles.resetAllBtnText}>Reset All Filters</Text>
             </TouchableOpacity>
@@ -382,6 +445,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.slate500,
   },
+  footerRetryBtn: {
+    minHeight: 44,
+    paddingHorizontal: 18,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 9999,
+    backgroundColor: colors.navyDeep,
+  },
+  footerRetryText: {
+    fontFamily,
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: colors.white,
+  },
   emptyContainer: {
     flex: 1,
     alignItems: "center",
@@ -427,9 +504,10 @@ const styles = StyleSheet.create({
   resetAllBtn: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     backgroundColor: colors.navyDeep,
     paddingHorizontal: 18,
-    paddingVertical: 10,
+    minHeight: 48,
     borderRadius: 9999,
     shadowColor: colors.navyDeep,
     shadowOffset: { width: 0, height: 3 },

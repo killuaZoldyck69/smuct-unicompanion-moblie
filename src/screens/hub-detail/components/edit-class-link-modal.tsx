@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -15,9 +15,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import Toast from "react-native-toast-message";
-import { normalizeSafeMeetUrl } from "@/screens/schedule/schedule-logic";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  MAX_HUB_MEET_URL_LENGTH,
+  normalizeSafeMeetUrl,
+} from "@/screens/schedule/schedule-logic";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import { toastConfig } from "@/components/ui/toast-config";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 
@@ -66,15 +73,18 @@ export default function EditClassLinkModal({
 }: Props) {
   const insets = useSafeAreaInsets();
   useModalStatusBar(isVisible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
+  const wasVisibleRef = useRef(false);
   const [url, setUrl] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const busy = isPending || isTogglePending;
 
   useEffect(() => {
-    if (isVisible) {
+    if (isVisible && !wasVisibleRef.current) {
       setUrl(currentMeetUrl || "");
       setLinkError(null);
     }
+    wasVisibleRef.current = isVisible;
   }, [isVisible, currentMeetUrl]);
 
   const handlePaste = async () => {
@@ -146,13 +156,17 @@ export default function EditClassLinkModal({
       onToggleLive(nextLive, safeUrl);
       return;
     }
+    if (nextLive) {
+      setLinkError("Please enter an online class link before going live.");
+      return;
+    }
     setLinkError(null);
     onToggleLive(nextLive);
   };
 
   return (
     <Modal
-      visible={isVisible}
+      visible={nativeVisible}
       animationType="fade"
       transparent
       onRequestClose={busy ? undefined : onClose}
@@ -193,6 +207,7 @@ export default function EditClassLinkModal({
                 onPress={onClose}
                 disabled={busy}
                 style={styles.closeBtn}
+                hitSlop={8}
                 activeOpacity={0.7}
                 accessible={true}
                 accessibilityRole="button"
@@ -246,6 +261,7 @@ export default function EditClassLinkModal({
                     onPress={handleToggleLiveStatus}
                     disabled={busy}
                     activeOpacity={0.8}
+                    hitSlop={6}
                     style={[
                       styles.liveToggleBtn,
                       isClassLive
@@ -253,6 +269,10 @@ export default function EditClassLinkModal({
                         : styles.liveToggleBtnIdle,
                       busy && styles.btnBusy,
                     ]}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={isClassLive ? "End live class" : "Go live"}
+                    accessibilityState={{ disabled: busy, busy: isTogglePending }}
                   >
                     {isTogglePending ? (
                       <ActivityIndicator size="small" color={colors.white} />
@@ -305,6 +325,7 @@ export default function EditClassLinkModal({
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="url"
+                    maxLength={MAX_HUB_MEET_URL_LENGTH}
                     editable={!busy}
                     accessible={true}
                     accessibilityLabel="Online class link input"
@@ -312,16 +333,26 @@ export default function EditClassLinkModal({
                   {url.length > 0 ? (
                     <TouchableOpacity
                       onPress={handleClear}
+                      disabled={busy}
+                      hitSlop={10}
                       style={styles.inputActionBtn}
                       activeOpacity={0.7}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear URL"
                     >
                       <Feather name="x-circle" size={16} color={BENTO.slate} />
                     </TouchableOpacity>
                   ) : (
                     <TouchableOpacity
                       onPress={handlePaste}
+                      disabled={busy}
+                      hitSlop={10}
                       style={styles.pasteBadge}
                       activeOpacity={0.7}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityLabel="Paste URL from clipboard"
                     >
                       <Feather name="clipboard" size={11} color={BENTO.blueText} />
                       <Text style={styles.pasteText}>Paste</Text>
@@ -330,13 +361,17 @@ export default function EditClassLinkModal({
                 </View>
               </View>
 
-              {/* Quick Action Helpers */}
               {url.trim().length > 0 && (
                 <View style={styles.helpersRow}>
                   <TouchableOpacity
                     style={styles.helperBtn}
                     onPress={handleTestLink}
+                    disabled={busy}
+                    hitSlop={10}
                     activeOpacity={0.7}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel="Test meeting link"
                   >
                     <Feather name="external-link" size={12} color={BENTO.blueText} />
                     <Text style={styles.helperText}>Test Link</Text>
@@ -345,7 +380,12 @@ export default function EditClassLinkModal({
                   <TouchableOpacity
                     style={styles.helperBtn}
                     onPress={handleClear}
+                    disabled={busy}
+                    hitSlop={10}
                     activeOpacity={0.7}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear meeting link"
                   >
                     <Feather name="trash-2" size={12} color={BENTO.roseText} />
                     <Text style={[styles.helperText, { color: BENTO.roseText }]}>
@@ -355,42 +395,54 @@ export default function EditClassLinkModal({
                 </View>
               )}
 
-              {/* Action Buttons */}
               <View style={styles.actionsRow}>
                 <TouchableOpacity
                   style={styles.cancelBtn}
                   onPress={onClose}
                   disabled={busy}
                   activeOpacity={0.75}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel"
                 >
                   <Text style={styles.cancelBtnText}>Cancel</Text>
                 </TouchableOpacity>
 
-                    <TouchableOpacity
-                      onPress={handleSave}
-                      style={[styles.saveBtn, busy && styles.btnBusy]}
-                      disabled={busy}
-                      activeOpacity={0.85}
-                    >
-                      {isPending ? (
-                        <ActivityIndicator size="small" color={colors.white} />
-                      ) : (
-                        <>
-                          <Feather
-                            name="check"
-                            size={15}
-                            color={colors.white}
-                            style={{ marginRight: 6 }}
-                          />
-                          <Text style={styles.saveBtnText}>Save Link</Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleSave}
+                  style={[styles.saveBtn, busy && styles.btnBusy]}
+                  disabled={busy}
+                  activeOpacity={0.85}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Save Link"
+                  accessibilityState={{ disabled: busy, busy: isPending }}
+                >
+                  {isPending ? (
+                    <ActivityIndicator size="small" color={colors.white} />
+                  ) : (
+                    <>
+                      <Feather
+                        name="check"
+                        size={15}
+                        color={colors.white}
+                        style={{ marginRight: 6 }}
+                      />
+                      <Text style={styles.saveBtnText}>Save Link</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
               </View>
             </ScrollView>
           </View>
         </ModalKeyboardAvoidingView>
       </View>
+      {isVisible && (
+        <Toast
+          config={toastConfig}
+          topOffset={Math.max(insets.top + 8, 44)}
+        />
+      )}
     </Modal>
   );
 }
@@ -417,7 +469,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.15,
     shadowRadius: 24,
-    elevation: 8,
+    elevation: 4,
   },
   modalHeader: {
     flexDirection: "row",
@@ -525,7 +577,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.semantic.red.accent,
   },
   liveToggleBtnIdle: {
-    backgroundColor: colors.semantic.emerald.accent,
+    backgroundColor: colors.semantic.emerald.darker,
   },
   liveToggleBtnText: {
     fontFamily,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -62,6 +62,11 @@ export default function SearchableTeacherSelect({
   const [selectedTeacherObj, setSelectedTeacherObj] = useState<Teacher | null>(
     null,
   );
+  const [failedAvatarIds, setFailedAvatarIds] = useState<Record<string, boolean>>({});
+
+  const markAvatarFailed = useCallback((id: string) => {
+    setFailedAvatarIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -128,27 +133,132 @@ export default function SearchableTeacherSelect({
       initialTeachers.find((t) => t.id === selectedId);
     if (found) {
       setSelectedTeacherObj(found);
+    } else if (selectedTeacherObj?.id !== selectedId) {
+      setSelectedTeacherObj(null);
     }
-  }, [selectedId, allLoadedTeachers, initialTeachers]);
+  }, [selectedId, allLoadedTeachers, initialTeachers, selectedTeacherObj?.id]);
 
-  const handleClose = () => {
-    setIsVisible(false);
-    setSearch("");
-  };
-
-  const handleSelect = (teacher: Teacher) => {
-    setSelectedTeacherObj(teacher);
-    onSelect(teacher.id);
+  const handleClose = useCallback(() => {
     setIsVisible(false);
     setViewingTeacher(null);
     setSearch("");
-  };
+    setDebouncedSearch("");
+  }, []);
 
-  const handleEndReached = () => {
-    if (hasNextPage && !isFetchingNextPage) {
+  const handleSelect = useCallback(
+    (teacher: Teacher) => {
+      setSelectedTeacherObj(teacher);
+      onSelect(teacher.id);
+      setIsVisible(false);
+      setViewingTeacher(null);
+      setSearch("");
+      setDebouncedSearch("");
+    },
+    [onSelect],
+  );
+
+  const handleEndReached = useCallback(() => {
+    if (!isOffline && hasNextPage && !isFetchingNextPage) {
       fetchNextPage();
     }
-  };
+  }, [isOffline, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const keyExtractor = useCallback((item: Teacher) => item.id, []);
+
+  const renderTeacherItem = useCallback(
+    ({ item }: { item: Teacher }) => {
+      const isSelected = selectedId === item.id;
+      return (
+        <View
+          style={[
+            styles.teacherBentoCard,
+            isSelected && styles.teacherBentoCardSelected,
+          ]}
+        >
+          <TouchableOpacity
+            style={styles.avatarTapWrapper}
+            onPress={() => setViewingTeacher(item)}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={`View full profile of ${item.name}`}
+            activeOpacity={0.8}
+          >
+            {item.image && !failedAvatarIds[item.id] ? (
+              <Image
+                source={{ uri: item.image }}
+                style={styles.teacherAvatarImage}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                onError={() => markAvatarFailed(item.id)}
+              />
+            ) : (
+              <View style={styles.teacherAvatarFallback}>
+                <Text style={styles.teacherAvatarFallbackText}>
+                  {item.name?.charAt(0)?.toUpperCase() || "T"}
+                </Text>
+              </View>
+            )}
+            <View style={styles.viewProfileBadge}>
+              <Feather
+                name="eye"
+                size={9}
+                color={colors.white}
+                importantForAccessibility="no"
+              />
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.teacherContentWrapper}
+            onPress={() => handleSelect(item)}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={`Assign ${item.name}`}
+            activeOpacity={0.7}
+          >
+            <View style={styles.nameRow}>
+              <Text style={styles.teacherNameText} numberOfLines={1}>
+                {item.name}
+              </Text>
+            </View>
+
+            <View style={styles.metaBadgeRow}>
+              <View style={styles.designationPill}>
+                <Text maxFontSizeMultiplier={1.2} style={styles.designationPillText}>
+                  {item.teacherProfile?.designation || "Lecturer"}
+                </Text>
+              </View>
+            </View>
+
+            <Text style={styles.departmentText} numberOfLines={1}>
+              {item.teacherProfile?.department || "Faculty of Sciences"}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.assignActionBtn,
+              isSelected && styles.assignActionBtnActive,
+            ]}
+            hitSlop={6}
+            onPress={() => handleSelect(item)}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={isSelected ? "Selected" : `Assign ${item.name}`}
+            activeOpacity={0.8}
+          >
+            <Feather
+              name={isSelected ? "check" : "plus"}
+              size={18}
+              color={isSelected ? colors.white : BENTO_COLORS.deepNavy}
+              importantForAccessibility="no"
+            />
+          </TouchableOpacity>
+        </View>
+      );
+    },
+    [selectedId, failedAvatarIds, markAvatarFailed, handleSelect],
+  );
 
   return (
     <>
@@ -169,12 +279,13 @@ export default function SearchableTeacherSelect({
       >
         {selectedTeacherObj ? (
           <View style={styles.selectedRow}>
-            {selectedTeacherObj.image ? (
+            {selectedTeacherObj.image && !failedAvatarIds[selectedTeacherObj.id] ? (
               <Image
                 source={{ uri: selectedTeacherObj.image }}
                 style={styles.triggerAvatar}
                 contentFit="cover"
                 cachePolicy="memory-disk"
+                onError={() => markAvatarFailed(selectedTeacherObj.id)}
               />
             ) : (
               <View style={styles.triggerAvatarFallback}>
@@ -250,7 +361,7 @@ export default function SearchableTeacherSelect({
             </View>
 
             <View style={styles.sheetHeader}>
-              <View>
+              <View style={styles.sheetHeaderTextGroup}>
                 <Text style={styles.sheetTitle}>Select Instructor</Text>
                 <Text style={styles.sheetSubtitle}>
                   Tap profile photo to preview • Tap card to assign
@@ -264,7 +375,12 @@ export default function SearchableTeacherSelect({
                 accessibilityRole="button"
                 accessibilityLabel="Close instructor selection"
               >
-                <Feather name="x" size={18} color={BENTO_COLORS.deepNavy} />
+                <Feather
+                  name="x"
+                  size={18}
+                  color={BENTO_COLORS.deepNavy}
+                  importantForAccessibility="no"
+                />
               </TouchableOpacity>
             </View>
 
@@ -293,8 +409,12 @@ export default function SearchableTeacherSelect({
                 />
               ) : !!search ? (
                 <TouchableOpacity
-                  onPress={() => setSearch("")}
+                  onPress={() => {
+                    setSearch("");
+                    setDebouncedSearch("");
+                  }}
                   style={styles.searchClearBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   accessible={true}
                   accessibilityRole="button"
                   accessibilityLabel="Clear search text"
@@ -303,6 +423,7 @@ export default function SearchableTeacherSelect({
                     name="x-circle"
                     size={16}
                     color={BENTO_COLORS.subtleText}
+                    importantForAccessibility="no"
                   />
                 </TouchableOpacity>
               ) : null}
@@ -310,7 +431,7 @@ export default function SearchableTeacherSelect({
 
             <FlatList
               data={teachersList}
-              keyExtractor={(item) => item.id}
+              keyExtractor={keyExtractor}
               contentContainerStyle={styles.listContentContainer}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
@@ -333,6 +454,7 @@ export default function SearchableTeacherSelect({
                       size={36}
                       color={colors.semantic.red.accent}
                       style={styles.emptyIcon}
+                      importantForAccessibility="no"
                     />
                     <Text style={styles.emptyTitle}>
                       {isOffline ? "You are offline" : "Unable to Load Teachers"}
@@ -349,16 +471,21 @@ export default function SearchableTeacherSelect({
                       style={{
                         marginTop: 12,
                         backgroundColor: BENTO_COLORS.deepNavy,
-                        paddingHorizontal: 16,
-                        paddingVertical: 8,
-                        borderRadius: 10,
+                        paddingHorizontal: 18,
+                        minHeight: 44,
+                        justifyContent: "center",
+                        alignItems: "center",
+                        borderRadius: 12,
                       }}
                       activeOpacity={0.8}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityLabel="Retry loading teachers"
                     >
                       <Text
                         style={{
                           fontFamily,
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: "700",
                           color: colors.white,
                         }}
@@ -374,6 +501,7 @@ export default function SearchableTeacherSelect({
                       size={40}
                       color={BENTO_COLORS.subtleText}
                       style={styles.emptyIcon}
+                      importantForAccessibility="no"
                     />
                     <Text style={styles.emptyTitle}>No Instructors Found</Text>
                     <Text style={styles.emptyDesc}>
@@ -394,102 +522,18 @@ export default function SearchableTeacherSelect({
                   </View>
                 ) : null
               }
-              renderItem={({ item }) => {
-                const isSelected = selectedId === item.id;
-                return (
-                  <View
-                    style={[
-                      styles.teacherBentoCard,
-                      isSelected && styles.teacherBentoCardSelected,
-                    ]}
-                  >
-                    <TouchableOpacity
-                      style={styles.avatarTapWrapper}
-                      onPress={() => setViewingTeacher(item)}
-                      accessible={true}
-                      accessibilityRole="button"
-                      accessibilityLabel={`View full profile of ${item.name}`}
-                      activeOpacity={0.8}
-                    >
-                      {item.image ? (
-                        <Image
-                          source={{ uri: item.image }}
-                          style={styles.teacherAvatarImage}
-                          contentFit="cover"
-                          cachePolicy="memory-disk"
-                        />
-                      ) : (
-                        <View style={styles.teacherAvatarFallback}>
-                          <Text style={styles.teacherAvatarFallbackText}>
-                            {item.name?.charAt(0)?.toUpperCase() || "T"}
-                          </Text>
-                        </View>
-                      )}
-                      <View style={styles.viewProfileBadge}>
-                        <Feather name="eye" size={9} color={colors.white} />
-                      </View>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.teacherContentWrapper}
-                      onPress={() => handleSelect(item)}
-                      accessible={true}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Assign ${item.name}`}
-                      activeOpacity={0.7}
-                    >
-                      <View style={styles.nameRow}>
-                        <Text style={styles.teacherNameText} numberOfLines={1}>
-                          {item.name}
-                        </Text>
-                      </View>
-
-                      <View style={styles.metaBadgeRow}>
-                        <View style={styles.designationPill}>
-                          <Text style={styles.designationPillText}>
-                            {item.teacherProfile?.designation || "Lecturer"}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <Text style={styles.departmentText} numberOfLines={1}>
-                        {item.teacherProfile?.department || "Faculty of Sciences"}
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.assignActionBtn,
-                        isSelected && styles.assignActionBtnActive,
-                      ]}
-                      hitSlop={6}
-                      onPress={() => handleSelect(item)}
-                      accessible={true}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        isSelected ? "Selected" : `Assign ${item.name}`
-                      }
-                      activeOpacity={0.8}
-                    >
-                      <Feather
-                        name={isSelected ? "check" : "plus"}
-                        size={18}
-                        color={isSelected ? colors.white : BENTO_COLORS.deepNavy}
-                      />
-                    </TouchableOpacity>
-                  </View>
-                );
-              }}
+              renderItem={renderTeacherItem}
             />
           </View>
+
+          <TeacherProfileModal
+            renderInline={true}
+            teacher={viewingTeacher}
+            onClose={() => setViewingTeacher(null)}
+            onAssign={handleSelect}
+          />
         </ModalKeyboardAvoidingView>
       </Modal>
-
-      <TeacherProfileModal
-        teacher={viewingTeacher}
-        onClose={() => setViewingTeacher(null)}
-        onAssign={handleSelect}
-      />
     </>
   );
 }
@@ -513,6 +557,7 @@ const styles = StyleSheet.create({
   },
   selectedInfo: {
     flex: 1,
+    minWidth: 0,
     marginLeft: 12,
   },
   unselectedRow: {
@@ -521,6 +566,7 @@ const styles = StyleSheet.create({
   },
   unselectedInfo: {
     flex: 1,
+    minWidth: 0,
     marginLeft: 12,
   },
   triggerAvatar: {
@@ -631,6 +677,11 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 16,
   },
+  sheetHeaderTextGroup: {
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 12,
+  },
   sheetTitle: {
     fontSize: 22,
     fontWeight: "800",
@@ -646,9 +697,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
@@ -680,7 +731,11 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   searchClearBtn: {
-    padding: 4,
+    minWidth: 40,
+    minHeight: 40,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: -8,
   },
   listContentContainer: {
     paddingBottom: 12,
@@ -748,6 +803,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: BENTO_COLORS.deepNavy,
     fontFamily,
+    flexShrink: 1,
   },
   metaBadgeRow: {
     flexDirection: "row",
@@ -776,9 +832,9 @@ const styles = StyleSheet.create({
     fontFamily,
   },
   assignActionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.slate100,
     justifyContent: "center",
     alignItems: "center",

@@ -76,6 +76,7 @@ export const RoleSelectorSection = React.memo(function RoleSelectorSection({
                     name={roleMeta.icon}
                     size={16}
                     color={roleMeta.color}
+                    importantForAccessibility="no"
                   />
                 </View>
 
@@ -86,7 +87,12 @@ export const RoleSelectorSection = React.memo(function RoleSelectorSection({
                     style={[styles.radio, isCurrent && styles.radioChecked]}
                   >
                     {isCurrent ? (
-                      <Feather name="check" size={12} color={colors.white} />
+                      <Feather
+                        name="check"
+                        size={12}
+                        color={colors.white}
+                        importantForAccessibility="no"
+                      />
                     ) : null}
                   </View>
                 )}
@@ -95,10 +101,15 @@ export const RoleSelectorSection = React.memo(function RoleSelectorSection({
               <Text
                 style={[styles.roleTitle, isCurrent && styles.roleTitleCurrent]}
                 numberOfLines={1}
+                maxFontSizeMultiplier={1.25}
               >
                 {roleMeta.title}
               </Text>
-              <Text style={styles.roleHint} numberOfLines={1}>
+              <Text
+                style={styles.roleHint}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.25}
+              >
                 {isCurrent ? "Current role" : ROLE_HINT[role] || "Tap to assign"}
               </Text>
             </Pressable>
@@ -117,7 +128,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "800",
-    color: BENTO.slateLight,
+    color: BENTO.slate,
     letterSpacing: 0.7,
     textTransform: "uppercase",
     marginBottom: 8,
@@ -125,10 +136,12 @@ const styles = StyleSheet.create({
   },
   roleRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
   },
   roleCard: {
     flex: 1,
+    minWidth: 136,
     minHeight: 96,
     backgroundColor: BENTO.card,
     borderRadius: 16,
@@ -178,6 +191,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
     color: BENTO.navy,
+    includeFontPadding: false,
   },
   roleTitleCurrent: {
     color: BENTO.mintText,
@@ -188,5 +202,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: BENTO.slate,
     marginTop: 2,
+    includeFontPadding: false,
   },
 });

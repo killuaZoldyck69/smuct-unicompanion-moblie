@@ -10,7 +10,12 @@ import {
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import Toast from "react-native-toast-message";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import { toastConfig } from "@/components/ui/toast-config";
 import type { CourseHubDetails } from "@/features/hubs/types";
 import { colors } from "@/theme/colors";
 import HubConfirmView, { HubConfirmAction } from "./hub-confirm-view";
@@ -82,6 +87,7 @@ export default function HubOptionsModal({
   const [confirmAction, setConfirmAction] = useState<HubConfirmAction | null>(null);
 
   useModalStatusBar(isVisible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
   // Reset internal confirm state whenever modal opens or closes
   useEffect(() => {
@@ -91,7 +97,8 @@ export default function HubOptionsModal({
   }, [isVisible]);
 
   // Allow archive and delete strictly per resolved capability props
-  const canArchive = canArchiveProp ?? (isAdmin || canManage);
+  const canArchive =
+    canArchiveProp ?? (isAdmin || Boolean(isTeacher) || canManage);
   const canDelete =
     canDeleteProp ??
     (isAdmin || (isTeacher !== undefined ? isTeacher : canManage));
@@ -124,7 +131,7 @@ export default function HubOptionsModal({
 
   return (
     <Modal
-      visible={isVisible}
+      visible={nativeVisible}
       animationType="fade"
       transparent
       onRequestClose={() => {
@@ -173,6 +180,7 @@ export default function HubOptionsModal({
               <TouchableOpacity
                 onPress={() => setConfirmAction(null)}
                 style={styles.backBtn}
+                hitSlop={8}
                 disabled={isPending}
                 activeOpacity={0.7}
                 accessible={true}
@@ -229,6 +237,7 @@ export default function HubOptionsModal({
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeBtn}
+              hitSlop={8}
               disabled={isPending}
               activeOpacity={0.7}
               accessible={true}
@@ -239,15 +248,16 @@ export default function HubOptionsModal({
             </TouchableOpacity>
           </View>
 
-          {/* Body Content */}
           {confirmAction ? (
-            <HubConfirmView
-              action={confirmAction}
-              hubDetails={hubDetails}
-              isPending={isPending}
-              onCancel={() => setConfirmAction(null)}
-              onConfirm={handleConfirmExecution}
-            />
+            <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+              <HubConfirmView
+                action={confirmAction}
+                hubDetails={hubDetails}
+                isPending={isPending}
+                onCancel={() => setConfirmAction(null)}
+                onConfirm={handleConfirmExecution}
+              />
+            </ScrollView>
           ) : (
             <ScrollView
               contentContainerStyle={styles.scrollBody}
@@ -316,6 +326,7 @@ export default function HubOptionsModal({
                         </Text>
                         <Text
                           style={{
+                            fontFamily,
                             fontSize: 11,
                             color: colors.semantic.emerald.darker,
                             marginTop: 2,
@@ -467,6 +478,12 @@ export default function HubOptionsModal({
           )}
         </View>
       </View>
+      {isVisible && (
+        <Toast
+          config={toastConfig}
+          topOffset={Math.max(insets.top + 8, 44)}
+        />
+      )}
     </Modal>
   );
 }
@@ -490,7 +507,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.12,
     shadowRadius: 28,
-    elevation: 8,
+    elevation: 4,
     overflow: "hidden",
   },
   modalHeader: {

@@ -1,3 +1,5 @@
+import { colors } from "@/theme/colors";
+
 export interface HubCardTheme {
   bg: string;
   tagBg: string;
@@ -5,38 +7,37 @@ export interface HubCardTheme {
   caughtUpText: string;
 }
 
-// 🎨 Soft Bento UI Campus Color Themes (5 Colors: Light Green, Blue, Purple, Yellow, Orange)
 export const CARD_THEMES: HubCardTheme[] = [
   {
-    bg: "#d1fae5",
-    tagBg: "#ffffff",
-    caughtUpBg: "#a7f3d0",
-    caughtUpText: "#065f46",
-  }, // 0: Light Green / Mint
+    bg: colors.semantic.emerald.border,
+    tagBg: colors.white,
+    caughtUpBg: colors.semantic.emerald.mintBorderStrong,
+    caughtUpText: colors.semantic.emerald.darkText,
+  },
   {
-    bg: "#e0f2fe",
-    tagBg: "#ffffff",
-    caughtUpBg: "#bae6fd",
-    caughtUpText: "#0369a1",
-  }, // 1: Blue / Sky Blue
+    bg: colors.semantic.sky.soft,
+    tagBg: colors.white,
+    caughtUpBg: colors.semantic.sky.border,
+    caughtUpText: colors.semantic.sky.deep,
+  },
   {
-    bg: "#f3e8ff",
-    tagBg: "#ffffff",
-    caughtUpBg: "#e9d5ff",
-    caughtUpText: "#581c87",
-  }, // 2: Purple / Lavender
+    bg: colors.semantic.violet.soft,
+    tagBg: colors.white,
+    caughtUpBg: colors.semantic.violet.halo,
+    caughtUpText: colors.semantic.violet.darkText,
+  },
   {
-    bg: "#fef08a",
-    tagBg: "#ffffff",
-    caughtUpBg: "#fde047",
-    caughtUpText: "#854d0e",
-  }, // 3: Yellow
+    bg: colors.semantic.yellow.bg,
+    tagBg: colors.white,
+    caughtUpBg: colors.semantic.yellow.border,
+    caughtUpText: colors.semantic.yellow.darkText,
+  },
   {
-    bg: "#ffedd5",
-    tagBg: "#ffffff",
-    caughtUpBg: "#fed7aa",
-    caughtUpText: "#9a3412",
-  }, // 4: Orange / Peach
+    bg: colors.semantic.orange.soft,
+    tagBg: colors.white,
+    caughtUpBg: colors.semantic.orange.border,
+    caughtUpText: colors.semantic.orange.darkText,
+  },
 ];
 
 /**

@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { colors } from "@/theme/colors";
@@ -28,8 +29,11 @@ export default function GoogleDriveOAuthCallbackScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <ExpoStatusBar style="dark" />
       <ActivityIndicator size="large" color={colors.navyDeep} />
-      <Text style={styles.label}>Completing Google Drive connection...</Text>
+      <Text style={styles.label} accessibilityLiveRegion="polite">
+        Completing Google Drive connection...
+      </Text>
     </SafeAreaView>
   );
 }

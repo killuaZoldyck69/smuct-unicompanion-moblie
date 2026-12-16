@@ -78,25 +78,31 @@ export const CourseCard = React.memo(function CourseCard({
     if (!Array.isArray(list) || list.length === 0) return null;
 
     const nowMs = now.getTime();
+    const parseDeadline = (val?: string | Date | null): number | null => {
+      if (!val) return null;
+      const ms = new Date(val).getTime();
+      return Number.isFinite(ms) ? ms : null;
+    };
+
     const futureAssessments = list
-      .filter((a) => a.deadline && new Date(a.deadline).getTime() > nowMs)
-      .sort(
-        (a, b) =>
-          new Date(a.deadline).getTime() - new Date(b.deadline).getTime(),
-      );
+      .map((a) => ({ item: a, ms: parseDeadline(a.deadline) }))
+      .filter((entry): entry is { item: HubListAssessmentSummary; ms: number } =>
+        entry.ms !== null && entry.ms > nowMs,
+      )
+      .sort((a, b) => a.ms - b.ms);
 
     if (futureAssessments.length > 0) {
-      return futureAssessments[0];
+      return futureAssessments[0].item;
     }
 
     const validAssessments = list
-      .filter((a) => a.deadline)
-      .sort(
-        (a, b) =>
-          new Date(b.deadline).getTime() - new Date(a.deadline).getTime(),
-      );
+      .map((a) => ({ item: a, ms: parseDeadline(a.deadline) }))
+      .filter((entry): entry is { item: HubListAssessmentSummary; ms: number } =>
+        entry.ms !== null,
+      )
+      .sort((a, b) => b.ms - a.ms);
 
-    return validAssessments[0] || list[0] || null;
+    return validAssessments[0]?.item || list[0] || null;
   }, [hub.assessments, hub.courseWorks, hub.assignments, now]);
 
   const timeLeft = useMemo(() => {
@@ -182,12 +188,12 @@ export const CourseCard = React.memo(function CourseCard({
             <Feather
               name="code"
               size={12}
-              color={theme.accent}
+              color={theme.codeBadgeText}
             />
             <Text
               style={[
                 styles.badgeText,
-                { color: theme.accent },
+                { color: theme.codeBadgeText },
               ]}
               maxFontSizeMultiplier={1.2}
             >

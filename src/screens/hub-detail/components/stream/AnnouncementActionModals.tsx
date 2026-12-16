@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -10,7 +10,12 @@ import {
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { announcementCardStyles as styles } from "./announcement-card.styles";
 
@@ -42,12 +47,37 @@ export function AnnouncementActionModals({
   onConfirmDeleteComment,
 }: AnnouncementActionModalsProps) {
   const insets = useSafeAreaInsets();
-  useModalStatusBar(isDeleteCommentOpen, "light-content", "dark-content");
+  const hasOverlayModal = isMenuOpen || isDeleteCommentOpen;
+  useModalStatusBar(hasOverlayModal, "light-content", "dark-content");
+  const nativeMenuVisible = useStatusBarSyncedModalVisible(isMenuOpen, 60);
+  const nativeDeleteCommentVisible =
+    useStatusBarSyncedModalVisible(isDeleteCommentOpen);
+  const handoffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (handoffTimerRef.current) {
+        clearTimeout(handoffTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleAfterMenuClose = (action?: () => void) => {
+    onCloseMenu();
+    if (!action) return;
+    if (handoffTimerRef.current) {
+      clearTimeout(handoffTimerRef.current);
+    }
+    handoffTimerRef.current = setTimeout(() => {
+      handoffTimerRef.current = null;
+      action();
+    }, 110);
+  };
 
   return (
     <>
       <Modal
-        visible={isMenuOpen}
+        visible={nativeMenuVisible}
         transparent={true}
         animationType="fade"
         onRequestClose={onCloseMenu}
@@ -59,6 +89,7 @@ export function AnnouncementActionModals({
           activeOpacity={1}
           onPress={onCloseMenu}
           accessible={false}
+          accessibilityViewIsModal={true}
         >
           <View
             style={[
@@ -74,10 +105,7 @@ export function AnnouncementActionModals({
               <TouchableOpacity
                 style={styles.dropdownItem}
                 activeOpacity={0.7}
-                onPress={() => {
-                  onCloseMenu();
-                  onEdit();
-                }}
+                onPress={() => scheduleAfterMenuClose(onEdit)}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Edit announcement"
@@ -89,6 +117,7 @@ export function AnnouncementActionModals({
                     name="edit-2"
                     size={14}
                     color={colors.semantic.blue.accent}
+                    importantForAccessibility="no"
                   />
                 </View>
                 <Text style={styles.dropdownItemText}>Edit Announcement</Text>
@@ -104,10 +133,7 @@ export function AnnouncementActionModals({
               <TouchableOpacity
                 style={styles.dropdownItem}
                 activeOpacity={0.7}
-                onPress={() => {
-                  onCloseMenu();
-                  onDelete();
-                }}
+                onPress={() => scheduleAfterMenuClose(onDelete)}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Delete announcement"
@@ -118,7 +144,8 @@ export function AnnouncementActionModals({
                   <Feather
                     name="trash-2"
                     size={14}
-                    color={colors.semantic.rose.solid}
+                    color={colors.semantic.rose.darkText}
+                    importantForAccessibility="no"
                   />
                 </View>
                 <Text
@@ -136,7 +163,7 @@ export function AnnouncementActionModals({
       </Modal>
 
       <Modal
-        visible={isDeleteCommentOpen}
+        visible={nativeDeleteCommentVisible}
         transparent={true}
         animationType="fade"
         statusBarTranslucent={true}
@@ -145,7 +172,7 @@ export function AnnouncementActionModals({
           if (!isDeletingComment) onCancelDeleteComment();
         }}
       >
-        {isDeleteCommentOpen ? <ExpoStatusBar style="light" /> : null}
+        {nativeDeleteCommentVisible ? <ExpoStatusBar style="light" /> : null}
         <View
           style={[
             styles.confirmOverlay,
@@ -210,6 +237,9 @@ export function AnnouncementActionModals({
             </View>
           </View>
         </View>
+        {nativeDeleteCommentVisible ? (
+          <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+        ) : null}
       </Modal>
     </>
   );

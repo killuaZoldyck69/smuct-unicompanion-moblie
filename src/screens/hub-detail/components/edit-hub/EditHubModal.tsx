@@ -6,7 +6,6 @@ import {
   ScrollView,
   Pressable,
   Platform,
-  StatusBar,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
@@ -16,6 +15,7 @@ import Toast from "react-native-toast-message";
 import {
   BENTO_THEME,
   DayPickerModal,
+  DepartmentPickerModal,
 } from "@/screens/hubs/components/create-hub";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { toastConfig } from "@/components/ui/toast-config";
@@ -53,11 +53,13 @@ export function EditHubModal({
 
   const [isScheduleExpanded, setIsScheduleExpanded] = useState(false);
   const [isExamsExpanded, setIsExamsExpanded] = useState(false);
+  const [isDepartmentPickerOpen, setIsDepartmentPickerOpen] = useState(false);
 
   useEffect(() => {
     if (isVisible) {
       setIsScheduleExpanded(false);
       setIsExamsExpanded(false);
+      setIsDepartmentPickerOpen(false);
     }
   }, [isVisible]);
 
@@ -108,21 +110,12 @@ export function EditHubModal({
 
   return (
     <>
-      {isVisible && (
-        <>
-          <ExpoStatusBar style="dark" />
-          <StatusBar
-            barStyle="dark-content"
-            backgroundColor="transparent"
-            translucent={true}
-          />
-        </>
-      )}
+      {isVisible && <ExpoStatusBar style="dark" />}
       <Modal
         visible={nativeVisible}
         animationType="slide"
         presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
-        onRequestClose={onClose}
+        onRequestClose={isPending ? undefined : onClose}
         statusBarTranslucent={true}
         navigationBarTranslucent={true}
       >
@@ -142,9 +135,10 @@ export function EditHubModal({
               </View>
               <Pressable
                 onPress={onClose}
+                disabled={isPending}
                 style={({ pressed }) => [
                   s.closeBtn,
-                  pressed && s.pressedOpacity,
+                  pressed && !isPending && s.pressedOpacity,
                 ]}
                 android_ripple={{
                   color: colors.navyAlpha08,
@@ -154,6 +148,7 @@ export function EditHubModal({
                 accessible
                 accessibilityRole="button"
                 accessibilityLabel="Close edit hub modal"
+                accessibilityState={{ disabled: isPending }}
               >
                 <Feather
                   name="x"
@@ -179,7 +174,11 @@ export function EditHubModal({
 
               <CourseDetailsSection form={form} onFieldChange={updateField} />
 
-              <CohortTermSection form={form} onFieldChange={updateField} />
+              <CohortTermSection
+                form={form}
+                onFieldChange={updateField}
+                onOpenDepartmentPicker={() => setIsDepartmentPickerOpen(true)}
+              />
 
               <ScheduleSection
                 schedules={schedules}
@@ -285,8 +284,17 @@ export function EditHubModal({
           visible={!!activeDayPickerId}
           selectedDay={selectedDayForPicker}
           bottomInset={insets.bottom}
+          renderInline={true}
           onSelectDay={handleSelectDay}
           onClose={() => setActiveDayPickerId(null)}
+        />
+
+        <DepartmentPickerModal
+          visible={isDepartmentPickerOpen}
+          selectedDepartment={form.department}
+          renderInline={true}
+          onSelectDepartment={(dept) => updateField("department", dept)}
+          onClose={() => setIsDepartmentPickerOpen(false)}
         />
 
         {isVisible && (

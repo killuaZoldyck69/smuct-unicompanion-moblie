@@ -438,17 +438,21 @@ test("Batch 8 cross-cutting sweep: zero any casts, 100% modal StatusBar/TalkBack
       );
     }
 
-    if (
-      !relPath.endsWith("course-theme-resolver.ts") &&
-      !relPath.endsWith("hub-themes.ts")
-    ) {
-      assert.equal(
-        /#[0-9a-fA-F]{3,8}\b/.test(src),
-        false,
-        `${relPath} must use @/theme/colors tokens instead of raw hexes`,
-      );
-    }
+    assert.equal(
+      /#[0-9a-fA-F]{3,8}\b/.test(src),
+      false,
+      `${relPath} must use @/theme/colors tokens instead of raw hexes`,
+    );
   }
+
+  const hubTypesSrc = readMobileFile("src/features/hubs/types.ts");
+  const updateInputStart = hubTypesSrc.indexOf("export interface UpdateHubInput");
+  const updateInputEnd = hubTypesSrc.indexOf("}", updateInputStart);
+  assert.ok(updateInputStart !== -1 && updateInputEnd !== -1);
+  assert.equal(
+    hubTypesSrc.slice(updateInputStart, updateInputEnd).includes("isReviewOpen"),
+    false,
+  );
 
   const contractSrc = readMobileFile(".agent/SHARED_CONTRACT.md");
   assert.match(contractSrc, /## §24\. Notifications, Push Tokens & Course Hub Deep-Linking Contract/);

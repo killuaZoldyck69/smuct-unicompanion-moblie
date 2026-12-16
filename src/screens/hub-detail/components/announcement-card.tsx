@@ -215,7 +215,12 @@ const AnnouncementCard = ({
   const attachments: AttachmentItem[] = Array.isArray(item.attachments)
     ? item.attachments
     : [];
-  const links: LinkItem[] = Array.isArray(item.links) ? item.links : [];
+  const allLinks: LinkItem[] = [
+    ...(item.attachedLinkUrl
+      ? [{ url: item.attachedLinkUrl, title: item.attachedLinkTitle || undefined }]
+      : []),
+    ...(Array.isArray(item.links) ? item.links : []),
+  ];
   const comments: HubAnnouncementComment[] = Array.isArray(item.comments)
     ? item.comments
     : [];
@@ -316,6 +321,9 @@ const AnnouncementCard = ({
                 style={styles.attachmentFilePill}
                 onPress={() => openDocumentOrLink(att.url, att.name)}
                 activeOpacity={0.75}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Open attachment ${att.name || idx + 1}`}
               >
                 <Feather
                   name={isImg ? "image" : isPdf ? "file-text" : "paperclip"}
@@ -326,6 +334,7 @@ const AnnouncementCard = ({
                       : colors.semantic.sky.accent
                   }
                   style={{ marginRight: 8 }}
+                  importantForAccessibility="no"
                 />
                 <Text style={styles.attachmentFileName} numberOfLines={1}>
                   {att.name || `Attachment ${idx + 1}`}
@@ -333,8 +342,9 @@ const AnnouncementCard = ({
                 <Feather
                   name="external-link"
                   size={12}
-                  color={colors.slate400}
+                  color={colors.slate500}
                   style={{ marginLeft: 6 }}
+                  importantForAccessibility="no"
                 />
               </TouchableOpacity>
             );
@@ -342,34 +352,9 @@ const AnnouncementCard = ({
         </View>
       )}
 
-      {(item.attachedLinkUrl || links.length > 0) && (
+      {allLinks.length > 0 && (
         <View style={styles.linksContainer}>
-          {item.attachedLinkUrl && (
-            <TouchableOpacity
-              style={styles.linkPill}
-              onPress={() => {
-                if (item.attachedLinkUrl) {
-                  openDocumentOrLink(
-                    item.attachedLinkUrl,
-                    item.attachedLinkTitle || undefined,
-                    true,
-                  );
-                }
-              }}
-              activeOpacity={0.7}
-            >
-              <Feather
-                name="link-2"
-                size={14}
-                color={colors.semantic.blue.accent}
-                style={{ marginRight: 8 }}
-              />
-              <Text style={styles.linkText} numberOfLines={1}>
-                {item.attachedLinkTitle || item.attachedLinkUrl}
-              </Text>
-            </TouchableOpacity>
-          )}
-          {links.map((link: LinkItem, idx: number) => (
+          {allLinks.map((link: LinkItem, idx: number) => (
             <TouchableOpacity
               key={`${link.url || link.title || "link"}-${idx}`}
               style={styles.linkPill}
@@ -377,12 +362,16 @@ const AnnouncementCard = ({
                 openDocumentOrLink(link.url, link.title || undefined, true)
               }
               activeOpacity={0.7}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel={`Open reference link ${link.title || link.url}`}
             >
               <Feather
                 name="link-2"
                 size={14}
                 color={colors.semantic.blue.accent}
                 style={{ marginRight: 8 }}
+                importantForAccessibility="no"
               />
               <Text style={styles.linkText} numberOfLines={1}>
                 {link.title || link.url}
@@ -408,8 +397,12 @@ const AnnouncementCard = ({
                 size={14}
                 color={ANNOUNCEMENT_CARD_COLORS.deepNavy}
                 style={{ marginRight: 6 }}
+                importantForAccessibility="no"
               />
-              <Text style={styles.commentPillText}>
+              <Text
+                style={styles.commentPillText}
+                maxFontSizeMultiplier={1.25}
+              >
                 {totalCommentsCount}{" "}
                 {totalCommentsCount === 1 ? "Comment" : "Comments"}
               </Text>
@@ -418,18 +411,24 @@ const AnnouncementCard = ({
               name={isCommentsExpanded ? "chevron-up" : "chevron-down"}
               size={16}
               color={colors.slate500}
+              importantForAccessibility="no"
             />
           </TouchableOpacity>
           {permissions.canAddComment && (
             <TouchableOpacity
               onPress={handleOpenCommentInput}
               style={styles.commentActionIconBtn}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Add a comment"
             >
-              <Feather name="edit-3" size={15} color={colors.slate500} />
+              <Feather
+                name="edit-3"
+                size={15}
+                color={colors.slate500}
+                importantForAccessibility="no"
+              />
             </TouchableOpacity>
           )}
         </View>

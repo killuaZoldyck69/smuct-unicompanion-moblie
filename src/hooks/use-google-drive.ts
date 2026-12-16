@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Toast from "react-native-toast-message";
 import {
@@ -12,6 +12,7 @@ import {
   uploadFileToGoogleDrive,
   deleteGoogleDriveFile,
   ensureValidAccessToken,
+  onDriveAccountChange,
   GoogleDriveAuthError,
   GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS,
   type DriveUploadPhase,
@@ -84,13 +85,37 @@ export function computeOverallBatchPercent(
   return Math.max(0, Math.min(100, Math.round(raw)));
 }
 
-export function useGoogleDrive() {
+export function shouldRetryDriveStatusQuery(
+  failureCount: number,
+  error: unknown,
+): boolean {
+  if (failureCount >= 2) return false;
+  const errObj = error as {
+    code?: string;
+    response?: { status?: number };
+  } | null;
+  if (errObj?.code === "ERR_CANCELED") {
+    return false;
+  }
+  const status = errObj?.response?.status;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    return false;
+  }
+  return true;
+}
+
+export function useGoogleDrive(options?: { enabled?: boolean }) {
+  const isEnabled = options?.enabled ?? true;
   const { user, isPending: isUserPending } = useCurrentUser();
   const { isOffline } = useNetworkStatus();
   const queryClient = useQueryClient();
   const appUserId = user?.id;
-  const initialCachedTokens = getMemoryDriveTokens(appUserId);
-  const initialCachedStatus = getCachedDriveStatus(appUserId);
+  const initialCachedTokens = isEnabled
+    ? getMemoryDriveTokens(appUserId)
+    : null;
+  const initialCachedStatus = isEnabled
+    ? getCachedDriveStatus(appUserId)
+    : null;
   const [tokens, setTokens] = useState<GoogleDriveTokens | null>(
     initialCachedTokens,
   );
@@ -100,9 +125,12 @@ export function useGoogleDrive() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] =
     useState<DriveBatchUploadProgress | null>(null);
+  const connectingRef = useRef(false);
+  const disconnectingRef = useRef(false);
+  const wasOfflineRef = useRef(isOffline);
 
   useEffect(() => {
-    if (!appUserId) {
+    if (!appUserId || !isEnabled) {
       setTokens(null);
       return;
     }
@@ -117,17 +145,31 @@ export function useGoogleDrive() {
       setTokens(nextTokens);
     };
     listeners.add(listener);
+
+    const unsubscribeAccountChange = onDriveAccountChange((changedUserId) => {
+      if (changedUserId && changedUserId !== appUserId) return;
+      const latest = getMemoryDriveTokens(appUserId);
+      setTokens(latest);
+      if (!latest) {
+        queryClient.setQueryData<GoogleDriveConnectionStatus>(
+          ["googleDriveStatus", appUserId],
+          { isConnected: false },
+        );
+      }
+    });
+
     return () => {
+      unsubscribeAccountChange();
       listeners?.delete(listener);
       if (listeners && listeners.size === 0) {
         driveListenersByUser.delete(appUserId);
       }
     };
-  }, [appUserId]);
+  }, [appUserId, isEnabled, queryClient]);
 
   const statusQuery = useQuery<GoogleDriveConnectionStatus>({
     queryKey: ["googleDriveStatus", appUserId],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!appUserId) return { isConnected: false };
 
       if (isOffline) {
@@ -144,7 +186,7 @@ export function useGoogleDrive() {
       }
 
       try {
-        return await fetchDriveConnectionStatus(appUserId);
+        return await fetchDriveConnectionStatus(appUserId, signal);
       } catch (err) {
         const stored = await getStoredDriveTokens(appUserId).catch(() => null);
         if (stored) {
@@ -158,10 +200,21 @@ export function useGoogleDrive() {
         throw err;
       }
     },
-    enabled: Boolean(appUserId && !isUserPending),
+    enabled: Boolean(isEnabled && appUserId && !isUserPending),
     staleTime: 60_000,
-    initialData: initialCachedStatus ?? undefined,
+    refetchOnReconnect: true,
+    retry: shouldRetryDriveStatusQuery,
+    placeholderData: initialCachedStatus ?? undefined,
   });
+
+  const { refetch: refetchDriveStatus } = statusQuery;
+
+  useEffect(() => {
+    if (isEnabled && wasOfflineRef.current && !isOffline && appUserId) {
+      void refetchDriveStatus();
+    }
+    wasOfflineRef.current = isOffline;
+  }, [appUserId, isEnabled, isOffline, refetchDriveStatus]);
 
   const syncAfterAccountChange = useCallback(
     async (userId: string, nextTokens: GoogleDriveTokens | null) => {
@@ -210,6 +263,8 @@ export function useGoogleDrive() {
       }
 
       const previousEmail = statusQuery.data?.email ?? tokens?.email;
+      if (connectingRef.current) return false;
+      connectingRef.current = true;
       setIsConnecting(true);
       try {
         const newTokens = await connectGoogleDrive(appUserId);
@@ -236,6 +291,7 @@ export function useGoogleDrive() {
         });
         return false;
       } finally {
+        connectingRef.current = false;
         setIsConnecting(false);
       }
     },
@@ -263,6 +319,8 @@ export function useGoogleDrive() {
       return;
     }
 
+    if (disconnectingRef.current) return;
+    disconnectingRef.current = true;
     setIsDisconnecting(true);
     try {
       await disconnectGoogleDrive(appUserId);
@@ -284,6 +342,7 @@ export function useGoogleDrive() {
         text2: msg,
       });
     } finally {
+      disconnectingRef.current = false;
       setIsDisconnecting(false);
     }
   }, [appUserId, isOffline, syncAfterAccountChange]);
@@ -319,8 +378,8 @@ export function useGoogleDrive() {
 
   const refreshStatus = useCallback(async () => {
     if (!appUserId) return;
-    await statusQuery.refetch();
-  }, [appUserId, statusQuery]);
+    await refetchDriveStatus();
+  }, [appUserId, refetchDriveStatus]);
 
   const uploadFiles = useCallback(
     async (
@@ -435,11 +494,8 @@ export function useGoogleDrive() {
             await Promise.all(
               uploadedIds.map((id) => deleteGoogleDriveFile(id, accessToken)),
             );
-          } catch (cleanupError) {
-            console.warn(
-              "[GoogleDrive] Failed to clean up partial uploads:",
-              cleanupError,
-            );
+          } catch {
+            // Best-effort cleanup of partial uploads
           }
         }
         throw err;

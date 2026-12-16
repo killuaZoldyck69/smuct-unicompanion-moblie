@@ -7,10 +7,10 @@ import {
 import { CreateHubFormState } from "./types";
 
 export const formatCourseName = (text: string): string =>
-  text.replace(/(?:^|\s)\S/g, (char) => char.toUpperCase()).slice(0, 100);
+  text.replace(/(?:^|\s)\S/g, (char) => char.toUpperCase()).slice(0, 120);
 
 export const formatCourseCode = (text: string): string =>
-  text.toUpperCase().replace(/[^A-Z0-9\s-]/g, "").slice(0, 15);
+  text.toUpperCase().replace(/[^A-Z0-9\s-]/g, "").slice(0, 24);
 
 export const formatCredit = (text: string): string => {
   const cleaned = text.replace(/[^0-9.]/g, "");
@@ -22,14 +22,17 @@ export const formatCredit = (text: string): string => {
 };
 
 export const formatBatch = (text: string): string =>
-  text.replace(/[^0-9]/g, "").slice(0, 6);
+  text
+    .replace(/[^A-Za-z0-9\s-]/g, "")
+    .replace(/\s+/g, " ")
+    .slice(0, 20);
 
 export const formatSection = (text: string): string =>
-  text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+  text.toUpperCase().replace(/[^A-Z0-9\s-]/g, "").slice(0, 16);
 
 export const formatTermOffer = (text: string): string => {
-  const val = text.replace(/([a-zA-Z]+)(\d+)/g, "$1 $2").replace(/\s+/, " ");
-  return val.replace(/(?:^|\s)\S/g, (char) => char.toUpperCase()).slice(0, 30);
+  const val = text.replace(/([a-zA-Z]+)(\d+)/g, "$1 $2").replace(/\s+/g, " ");
+  return val.replace(/(?:^|\s)\S/g, (char) => char.toUpperCase()).slice(0, 40);
 };
 
 export const formatSemester = (text: string): string =>
@@ -92,6 +95,14 @@ export const validateHubForm = (
       isValid: false,
       errorTitle: "Department Required",
       errorMessage: "Please enter or select a department.",
+    };
+  }
+
+  if (department.length > 120) {
+    return {
+      isValid: false,
+      errorTitle: "Invalid Department",
+      errorMessage: "Department name must be at most 120 characters.",
     };
   }
 

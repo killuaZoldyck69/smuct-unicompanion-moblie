@@ -6,8 +6,13 @@ import {
   TouchableOpacity,
   Pressable,
   Platform,
+  useWindowDimensions,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import {
+  MAX_HUB_ROOM_LENGTH,
+  MAX_HUB_SCHEDULE_SLOTS,
+} from "@/features/hubs/hub-core-logic";
 import { formatDateTo12hTime } from "@/screens/schedule/schedule-logic";
 import { BENTO_THEME } from "@/screens/hubs/components/create-hub";
 import { colors } from "@/theme/colors";
@@ -42,7 +47,10 @@ export function ScheduleSection({
   onOpenDayPicker,
   onOpenTimePicker,
 }: Props) {
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
   const isWeb = Platform.OS === "web";
+  const canAddMore = schedules.length < MAX_HUB_SCHEDULE_SLOTS;
   const collapsedSummary =
     schedules.length > 0
       ? schedules
@@ -119,6 +127,7 @@ export function ScheduleSection({
               key={schedule.id}
               schedule={schedule}
               index={index}
+              isCompact={isCompact}
               onRemove={onRemoveSchedule}
               onUpdateField={onUpdateField}
               onOpenDayPicker={onOpenDayPicker}
@@ -126,17 +135,24 @@ export function ScheduleSection({
             />
           ))}
 
-          <TouchableOpacity
-            style={s.addScheduleBtn}
-            onPress={onAddSchedule}
-            activeOpacity={0.75}
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel="Add another class time"
-          >
-            <Feather name="plus" size={15} color={BENTO_THEME.amberIcon} />
-            <Text style={s.addScheduleBtnText}>Add Another Class Time</Text>
-          </TouchableOpacity>
+          {canAddMore && (
+            <TouchableOpacity
+              style={s.addScheduleBtn}
+              onPress={onAddSchedule}
+              activeOpacity={0.75}
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel="Add another class time"
+            >
+              <Feather
+                name="plus"
+                size={15}
+                color={BENTO_THEME.amberIcon}
+                importantForAccessibility="no"
+              />
+              <Text style={s.addScheduleBtnText}>Add Another Class Time</Text>
+            </TouchableOpacity>
+          )}
         </>
       ) : null}
     </View>
@@ -146,6 +162,7 @@ export function ScheduleSection({
 interface ItemProps {
   schedule: ScheduleBlock;
   index: number;
+  isCompact: boolean;
   onRemove: (id: string) => void;
   onUpdateField: UpdateScheduleFieldFn;
   onOpenDayPicker: (id: string) => void;
@@ -155,6 +172,7 @@ interface ItemProps {
 function ScheduleItemCard({
   schedule,
   index,
+  isCompact,
   onRemove,
   onUpdateField,
   onOpenDayPicker,
@@ -195,8 +213,8 @@ function ScheduleItemCard({
         </TouchableOpacity>
       </View>
 
-      <View style={s.grid}>
-        <View style={s.gridItem}>
+      <View style={[s.grid, isCompact && s.gridStacked]}>
+        <View style={[s.gridItem, isCompact && s.gridItemStacked]}>
           <Text style={[s.inputLabel, { color: BENTO_THEME.amberLabel }]}>START TIME</Text>
           <TimePickerTrigger
             value={schedule.startTime}
@@ -210,7 +228,7 @@ function ScheduleItemCard({
           />
         </View>
 
-        <View style={s.gridItem}>
+        <View style={[s.gridItem, isCompact && s.gridItemStacked]}>
           <Text style={[s.inputLabel, { color: BENTO_THEME.amberLabel }]}>END TIME</Text>
           <TimePickerTrigger
             value={schedule.endTime}
@@ -233,6 +251,8 @@ function ScheduleItemCard({
             style={s.textInput}
             value={schedule.room}
             onChangeText={(t) => onUpdateField(schedule.id, "room", t)}
+            maxLength={MAX_HUB_ROOM_LENGTH}
+            autoCapitalize="words"
             placeholder="e.g. Room 402 / Lab 3"
             placeholderTextColor={BENTO_THEME.slateMuted}
             accessible
@@ -272,8 +292,21 @@ function TimePickerTrigger({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
-      <Feather name="clock" size={15} color={color} style={s.leadingIcon} />
-      <Text style={s.pickerText}>{formatDateTo12hTime(value)}</Text>
+      <Feather
+        name="clock"
+        size={15}
+        color={color}
+        style={s.leadingIcon}
+        importantForAccessibility="no"
+      />
+      <Text
+        numberOfLines={1}
+        ellipsizeMode="tail"
+        maxFontSizeMultiplier={1.2}
+        style={s.pickerText}
+      >
+        {formatDateTo12hTime(value)}
+      </Text>
 
       {isWeb &&
         createElement("input", {

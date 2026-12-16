@@ -115,9 +115,10 @@ export default function HubHeader({
         .trim()
     : "";
 
-  const semesterOrdinal = parseOrdinalParts(
-    hubDetails?.semesterNumber || hubDetails?.termOffer || "1st Semester",
-  );
+  const semesterOrdinal = hubDetails?.semesterNumber
+    ? parseOrdinalParts(hubDetails.semesterNumber)
+    : null;
+  const fallbackTermOffer = hubDetails?.termOffer?.trim() || "1st Semester";
 
   const departmentShortName = hubDetails?.department
     ? getDepartmentShortName(hubDetails.department)
@@ -246,17 +247,25 @@ export default function HubHeader({
             style={styles.pillIcon}
           />
           <View style={styles.pillInlineWrapper}>
-            <Text style={styles.pillText} maxFontSizeMultiplier={1.2}>
-              {semesterOrdinal.numberPart}
-            </Text>
-            {semesterOrdinal.suffix ? (
-              <Text style={styles.pillSuperscript} maxFontSizeMultiplier={1.15}>
-                {semesterOrdinal.suffix}
+            {semesterOrdinal ? (
+              <>
+                <Text style={styles.pillText} maxFontSizeMultiplier={1.2}>
+                  {semesterOrdinal.numberPart}
+                </Text>
+                {semesterOrdinal.suffix ? (
+                  <Text style={styles.pillSuperscript} maxFontSizeMultiplier={1.15}>
+                    {semesterOrdinal.suffix}
+                  </Text>
+                ) : null}
+                <Text style={styles.pillText} maxFontSizeMultiplier={1.2}>
+                  {" Semester"}
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.pillText} maxFontSizeMultiplier={1.2}>
+                {fallbackTermOffer}
               </Text>
-            ) : null}
-            <Text style={styles.pillText} maxFontSizeMultiplier={1.2}>
-              {" Semester"}
-            </Text>
+            )}
           </View>
         </View>
 
@@ -561,9 +570,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   iconCircleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     justifyContent: "center",
     alignItems: "center",
     overflow: "hidden",
@@ -681,6 +690,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   instructorCol: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
   },
@@ -711,6 +722,8 @@ const styles = StyleSheet.create({
     color: colors.navyInk,
   },
   instructorTextWrapper: {
+    flex: 1,
+    minWidth: 0,
     justifyContent: "center",
   },
   instructorRole: {

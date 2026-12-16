@@ -60,6 +60,7 @@ export class GoogleDriveAuthError extends Error {
 const SECURE_STORE_KEY_PREFIX = "smuct_unicompanion_google_drive_tokens_v2";
 const LEGACY_SECURE_STORE_KEY = "smuct_unicompanion_google_drive_tokens_v1";
 export const GOOGLE_DRIVE_TOKEN_EXPIRY_BUFFER_MS = 180_000;
+export const GOOGLE_DRIVE_API_TIMEOUT_MS = 45_000;
 export const GOOGLE_DRIVE_HTTP_TIMEOUT_MS = 25_000;
 export const DRIVE_UPLOAD_TIMEOUT_MS = 120_000;
 
@@ -67,6 +68,8 @@ const memoryTokens = new Map<string, GoogleDriveTokens>();
 const inFlightTokenChecks = new Map<string, Promise<string>>();
 const inFlightForceRefreshChecks = new Map<string, Promise<string>>();
 const inFlightRestores = new Map<string, Promise<GoogleDriveTokens | null>>();
+const inFlightConnects = new Map<string, Promise<GoogleDriveTokens>>();
+const inFlightDisconnects = new Map<string, Promise<void>>();
 const accountChangeListeners = new Set<(appUserId?: string) => void>();
 let legacyTokensCleared = false;
 
@@ -142,8 +145,8 @@ async function clearLegacyTokens(): Promise<void> {
       return;
     }
     await SecureStore.deleteItemAsync(LEGACY_SECURE_STORE_KEY);
-  } catch (err) {
-    console.warn("[GoogleDrive] Failed to clear legacy connection:", err);
+  } catch {
+    // Non-fatal legacy cleanup failure
   }
 }
 
@@ -194,11 +197,12 @@ export function getCachedDriveStatus(
  */
 export async function fetchDriveConnectionStatus(
   appUserId: string,
+  signal?: AbortSignal,
 ): Promise<GoogleDriveConnectionStatus> {
   const userId = requireAppUserId(appUserId);
   const response = await api.get<BackendDriveStatusResponse>(
     "/google-drive/status",
-    { timeout: 15_000 },
+    { timeout: GOOGLE_DRIVE_API_TIMEOUT_MS, signal },
   );
   const payload = response.data?.data;
   if (!payload?.isConnected) {
@@ -237,8 +241,7 @@ export async function getStoredDriveTokens(
     if (!raw) return memoryTokens.get(userId) || null;
     const stored = JSON.parse(raw) as GoogleDriveTokens;
     return stored.appUserId === userId ? stored : null;
-  } catch (err) {
-    console.warn("[GoogleDrive] Failed to read stored tokens:", err);
+  } catch {
     throw new Error("Could not read the saved Google Drive connection.");
   }
 }
@@ -267,8 +270,7 @@ export async function saveDriveTokens(
       return;
     }
     await SecureStore.setItemAsync(storageKey, raw);
-  } catch (err) {
-    console.warn("[GoogleDrive] Failed to save tokens to SecureStore:", err);
+  } catch {
     memoryTokens.delete(userId);
     throw new Error("Could not securely save the Google Drive connection.");
   }
@@ -290,8 +292,7 @@ export async function clearDriveTokens(appUserId: string): Promise<void> {
       return;
     }
     await SecureStore.deleteItemAsync(storageKey);
-  } catch (err) {
-    console.warn("[GoogleDrive] Failed to clear stored tokens:", err);
+  } catch {
     throw new Error("Could not clear the saved Google Drive connection.");
   }
 }
@@ -376,7 +377,7 @@ async function fetchFreshDriveTokensFromBackend(
   const response = await api.post<BackendAccessTokenResponse>(
     "/google-drive/access-token",
     {},
-    { timeout: 15_000 },
+    { timeout: GOOGLE_DRIVE_API_TIMEOUT_MS },
   );
   const payload = response.data?.data;
   if (!payload?.connected || !payload.accessToken) {
@@ -435,51 +436,63 @@ export async function connectGoogleDrive(
   appUserId: string,
 ): Promise<GoogleDriveTokens> {
   const userId = requireAppUserId(appUserId);
-  const redirectUri = getRedirectUri();
-
-  let authUrl: string | undefined;
-  try {
-    const authRes = await api.post<BackendAuthUrlResponse>(
-      "/google-drive/auth-url",
-      { returnUrl: redirectUri },
-      { timeout: 15_000 },
-    );
-    authUrl = authRes.data?.data?.authUrl;
-  } catch (err) {
-    throw new Error(
-      extractApiErrorMessage(err, "Could not start Google Drive sign-in."),
-    );
+  const existingConnect = inFlightConnects.get(userId);
+  if (existingConnect) {
+    return existingConnect;
   }
 
-  if (!authUrl) {
-    throw new Error("Server did not return a Google Drive authorization URL.");
-  }
+  const promise = (async () => {
+    const redirectUri = getRedirectUri();
 
-  const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
+    let authUrl: string | undefined;
+    try {
+      const authRes = await api.post<BackendAuthUrlResponse>(
+        "/google-drive/auth-url",
+        { returnUrl: redirectUri },
+        { timeout: GOOGLE_DRIVE_API_TIMEOUT_MS },
+      );
+      authUrl = authRes.data?.data?.authUrl;
+    } catch (err) {
+      throw new Error(
+        extractApiErrorMessage(err, "Could not start Google Drive sign-in."),
+      );
+    }
 
-  if (result.type !== "success" || !result.url) {
-    throw new Error("Google Drive authentication was cancelled or failed.");
-  }
+    if (!authUrl) {
+      throw new Error("Server did not return a Google Drive authorization URL.");
+    }
 
-  const [urlWithoutHash, hash = ""] = result.url.split("#", 2);
-  const query = urlWithoutHash.split("?")[1] || "";
-  const params = new URLSearchParams(hash || query);
+    const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
 
-  const driveError = params.get("drive_error");
-  if (driveError) {
-    throw new Error(driveError);
-  }
-  if (params.get("drive_connected") !== "1") {
-    throw new Error("Google Drive authentication did not complete.");
-  }
+    if (result.type !== "success" || !result.url) {
+      throw new Error("Google Drive authentication was cancelled or failed.");
+    }
 
-  const tokens = await fetchFreshDriveTokensFromBackend(userId);
-  if (!tokens) {
-    throw new Error(
-      "Could not retrieve Google Drive access token after linking. Please try again.",
-    );
-  }
-  return tokens;
+    const [urlWithoutHash, hash = ""] = result.url.split("#", 2);
+    const query = urlWithoutHash.split("?")[1] || "";
+    const params = new URLSearchParams(hash || query);
+
+    const driveError = params.get("drive_error");
+    if (driveError) {
+      throw new Error(driveError);
+    }
+    if (params.get("drive_connected") !== "1") {
+      throw new Error("Google Drive authentication did not complete.");
+    }
+
+    const tokens = await fetchFreshDriveTokensFromBackend(userId);
+    if (!tokens) {
+      throw new Error(
+        "Could not retrieve Google Drive access token after linking. Please try again.",
+      );
+    }
+    return tokens;
+  })().finally(() => {
+    inFlightConnects.delete(userId);
+  });
+
+  inFlightConnects.set(userId, promise);
+  return promise;
 }
 
 /**
@@ -487,11 +500,31 @@ export async function connectGoogleDrive(
  */
 export async function disconnectGoogleDrive(appUserId: string): Promise<void> {
   const userId = requireAppUserId(appUserId);
-  try {
-    await api.delete("/google-drive/connection", { timeout: 15_000 });
-  } finally {
-    await clearDriveTokens(userId);
+  const existingDisconnect = inFlightDisconnects.get(userId);
+  if (existingDisconnect) {
+    return existingDisconnect;
   }
+
+  const promise = (async () => {
+    try {
+      await api.delete("/google-drive/connection", {
+        timeout: GOOGLE_DRIVE_API_TIMEOUT_MS,
+      });
+    } catch (err) {
+      throw new Error(
+        extractApiErrorMessage(
+          err,
+          "Could not unlink Google Drive. Please try again.",
+        ),
+      );
+    }
+    await clearDriveTokens(userId);
+  })().finally(() => {
+    inFlightDisconnects.delete(userId);
+  });
+
+  inFlightDisconnects.set(userId, promise);
+  return promise;
 }
 
 /**

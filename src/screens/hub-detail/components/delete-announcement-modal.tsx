@@ -10,7 +10,12 @@ import {
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 import { stripHtmlToPlainPreview } from "./stream/stream-logic";
@@ -18,11 +23,11 @@ import { stripHtmlToPlainPreview } from "./stream/stream-logic";
 const BENTO = {
   card: colors.white,
   navy: colors.navyInk,
-  slate: colors.slate500,
+  slate: colors.slate600,
   border: colors.inkAlpha08,
   redSoft: colors.semantic.red.tint,
   redBorder: colors.semantic.red.softBorder,
-  redPrimary: colors.semantic.red.accent,
+  redPrimary: colors.semantic.rose.deep,
   canvas: colors.slate50,
 };
 
@@ -45,13 +50,14 @@ export default function DeleteAnnouncementModal({
 }: Props) {
   const insets = useSafeAreaInsets();
   useModalStatusBar(isVisible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
   const previewSnippet =
     stripHtmlToPlainPreview(announcementContent, 120) || null;
 
   return (
     <Modal
-      visible={isVisible}
+      visible={nativeVisible}
       animationType="fade"
       transparent={true}
       onRequestClose={() => {
@@ -60,7 +66,7 @@ export default function DeleteAnnouncementModal({
       statusBarTranslucent={true}
       navigationBarTranslucent={true}
     >
-      {isVisible ? <ExpoStatusBar style="light" /> : null}
+      {nativeVisible ? <ExpoStatusBar style="light" /> : null}
       <View
         style={[
           styles.overlay,
@@ -148,6 +154,7 @@ export default function DeleteAnnouncementModal({
                     size={14}
                     color={colors.white}
                     style={{ marginRight: 6 }}
+                    importantForAccessibility="no"
                   />
                   <Text style={styles.deleteBtnText}>Delete</Text>
                 </>
@@ -156,6 +163,9 @@ export default function DeleteAnnouncementModal({
           </View>
         </View>
       </View>
+      {nativeVisible ? (
+        <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+      ) : null}
     </Modal>
   );
 }
@@ -264,7 +274,7 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 14,
     backgroundColor: BENTO.canvas,
     borderWidth: 1,
@@ -280,7 +290,7 @@ const styles = StyleSheet.create({
   },
   deleteBtn: {
     flex: 1.2,
-    height: 44,
+    minHeight: 48,
     borderRadius: 14,
     backgroundColor: BENTO.redPrimary,
     flexDirection: "row",

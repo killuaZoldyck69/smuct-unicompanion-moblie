@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import {
   BENTO_THEME,
@@ -13,9 +13,16 @@ import type { EditHubFormState } from "../types";
 interface Props {
   form: EditHubFormState;
   onFieldChange: (key: keyof EditHubFormState, value: string) => void;
+  onOpenDepartmentPicker?: () => void;
 }
 
-export function CohortTermSection({ form, onFieldChange }: Props) {
+export function CohortTermSection({
+  form,
+  onFieldChange,
+  onOpenDepartmentPicker,
+}: Props) {
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
   const [isDepartmentPickerOpen, setIsDepartmentPickerOpen] = useState(false);
   const resolvedDepartment = resolveCanonicalDepartmentName(form.department);
 
@@ -56,7 +63,9 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
             pressed && s.pressedOpacity,
           ]}
           android_ripple={{ color: colors.navyAlpha08, borderless: false }}
-          onPress={() => setIsDepartmentPickerOpen(true)}
+          onPress={
+            onOpenDepartmentPicker ?? (() => setIsDepartmentPickerOpen(true))
+          }
           accessible
           accessibilityRole="button"
           accessibilityLabel={
@@ -91,8 +100,8 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
         </Pressable>
       </View>
 
-      <View style={s.grid}>
-        <View style={s.gridItem}>
+      <View style={[s.grid, isCompact && s.gridStacked]}>
+        <View style={[s.gridItem, isCompact && s.gridItemStacked]}>
           <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>
             BATCH
           </Text>
@@ -109,14 +118,14 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
               onChangeText={(v) => onFieldChange("batch", v)}
               placeholder="e.g. 37"
               placeholderTextColor={BENTO_THEME.slateLight}
-              keyboardType="number-pad"
+              maxLength={20}
               accessible
               accessibilityLabel="Batch number"
             />
           </View>
         </View>
 
-        <View style={s.gridItem}>
+        <View style={[s.gridItem, isCompact && s.gridItemStacked]}>
           <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>
             SECTION
           </Text>
@@ -135,6 +144,7 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
               placeholder="e.g. A or 6B"
               placeholderTextColor={BENTO_THEME.slateLight}
               autoCapitalize="characters"
+              maxLength={16}
               accessible
               accessibilityLabel="Section"
             />
@@ -142,8 +152,8 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
         </View>
       </View>
 
-      <View style={s.grid}>
-        <View style={s.gridItem}>
+      <View style={[s.grid, isCompact && s.gridStacked]}>
+        <View style={[s.gridItem, isCompact && s.gridItemStacked]}>
           <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>
             SEMESTER
           </Text>
@@ -161,13 +171,14 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
               placeholder="e.g. 6"
               placeholderTextColor={BENTO_THEME.slateLight}
               keyboardType="number-pad"
+              maxLength={2}
               accessible
               accessibilityLabel="Semester number"
             />
           </View>
         </View>
 
-        <View style={s.gridItem}>
+        <View style={[s.gridItem, isCompact && s.gridItemStacked]}>
           <Text style={[s.inputLabel, { color: BENTO_THEME.mintLabel }]}>
             ACADEMIC TERM / OFFER
           </Text>
@@ -186,6 +197,7 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
               placeholder="e.g. Spring 2026"
               placeholderTextColor={BENTO_THEME.slateLight}
               autoCapitalize="words"
+              maxLength={40}
               accessible
               accessibilityLabel="Academic term offer"
             />
@@ -193,12 +205,14 @@ export function CohortTermSection({ form, onFieldChange }: Props) {
         </View>
       </View>
 
-      <DepartmentPickerModal
-        visible={isDepartmentPickerOpen}
-        selectedDepartment={form.department}
-        onSelectDepartment={(dept) => onFieldChange("department", dept)}
-        onClose={() => setIsDepartmentPickerOpen(false)}
-      />
+      {!onOpenDepartmentPicker && (
+        <DepartmentPickerModal
+          visible={isDepartmentPickerOpen}
+          selectedDepartment={form.department}
+          onSelectDepartment={(dept) => onFieldChange("department", dept)}
+          onClose={() => setIsDepartmentPickerOpen(false)}
+        />
+      )}
     </View>
   );
 }

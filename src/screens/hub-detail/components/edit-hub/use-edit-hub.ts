@@ -6,6 +6,8 @@ import { useNetworkStatus } from "@/hooks/use-network-status";
 import {
   MIN_HUB_CREDIT,
   MAX_HUB_CREDIT,
+  MAX_HUB_ROOM_LENGTH,
+  MAX_HUB_SCHEDULE_SLOTS,
   MAX_HUB_SEMESTER,
 } from "@/features/hubs/hub-core-logic";
 import { formatLocalDateYmd } from "@/utils/calendar-date";
@@ -187,7 +189,17 @@ export function useEditHub({
   );
 
   const addSchedule = useCallback(() => {
-    setSchedules((prev) => [...prev, createDefaultScheduleBlock("Sunday")]);
+    setSchedules((prev) => {
+      if (prev.length >= MAX_HUB_SCHEDULE_SLOTS) {
+        Toast.show({
+          type: "info",
+          text1: "Schedule Limit Reached",
+          text2: `You can add up to ${MAX_HUB_SCHEDULE_SLOTS} weekly class slots.`,
+        });
+        return prev;
+      }
+      return [...prev, createDefaultScheduleBlock("Sunday")];
+    });
   }, []);
 
   const removeSchedule = useCallback((id: string) => {
@@ -327,32 +339,64 @@ export function useEditHub({
     }
 
     const trimmedCourseName = form.courseName.trim();
+    const trimmedCourseCode = form.courseCode.trim();
     const canonicalDepartment = resolveCanonicalDepartmentName(form.department);
     const trimmedBatch = form.batch.trim();
+    const trimmedTermOffer = form.termOffer.trim();
 
-    if (!trimmedCourseName) {
+    if (!trimmedCourseName || trimmedCourseName.length > 120) {
       Toast.show({
         type: "error",
-        text1: "Missing Course Name",
-        text2: "Please enter the course name before saving.",
+        text1: "Invalid Course Name",
+        text2:
+          trimmedCourseName.length > 120
+            ? "Course name must be at most 120 characters."
+            : "Please enter the course name before saving.",
       });
       return;
     }
 
-    if (!canonicalDepartment) {
+    if (!trimmedCourseCode || trimmedCourseCode.length > 24) {
+      Toast.show({
+        type: "error",
+        text1: "Invalid Course Code",
+        text2:
+          trimmedCourseCode.length > 24
+            ? "Course code must be at most 24 characters."
+            : "Please enter the course code before saving.",
+      });
+      return;
+    }
+
+    if (!canonicalDepartment || canonicalDepartment.length > 120) {
       Toast.show({
         type: "error",
         text1: "Missing Department",
-        text2: "Please select a department from the list.",
+        text2: "Please select a valid department from the list.",
       });
       return;
     }
 
-    if (!trimmedBatch) {
+    if (!trimmedBatch || trimmedBatch.length > 20) {
       Toast.show({
         type: "error",
-        text1: "Missing Batch",
-        text2: "Please enter the batch number before saving.",
+        text1: "Invalid Batch",
+        text2:
+          trimmedBatch.length > 20
+            ? "Batch must be at most 20 characters."
+            : "Please enter the batch number before saving.",
+      });
+      return;
+    }
+
+    if (!trimmedTermOffer || trimmedTermOffer.length > 40) {
+      Toast.show({
+        type: "error",
+        text1: "Invalid Term",
+        text2:
+          trimmedTermOffer.length > 40
+            ? "Term offered must be at most 40 characters."
+            : "Please enter the term offered before saving.",
       });
       return;
     }
@@ -367,12 +411,12 @@ export function useEditHub({
     }
 
     const trimmedCredit = form.credit.trim();
-    const parsedCredit = trimmedCredit ? Number(trimmedCredit) : undefined;
+    const parsedCredit = trimmedCredit ? Number(trimmedCredit) : NaN;
     if (
-      parsedCredit !== undefined &&
-      (!Number.isFinite(parsedCredit) ||
-        parsedCredit < MIN_HUB_CREDIT ||
-        parsedCredit > MAX_HUB_CREDIT)
+      !trimmedCredit ||
+      !Number.isFinite(parsedCredit) ||
+      parsedCredit < MIN_HUB_CREDIT ||
+      parsedCredit > MAX_HUB_CREDIT
     ) {
       Toast.show({
         type: "error",
@@ -383,12 +427,12 @@ export function useEditHub({
     }
 
     const trimmedSemester = form.semesterNumber.trim();
-    const parsedSemester = trimmedSemester ? Number(trimmedSemester) : undefined;
+    const parsedSemester = trimmedSemester ? Number(trimmedSemester) : NaN;
     if (
-      parsedSemester !== undefined &&
-      (!Number.isInteger(parsedSemester) ||
-        parsedSemester <= 0 ||
-        parsedSemester > MAX_HUB_SEMESTER)
+      !trimmedSemester ||
+      !Number.isInteger(parsedSemester) ||
+      parsedSemester <= 0 ||
+      parsedSemester > MAX_HUB_SEMESTER
     ) {
       Toast.show({
         type: "error",
@@ -411,6 +455,26 @@ export function useEditHub({
         });
         return;
       }
+    }
+
+    if (schedules.length > MAX_HUB_SCHEDULE_SLOTS) {
+      onExpandSection?.("schedule");
+      Toast.show({
+        type: "error",
+        text1: "Too Many Class Slots",
+        text2: `A course hub can have at most ${MAX_HUB_SCHEDULE_SLOTS} weekly class slots.`,
+      });
+      return;
+    }
+
+    if (schedules.some((s) => s.room.trim().length > MAX_HUB_ROOM_LENGTH)) {
+      onExpandSection?.("schedule");
+      Toast.show({
+        type: "error",
+        text1: "Invalid Room Name",
+        text2: `Room or lab name must be at most ${MAX_HUB_ROOM_LENGTH} characters.`,
+      });
+      return;
     }
 
     const rangeCheck = validateScheduleTimeRanges(schedules);
@@ -437,13 +501,13 @@ export function useEditHub({
 
     const payload: EditHubPayload = {
       courseName: trimmedCourseName,
-      courseCode: form.courseCode.trim() || undefined,
+      courseCode: trimmedCourseCode,
       credit: parsedCredit,
       department: canonicalDepartment,
       batch: trimmedBatch,
       section: form.section.trim() || null,
       semesterNumber: parsedSemester,
-      termOffer: form.termOffer.trim() || undefined,
+      termOffer: trimmedTermOffer,
       meetUrl: safeMeetUrl,
       weeklyClassSchedule: buildSchedulePayload(schedules),
       termExams: examCheck.entries,
@@ -463,8 +527,24 @@ export function useEditHub({
   ]);
 
   const isFormValid = useMemo(
-    () => isEditFormValid(form.courseName, form.department, form.batch),
-    [form.courseName, form.department, form.batch],
+    () =>
+      isEditFormValid(form.courseName, form.department, form.batch, {
+        courseCode: form.courseCode,
+        credit: form.credit,
+        semesterNumber: form.semesterNumber,
+        termOffer: form.termOffer,
+        schedules,
+      }),
+    [
+      form.courseName,
+      form.courseCode,
+      form.credit,
+      form.department,
+      form.batch,
+      form.semesterNumber,
+      form.termOffer,
+      schedules,
+    ],
   );
 
   return {
@@ -489,7 +569,6 @@ export function useEditHub({
     pickerDateValue,
     handleSubmit,
     handleResetChanges,
-    hasUnsavedChanges,
     isFormValid,
   };
 }

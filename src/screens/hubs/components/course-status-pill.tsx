@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
+import { isAssessmentCountdownDueSoon } from "@/features/hubs/hub-core-logic";
 import { fontFamily } from "../constants";
 import { CourseVisualTheme } from "../theme/course-theme-types";
 
@@ -29,13 +30,7 @@ export const CourseStatusPill = React.memo(function CourseStatusPill({
   theme,
 }: CourseStatusPillProps) {
   if (upcomingAssessment) {
-    const isDueSoon =
-      timeLeft?.includes("Due Soon") ||
-      timeLeft?.includes("Past Due") ||
-      timeLeft?.includes("Due now") ||
-      timeLeft?.includes("m left") ||
-      timeLeft?.includes("1h") ||
-      timeLeft?.includes("2h");
+    const isDueSoon = isAssessmentCountdownDueSoon(timeLeft);
 
     const typeStr = (upcomingAssessment.type || "").toUpperCase();
     const isQuiz = typeStr.includes("QUIZ") || typeStr.includes("CT");
@@ -97,8 +92,15 @@ export const CourseStatusPill = React.memo(function CourseStatusPill({
               },
             ]}
           >
-            <Feather name="clock" size={12} color={colors.white} />
-            <Text style={styles.timeBadgeText}>{timeLeft}</Text>
+            <Feather
+              name="clock"
+              size={12}
+              color={colors.white}
+              importantForAccessibility="no"
+            />
+            <Text maxFontSizeMultiplier={1.2} style={styles.timeBadgeText}>
+              {timeLeft}
+            </Text>
           </View>
         ) : null}
       </View>
@@ -120,8 +122,10 @@ export const CourseStatusPill = React.memo(function CourseStatusPill({
         name="check-circle"
         size={14}
         color={theme.caughtUpText || colors.semantic.sky.accent}
+        importantForAccessibility="no"
       />
       <Text
+        maxFontSizeMultiplier={1.2}
         style={[
           styles.caughtUpText,
           { color: theme.caughtUpText || colors.semantic.sky.accent },
@@ -188,6 +192,8 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: "700",
     color: colors.white,
+    includeFontPadding: false,
+    fontVariant: ["tabular-nums"],
   },
 
   // "All Caught Up" Pill

@@ -6,6 +6,11 @@ import {
 } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
+  HUB_MAX_ADMIN_PAGE,
+  isValidHubUuid,
+  shouldRetryHubQuery,
+} from "./hub-core-logic";
+import {
   addAnnouncementComment,
   archiveHub,
   bulkGrade,
@@ -77,6 +82,8 @@ export const useMyHubsList = (enabled = true) => {
     queryKey: ["myHubs", "list"],
     queryFn: ({ signal }) => getMyHubsList(signal),
     enabled: isAuthenticated && enabled,
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 
@@ -114,9 +121,11 @@ export const useHubDetails = (hubId: string, enabled = true) => {
   return useQuery({
     queryKey: ["hubDetails", hubId],
     queryFn: ({ signal }) => getHubDetails(hubId, signal),
-    enabled: isAuthenticated && enabled && !!hubId,
+    enabled: isAuthenticated && enabled && isValidHubUuid(hubId),
     staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 
@@ -135,7 +144,7 @@ export const useAvailableTeachersInfinite = (filters?: {
     queryFn: async ({ pageParam = 1, signal }) =>
       getAvailableTeachersPaginated(
         {
-          page: pageParam as number,
+          page: pageParam,
           limit: 15,
           search: search || undefined,
           department: department || undefined,
@@ -144,13 +153,15 @@ export const useAvailableTeachersInfinite = (filters?: {
       ),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => {
-      if (lastPage.meta?.hasMore) {
+      if (lastPage.meta?.hasMore && lastPage.meta.page < HUB_MAX_ADMIN_PAGE) {
         return lastPage.meta.page + 1;
       }
       return undefined;
     },
     enabled: isEnabled,
     staleTime: 1000 * 60 * 3,
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 
@@ -161,6 +172,7 @@ export const useCreateHub = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       queryClient.invalidateQueries({ queryKey: ["adminCourseHubs"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-dashboard-stats"] });
     },
   });
 };
@@ -213,6 +225,7 @@ export const useDeleteHub = () => {
       queryClient.removeQueries({ queryKey: ["reviews", hubId] });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
       queryClient.invalidateQueries({ queryKey: ["adminCourseHubs"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-dashboard-stats"] });
     },
   });
 };
@@ -434,7 +447,9 @@ export const useAnnouncementsInfinite = (hubId: string, limit: number = 20) => {
       lastPage.meta.page < lastPage.meta.totalPages
         ? lastPage.meta.page + 1
         : undefined,
-    enabled: isAuthenticated && !!hubId,
+    enabled: isAuthenticated && isValidHubUuid(hubId),
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 

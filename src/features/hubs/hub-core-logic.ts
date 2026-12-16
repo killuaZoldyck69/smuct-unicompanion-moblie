@@ -2,6 +2,70 @@ export const JOIN_CODE_LENGTH = 6;
 export const MIN_HUB_CREDIT = 0.5;
 export const MAX_HUB_CREDIT = 20;
 export const MAX_HUB_SEMESTER = 12;
+export const MAX_HUB_SCHEDULE_SLOTS = 21;
+export const MAX_HUB_ROOM_LENGTH = 60;
+export const HUB_MAX_ADMIN_PAGE = 200;
+
+const HUB_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isValidHubUuid(value?: string | null): boolean {
+  if (typeof value !== "string") return false;
+  return HUB_UUID_REGEX.test(value.trim());
+}
+
+/**
+ * Mirrors backend `verifyHubRole` effective-role resolution:
+ * ADMIN overrides membership; a STUDENT member row promoted globally to TEACHER or CR
+ * receives the effective role for UI capability checks.
+ */
+export function resolveEffectiveClientHubRole(
+  memberRole?: string | null,
+  globalRole?: string | null,
+  isGlobalCR?: boolean,
+): string {
+  if (globalRole === "ADMIN") return "ADMIN";
+  const rawRole =
+    memberRole || (globalRole === "TEACHER" ? "TEACHER" : "STUDENT");
+  if (rawRole === "STUDENT") {
+    if (globalRole === "TEACHER") return "TEACHER";
+    if (isGlobalCR) return "CR";
+  }
+  return rawRole;
+}
+
+/**
+ * Suppresses wasted TanStack retries on 4xx client/permission/not-found errors and canceled requests.
+ */
+export function shouldRetryHubQuery(
+  failureCount: number,
+  error: unknown,
+): boolean {
+  if (failureCount >= 2) return false;
+  const err = (error && typeof error === "object" ? error : {}) as HttpErrorShape;
+  if (err.code === "ERR_CANCELED") return false;
+  const status = err.response?.status;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Flags countdown badges within 2 hours ("Due Soon", "Past Due", "Due now", minutes, or "1h left"/"2h left")
+ * without false-matching "11h left", "12h left", "21h left", or "22h left".
+ */
+export function isAssessmentCountdownDueSoon(timeLeft?: string | null): boolean {
+  if (!timeLeft) return false;
+  const trimmed = timeLeft.trim();
+  return (
+    trimmed.includes("Due Soon") ||
+    trimmed.includes("Past Due") ||
+    trimmed.includes("Due now") ||
+    trimmed.includes("m left") ||
+    /^(?:1|2)h left$/i.test(trimmed)
+  );
+}
 
 export interface AssessmentCountdown {
   label: string;
@@ -212,7 +276,7 @@ export function classifyHubDetailError(
     (typeof err.message === "string" && err.message.trim()) ||
     "";
 
-  if (status === 404) {
+  if (status === 404 || status === 400) {
     return {
       kind: "not_found",
       title: "Course Hub Not Found",

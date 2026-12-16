@@ -18,6 +18,8 @@ import {
   canUserDeleteHub,
   canUserEditHub,
   canUserLeaveHub,
+  isValidHubUuid,
+  resolveEffectiveClientHubRole,
   resolveHubDetailBackHref,
   resolveLeaveMembershipId,
 } from "@/features/hubs/hub-core-logic";
@@ -85,14 +87,21 @@ export function useHubDetailController(hubId: string) {
   const { isOffline } = useNetworkStatus();
   const isAdmin = userGlobalRole === "ADMIN";
 
+  const isValidId = isValidHubUuid(hubId);
+
   const {
     data: hubDetails,
     isLoading: isLoadingHub,
-    isError: isHubError,
-    error: hubError,
+    isError: isHubQueryError,
+    error: hubQueryError,
     refetch: refetchHub,
     isRefetching: isRefetchingHub,
   } = useHubDetails(hubId);
+
+  const isHubError = isHubQueryError || !isValidId;
+  const hubError = !isValidId
+    ? { response: { status: 400 }, message: "Invalid course hub ID" }
+    : hubQueryError;
 
   const { data: myHubs } = useMyHubsList(!isAdmin);
 
@@ -154,11 +163,30 @@ export function useHubDetailController(hubId: string) {
     (m) => m.userId === myUserId || m.user?.id === myUserId,
   );
 
-  const myRole = isAdmin
-    ? "ADMIN"
-    : memberFromDetails?.role ||
-      myHubMembership?.role ||
-      (userGlobalRole === "TEACHER" ? "TEACHER" : "STUDENT");
+  const myRole = useMemo(() => {
+    const memberProfile = memberFromDetails?.user?.studentProfile as
+      | { isCR?: boolean }
+      | null
+      | undefined;
+    const currentUserWithCr = currentUser as
+      | { isCR?: boolean; studentProfile?: { isCR?: boolean } | null }
+      | null
+      | undefined;
+
+    return resolveEffectiveClientHubRole(
+      memberFromDetails?.role ?? myHubMembership?.role,
+      userGlobalRole,
+      memberProfile?.isCR ??
+        currentUserWithCr?.studentProfile?.isCR ??
+        currentUserWithCr?.isCR,
+    );
+  }, [
+    memberFromDetails?.role,
+    memberFromDetails?.user?.studentProfile,
+    myHubMembership?.role,
+    userGlobalRole,
+    currentUser,
+  ]);
 
   const isTeacher =
     !isAdmin &&

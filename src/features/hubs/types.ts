@@ -3,8 +3,28 @@ import type {
   ClassNoticeType,
 } from "@/screens/schedule/schedule-logic";
 import type { CourseHubMember } from "@/types/member.types";
+import type { ConsultationSlotLike } from "@/utils/consultation-formatter";
 
 export type { ClassNoticeSummary, ClassNoticeType, CourseHubMember };
+
+export interface Teacher {
+  id: string;
+  name: string;
+  email: string;
+  image?: string | null;
+  phoneNumber?: string | null;
+  role?: string | null;
+  teacherProfile?: {
+    department?: string | null;
+    designation?: string | null;
+    faculty?: string | null;
+    officeRoom?: string | null;
+    consultationSlots?: ConsultationSlotLike[] | null;
+    expertiseFields?: string[] | null;
+    linkedInUrl?: string | null;
+    personalWebsiteUrl?: string | null;
+  } | null;
+}
 
 export interface AttachmentItem {
   name: string;
@@ -142,7 +162,6 @@ export interface UpdateHubInput {
   termOffer?: string;
   description?: string;
   weeklyClassSchedule?: WeeklyClassScheduleItem[];
-  isReviewOpen?: boolean;
   termExams?: TermExamItem[] | null;
   meetUrl?: string | null;
   isClassLive?: boolean;

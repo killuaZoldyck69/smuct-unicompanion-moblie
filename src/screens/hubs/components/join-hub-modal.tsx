@@ -11,9 +11,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { normalizeJoinCodeInput } from "@/features/hubs/hub-core-logic";
 import { colors } from "@/theme/colors";
@@ -43,21 +47,23 @@ export const JoinHubModal = React.memo(function JoinHubModal({
 }: JoinHubModalProps) {
   const insets = useSafeAreaInsets();
   useModalStatusBar(visible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(visible);
 
   return (
     <Modal
-      visible={visible}
+      visible={nativeVisible}
       animationType="slide"
       transparent
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={isPending ? undefined : onClose}
     >
+      {visible && <ExpoStatusBar style="light" />}
       <ModalKeyboardAvoidingView style={styles.modalOverlay} statusBarTranslucent>
         <TouchableOpacity
           style={styles.modalBackdrop}
           activeOpacity={1}
-          onPress={onClose}
+          onPress={isPending ? undefined : onClose}
         />
         <View
           style={[
@@ -93,7 +99,11 @@ export const JoinHubModal = React.memo(function JoinHubModal({
             </View>
 
             {joinError ? (
-              <View style={styles.inlineModalErrorBanner}>
+              <View
+                style={styles.inlineModalErrorBanner}
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+              >
                 <Feather
                   name="alert-circle"
                   size={15}
@@ -250,6 +260,8 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "800",
     letterSpacing: 4,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
     color: BENTO_COLORS.deepNavy,
     textAlign: "center",
     marginBottom: 20,
@@ -260,6 +272,7 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
     shadowColor: BENTO_COLORS.deepNavy,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,

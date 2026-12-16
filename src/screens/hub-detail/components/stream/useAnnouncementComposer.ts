@@ -37,7 +37,7 @@ export function useAnnouncementComposer({
   courseTitle,
   onSubmit,
 }: UseAnnouncementComposerParams) {
-  const googleDrive = useGoogleDrive();
+  const googleDrive = useGoogleDrive({ enabled: isVisible });
   const { ensureConnected, uploadFiles, deleteFiles, uploadProgress } =
     googleDrive;
   const { isOffline } = useNetworkStatus();
@@ -256,7 +256,6 @@ export function useAnnouncementComposer({
     }
 
     submitInFlightRef.current = true;
-    setIsUploadingFiles(true);
     let driveUploadedSuccessfully = false;
     try {
       let finalAttachments: AttachmentItem[] = [];
@@ -269,48 +268,53 @@ export function useAnnouncementComposer({
 
         let newUploaded: AttachmentItem[] = [];
         if (filesNeedingUpload.length > 0) {
-          const connected = await ensureConnected();
-          if (!connected) return;
-          const courseFolder = courseTitle || "Course Hub";
-          const folderPath = [
-            "SMUCT UniCompanion - Course Hub",
-            courseFolder,
-            "Stream",
-          ];
-          const uploaded = await uploadFiles(
-            filesNeedingUpload.map((f) => ({
-              uri: f.localUri!,
-              name: f.name,
-              mimeType: f.mimeType,
-              size: f.size,
-            })),
-            { folderPath },
-          );
+          setIsUploadingFiles(true);
+          try {
+            const connected = await ensureConnected();
+            if (!connected) return;
+            const courseFolder = courseTitle || "Course Hub";
+            const folderPath = [
+              "SMUCT UniCompanion - Course Hub",
+              courseFolder,
+              "Stream",
+            ];
+            const uploaded = await uploadFiles(
+              filesNeedingUpload.map((f) => ({
+                uri: f.localUri!,
+                name: f.name,
+                mimeType: f.mimeType,
+                size: f.size,
+              })),
+              { folderPath },
+            );
 
-          for (const uploadedItem of uploaded) {
-            if (uploadedItem.id) {
-              unsavedDriveIdsRef.current.add(uploadedItem.id);
+            for (const uploadedItem of uploaded) {
+              if (uploadedItem.id) {
+                unsavedDriveIdsRef.current.add(uploadedItem.id);
+              }
             }
+
+            setAttachments((prev) =>
+              prev.map((item) => {
+                const idx = filesNeedingUpload.findIndex(
+                  (file) => file.id === item.id,
+                );
+                const match = idx >= 0 ? uploaded[idx] : undefined;
+                return match
+                  ? { ...item, url: match.url, driveFileId: match.id }
+                  : item;
+              }),
+            );
+
+            newUploaded = uploaded.map((u, idx) => ({
+              name: u.name,
+              url: u.url,
+              size: u.size,
+              type: filesNeedingUpload[idx]?.type || u.type,
+            }));
+          } finally {
+            setIsUploadingFiles(false);
           }
-
-          setAttachments((prev) =>
-            prev.map((item) => {
-              const idx = filesNeedingUpload.findIndex(
-                (file) => file.id === item.id,
-              );
-              const match = idx >= 0 ? uploaded[idx] : undefined;
-              return match
-                ? { ...item, url: match.url, driveFileId: match.id }
-                : item;
-            }),
-          );
-
-          newUploaded = uploaded.map((u, idx) => ({
-            name: u.name,
-            url: u.url,
-            size: u.size,
-            type: filesNeedingUpload[idx]?.type || u.type,
-          }));
         }
 
         finalAttachments = [
@@ -356,7 +360,6 @@ export function useAnnouncementComposer({
       }
     } finally {
       submitInFlightRef.current = false;
-      setIsUploadingFiles(false);
     }
   };
 

@@ -45,10 +45,10 @@ export function sanitizePhoneForDial(phone?: string | null): string {
   return hasPlus ? `+${digits}` : digits;
 }
 
-/** Basic email shape check before opening a mailto: URL. */
+/** Strict email shape check before opening a mailto: URL. */
 export function isDialableEmail(email?: string | null): boolean {
   const trimmed = email?.trim() ?? "";
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+  return /^[^\s@?&#\r\n]+@[^\s@?&#\r\n]+\.[^\s@?&#\r\n]{2,}$/.test(trimmed);
 }
 
 /** Joins non-empty parts with a middle dot, e.g. "Lecturer · CSE". */
@@ -59,14 +59,4 @@ export function joinMetaParts(
     .map((part) => part?.trim())
     .filter((part): part is string => Boolean(part))
     .join(" · ");
-}
-
-/** Returns "Batch 31 · Sec B", "Batch 31", "Sec B", or "" when both missing. */
-export function formatBatchSection(
-  batch?: string | null,
-  section?: string | null,
-): string {
-  const b = batch?.trim();
-  const s = section?.trim();
-  return joinMetaParts([b ? `Batch ${b}` : "", s ? `Sec ${s}` : ""]);
 }

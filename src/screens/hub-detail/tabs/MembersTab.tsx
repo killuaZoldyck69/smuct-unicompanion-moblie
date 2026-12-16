@@ -1,7 +1,6 @@
-import React, { useState, useCallback, useRef, useMemo } from "react";
+import React, { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   FlatList,
   Platform,
@@ -9,7 +8,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 
 import { useNetworkStatus } from "@/hooks/use-network-status";
@@ -23,7 +21,7 @@ import { MemberRowItem } from "../components/members/MemberRowItem";
 import { MembersEmptyState } from "../components/members/MembersEmptyState";
 import { ManageMemberModal } from "../components/members/modal/ManageMemberModal";
 import { useUpdateMemberRole, useRemoveMember } from "@/features/hubs/useHubs";
-import { BENTO, fontFamily } from "../components/members/constants";
+import { BENTO } from "../components/members/constants";
 import CourseHubSkeleton from "../components/course-hub-skeleton";
 
 interface MembersTabProps {
@@ -55,9 +53,33 @@ export default function MembersTab({
   );
   const [pendingRole, setPendingRole] = useState<HubRole | null>(null);
   const inFlightRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const updateRoleMutation = useUpdateMemberRole(hubId);
-  const removeMemberMutation = useRemoveMember(hubId);
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleSuccessToast = useCallback((text1: string, text2?: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      Toast.show({ type: "success", text1, ...(text2 ? { text2 } : {}) });
+    }, 180);
+  }, []);
+
+  const {
+    mutateAsync: updateRoleMutateAsync,
+    isPending: isUpdateRolePending,
+  } = useUpdateMemberRole(hubId);
+  const {
+    mutateAsync: removeMemberMutateAsync,
+    isPending: isRemoveMemberPending,
+  } = useRemoveMember(hubId);
 
   const { sortedMembers, counts } = useMemberSorting(members);
   const driveConnectedCount = useMemo(
@@ -77,8 +99,8 @@ export default function MembersTab({
       if (
         !selectedMember ||
         inFlightRef.current ||
-        updateRoleMutation.isPending ||
-        removeMemberMutation.isPending
+        isUpdateRolePending ||
+        isRemoveMemberPending
       ) {
         return;
       }
@@ -94,17 +116,14 @@ export default function MembersTab({
 
       inFlightRef.current = true;
       setPendingRole(newRole);
+      const memberName = selectedMember.user?.name || "Member";
       try {
-        await updateRoleMutation.mutateAsync({
+        await updateRoleMutateAsync({
           memberId: selectedMember.id,
           role: newRole,
         });
-        Toast.show({
-          type: "success",
-          text1: "Role Updated",
-          text2: `${selectedMember.user?.name || "Member"} is now ${newRole}`,
-        });
         setSelectedMemberId(null);
+        scheduleSuccessToast("Role Updated", `${memberName} is now ${newRole}`);
       } catch (err: unknown) {
         Toast.show({
           type: "error",
@@ -123,8 +142,10 @@ export default function MembersTab({
     [
       selectedMember,
       isOffline,
-      updateRoleMutation,
-      removeMemberMutation.isPending,
+      updateRoleMutateAsync,
+      isUpdateRolePending,
+      isRemoveMemberPending,
+      scheduleSuccessToast,
     ],
   );
 
@@ -132,8 +153,8 @@ export default function MembersTab({
     if (
       !selectedMember ||
       inFlightRef.current ||
-      updateRoleMutation.isPending ||
-      removeMemberMutation.isPending
+      isUpdateRolePending ||
+      isRemoveMemberPending
     ) {
       return;
     }
@@ -150,22 +171,22 @@ export default function MembersTab({
     const targetUserId =
       selectedMember.userId ?? selectedMember.user?.id ?? "";
     const isSelf = Boolean(myUserId && targetUserId === myUserId);
+    const memberName = selectedMember.user?.name || "Member";
 
     inFlightRef.current = true;
     try {
-      await removeMemberMutation.mutateAsync(
+      await removeMemberMutateAsync(
         isSelf ? { memberId: selectedMember.id, isSelf: true } : selectedMember.id,
       );
       setSelectedMemberId(null);
       if (isSelf) {
-        Toast.show({ type: "success", text1: "You left this Course Hub" });
+        scheduleSuccessToast("You left this Course Hub");
         router.replace("/(tabs)/hubs");
       } else {
-        Toast.show({
-          type: "success",
-          text1: "Member Removed",
-          text2: `${selectedMember.user?.name || "Member"} removed from course hub`,
-        });
+        scheduleSuccessToast(
+          "Member Removed",
+          `${memberName} removed from course hub`,
+        );
       }
     } catch (err: unknown) {
       Toast.show({
@@ -184,8 +205,10 @@ export default function MembersTab({
     selectedMember,
     isOffline,
     myUserId,
-    removeMemberMutation,
-    updateRoleMutation.isPending,
+    removeMemberMutateAsync,
+    isUpdateRolePending,
+    isRemoveMemberPending,
+    scheduleSuccessToast,
     router,
   ]);
 
@@ -198,30 +221,21 @@ export default function MembersTab({
     setSelectedMemberId(null);
   }, []);
 
+  const memberKeyExtractor = useCallback(
+    (item: CourseHubMember) => item.id || item.user?.id || "",
+    [],
+  );
+
   const renderHeader = useCallback(() => {
     return (
-      <View>
-        {isOffline ? (
-          <View style={styles.offlineBanner}>
-            <Feather
-              name="wifi-off"
-              size={14}
-              color={colors.semantic.amber.darkText}
-            />
-            <Text style={styles.offlineBannerText}>
-              You are offline. Role and membership actions are unavailable.
-            </Text>
-          </View>
-        ) : null}
-        <MemberStatusCard
-          total={counts.total}
-          teachers={counts.teachers}
-          students={counts.students}
-          driveConnectedCount={driveConnectedCount}
-        />
-      </View>
+      <MemberStatusCard
+        total={counts.total}
+        teachers={counts.teachers}
+        students={counts.students}
+        driveConnectedCount={driveConnectedCount}
+      />
     );
-  }, [counts, driveConnectedCount, isOffline]);
+  }, [counts, driveConnectedCount]);
 
   const renderMemberRow = useCallback(
     ({ item }: { item: CourseHubMember }) => {
@@ -237,7 +251,7 @@ export default function MembersTab({
       ) : (
         <FlatList
           data={sortedMembers}
-          keyExtractor={(item) => item.id || item.user?.id}
+          keyExtractor={memberKeyExtractor}
           renderItem={renderMemberRow}
           ListHeaderComponent={renderHeader}
           contentContainerStyle={[
@@ -264,23 +278,19 @@ export default function MembersTab({
         />
       )}
 
-      {selectedMember && (
-        <ManageMemberModal
-          isVisible={!!selectedMember}
-          onClose={handleCloseModal}
-          selectedMember={selectedMember}
-          myRole={myRole}
-          myUserId={myUserId}
-          isArchived={isArchived}
-          teacherCount={counts.teachers}
-          pendingRole={pendingRole}
-          onUpdateRole={handleUpdateRole}
-          onRemoveMember={handleRemoveMember}
-          isPending={
-            updateRoleMutation.isPending || removeMemberMutation.isPending
-          }
-        />
-      )}
+      <ManageMemberModal
+        isVisible={Boolean(selectedMember)}
+        onClose={handleCloseModal}
+        selectedMember={selectedMember}
+        myRole={myRole}
+        myUserId={myUserId}
+        isArchived={isArchived}
+        teacherCount={counts.teachers}
+        pendingRole={pendingRole}
+        onUpdateRole={handleUpdateRole}
+        onRemoveMember={handleRemoveMember}
+        isPending={isUpdateRolePending || isRemoveMemberPending}
+      />
     </View>
   );
 }
@@ -289,25 +299,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: BENTO.canvas,
-  },
-  offlineBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: colors.semantic.amber.tint,
-    borderWidth: 1,
-    borderColor: colors.semantic.amber.border,
-  },
-  offlineBannerText: {
-    flex: 1,
-    fontFamily,
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.semantic.amber.darkText,
   },
   listContent: {
     width: "100%",

@@ -10,6 +10,7 @@ import { joinMetaParts } from "./profile-modal-logic";
 interface ProfileHeroCardProps {
   member: CourseHubMember;
   isSelf: boolean;
+  driveConnectedOverride?: boolean;
 }
 
 const AVATAR_SIZE = 80;
@@ -17,6 +18,7 @@ const AVATAR_SIZE = 80;
 export const ProfileHeroCard = React.memo(function ProfileHeroCard({
   member,
   isSelf,
+  driveConnectedOverride,
 }: ProfileHeroCardProps) {
   const [imageError, setImageError] = useState(false);
 
@@ -37,11 +39,16 @@ export const ProfileHeroCard = React.memo(function ProfileHeroCard({
 
   const name = member.user?.name?.trim() || "Unknown member";
   const initial = name.charAt(0).toUpperCase() || "U";
-  const isDriveConnected = Boolean(member.user?.googleDriveConnected);
+  const isDriveConnected =
+    driveConnectedOverride ?? Boolean(member.user?.googleDriveConnected);
 
   return (
     <View style={styles.card}>
-      <View style={[styles.banner, { backgroundColor: roleMeta.bg }]}>
+      <View
+        style={[styles.banner, { backgroundColor: roleMeta.bg }]}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+      >
         <View style={[styles.bannerOrb, styles.bannerOrbLarge]} />
         <View style={[styles.bannerOrb, styles.bannerOrbSmall]} />
       </View>
@@ -86,15 +93,31 @@ export const ProfileHeroCard = React.memo(function ProfileHeroCard({
 
         <View style={styles.chipRow}>
           <View style={[styles.chip, { backgroundColor: roleMeta.bg }]}>
-            <Feather name={roleMeta.icon} size={11} color={roleMeta.color} />
-            <Text style={[styles.chipText, { color: roleMeta.color }]}>
+            <Feather
+              name={roleMeta.icon}
+              size={11}
+              color={roleMeta.color}
+              importantForAccessibility="no"
+            />
+            <Text
+              style={[styles.chipText, { color: roleMeta.color }]}
+              maxFontSizeMultiplier={1.25}
+            >
               {roleMeta.badgeLabel}
             </Text>
           </View>
           {isSelf ? (
             <View style={[styles.chip, styles.youChip]}>
-              <Feather name="check-circle" size={11} color={BENTO.mintText} />
-              <Text style={[styles.chipText, { color: BENTO.mintText }]}>
+              <Feather
+                name="check-circle"
+                size={11}
+                color={BENTO.mintText}
+                importantForAccessibility="no"
+              />
+              <Text
+                style={[styles.chipText, { color: BENTO.mintText }]}
+                maxFontSizeMultiplier={1.25}
+              >
                 You
               </Text>
             </View>
@@ -115,6 +138,7 @@ export const ProfileHeroCard = React.memo(function ProfileHeroCard({
                   ? colors.semantic.emerald.darker
                   : BENTO.slate
               }
+              importantForAccessibility="no"
             />
             <Text
               style={[
@@ -125,6 +149,7 @@ export const ProfileHeroCard = React.memo(function ProfileHeroCard({
                     : BENTO.slate,
                 },
               ]}
+              maxFontSizeMultiplier={1.25}
             >
               {isDriveConnected ? "Drive Linked" : "No Drive"}
             </Text>
@@ -246,5 +271,6 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
+    includeFontPadding: false,
   },
 });

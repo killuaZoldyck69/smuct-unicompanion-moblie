@@ -13,7 +13,6 @@ import * as Clipboard from "expo-clipboard";
 import Toast from "react-native-toast-message";
 import { CourseHubMember } from "@/types/member.types";
 import { GoogleDriveAccountBanner } from "@/components/google-drive/GoogleDriveAccountBanner";
-import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { colors } from "@/theme/colors";
 import { parseOrdinalParts } from "@/utils/academic-ordinal";
 import { BENTO, fontFamily } from "../constants";
@@ -78,10 +77,24 @@ function AcademicStatTile({
   );
 }
 
+export interface SelfMemberDriveState {
+  isConnected: boolean;
+  isLoading: boolean;
+  email?: string | null;
+  isConnecting: boolean;
+  isDisconnecting: boolean;
+  connect: () => void;
+  switchAccount: () => void;
+  disconnect: () => void;
+}
+
+const noopDriveAction = () => {};
+
 interface ProfileDetailsGridProps {
   member: CourseHubMember;
   canViewPhone?: boolean;
   isSelf?: boolean;
+  selfDrive?: SelfMemberDriveState;
 }
 
 const ACCENT = {
@@ -100,19 +113,21 @@ export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
   member,
   canViewPhone = true,
   isSelf = false,
+  selfDrive,
 }: ProfileDetailsGridProps) {
-  const googleDrive = useGoogleDrive();
   const isTeacher = member.role === "TEACHER";
   const teacherProfile = member.user?.teacherProfile;
   const studentProfile = member.user?.studentProfile;
   const email = member.user?.email?.trim() || "";
   const phone = member.user?.phoneNumber?.trim() || "";
-  const isDriveConnected = isSelf
-    ? googleDrive.isConnected
-    : Boolean(member.user?.googleDriveConnected);
-  const driveEmail = isSelf
-    ? googleDrive.email?.trim() || member.user?.googleDriveEmail?.trim() || ""
-    : member.user?.googleDriveEmail?.trim() || "";
+  const isDriveConnected =
+    isSelf && selfDrive
+      ? selfDrive.isConnected
+      : Boolean(member.user?.googleDriveConnected);
+  const driveEmail =
+    isSelf && selfDrive
+      ? selfDrive.email?.trim() || member.user?.googleDriveEmail?.trim() || ""
+      : member.user?.googleDriveEmail?.trim() || "";
   const dialablePhone = sanitizePhoneForDial(phone);
   const showPhone = isTeacher || canViewPhone || Boolean(phone);
 
@@ -139,7 +154,8 @@ export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
     ? {
         icon: "mail" as const,
         accessibilityLabel: `Send email to ${email}`,
-        onPress: () => openUrl(`mailto:${email}`, "Cannot open email"),
+        onPress: () =>
+          openUrl(`mailto:${encodeURIComponent(email)}`, "Cannot open email"),
       }
     : undefined;
 
@@ -183,15 +199,15 @@ export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
       {isSelf ? (
         <View style={styles.selfDriveBannerWrap}>
           <GoogleDriveAccountBanner
-            isConnected={googleDrive.isConnected}
-            isLoading={googleDrive.isLoading}
+            isConnected={isDriveConnected}
+            isLoading={Boolean(selfDrive?.isLoading)}
             userEmail={driveEmail || undefined}
-            isConnecting={googleDrive.isConnecting}
-            isDisconnecting={googleDrive.isDisconnecting}
+            isConnecting={Boolean(selfDrive?.isConnecting)}
+            isDisconnecting={Boolean(selfDrive?.isDisconnecting)}
             variant="card"
-            onConnect={googleDrive.connect}
-            onSwitch={googleDrive.switchAccount}
-            onDisconnect={googleDrive.disconnect}
+            onConnect={selfDrive?.connect ?? noopDriveAction}
+            onSwitch={selfDrive?.switchAccount ?? noopDriveAction}
+            onDisconnect={selfDrive?.disconnect ?? noopDriveAction}
           />
         </View>
       ) : (
@@ -320,7 +336,12 @@ export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
                     {slot.day}
                   </Text>
                   <View style={styles.slotTimeRow}>
-                    <Feather name="clock" size={11} color={BENTO.slate} />
+                    <Feather
+                      name="clock"
+                      size={11}
+                      color={BENTO.slate}
+                      importantForAccessibility="no"
+                    />
                     <Text style={styles.slotTime} numberOfLines={1}>
                       {slot.time}
                     </Text>
@@ -330,7 +351,12 @@ export const ProfileDetailsGrid = React.memo(function ProfileDetailsGrid({
             ))
           ) : (
             <View style={styles.emptySlots}>
-              <Feather name="clock" size={15} color={BENTO.slateLight} />
+              <Feather
+                name="clock"
+                size={15}
+                color={BENTO.slate}
+                importantForAccessibility="no"
+              />
               <Text style={styles.emptySlotsText}>
                 No consultation hours shared yet.
               </Text>
@@ -479,7 +505,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontStyle: "italic",
-    color: BENTO.slateLight,
+    color: BENTO.slate,
   },
   statTilesRow: {
     flexDirection: "row",
@@ -521,10 +547,10 @@ const styles = StyleSheet.create({
     color: colors.semantic.indigo.deep,
   },
   batchLabel: {
-    color: colors.semantic.emerald.accent,
+    color: colors.semantic.emerald.darker,
   },
   sectionLabel: {
-    color: colors.semantic.amber.deep,
+    color: colors.semantic.amber.darkText,
   },
   ordinalRow: {
     flexDirection: "row",

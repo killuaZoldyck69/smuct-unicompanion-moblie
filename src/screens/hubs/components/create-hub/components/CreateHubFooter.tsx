@@ -44,10 +44,12 @@ export const CreateHubFooter = React.memo(function CreateHubFooter({
 
       <TouchableOpacity
         onPress={onReset}
-        style={styles.bottomResetBtn}
+        disabled={isPending}
+        style={[styles.bottomResetBtn, isPending && { opacity: 0.6 }]}
         accessible={true}
         accessibilityRole="button"
         accessibilityLabel="Reset form fields"
+        accessibilityState={{ disabled: isPending }}
         activeOpacity={0.7}
       >
         <Feather

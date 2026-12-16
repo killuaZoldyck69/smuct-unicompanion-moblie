@@ -95,10 +95,7 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
                 pressed && Platform.OS === "ios" && { opacity: 0.75 },
               ]}
               android_ripple={{ color: colors.navyAlpha08, borderless: false }}
-              onPress={() => {
-                onClose();
-                onJoinHub();
-              }}
+              onPress={onJoinHub}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Join a Course Hub"
@@ -136,10 +133,7 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
                   pressed && Platform.OS === "ios" && { opacity: 0.75 },
                 ]}
                 android_ripple={{ color: colors.navyAlpha08, borderless: false }}
-                onPress={() => {
-                  onClose();
-                  onCreateHub();
-                }}
+                onPress={onCreateHub}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Create New Hub"

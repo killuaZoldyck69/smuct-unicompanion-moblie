@@ -133,8 +133,11 @@ export async function getOrCreateFolder(
 
   const promise = (async () => {
     const escapedName = cleanName.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-    const parentClause = parentId
-      ? `'${parentId}' in parents`
+    const safeParentId = parentId
+      ? parentId.replace(/\\/g, "\\\\").replace(/'/g, "\\'")
+      : "";
+    const parentClause = safeParentId
+      ? `'${safeParentId}' in parents`
       : `'root' in parents`;
     const query = `name = '${escapedName}' and mimeType = 'application/vnd.google-apps.folder' and ${parentClause} and trashed = false`;
 
@@ -151,13 +154,22 @@ export async function getOrCreateFolder(
       );
     }
 
-    if (searchRes.ok) {
-      const data = await searchRes.json();
-      if (Array.isArray(data.files) && data.files.length > 0) {
-        const foundId = data.files[0].id;
-        folderIdCache.set(cacheKey, foundId);
-        return foundId;
-      }
+    if (!searchRes.ok) {
+      const errorText = await searchRes.text().catch(() => "");
+      throw new Error(
+        parseDriveApiError(
+          searchRes.status,
+          errorText,
+          `Could not locate Google Drive folder "${cleanName}".`,
+        ),
+      );
+    }
+
+    const data = await searchRes.json();
+    if (Array.isArray(data.files) && data.files.length > 0) {
+      const foundId = data.files[0].id;
+      folderIdCache.set(cacheKey, foundId);
+      return foundId;
     }
 
     const createRes = await fetchWithTimeout(
@@ -243,8 +255,9 @@ export async function setFilePublicPermissions(
   fileId: string,
   accessToken: string,
 ): Promise<{ webViewLink: string; webContentLink?: string }> {
+  const encodedFileId = encodeURIComponent(fileId);
   const permissionRes = await fetchWithTimeout(
-    `https://www.googleapis.com/drive/v3/files/${fileId}/permissions`,
+    `https://www.googleapis.com/drive/v3/files/${encodedFileId}/permissions`,
     {
       method: "POST",
       headers: {
@@ -257,6 +270,11 @@ export async function setFilePublicPermissions(
       }),
     },
   );
+  if (permissionRes.status === 401) {
+    throw new GoogleDriveAuthError(
+      "Google Drive authorization expired while configuring link access.",
+    );
+  }
   if (!permissionRes.ok) {
     throw new Error(
       `Google Drive could not enable link access (${permissionRes.status}). Check your account's sharing settings.`,
@@ -267,12 +285,17 @@ export async function setFilePublicPermissions(
     "id,name,mimeType,size,webViewLink,webContentLink",
   );
   const fileRes = await fetchWithTimeout(
-    `https://www.googleapis.com/drive/v3/files/${fileId}?fields=${fields}`,
+    `https://www.googleapis.com/drive/v3/files/${encodedFileId}?fields=${fields}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
     },
   );
 
+  if (fileRes.status === 401) {
+    throw new GoogleDriveAuthError(
+      "Google Drive authorization expired while verifying link access.",
+    );
+  }
   if (!fileRes.ok) {
     throw new Error(
       `Google Drive could not verify the file link (${fileRes.status}).`,
@@ -282,11 +305,30 @@ export async function setFilePublicPermissions(
   const fileData = await fileRes.json();
   return {
     webViewLink:
-      fileData.webViewLink || `https://drive.google.com/file/d/${fileId}/view`,
+      fileData.webViewLink || `https://drive.google.com/file/d/${encodedFileId}/view`,
     webContentLink:
       fileData.webContentLink ||
-      `https://drive.google.com/uc?id=${fileId}&export=download`,
+      `https://drive.google.com/uc?id=${encodedFileId}&export=download`,
   };
+}
+
+const MAX_BLOB_FALLBACK_BYTES = 15 * 1024 * 1024;
+const NON_FALLBACK_UPLOAD_ERROR_REGEX =
+  /timed out|timeout|aborted|network|offline|connection|econn|socket|dns|unreachable/i;
+
+export function shouldFallbackToBlobUpload(
+  err: unknown,
+  totalBytes: number = 0,
+): boolean {
+  if (Number.isFinite(totalBytes) && totalBytes > MAX_BLOB_FALLBACK_BYTES) {
+    return false;
+  }
+  const message =
+    err instanceof Error ? `${err.name} ${err.message}` : String(err ?? "");
+  if (NON_FALLBACK_UPLOAD_ERROR_REGEX.test(message)) {
+    return false;
+  }
+  return true;
 }
 
 export function computeTransferPercent(
@@ -613,11 +655,7 @@ export async function uploadFileToGoogleDrive({
       } catch {
         throw new Error("Could not parse file upload response from Google Drive.");
       }
-    } else {
-      console.warn(
-        "[GoogleDrive] Native UploadTask failed; falling back to XHR blob PUT:",
-        nativeUploadError,
-      );
+    } else if (shouldFallbackToBlobUpload(nativeUploadError, totalBytesForProgress)) {
       uploadedFileId = await uploadPayloadViaFetch(
         uploadUrl,
         uri,
@@ -625,6 +663,12 @@ export async function uploadFileToGoogleDrive({
         totalBytesForProgress,
         onTransferProgress,
       );
+    } else {
+      throw nativeUploadError instanceof Error && nativeUploadError.message
+        ? nativeUploadError
+        : new Error(
+            "Failed to upload file to Google Drive. Please check your connection and try again.",
+          );
     }
   }
 
@@ -652,9 +696,18 @@ export async function uploadFileToGoogleDrive({
   try {
     links = await setFilePublicPermissions(uploadedFileId, accessToken);
   } catch (err) {
-    linkSharingRestricted = true;
-    const message = err instanceof Error ? err.message : String(err);
-    console.warn("[GoogleDrive] Public link sharing restricted or failed:", message);
+    if (err instanceof GoogleDriveAuthError) {
+      try {
+        accessToken = await ensureValidAccessToken(appUserId, {
+          forceRefresh: true,
+        });
+        links = await setFilePublicPermissions(uploadedFileId, accessToken);
+      } catch {
+        linkSharingRestricted = true;
+      }
+    } else {
+      linkSharingRestricted = true;
+    }
   }
 
   onTransferProgress?.({

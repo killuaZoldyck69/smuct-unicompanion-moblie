@@ -288,10 +288,45 @@ export const resolveUpcomingDateForWeekday = (
   return new Date(Date.UTC(p.year, p.month - 1, p.day + delta, 6, 0, 0));
 };
 
+const IPV4_LITERAL_REGEX = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+function isPrivateOrLoopbackHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (
+    host === "localhost" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+
+  const ipv4Match = host.match(IPV4_LITERAL_REGEX);
+  if (ipv4Match) {
+    const octets = ipv4Match.slice(1).map(Number);
+    if (octets.some((n) => n > 255)) return true;
+    const [a, b] = octets;
+    return (
+      a === 10 ||
+      a === 127 ||
+      a === 0 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    );
+  }
+
+  return false;
+}
+
+export const MAX_HUB_MEET_URL_LENGTH = 500;
+
 export const normalizeSafeMeetUrl = (rawUrl?: string | null): string | null => {
   if (!rawUrl || typeof rawUrl !== "string") return null;
   const trimmed = rawUrl.trim();
-  if (!trimmed || trimmed.length > 500) return null;
+  if (!trimmed || trimmed.length > MAX_HUB_MEET_URL_LENGTH) return null;
 
   const hasExplicitScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
   const candidate = hasExplicitScheme ? trimmed : `https://${trimmed}`;
@@ -302,6 +337,9 @@ export const normalizeSafeMeetUrl = (rawUrl?: string | null): string | null => {
       return null;
     }
     if (!parsed.hostname || !parsed.hostname.includes(".")) {
+      return null;
+    }
+    if (isPrivateOrLoopbackHost(parsed.hostname)) {
       return null;
     }
     return parsed.toString();

@@ -1,6 +1,9 @@
 import { api } from "@/services/api";
+import type { HubListAssessmentSummary } from "@/features/hubs/types";
 
 const HUB_ADMIN_TIMEOUT_MS = 45_000;
+const MAX_ADMIN_HUBS_PAGE = 200;
+const MAX_ADMIN_HUBS_LIMIT = 50;
 
 export interface AdminCourseHubsParams {
   search?: string;
@@ -21,6 +24,7 @@ export interface AdminCourseHubTeacher {
 }
 
 export interface AdminCourseHubMemberSummary {
+  id?: string;
   role: string;
   user?: AdminCourseHubTeacher | null;
 }
@@ -39,15 +43,22 @@ export interface AdminCourseHubItem {
   isClassLive?: boolean;
   createdAt?: string;
   members?: AdminCourseHubMemberSummary[];
+  assessments?: HubListAssessmentSummary[];
   _count?: {
     members?: number;
     assessments?: number;
-    announcements?: number;
+    resources?: number;
   };
 }
 
+export interface AdminCourseHubEntry {
+  id: string;
+  role: "ADMIN";
+  hub: AdminCourseHubItem;
+}
+
 export interface AdminCourseHubsResponse {
-  hubs: AdminCourseHubItem[];
+  hubs: AdminCourseHubEntry[];
   pagination: {
     page: number;
     limit: number;
@@ -69,23 +80,31 @@ export const fetchAdminCourseHubs = async (
   const queryParams = new URLSearchParams();
 
   if (params.search && params.search.trim()) {
-    queryParams.append("search", params.search.trim());
+    queryParams.append("search", params.search.trim().slice(0, 100));
   }
   if (
     params.department &&
     params.department.trim() &&
     params.department.toUpperCase() !== "ALL"
   ) {
-    queryParams.append("department", params.department.trim());
+    queryParams.append("department", params.department.trim().slice(0, 100));
   }
   if (params.status && params.status !== "ALL") {
     queryParams.append("status", params.status);
   }
-  if (params.page) {
-    queryParams.append("page", String(params.page));
+  if (params.page !== undefined) {
+    const safePage = Math.min(
+      MAX_ADMIN_HUBS_PAGE,
+      Math.max(1, Math.floor(Number(params.page) || 1)),
+    );
+    queryParams.append("page", String(safePage));
   }
-  if (params.limit) {
-    queryParams.append("limit", String(params.limit));
+  if (params.limit !== undefined) {
+    const safeLimit = Math.min(
+      MAX_ADMIN_HUBS_LIMIT,
+      Math.max(1, Math.floor(Number(params.limit) || 15)),
+    );
+    queryParams.append("limit", String(safeLimit));
   }
 
   const queryString = queryParams.toString();
@@ -97,6 +116,21 @@ export const fetchAdminCourseHubs = async (
     signal,
     timeout: HUB_ADMIN_TIMEOUT_MS,
   });
-  return response.data?.data;
+  const payload = response.data?.data as Partial<AdminCourseHubsResponse> | undefined;
+  return {
+    hubs: Array.isArray(payload?.hubs) ? payload.hubs : [],
+    pagination: payload?.pagination ?? {
+      page: params.page ?? 1,
+      limit: params.limit ?? 15,
+      total: 0,
+      totalPages: 1,
+      hasMore: false,
+    },
+    meta: payload?.meta ?? {
+      totalActive: 0,
+      totalArchived: 0,
+      availableDepartments: [],
+    },
+  };
 };
 

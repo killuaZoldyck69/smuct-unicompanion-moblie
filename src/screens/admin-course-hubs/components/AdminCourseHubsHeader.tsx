@@ -41,7 +41,12 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
   return (
     <View style={styles.container}>
       {/* Background Soft Glow */}
-      <View style={styles.decorativeLayer} pointerEvents="none">
+      <View
+        style={styles.decorativeLayer}
+        pointerEvents="none"
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+      >
         <View style={styles.glowCircle} />
       </View>
 
@@ -54,7 +59,12 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
           </Text>
         </View>
 
-        <View style={styles.illustrationWrap} pointerEvents="none">
+        <View
+          style={styles.illustrationWrap}
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+        >
           <Image
             source={require("@/assets/icons/student-benefits.png")}
             style={styles.headerIllustration}
@@ -81,6 +91,7 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
             placeholderTextColor={colors.slate400}
             value={searchQuery}
             onChangeText={onSearchChange}
+            maxLength={100}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
@@ -90,10 +101,18 @@ export const AdminCourseHubsHeader: React.FC<AdminCourseHubsHeaderProps> = ({
             <TouchableOpacity
               style={styles.clearSearchBtn}
               onPress={onClearSearch}
+              hitSlop={10}
               activeOpacity={0.7}
+              accessible={true}
+              accessibilityRole="button"
               accessibilityLabel="Clear search text"
             >
-              <Feather name="x" size={14} color={colors.slate500} />
+              <Feather
+                name="x"
+                size={14}
+                color={colors.slate500}
+                importantForAccessibility="no"
+              />
             </TouchableOpacity>
           )}
         </View>

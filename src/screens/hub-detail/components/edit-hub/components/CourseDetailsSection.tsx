@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, TextInput } from "react-native";
+import { View, Text, TextInput, useWindowDimensions } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { BENTO_THEME } from "@/screens/hubs/components/create-hub";
 import { editHubStyles as s } from "../styles";
@@ -11,6 +11,9 @@ interface Props {
 }
 
 export function CourseDetailsSection({ form, onFieldChange }: Props) {
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
+
   return (
     <View style={[s.bentoCard, s.blueBentoCard]}>
       {/* Card Header */}
@@ -25,7 +28,10 @@ export function CourseDetailsSection({ form, onFieldChange }: Props) {
           </Text>
         </View>
         <View style={[s.statusBadge, { backgroundColor: BENTO_THEME.blueHeaderBg }]}>
-          <Text style={[s.statusBadgeText, { color: BENTO_THEME.blueIcon }]}>
+          <Text
+            maxFontSizeMultiplier={1.2}
+            style={[s.statusBadgeText, { color: BENTO_THEME.blueIcon }]}
+          >
             REQUIRED
           </Text>
         </View>
@@ -35,11 +41,18 @@ export function CourseDetailsSection({ form, onFieldChange }: Props) {
       <View style={s.inputGroup}>
         <Text style={[s.inputLabel, { color: BENTO_THEME.blueLabel }]}>COURSE NAME</Text>
         <View style={[s.inputRow, s.blueInputRow]}>
-          <Feather name="type" size={15} color={BENTO_THEME.blueIcon} style={s.leadingIcon} />
+          <Feather
+            name="type"
+            size={15}
+            color={BENTO_THEME.blueIcon}
+            style={s.leadingIcon}
+            importantForAccessibility="no"
+          />
           <TextInput
             style={s.textInput}
             value={form.courseName}
             onChangeText={(v) => onFieldChange("courseName", v)}
+            maxLength={120}
             placeholder="e.g. Operating Systems"
             placeholderTextColor={BENTO_THEME.slateLight}
             autoCapitalize="words"
@@ -50,15 +63,23 @@ export function CourseDetailsSection({ form, onFieldChange }: Props) {
       </View>
 
       {/* Code & Credits Grid */}
-      <View style={s.grid}>
-        <View style={s.gridItem}>
+      <View style={[s.grid, isCompact && s.gridStacked]}>
+        <View style={[s.gridItem, isCompact && s.gridItemStacked]}>
           <Text style={[s.inputLabel, { color: BENTO_THEME.blueLabel }]}>COURSE CODE</Text>
           <View style={[s.inputRow, s.blueInputRow]}>
-            <Feather name="hash" size={15} color={BENTO_THEME.blueIcon} style={s.leadingIcon} />
+            <Feather
+              name="hash"
+              size={15}
+              color={BENTO_THEME.blueIcon}
+              style={s.leadingIcon}
+              importantForAccessibility="no"
+            />
             <TextInput
               style={s.textInput}
               value={form.courseCode}
               onChangeText={(v) => onFieldChange("courseCode", v)}
+              maxLength={24}
+              autoCorrect={false}
               placeholder="e.g. CSE 3311"
               placeholderTextColor={BENTO_THEME.slateLight}
               autoCapitalize="characters"
@@ -68,14 +89,21 @@ export function CourseDetailsSection({ form, onFieldChange }: Props) {
           </View>
         </View>
 
-        <View style={s.gridItem}>
+        <View style={[s.gridItem, isCompact && s.gridItemStacked]}>
           <Text style={[s.inputLabel, { color: BENTO_THEME.blueLabel }]}>CREDITS</Text>
           <View style={[s.inputRow, s.blueInputRow]}>
-            <Feather name="award" size={15} color={BENTO_THEME.blueIcon} style={s.leadingIcon} />
+            <Feather
+              name="award"
+              size={15}
+              color={BENTO_THEME.blueIcon}
+              style={s.leadingIcon}
+              importantForAccessibility="no"
+            />
             <TextInput
               style={s.textInput}
               value={form.credit}
               onChangeText={(v) => onFieldChange("credit", v)}
+              maxLength={6}
               placeholder="e.g. 3.0"
               placeholderTextColor={BENTO_THEME.slateLight}
               keyboardType="decimal-pad"

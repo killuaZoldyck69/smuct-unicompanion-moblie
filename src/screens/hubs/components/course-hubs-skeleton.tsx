@@ -4,7 +4,11 @@ import { colors } from "@/theme/colors";
 
 export const CourseHubsSkeleton = React.memo(function CourseHubsSkeleton() {
   return (
-    <View style={styles.container}>
+    <View
+      style={styles.container}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+    >
       {[1, 2, 3].map((key) => (
         <View key={key} style={styles.skeletonCard}>
           {/* Top Row: Icon + Chevron */}
@@ -43,6 +47,9 @@ export const CourseHubsSkeleton = React.memo(function CourseHubsSkeleton() {
 
 const styles = StyleSheet.create({
   container: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     paddingHorizontal: 20,
     gap: 16,
   },

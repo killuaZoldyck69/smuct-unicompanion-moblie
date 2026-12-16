@@ -1,10 +1,9 @@
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   Modal,
   Platform,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   View,
@@ -35,6 +34,7 @@ import {
   InstructorSection,
   CreateHubFooter,
   DayPickerModal,
+  DepartmentPickerModal,
 } from "./create-hub";
 
 export default function CreateHubModal({
@@ -46,6 +46,7 @@ export default function CreateHubModal({
   currentUser,
 }: CreateHubModalProps) {
   const insets = useSafeAreaInsets();
+  const [isDepartmentPickerOpen, setIsDepartmentPickerOpen] = useState(false);
   useModalStatusBar(isVisible, "dark-content", "dark-content");
   const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
@@ -118,32 +119,22 @@ export default function CreateHubModal({
 
   return (
     <>
-      {isVisible && (
-        <>
-          <ExpoStatusBar style="dark" />
-          <StatusBar
-            barStyle="dark-content"
-            backgroundColor="transparent"
-            translucent={true}
-          />
-        </>
-      )}
+      {isVisible && <ExpoStatusBar style="dark" />}
       <Modal
         visible={nativeVisible}
         animationType="slide"
         presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
-        onRequestClose={onClose}
+        onRequestClose={isPending ? undefined : onClose}
         statusBarTranslucent
         navigationBarTranslucent
       >
         <SafeAreaView
           style={styles.modalContainer}
-          edges={["top", "bottom"]}
+          edges={["top"]}
           accessibilityViewIsModal={true}
         >
           <ModalKeyboardAvoidingView style={{ flex: 1 }} statusBarTranslucent>
-            {/* 1. Header */}
-            <CreateHubHeader onClose={onClose} />
+            <CreateHubHeader onClose={isPending ? () => {} : onClose} />
 
             <ScrollView
               contentContainerStyle={[
@@ -201,6 +192,7 @@ export default function CreateHubModal({
                   updateFormField("semesterNumber", val)
                 }
                 onChangeTerm={(val) => updateFormField("termOffer", val)}
+                onOpenDepartmentPicker={() => setIsDepartmentPickerOpen(true)}
               />
 
               {/* 4. Bento 3: Weekly Class Schedule (Soft Amber) */}
@@ -274,13 +266,21 @@ export default function CreateHubModal({
           </View>
         )}
 
-        {/* Day Picker Bottom Sheet */}
         <DayPickerModal
           visible={!!activeDayPickerId}
           selectedDay={selectedDayForPicker}
           bottomInset={insets.bottom}
+          renderInline={true}
           onSelectDay={handleSelectDay}
           onClose={handleCloseDayPicker}
+        />
+
+        <DepartmentPickerModal
+          visible={isDepartmentPickerOpen}
+          selectedDepartment={form.department}
+          renderInline={true}
+          onSelectDepartment={(val) => updateFormField("department", val)}
+          onClose={() => setIsDepartmentPickerOpen(false)}
         />
 
         {isVisible && (

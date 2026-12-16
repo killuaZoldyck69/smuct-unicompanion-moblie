@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  BackHandler,
   View,
   Text,
   StyleSheet,
@@ -9,10 +10,13 @@ import {
   Linking,
 } from "react-native";
 import { Image } from "expo-image";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import { toastConfig } from "@/components/ui/toast-config";
+import type { Teacher } from "@/features/hubs/types";
 import { normalizeSafeHttpUrl } from "@/screens/profile/profile-form-logic";
 import { colors } from "@/theme/colors";
 import {
@@ -21,27 +25,11 @@ import {
 } from "@/utils/consultation-formatter";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
-export interface Teacher {
-  id: string;
-  name: string;
-  email: string;
-  image?: string | null;
-  phoneNumber?: string | null;
-  role?: string | null;
-  teacherProfile?: {
-    department?: string | null;
-    designation?: string | null;
-    faculty?: string | null;
-    officeRoom?: string | null;
-    consultationSlots?: ConsultationSlotLike[] | null;
-    expertiseFields?: string[] | null;
-    linkedInUrl?: string | null;
-    personalWebsiteUrl?: string | null;
-  } | null;
-}
+export type { Teacher };
 
 interface TeacherProfileModalProps {
   teacher: Teacher | null;
+  renderInline?: boolean;
   onClose: () => void;
   onAssign: (teacher: Teacher) => void;
 }
@@ -60,18 +48,34 @@ const BENTO_COLORS = {
 
 export default function TeacherProfileModal({
   teacher,
+  renderInline = false,
   onClose,
   onAssign,
 }: TeacherProfileModalProps) {
   const insets = useSafeAreaInsets();
-  useModalStatusBar(Boolean(teacher), "light-content", "dark-content");
+  const isVisible = Boolean(teacher);
+  useModalStatusBar(!renderInline && isVisible, "light-content", "dark-content");
+  const lastTeacherRef = useRef<Teacher | null>(teacher);
+  if (teacher) {
+    lastTeacherRef.current = teacher;
+  }
+  const activeTeacher = teacher ?? lastTeacherRef.current;
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
     setImageError(false);
   }, [teacher?.image]);
 
-  if (!teacher) return null;
+  useEffect(() => {
+    if (!renderInline || !isVisible) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [renderInline, isVisible, onClose]);
+
+  if (!activeTeacher) return null;
 
   const handleOpenLink = (url?: string | null) => {
     const safeUrl = normalizeSafeHttpUrl(url);
@@ -98,33 +102,32 @@ export default function TeacherProfileModal({
 
   const handleEmail = (email?: string | null) => {
     const trimmed = email?.trim();
-    if (!trimmed) return;
-    Linking.openURL(`mailto:${trimmed}`).catch(() => {
+    if (
+      !trimmed ||
+      /[?\r\n]/.test(trimmed) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)
+    ) {
+      Toast.show({ type: "error", text1: "Invalid email address" });
+      return;
+    }
+    Linking.openURL(`mailto:${encodeURIComponent(trimmed)}`).catch(() => {
       Toast.show({ type: "error", text1: "Unable to open mail client" });
     });
   };
 
-  return (
-    <Modal
-      visible={!!teacher}
-      animationType="fade"
-      transparent
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
+  const modalBody = (
+    <View
+      style={[
+        styles.profileModalOverlay,
+        {
+          paddingTop: Math.max(insets.top + 16, 20),
+          paddingBottom: Math.max(insets.bottom + 16, 20),
+          paddingLeft: Math.max(insets.left + 16, 20),
+          paddingRight: Math.max(insets.right + 16, 20),
+        },
+      ]}
+      accessibilityViewIsModal={true}
     >
-      <View
-        style={[
-          styles.profileModalOverlay,
-          {
-            paddingTop: Math.max(insets.top + 16, 20),
-            paddingBottom: Math.max(insets.bottom + 16, 20),
-            paddingLeft: Math.max(insets.left + 16, 20),
-            paddingRight: Math.max(insets.right + 16, 20),
-          },
-        ]}
-        accessibilityViewIsModal={true}
-      >
         <TouchableOpacity
           style={styles.profileModalBackdrop}
           activeOpacity={1}
@@ -159,9 +162,9 @@ export default function TeacherProfileModal({
             contentContainerStyle={styles.scrollContent}
           >
             <View style={styles.profileHero}>
-              {teacher.image && !imageError ? (
+              {activeTeacher.image && !imageError ? (
                 <Image
-                  source={{ uri: teacher.image }}
+                  source={{ uri: activeTeacher.image }}
                   style={styles.profileHeroAvatar}
                   contentFit="cover"
                   cachePolicy="memory-disk"
@@ -170,21 +173,21 @@ export default function TeacherProfileModal({
               ) : (
                 <View style={styles.profileHeroAvatarFallback}>
                   <Text style={styles.profileHeroAvatarFallbackText}>
-                    {teacher.name?.charAt(0)?.toUpperCase() || "T"}
+                    {activeTeacher.name?.charAt(0)?.toUpperCase() || "T"}
                   </Text>
                 </View>
               )}
 
-              <Text style={styles.profileHeroName}>{teacher.name}</Text>
+              <Text style={styles.profileHeroName}>{activeTeacher.name}</Text>
 
               <View style={styles.profileHeroPills}>
                 <View style={styles.profileDesignationPill}>
                   <Text style={styles.profileDesignationText}>
-                    {teacher.teacherProfile?.designation || "Faculty"}
+                    {activeTeacher.teacherProfile?.designation || "Faculty"}
                   </Text>
                 </View>
                 <Text style={styles.profileDepartmentText}>
-                  {teacher.teacherProfile?.department || "University Faculty"}
+                  {activeTeacher.teacherProfile?.department || "University Faculty"}
                 </Text>
               </View>
             </View>
@@ -202,7 +205,7 @@ export default function TeacherProfileModal({
                 <View style={{ flex: 1 }}>
                   <Text style={styles.infoRowLabel}>Office Room</Text>
                   <Text style={styles.infoRowValue}>
-                    {teacher.teacherProfile?.officeRoom || "Not specified"}
+                    {activeTeacher.teacherProfile?.officeRoom || "Not specified"}
                   </Text>
                 </View>
               </View>
@@ -218,14 +221,14 @@ export default function TeacherProfileModal({
                   <Text style={styles.infoRowLabel}>Consultation Hours</Text>
                   <Text style={styles.infoRowValue}>
                     {formatConsultationSlots(
-                      teacher.teacherProfile?.consultationSlots,
+                      activeTeacher.teacherProfile?.consultationSlots,
                       "Available by appointment"
                     )}
                   </Text>
                 </View>
               </View>
 
-              {!!teacher.teacherProfile?.faculty && (
+              {!!activeTeacher.teacherProfile?.faculty && (
                 <View style={[styles.infoRow, { marginTop: 10 }]}>
                   <Feather
                     name="award"
@@ -236,7 +239,7 @@ export default function TeacherProfileModal({
                   <View style={{ flex: 1 }}>
                     <Text style={styles.infoRowLabel}>Faculty</Text>
                     <Text style={styles.infoRowValue}>
-                      {teacher.teacherProfile.faculty}
+                      {activeTeacher.teacherProfile.faculty}
                     </Text>
                   </View>
                 </View>
@@ -246,13 +249,13 @@ export default function TeacherProfileModal({
             <View style={[styles.profileSectionBox, styles.sectionBlue]}>
               <Text style={styles.sectionTitleBlue}>COMMUNICATION</Text>
 
-              {!!teacher.email && (
+              {!!activeTeacher.email && (
                 <TouchableOpacity
                   style={styles.contactRow}
-                  onPress={() => handleEmail(teacher.email)}
+                  onPress={() => handleEmail(activeTeacher.email)}
                   accessible={true}
                   accessibilityRole="button"
-                  accessibilityLabel={`Send email to ${teacher.email}`}
+                  accessibilityLabel={`Send email to ${activeTeacher.email}`}
                 >
                   <Feather
                     name="mail"
@@ -262,7 +265,7 @@ export default function TeacherProfileModal({
                   />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.infoRowLabel}>Email Address</Text>
-                    <Text style={styles.contactValueText}>{teacher.email}</Text>
+                    <Text style={styles.contactValueText}>{activeTeacher.email}</Text>
                   </View>
                   <Feather
                     name="arrow-up-right"
@@ -272,13 +275,13 @@ export default function TeacherProfileModal({
                 </TouchableOpacity>
               )}
 
-              {!!teacher.phoneNumber && (
+              {!!activeTeacher.phoneNumber && (
                 <TouchableOpacity
                   style={[styles.contactRow, { marginTop: 10 }]}
-                  onPress={() => handleCall(teacher.phoneNumber)}
+                  onPress={() => handleCall(activeTeacher.phoneNumber)}
                   accessible={true}
                   accessibilityRole="button"
-                  accessibilityLabel={`Call ${teacher.phoneNumber}`}
+                  accessibilityLabel={`Call ${activeTeacher.phoneNumber}`}
                 >
                   <Feather
                     name="phone"
@@ -289,7 +292,7 @@ export default function TeacherProfileModal({
                   <View style={{ flex: 1 }}>
                     <Text style={styles.infoRowLabel}>Phone Number</Text>
                     <Text style={styles.contactValueText}>
-                      {teacher.phoneNumber}
+                      {activeTeacher.phoneNumber}
                     </Text>
                   </View>
                   <Feather
@@ -301,12 +304,12 @@ export default function TeacherProfileModal({
               )}
             </View>
 
-            {Array.isArray(teacher.teacherProfile?.expertiseFields) &&
-              teacher.teacherProfile.expertiseFields.length > 0 && (
+            {Array.isArray(activeTeacher.teacherProfile?.expertiseFields) &&
+              activeTeacher.teacherProfile.expertiseFields.length > 0 && (
                 <View style={[styles.profileSectionBox, styles.sectionLavender]}>
                   <Text style={styles.sectionTitleLavender}>AREAS OF EXPERTISE</Text>
                   <View style={styles.expertisePillContainer}>
-                    {teacher.teacherProfile.expertiseFields.map((field, idx) => (
+                    {activeTeacher.teacherProfile.expertiseFields.map((field, idx) => (
                       <View key={idx} style={styles.expertisePill}>
                         <Text style={styles.expertisePillText}>{field}</Text>
                       </View>
@@ -315,14 +318,15 @@ export default function TeacherProfileModal({
                 </View>
               )}
 
-            {(teacher.teacherProfile?.linkedInUrl ||
-              teacher.teacherProfile?.personalWebsiteUrl) && (
+            {(activeTeacher.teacherProfile?.linkedInUrl ||
+              activeTeacher.teacherProfile?.personalWebsiteUrl) && (
               <View style={styles.linksRow}>
-                {!!teacher.teacherProfile?.linkedInUrl && (
+                {!!activeTeacher.teacherProfile?.linkedInUrl && (
                   <TouchableOpacity
                     style={styles.socialLinkBtn}
+                    hitSlop={6}
                     onPress={() =>
-                      handleOpenLink(teacher.teacherProfile?.linkedInUrl)
+                      handleOpenLink(activeTeacher.teacherProfile?.linkedInUrl)
                     }
                     accessible={true}
                     accessibilityRole="button"
@@ -336,11 +340,12 @@ export default function TeacherProfileModal({
                     <Text style={styles.socialLinkText}>LinkedIn</Text>
                   </TouchableOpacity>
                 )}
-                {!!teacher.teacherProfile?.personalWebsiteUrl && (
+                {!!activeTeacher.teacherProfile?.personalWebsiteUrl && (
                   <TouchableOpacity
                     style={styles.socialLinkBtn}
+                    hitSlop={6}
                     onPress={() =>
-                      handleOpenLink(teacher.teacherProfile?.personalWebsiteUrl)
+                      handleOpenLink(activeTeacher.teacherProfile?.personalWebsiteUrl)
                     }
                     accessible={true}
                     accessibilityRole="button"
@@ -360,10 +365,10 @@ export default function TeacherProfileModal({
 
           <TouchableOpacity
             style={styles.profileAssignBtn}
-            onPress={() => onAssign(teacher)}
+            onPress={() => onAssign(activeTeacher)}
             accessible={true}
             accessibilityRole="button"
-            accessibilityLabel={`Assign ${teacher.name} as Course Instructor`}
+            accessibilityLabel={`Assign ${activeTeacher.name} as Course Instructor`}
             activeOpacity={0.85}
           >
             <Feather
@@ -378,11 +383,44 @@ export default function TeacherProfileModal({
           </TouchableOpacity>
         </View>
       </View>
+  );
+
+  if (renderInline) {
+    if (!isVisible) return null;
+    return <View style={styles.inlineOverlayRoot}>{modalBody}</View>;
+  }
+
+  return (
+    <Modal
+      visible={isVisible}
+      animationType="fade"
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
+      {isVisible && <ExpoStatusBar style="light" />}
+      {modalBody}
+      {isVisible && (
+        <Toast
+          config={toastConfig}
+          topOffset={Math.max(insets.top + 8, 44)}
+        />
+      )}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  inlineOverlayRoot: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 999,
+    elevation: 6,
+  },
   profileModalOverlay: {
     flex: 1,
     backgroundColor: colors.scrimDark,
@@ -634,3 +672,5 @@ const styles = StyleSheet.create({
     fontFamily,
   },
 });
+
+export type { ConsultationSlotLike };

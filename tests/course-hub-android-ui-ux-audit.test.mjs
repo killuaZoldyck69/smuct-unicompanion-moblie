@@ -130,3 +130,29 @@ test("Course Hub segmented tabs and modals enforce tablist semantics, clamped An
     }
   }
 });
+
+test("Sub-cycle 2 inline modal overlays, synced status-bar visibility hooks, and WCAG AA theme tokens", () => {
+  const createModalSrc = readMobileFile("src/screens/hubs/components/create-hub-modal.tsx");
+  assert.match(createModalSrc, /<DepartmentPickerModal[\s\S]*renderInline=\{true\}/);
+  assert.match(createModalSrc, /<DayPickerModal[\s\S]*renderInline=\{true\}/);
+
+  const editModalSrc = readMobileFile("src/screens/hub-detail/components/edit-hub/EditHubModal.tsx");
+  assert.match(editModalSrc, /<DepartmentPickerModal[\s\S]*renderInline=\{true\}/);
+  assert.match(editModalSrc, /<DayPickerModal[\s\S]*renderInline=\{true\}/);
+
+  const teacherSelectSrc = readMobileFile("src/screens/hubs/components/searchable-teacher-select.tsx");
+  assert.match(teacherSelectSrc, /<TeacherProfileModal[\s\S]*renderInline=\{true\}/);
+
+  for (const rel of [
+    "src/screens/hub-detail/components/edit-class-link-modal.tsx",
+    "src/screens/hub-detail/components/hub-options-modal.tsx",
+  ]) {
+    const src = readMobileFile(rel);
+    assert.ok(src.includes("useStatusBarSyncedModalVisible"), `Missing synced modal visibility in ${rel}`);
+    assert.match(src, /<Toast[\s\S]*?config=\{toastConfig\}/, `Missing in-modal Toast in ${rel}`);
+  }
+
+  const resolverSrc = readMobileFile("src/screens/hubs/theme/course-theme-resolver.ts");
+  assert.ok(resolverSrc.includes("caughtUpText: colors.semantic."));
+  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(resolverSrc), false);
+});

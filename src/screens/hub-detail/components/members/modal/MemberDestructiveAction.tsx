@@ -56,8 +56,11 @@ export const MemberDestructiveAction = React.memo(
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Cancel membership action"
+              accessibilityState={{ disabled: isPending }}
             >
-              <Text style={styles.cancelBtnText}>Cancel</Text>
+              <Text style={styles.cancelBtnText} maxFontSizeMultiplier={1.25}>
+                Cancel
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -70,11 +73,15 @@ export const MemberDestructiveAction = React.memo(
               accessibilityLabel={
                 isSelf ? "Confirm leaving course hub" : `Confirm removing ${displayName}`
               }
+              accessibilityState={{ disabled: isPending, busy: isPending }}
             >
               {isPending ? (
                 <ActivityIndicator size="small" color={colors.white} />
               ) : (
-                <Text style={styles.confirmBtnText}>
+                <Text
+                  style={styles.confirmBtnText}
+                  maxFontSizeMultiplier={1.25}
+                >
                   {isSelf ? "Leave Hub" : "Remove"}
                 </Text>
               )}
@@ -94,6 +101,7 @@ export const MemberDestructiveAction = React.memo(
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel={actionTitle}
+          accessibilityState={{ disabled: isPending }}
         >
           <View style={styles.left}>
             <Feather
@@ -101,10 +109,18 @@ export const MemberDestructiveAction = React.memo(
               size={16}
               color={BENTO.roseText}
               style={styles.icon}
+              importantForAccessibility="no"
             />
-            <Text style={styles.title}>{actionTitle}</Text>
+            <Text style={styles.title} maxFontSizeMultiplier={1.25}>
+              {actionTitle}
+            </Text>
           </View>
-          <Feather name="chevron-right" size={16} color={BENTO.roseText} />
+          <Feather
+            name="chevron-right"
+            size={16}
+            color={BENTO.roseText}
+            importantForAccessibility="no"
+          />
         </TouchableOpacity>
       </View>
     );
@@ -170,8 +186,9 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
+    minHeight: 48,
     backgroundColor: colors.white,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: BENTO.border,
     paddingVertical: 10,
@@ -186,8 +203,9 @@ const styles = StyleSheet.create({
   },
   confirmBtn: {
     flex: 1,
-    backgroundColor: colors.semantic.red.accent,
-    borderRadius: 10,
+    minHeight: 48,
+    backgroundColor: colors.semantic.rose.deep,
+    borderRadius: 12,
     paddingVertical: 10,
     alignItems: "center",
     justifyContent: "center",
