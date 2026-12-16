@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Toast from "react-native-toast-message";
 
@@ -14,7 +14,13 @@ import {
   getPinnedBusRouteIds,
   savePinnedBusRouteIds,
 } from "./bus-favorites-storage";
-import { BUS_MAX_PINNED_ROUTES, isValidBusUuid } from "./bus-logic";
+import {
+  BUS_MAX_PINNED_ROUTES,
+  PendingPinOp,
+  isValidBusUuid,
+  mergeHydratedPinnedBusIds,
+  shouldRetryBusQuery,
+} from "./bus-logic";
 import type {
   BusScheduleItem,
   BusScheduleQueryParams,
@@ -42,11 +48,26 @@ export const useBusSchedules = (
   params?: BusScheduleQueryParams,
   enabled = true,
 ) => {
-  const { isAuthenticated } = useCurrentUser();
+  const { user, isPending, isAuthenticated } = useCurrentUser();
+  const direction = params?.direction;
+  const includeInactiveRequested = Boolean(params?.includeInactive);
+  const effectiveParams: BusScheduleQueryParams | undefined = useMemo(() => {
+    if (direction === undefined && !includeInactiveRequested) {
+      return undefined;
+    }
+    return {
+      ...(direction !== undefined ? { direction } : {}),
+      includeInactive:
+        user?.role === "ADMIN" ? includeInactiveRequested : false,
+    };
+  }, [direction, includeInactiveRequested, user?.role]);
+
   return useQuery<BusScheduleItem[], Error>({
-    queryKey: busKeys.list(params),
-    queryFn: ({ signal }) => getBusSchedules(params, signal),
-    enabled: enabled && isAuthenticated,
+    queryKey: busKeys.list(effectiveParams),
+    queryFn: ({ signal }) => getBusSchedules(effectiveParams, signal),
+    enabled: enabled && !isPending && isAuthenticated,
+    retry: shouldRetryBusQuery,
+    refetchOnReconnect: true,
     ...BUS_CACHE,
   });
 };
@@ -55,12 +76,14 @@ export const useBusScheduleDetail = (
   id: string | null | undefined,
   enabled = true,
 ) => {
-  const { isAuthenticated } = useCurrentUser();
+  const { isPending, isAuthenticated } = useCurrentUser();
   const validId = isValidBusUuid(id) ? id.trim() : "";
   return useQuery<BusScheduleItem, Error>({
     queryKey: busKeys.detail(validId),
     queryFn: ({ signal }) => getBusScheduleById(validId, signal),
-    enabled: enabled && isAuthenticated && validId.length > 0,
+    enabled: enabled && !isPending && isAuthenticated && validId.length > 0,
+    retry: shouldRetryBusQuery,
+    refetchOnReconnect: true,
     ...BUS_CACHE,
   });
 };
@@ -68,7 +91,7 @@ export const useBusScheduleDetail = (
 export const useCreateBusSchedule = () => {
   const qc = useQueryClient();
   return useMutation<BusScheduleItem, Error, CreateBusScheduleInput>({
-    mutationFn: (data) => createBusSchedule(data),
+    mutationFn: createBusSchedule,
     onSuccess: () => qc.invalidateQueries({ queryKey: busKeys.all }),
   });
 };
@@ -88,7 +111,7 @@ export const useUpdateBusSchedule = () => {
 export const useDeleteBusSchedule = () => {
   const qc = useQueryClient();
   return useMutation<void, Error, string>({
-    mutationFn: (id) => deleteBusSchedule(id),
+    mutationFn: deleteBusSchedule,
     onSuccess: () => qc.invalidateQueries({ queryKey: busKeys.all }),
   });
 };
@@ -97,14 +120,33 @@ export function usePinnedBusRoutes() {
   const { user } = useCurrentUser();
   const userId = user?.id ?? null;
   const [pinnedIdsList, setPinnedIdsList] = useState<string[]>([]);
+  const pinnedIdsRef = useRef<string[]>([]);
+  const hydratedRef = useRef(false);
+  const pendingPinOpsRef = useRef<PendingPinOp[]>([]);
 
   useEffect(() => {
     let cancelled = false;
+    hydratedRef.current = false;
+    pendingPinOpsRef.current = [];
+    pinnedIdsRef.current = [];
+    setPinnedIdsList([]);
+
     getPinnedBusRouteIds(userId).then((loaded) => {
-      if (!cancelled) {
-        setPinnedIdsList(loaded);
+      if (cancelled) {
+        return;
+      }
+      hydratedRef.current = true;
+      const pending = pendingPinOpsRef.current;
+      pendingPinOpsRef.current = [];
+
+      const merged = mergeHydratedPinnedBusIds(loaded, pending);
+      pinnedIdsRef.current = merged;
+      setPinnedIdsList(merged);
+      if (pending.length > 0) {
+        void savePinnedBusRouteIds(merged, userId);
       }
     });
+
     return () => {
       cancelled = true;
     };
@@ -123,20 +165,28 @@ export function usePinnedBusRoutes() {
         return;
       }
       const trimmedId = routeId.trim();
-      setPinnedIdsList((prev) => {
-        const wasPinned = prev.includes(trimmedId);
-        const next = wasPinned
-          ? prev.filter((id) => id !== trimmedId)
-          : [trimmedId, ...prev.filter((id) => id !== trimmedId)].slice(
-              0,
-              BUS_MAX_PINNED_ROUTES,
-            );
+      const prev = pinnedIdsRef.current;
+      const wasPinned = prev.includes(trimmedId);
+      const nextPinned = !wasPinned;
+      const next = wasPinned
+        ? prev.filter((id) => id !== trimmedId)
+        : [trimmedId, ...prev.filter((id) => id !== trimmedId)].slice(
+            0,
+            BUS_MAX_PINNED_ROUTES,
+          );
+
+      pinnedIdsRef.current = next;
+      setPinnedIdsList(next);
+
+      if (hydratedRef.current) {
         void savePinnedBusRouteIds(next, userId);
-        Toast.show({
-          type: "info",
-          text1: wasPinned ? "Route unpinned" : "Route pinned to top",
-        });
-        return next;
+      } else {
+        pendingPinOpsRef.current.push({ id: trimmedId, pinned: nextPinned });
+      }
+
+      Toast.show({
+        type: "info",
+        text1: wasPinned ? "Route unpinned" : "Route pinned to top",
       });
     },
     [userId],

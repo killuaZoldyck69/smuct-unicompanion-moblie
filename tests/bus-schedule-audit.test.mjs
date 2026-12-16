@@ -345,13 +345,28 @@ test("bus-logic sanitizes phone numbers and parses stored pinned UUID arrays saf
 test("Phase 2 mobile bus source contracts and hygiene guards hold", () => {
   const serviceSrc = readMobileFile("src/services/bus-service.ts");
   const hooksSrc = readMobileFile("src/features/bus/useBusSchedules.ts");
+  const themeSrc = readMobileFile("src/features/bus/bus-theme.ts");
+  const pressableSrc = readMobileFile(
+    "src/features/bus/components/bus-pressable.tsx",
+  );
+  const badgeSrc = readMobileFile(
+    "src/features/bus/components/bus-direction-badge.tsx",
+  );
   const screenSrc = readMobileFile("src/screens/bus-schedule/index.tsx");
+  const controllerSrc = readMobileFile(
+    "src/screens/bus-schedule/hooks/use-bus-schedule-controller.ts",
+  );
   const heroSrc = readMobileFile(
     "src/screens/bus-schedule/components/bus-hero-card.tsx",
   );
-  const constantsSrc = readMobileFile("src/screens/bus-schedule/constants.ts");
   const routeCardSrc = readMobileFile(
     "src/screens/bus-schedule/components/bus-route-card.tsx",
+  );
+  const timelineSrc = readMobileFile(
+    "src/screens/bus-schedule/components/bus-stop-timeline.tsx",
+  );
+  const driverBarSrc = readMobileFile(
+    "src/screens/bus-schedule/components/bus-driver-bar.tsx",
   );
   const pillsSrc = readMobileFile(
     "src/screens/bus-schedule/components/bus-filter-pills.tsx",
@@ -375,27 +390,116 @@ test("Phase 2 mobile bus source contracts and hygiene guards hold", () => {
   assert.match(hooksSrc, /usePinnedBusRoutes/);
 
   // Screen & Reader contracts
+  const routeSrc = readMobileFile("src/app/bus-schedule.tsx");
+  assert.match(routeSrc, /useCurrentUser/);
+  assert.match(routeSrc, /isPending/);
+  assert.match(routeSrc, /!isAuthenticated/);
+  assert.match(routeSrc, /\/\(auth\)\/login/);
+  assert.match(routeSrc, /\/\(tabs\)/);
+
+  assert.match(screenSrc, /useBusScheduleController/);
   assert.match(screenSrc, /FlatList/);
+  assert.match(screenSrc, /initialNumToRender=\{8\}/);
+  assert.match(screenSrc, /maxToRenderPerBatch=\{8\}/);
+  assert.match(screenSrc, /windowSize=\{5\}/);
   assert.match(screenSrc, /removeClippedSubviews/);
-  assert.match(screenSrc, /useNetworkStatus/);
+  assert.match(screenSrc, /keyboardDismissMode="on-drag"/);
+  assert.match(controllerSrc, /useNetworkStatus/);
+  assert.match(controllerSrc, /useFocusEffect/);
+  assert.match(controllerSrc, /AppState/);
+  assert.match(controllerSrc, /refreshingRef/);
+  assert.match(controllerSrc, /extractBusErrorMessage/);
+  assert.match(screenSrc, /edges=\{\["top",\s*"left",\s*"right"\]\}/);
   assert.match(screenSrc, /ExpoStatusBar/);
-  assert.match(screenSrc, /\/\(tabs\)\/notices/);
-  assert.match(screenSrc, /TRANSPORT/);
+  assert.match(controllerSrc, /\/\(tabs\)\/notices/);
+  assert.match(controllerSrc, /TRANSPORT/);
+  assert.match(screenSrc, /accessibilityRole="header"/);
+  assert.match(screenSrc, /accessibilityLiveRegion="polite"/);
+  assert.match(screenSrc, /BusPressable/);
+  assert.match(screenSrc, /includeFontPadding:\s*false/);
+  assert.match(pressableSrc, /android_ripple/);
+
+  // Android UI/UX & accessibility regression guards
+  assert.match(heroSrc, /topRow:[\s\S]*?flexWrap:\s*"wrap"/);
+  assert.match(heroSrc, /nextCalloutBox:[\s\S]*?flexWrap:\s*"wrap"/);
+  assert.match(heroSrc, /BusPressable/);
+  assert.match(heroSrc, /tabular-nums/);
+  assert.match(pillsSrc, /BusPressable/);
+  assert.match(pillsSrc, /tabular-nums/);
+  assert.match(routeCardSrc, /BusDirectionBadge/);
+  assert.match(routeCardSrc, /BusStopTimeline/);
+  assert.match(routeCardSrc, /BusDriverBar/);
+  assert.match(driverBarSrc, /driverBar:[\s\S]*?flexWrap:\s*"wrap"/);
+  assert.match(driverBarSrc, /tabular-nums/);
+  assert.match(timelineSrc, /importantForAccessibility="no-hide-descendants"/);
+  assert.match(badgeSrc, /includeFontPadding:\s*false/);
+  assert.match(routeCardSrc, /includeFontPadding:\s*false/);
+  assert.match(routeCardSrc, /tabular-nums/);
+  assert.doesNotMatch(
+    routeCardSrc,
+    /name="bookmark"[\s\S]{0,120}?colors\.slate400/,
+  );
+  assert.match(statesSrc, /skeletonHero/);
+  assert.match(statesSrc, /BusPressable/);
+
+  // Hook contracts
+  assert.match(hooksSrc, /!isPending\s*&&\s*isAuthenticated/);
+  assert.match(hooksSrc, /refetchOnReconnect:\s*true/);
+  assert.match(hooksSrc, /shouldRetryBusQuery/);
+  assert.match(hooksSrc, /hydratedRef/);
+  assert.match(hooksSrc, /pendingPinOpsRef/);
+  assert.match(hooksSrc, /mergeHydratedPinnedBusIds/);
+  assert.match(
+    hooksSrc,
+    /\[direction,\s*includeInactiveRequested,\s*user\?\.role\]/,
+  );
+
+  // Dead legacy wrappers & screen-local constants removed
+  assert.equal(
+    fs.existsSync(path.resolve(ROOT, "src/screens/bus-schedule/utils.ts")),
+    false,
+  );
+  assert.equal(
+    fs.existsSync(path.resolve(ROOT, "src/screens/bus-schedule/constants.ts")),
+    false,
+  );
+  assert.doesNotMatch(
+    readMobileFile("src/services/schedule-service.ts"),
+    /bus-service/,
+  );
+  assert.doesNotMatch(
+    readMobileFile("src/features/schedule/types.ts"),
+    /BusRouteItem|CreateBusRouteInput|features\/bus/,
+  );
+  assert.doesNotMatch(
+    readMobileFile("src/features/schedule/useSchedule.ts"),
+    /features\/bus|useBusSchedules/,
+  );
 
   // Hero must not hardcode static MON - THU or Daily
   assert.doesNotMatch(heroSrc, /MON\s*-\s*THU/);
   assert.doesNotMatch(heroSrc, />Daily</);
 
-  // Zero raw hex colors in src/screens/bus-schedule/
+  // BUS_UI_THEME consolidated (no BENTO_COLORS or raw hex colors in bus UI files)
   const screenFiles = [
-    ["constants.ts", constantsSrc],
+    ["bus-theme.ts", themeSrc],
+    ["bus-pressable.tsx", pressableSrc],
+    ["bus-direction-badge.tsx", badgeSrc],
     ["index.tsx", screenSrc],
+    ["use-bus-schedule-controller.ts", controllerSrc],
     ["bus-hero-card.tsx", heroSrc],
     ["bus-route-card.tsx", routeCardSrc],
+    ["bus-stop-timeline.tsx", timelineSrc],
+    ["bus-driver-bar.tsx", driverBarSrc],
     ["bus-filter-pills.tsx", pillsSrc],
     ["bus-states.tsx", statesSrc],
   ];
   for (const [name, src] of screenFiles) {
+    assert.equal(
+      /BENTO_COLORS/.test(src),
+      false,
+      `Legacy BENTO_COLORS reference found in src/screens/bus-schedule/${name}`,
+    );
     assert.equal(
       /#[0-9a-fA-F]{3,8}\b/.test(src),
       false,
@@ -415,5 +519,280 @@ test("Phase 2 mobile bus source contracts and hygiene guards hold", () => {
   for (const src of allSources) {
     assert.equal(/:\s*any\b|\bas\s+any\b|\bas\s+unknown\b/.test(src), false);
     assert.equal(/Alert\.alert/.test(src), false);
+  }
+});
+
+test("bus-logic validates BusScheduleItem payloads, retry suppression, and safe error extraction", () => {
+  const logic = loadTsModule("src/features/bus/bus-logic.ts");
+
+  assert.equal(logic.isBusScheduleItem(makeSchedule()), true);
+  assert.equal(logic.isBusScheduleItem(null), false);
+  assert.equal(logic.isBusScheduleItem([]), false);
+  assert.equal(logic.isBusScheduleItem(makeSchedule({ id: "   " })), false);
+  assert.equal(
+    logic.isBusScheduleItem(makeSchedule({ direction: "SIDEWAYS" })),
+    false,
+  );
+  assert.equal(
+    logic.isBusScheduleItem(makeSchedule({ departureMinutes: Number.NaN })),
+    false,
+  );
+  assert.equal(logic.isBusScheduleItem(makeSchedule({ stops: [123] })), false);
+  assert.equal(
+    logic.isBusScheduleItem(makeSchedule({ operatingDays: ["FUNDAY"] })),
+    false,
+  );
+  assert.equal(
+    logic.isBusScheduleItem(makeSchedule({ driverName: 123 })),
+    false,
+  );
+  assert.equal(
+    logic.isBusScheduleItem(makeSchedule({ driverPhone: { raw: "017" } })),
+    false,
+  );
+  assert.equal(
+    logic.isBusScheduleItem(makeSchedule({ notes: ["bad"] })),
+    false,
+  );
+  assert.equal(
+    logic.isBusScheduleItem(
+      makeSchedule({ driverName: null, driverPhone: null, notes: undefined }),
+    ),
+    true,
+  );
+
+  // Pre-hydration pin merge regression guards
+  assert.deepEqual(
+    logic.mergeHydratedPinnedBusIds([UUID_1], [{ id: UUID_2, pinned: true }]),
+    [UUID_2, UUID_1],
+  );
+  assert.deepEqual(
+    logic.mergeHydratedPinnedBusIds([UUID_1], [{ id: UUID_1, pinned: true }]),
+    [UUID_1],
+  );
+  assert.deepEqual(
+    logic.mergeHydratedPinnedBusIds([UUID_1], [
+      { id: UUID_2, pinned: true },
+      { id: UUID_2, pinned: false },
+    ]),
+    [UUID_1],
+  );
+  assert.deepEqual(
+    logic.mergeHydratedPinnedBusIds(
+      [UUID_1, UUID_2],
+      [
+        { id: "not-a-uuid", pinned: true },
+        { id: UUID_3, pinned: true },
+      ],
+      2,
+    ),
+    [UUID_3, UUID_1],
+  );
+
+  const canceled = { code: "ERR_CANCELED", message: "canceled" };
+  assert.equal(logic.isBusCanceledError(canceled), true);
+  assert.equal(logic.shouldRetryBusQuery(0, canceled), false);
+  assert.equal(
+    logic.shouldRetryBusQuery(0, { response: { status: 403 } }),
+    false,
+  );
+  assert.equal(
+    logic.shouldRetryBusQuery(0, { response: { status: 503 } }),
+    true,
+  );
+  assert.equal(
+    logic.shouldRetryBusQuery(2, { response: { status: 503 } }),
+    false,
+  );
+
+  assert.equal(logic.extractBusErrorMessage(canceled), "");
+  assert.match(
+    logic.extractBusErrorMessage({ code: "ECONNABORTED", message: "timeout" }),
+    /timed out/i,
+  );
+  assert.match(
+    logic.extractBusErrorMessage({ code: "ERR_NETWORK", message: "Network Error" }),
+    /internet connection/i,
+  );
+  assert.match(
+    logic.extractBusErrorMessage({ response: { status: 401 } }),
+    /sign in again/i,
+  );
+  assert.match(
+    logic.extractBusErrorMessage({ response: { status: 403 } }),
+    /permission/i,
+  );
+  assert.match(
+    logic.extractBusErrorMessage({
+      response: { status: 409, data: { message: "Maximum bus route limit (100) reached." } },
+    }),
+    /Maximum bus route limit/,
+  );
+  assert.equal(
+    logic.extractBusErrorMessage(
+      { response: { status: 400, data: { message: "<html>Bad Gateway</html>" } } },
+      "Fallback error",
+    ),
+    "Fallback error",
+  );
+  assert.equal(
+    logic.extractBusErrorMessage(
+      { response: { status: 500, data: { message: "Raw SQL error" } } },
+      "Fallback error",
+    ),
+    "Fallback error",
+  );
+});
+
+test("bus-service validates UUIDs, response payloads, and forwards AbortSignal", async () => {
+  const logic = loadTsModule("src/features/bus/bus-logic.ts");
+  const calls = [];
+  let nextGetResponse = { data: { data: [makeSchedule()] } };
+  let nextPostResponse = { data: { data: makeSchedule() } };
+  let nextPatchResponse = { data: { data: makeSchedule() } };
+
+  const busService = loadTsModule("src/services/bus-service.ts", (id) => {
+    if (id === "./api") {
+      return {
+        __esModule: true,
+        default: {
+          get: async (url, config) => {
+            calls.push(["get", url, config]);
+            return nextGetResponse;
+          },
+          post: async (url, body, config) => {
+            calls.push(["post", url, body, config]);
+            return nextPostResponse;
+          },
+          patch: async (url, body, config) => {
+            calls.push(["patch", url, body, config]);
+            return nextPatchResponse;
+          },
+          delete: async (url, config) => {
+            calls.push(["delete", url, config]);
+            return { data: { success: true } };
+          },
+        },
+      };
+    }
+    if (id === "@/features/bus/bus-logic") {
+      return logic;
+    }
+    throw new Error(`Unexpected import: ${id}`);
+  });
+
+  const controller = new AbortController();
+  const list = await busService.getBusSchedules(
+    { direction: "TO_CAMPUS", includeInactive: true },
+    controller.signal,
+  );
+  assert.equal(list.length, 1);
+  assert.equal(calls[0][0], "get");
+  assert.equal(calls[0][2].signal, controller.signal);
+  assert.equal(calls[0][2].timeout, 45_000);
+  assert.deepEqual(calls[0][2].params, {
+    direction: "TO_CAMPUS",
+    includeInactive: "true",
+  });
+
+  nextGetResponse = { data: { data: { unexpected: true } } };
+  await assert.rejects(
+    () => busService.getBusSchedules(),
+    /invalid bus schedule response/i,
+  );
+
+  nextGetResponse = { data: { data: [makeSchedule({ direction: "BROKEN" })] } };
+  await assert.rejects(
+    () => busService.getBusSchedules(),
+    /invalid bus schedule response/i,
+  );
+
+  await assert.rejects(
+    () => busService.getBusScheduleById("bad-uuid"),
+    /Invalid bus schedule ID/,
+  );
+  await assert.rejects(
+    () => busService.updateBusSchedule("bad-uuid", { isActive: false }),
+    /Invalid bus schedule ID/,
+  );
+  await assert.rejects(
+    () => busService.deleteBusSchedule("bad-uuid"),
+    /Invalid bus schedule ID/,
+  );
+
+  nextPostResponse = { data: { data: { id: "bad" } } };
+  await assert.rejects(
+    () =>
+      busService.createBusSchedule({
+        route: "Test",
+        departureTime: "08:00 AM",
+        stops: ["Stop A"],
+      }),
+    /Failed to create bus schedule/,
+  );
+
+  nextPatchResponse = { data: { data: makeSchedule({ route: "Updated" }) } };
+  const updated = await busService.updateBusSchedule(UUID_1, { route: "Updated" });
+  assert.equal(updated.route, "Updated");
+});
+
+test("bus-favorites-storage isolates user keys, validates UUIDs, and persists across native and web", async () => {
+  const logic = loadTsModule("src/features/bus/bus-logic.ts");
+  const nativeStore = new Map();
+  let currentOs = "android";
+
+  const loadStorage = () =>
+    loadTsModule("src/features/bus/bus-favorites-storage.ts", (id) => {
+      if (id === "react-native") {
+        return { Platform: { OS: currentOs } };
+      }
+      if (id === "expo-secure-store") {
+        return {
+          getItemAsync: async (key) => nativeStore.get(key) ?? null,
+          setItemAsync: async (key, value) => {
+            nativeStore.set(key, value);
+          },
+        };
+      }
+      if (id === "./bus-logic") {
+        return logic;
+      }
+      throw new Error(`Unexpected import: ${id}`);
+    });
+
+  const nativeStorage = loadStorage();
+  await nativeStorage.savePinnedBusRouteIds(
+    [UUID_1, "not-a-uuid", UUID_1, UUID_2],
+    "user/1",
+  );
+  assert.equal(
+    nativeStore.get("smuct_bus_pinned_user_1"),
+    JSON.stringify([UUID_1, UUID_2]),
+  );
+  assert.deepEqual(await nativeStorage.getPinnedBusRouteIds("user/1"), [
+    UUID_1,
+    UUID_2,
+  ]);
+  assert.deepEqual(await nativeStorage.getPinnedBusRouteIds("user/2"), []);
+
+  // Web localStorage path
+  currentOs = "web";
+  const webStore = new Map();
+  const prevWindow = globalThis.window;
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => webStore.get(key) ?? null,
+      setItem: (key, value) => webStore.set(key, value),
+    },
+  };
+  try {
+    const webStorage = loadStorage();
+    await webStorage.savePinnedBusRouteIds([UUID_3, UUID_1], "web@user");
+    assert.deepEqual(await webStorage.getPinnedBusRouteIds("web@user"), [
+      UUID_3,
+      UUID_1,
+    ]);
+  } finally {
+    globalThis.window = prevWindow;
   }
 });

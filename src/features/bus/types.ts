@@ -31,9 +31,9 @@ export interface BusScheduleItem {
 export interface CreateBusScheduleInput {
   route: string;
   direction?: BusDirection;
-  busNumber: string;
+  busNumber?: string;
   departureTime: string;
-  stops?: string[];
+  stops: string[];
   operatingDays?: BusOperatingDay[];
   driverName?: string | null;
   driverPhone?: string | null;

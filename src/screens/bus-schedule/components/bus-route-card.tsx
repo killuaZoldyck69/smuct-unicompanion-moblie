@@ -1,19 +1,21 @@
-import React, { useState, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  LayoutAnimation,
-} from "react-native";
+import React, { useCallback, useState } from "react";
+import { LayoutAnimation, Platform, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
 import {
   formatOperatingDaysSummary,
   sanitizePhoneForDial,
 } from "@/features/bus/bus-logic";
+import {
+  BUS_UI_THEME,
+  fontFamily,
+  titleFontFamily,
+} from "@/features/bus/bus-theme";
+import { BusDirectionBadge } from "@/features/bus/components/bus-direction-badge";
+import { BusPressable } from "@/features/bus/components/bus-pressable";
 import type { EnrichedBusScheduleItem } from "@/features/bus/types";
-import { BENTO_COLORS, fontFamily, titleFontFamily } from "../constants";
+import { BusStopTimeline } from "./bus-stop-timeline";
+import { BusDriverBar } from "./bus-driver-bar";
 
 interface BusRouteCardProps {
   enriched: EnrichedBusScheduleItem;
@@ -23,6 +25,8 @@ interface BusRouteCardProps {
   onCallDriver: (phone: string) => void;
   onCopyPhone: (phone: string) => void;
 }
+
+const PIN_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
 
 export const BusRouteCard = React.memo(function BusRouteCard({
   enriched,
@@ -36,7 +40,6 @@ export const BusRouteCard = React.memo(function BusRouteCard({
 
   const { item, isPinned, departureStatus, matchedStopIndices, matchedStopNames } =
     enriched;
-  const stops = Array.isArray(item.stops) ? item.stops : [];
   const isToCampus = item.direction === "TO_CAMPUS";
   const operatingSummary = formatOperatingDaysSummary(item.operatingDays);
   const dialablePhone = sanitizePhoneForDial(item.driverPhone);
@@ -45,54 +48,28 @@ export const BusRouteCard = React.memo(function BusRouteCard({
     searchQuery.trim().length > 0 && matchedStopNames.length > 0;
 
   const toggleExpand = useCallback(() => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    if (Platform.OS === "ios") {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
     setIsExpanded((prev) => !prev);
   }, []);
 
-  const statusText =
-    isNextDeparture && departureStatus.state === "UPCOMING"
-      ? `Next · ${departureStatus.label}`
-      : departureStatus.label;
-
   const isStatusNext = isNextDeparture && departureStatus.state === "UPCOMING";
-  const isStatusUpcoming = departureStatus.state === "UPCOMING" && !isStatusNext;
+  const isStatusUpcoming =
+    departureStatus.state === "UPCOMING" && !isStatusNext;
   const isStatusDeparted = departureStatus.state === "DEPARTED";
+  const statusText = isStatusNext
+    ? `Next · ${departureStatus.label}`
+    : departureStatus.label;
 
   return (
     <View style={[styles.card, isNextDeparture && styles.cardNextHighlight]}>
-      {/* Top Meta & Pin Row */}
       <View style={styles.metaHeaderRow}>
         <View style={styles.metaPillsWrap}>
-          <View
-            style={[
-              styles.directionPill,
-              isToCampus ? styles.directionToCampus : styles.directionFromCampus,
-            ]}
-          >
-            <Feather
-              name={isToCampus ? "arrow-up-right" : "arrow-down-left"}
-              size={11}
-              color={
-                isToCampus
-                  ? colors.semantic.emerald.darker
-                  : colors.semantic.blue.darker
-              }
-            />
-            <Text
-              style={[
-                styles.directionText,
-                isToCampus
-                  ? styles.directionTextToCampus
-                  : styles.directionTextFromCampus,
-              ]}
-              maxFontSizeMultiplier={1.35}
-            >
-              {isToCampus ? "To Campus" : "From Campus"}
-            </Text>
-          </View>
+          <BusDirectionBadge direction={item.direction} />
 
           <View style={styles.busNumberPill}>
-            <Text style={styles.busNumberText} maxFontSizeMultiplier={1.35}>
+            <Text style={styles.busNumberText} maxFontSizeMultiplier={1.2}>
               {item.busNumber}
             </Text>
           </View>
@@ -120,18 +97,21 @@ export const BusRouteCard = React.memo(function BusRouteCard({
                       ? styles.statusTextDeparted
                       : styles.statusTextMuted,
               ]}
-              maxFontSizeMultiplier={1.35}
+              maxFontSizeMultiplier={1.2}
             >
               {statusText}
             </Text>
           </View>
         </View>
 
-        <TouchableOpacity
+        <BusPressable
+          containerStyle={[
+            styles.pinButtonClip,
+            isPinned && styles.pinButtonClipActive,
+          ]}
+          style={styles.pinButton}
           onPress={() => onTogglePin(item.id)}
-          style={[styles.pinButton, isPinned && styles.pinButtonActive]}
-          activeOpacity={0.75}
-          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          hitSlop={PIN_HIT_SLOP}
           accessible={true}
           accessibilityRole="button"
           accessibilityState={{ selected: isPinned }}
@@ -140,20 +120,20 @@ export const BusRouteCard = React.memo(function BusRouteCard({
           <Feather
             name="bookmark"
             size={16}
-            color={isPinned ? colors.semantic.amber.accent : colors.slate400}
+            color={isPinned ? colors.semantic.amber.deep : colors.slate500}
           />
-        </TouchableOpacity>
+        </BusPressable>
       </View>
 
-      {/* Main Route Header (Tap to Expand) */}
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={toggleExpand}
+      <BusPressable
+        containerStyle={styles.mainHeaderClip}
         style={styles.mainHeaderRow}
+        onPress={toggleExpand}
+        rippleColor={colors.navyAlpha06}
         accessible={true}
         accessibilityRole="button"
         accessibilityState={{ expanded: isExpanded }}
-        accessibilityLabel={`${item.route}, ${isToCampus ? "To Campus" : "From Campus"}, departs at ${item.departureTime}, ${stops.length} stops. Tap to ${isExpanded ? "collapse" : "expand"}`}
+        accessibilityLabel={`${item.route}, ${isToCampus ? "To Campus" : "From Campus"}, departs at ${item.departureTime}, ${item.stops.length} stops. Tap to ${isExpanded ? "collapse" : "expand"}`}
       >
         <View style={styles.routeTitleCol}>
           <Text style={styles.routeNameText} numberOfLines={2}>
@@ -161,9 +141,9 @@ export const BusRouteCard = React.memo(function BusRouteCard({
           </Text>
           <View style={styles.subMetaRow}>
             <Text style={styles.subMetaText}>
-              {stops.length === 0
+              {item.stops.length === 0
                 ? "Direct route"
-                : `${stops.length} ${stops.length === 1 ? "stop" : "stops"}`}
+                : `${item.stops.length} ${item.stops.length === 1 ? "stop" : "stops"}`}
             </Text>
             <Text style={styles.subMetaDot}>•</Text>
             <Text style={styles.subMetaText}>{operatingSummary}</Text>
@@ -171,11 +151,11 @@ export const BusRouteCard = React.memo(function BusRouteCard({
         </View>
 
         <View style={styles.timeExpandCol}>
-          <Text style={styles.departureTimeText} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.departureTimeText} maxFontSizeMultiplier={1.25}>
             {item.departureTime}
           </Text>
           <View style={styles.chevronRow}>
-            <Text style={styles.detailsToggleLabel} maxFontSizeMultiplier={1.35}>
+            <Text style={styles.detailsToggleLabel} maxFontSizeMultiplier={1.2}>
               {isExpanded ? "Hide" : "Details"}
             </Text>
             <Feather
@@ -185,9 +165,8 @@ export const BusRouteCard = React.memo(function BusRouteCard({
             />
           </View>
         </View>
-      </TouchableOpacity>
+      </BusPressable>
 
-      {/* Matched Stop Preview Chip while searching */}
       {hasMatchedStopsPreview ? (
         <View style={styles.matchedStopBanner}>
           <Feather
@@ -204,90 +183,16 @@ export const BusRouteCard = React.memo(function BusRouteCard({
         </View>
       ) : null}
 
-      {/* Expanded Details Drawer */}
       {isExpanded ? (
         <View style={styles.expandedDrawer}>
           <View style={styles.drawerDivider} />
 
-          {/* Stop Timeline */}
-          {stops.length > 0 ? (
-            <View style={styles.timelineContainer}>
-              {stops.map((stop, idx) => {
-                const isFirst = idx === 0;
-                const isLast = idx === stops.length - 1;
-                const isMatched = matchedStopIndices.includes(idx);
+          <BusStopTimeline
+            routeId={item.id}
+            stops={item.stops}
+            matchedStopIndices={matchedStopIndices}
+          />
 
-                return (
-                  <View key={`${item.id}-stop-${idx}`} style={styles.timelineRow}>
-                    <View style={styles.timelineGraphicCol}>
-                      <View
-                        style={[
-                          styles.timelineDot,
-                          isFirst
-                            ? styles.timelineDotStart
-                            : isLast
-                              ? styles.timelineDotEnd
-                              : styles.timelineDotTransit,
-                        ]}
-                      />
-                      {!isLast ? <View style={styles.timelineVerticalLine} /> : null}
-                    </View>
-
-                    <View
-                      style={[
-                        styles.stopContentRow,
-                        isMatched && styles.stopContentRowMatched,
-                        isLast && styles.stopContentRowLast,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.stopNameText,
-                          (isFirst || isLast || isMatched) &&
-                            styles.stopNameTextPrimary,
-                        ]}
-                      >
-                        {stop}
-                      </Text>
-
-                      <View style={styles.stopRoleRow}>
-                        {isMatched ? (
-                          <Text
-                            style={styles.stopRolePillMatch}
-                            maxFontSizeMultiplier={1.35}
-                          >
-                            MATCH
-                          </Text>
-                        ) : null}
-                        {isFirst ? (
-                          <Text
-                            style={styles.stopRolePillStart}
-                            maxFontSizeMultiplier={1.35}
-                          >
-                            START
-                          </Text>
-                        ) : null}
-                        {isLast && stops.length > 1 ? (
-                          <Text
-                            style={styles.stopRolePillEnd}
-                            maxFontSizeMultiplier={1.35}
-                          >
-                            END
-                          </Text>
-                        ) : null}
-                      </View>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          ) : (
-            <Text style={styles.directRouteNotice}>
-              Direct express route — no intermediate stops listed.
-            </Text>
-          )}
-
-          {/* Route Notes */}
           {item.notes ? (
             <View style={styles.notesCard}>
               <Feather
@@ -300,69 +205,14 @@ export const BusRouteCard = React.memo(function BusRouteCard({
             </View>
           ) : null}
 
-          {/* Driver Contact Bar */}
           {hasDriverSection ? (
-            <View style={styles.driverBar}>
-              <View style={styles.driverInfoCol}>
-                <View style={styles.driverAvatar}>
-                  <Feather name="user" size={14} color={colors.navyDeep} />
-                </View>
-                <View style={styles.driverTextCol}>
-                  <Text style={styles.driverName} numberOfLines={1}>
-                    {item.driverName || "Transport Contact"}
-                  </Text>
-                  {item.driverPhone ? (
-                    <Text style={styles.driverPhone} numberOfLines={1}>
-                      {item.driverPhone}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-
-              {dialablePhone ? (
-                <View style={styles.driverActionsRow}>
-                  <TouchableOpacity
-                    style={styles.driverActionBtn}
-                    onPress={() => onCallDriver(dialablePhone)}
-                    activeOpacity={0.8}
-                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                    accessible={true}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Call ${item.driverName || "driver"} at ${dialablePhone}`}
-                  >
-                    <Feather
-                      name="phone"
-                      size={13}
-                      color={colors.semantic.emerald.darker}
-                    />
-                    <Text
-                      style={styles.driverCallText}
-                      maxFontSizeMultiplier={1.35}
-                    >
-                      Call
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.driverActionBtnSecondary}
-                    onPress={() => onCopyPhone(dialablePhone)}
-                    activeOpacity={0.8}
-                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                    accessible={true}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Copy phone number ${dialablePhone}`}
-                  >
-                    <Feather name="copy" size={13} color={colors.slate700} />
-                    <Text
-                      style={styles.driverCopyText}
-                      maxFontSizeMultiplier={1.35}
-                    >
-                      Copy
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-            </View>
+            <BusDriverBar
+              driverName={item.driverName}
+              driverPhone={item.driverPhone}
+              dialablePhone={dialablePhone}
+              onCallDriver={onCallDriver}
+              onCopyPhone={onCopyPhone}
+            />
           ) : null}
         </View>
       ) : null}
@@ -373,12 +223,12 @@ export const BusRouteCard = React.memo(function BusRouteCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.white,
-    borderRadius: BENTO_COLORS.cardRadius,
+    borderRadius: BUS_UI_THEME.cardRadius,
     padding: 16,
     marginBottom: 14,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...BENTO_COLORS.shadow,
+    ...BUS_UI_THEME.cardShadow,
   },
   cardNextHighlight: {
     borderColor: colors.semantic.emerald.mintBorderStrong,
@@ -397,47 +247,24 @@ const styles = StyleSheet.create({
     gap: 6,
     marginRight: 8,
   },
-  directionPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: BENTO_COLORS.pillRadius,
-    gap: 4,
-  },
-  directionToCampus: {
-    backgroundColor: colors.semantic.emerald.tint,
-  },
-  directionFromCampus: {
-    backgroundColor: colors.semantic.blue.tint,
-  },
-  directionText: {
-    fontFamily,
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  directionTextToCampus: {
-    color: colors.semantic.emerald.darker,
-  },
-  directionTextFromCampus: {
-    color: colors.semantic.blue.darker,
-  },
   busNumberPill: {
     backgroundColor: colors.slate100,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: BENTO_COLORS.pillRadius,
+    borderRadius: BUS_UI_THEME.pillRadius,
   },
   busNumberText: {
     fontFamily,
     fontSize: 10,
+    lineHeight: 13,
     fontWeight: "700",
     color: colors.slate700,
+    includeFontPadding: false,
   },
   statusPill: {
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: BENTO_COLORS.pillRadius,
+    borderRadius: BUS_UI_THEME.pillRadius,
   },
   statusPillNext: {
     backgroundColor: colors.semantic.emerald.soft,
@@ -454,7 +281,10 @@ const styles = StyleSheet.create({
   statusText: {
     fontFamily,
     fontSize: 10,
+    lineHeight: 13,
     fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statusTextNext: {
     color: colors.semantic.emerald.darkText,
@@ -463,30 +293,37 @@ const styles = StyleSheet.create({
     color: colors.semantic.sky.deep,
   },
   statusTextDeparted: {
-    color: colors.slate500,
+    color: colors.slate600,
   },
   statusTextMuted: {
     color: colors.semantic.amber.darkText,
   },
+  pinButtonClip: {
+    borderRadius: 22,
+    backgroundColor: colors.slate50,
+  },
+  pinButtonClipActive: {
+    backgroundColor: colors.semantic.amber.tint,
+  },
   pinButton: {
     width: 44,
     height: 44,
-    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.slate50,
   },
-  pinButtonActive: {
-    backgroundColor: colors.semantic.amber.tint,
+  mainHeaderClip: {
+    borderRadius: 14,
   },
   mainHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
+    paddingVertical: 2,
   },
   routeTitleCol: {
     flex: 1,
+    minWidth: 0,
   },
   routeNameText: {
     fontFamily: titleFontFamily,
@@ -519,8 +356,11 @@ const styles = StyleSheet.create({
   departureTimeText: {
     fontFamily: titleFontFamily,
     fontSize: 16,
+    lineHeight: 20,
     fontWeight: "800",
     color: colors.navyDeep,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
     marginBottom: 3,
   },
   chevronRow: {
@@ -531,8 +371,10 @@ const styles = StyleSheet.create({
   detailsToggleLabel: {
     fontFamily,
     fontSize: 11,
+    lineHeight: 14,
     fontWeight: "700",
     color: colors.slate500,
+    includeFontPadding: false,
   },
   matchedStopBanner: {
     flexDirection: "row",
@@ -561,116 +403,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.dividerSubtle,
     marginBottom: 12,
   },
-  timelineContainer: {
-    paddingLeft: 4,
-    paddingRight: 2,
-  },
-  timelineRow: {
-    flexDirection: "row",
-    minHeight: 36,
-  },
-  timelineGraphicCol: {
-    width: 22,
-    alignItems: "center",
-  },
-  timelineDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginTop: 5,
-    zIndex: 1,
-  },
-  timelineDotStart: {
-    backgroundColor: colors.semantic.emerald.solid,
-  },
-  timelineDotEnd: {
-    backgroundColor: colors.navyDeep,
-  },
-  timelineDotTransit: {
-    backgroundColor: colors.semantic.blue.solid,
-  },
-  timelineVerticalLine: {
-    width: 2,
-    flex: 1,
-    backgroundColor: colors.slate200,
-    marginTop: -2,
-    marginBottom: -2,
-  },
-  stopContentRow: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingLeft: 10,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    marginBottom: 8,
-    borderRadius: 10,
-  },
-  stopContentRowMatched: {
-    backgroundColor: colors.semantic.amber.tint,
-    borderWidth: 1,
-    borderColor: colors.semantic.amber.border,
-  },
-  stopContentRowLast: {
-    marginBottom: 2,
-  },
-  stopNameText: {
-    fontFamily,
-    fontSize: 13,
-    color: colors.slate600,
-    flex: 1,
-    marginRight: 8,
-  },
-  stopNameTextPrimary: {
-    fontWeight: "700",
-    color: colors.onSurface,
-  },
-  stopRoleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  stopRolePillMatch: {
-    fontFamily,
-    fontSize: 9,
-    fontWeight: "800",
-    color: colors.semantic.amber.darkText,
-    backgroundColor: colors.semantic.amber.soft,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    letterSpacing: 0.4,
-  },
-  stopRolePillStart: {
-    fontFamily,
-    fontSize: 9,
-    fontWeight: "800",
-    color: colors.semantic.emerald.darker,
-    backgroundColor: colors.semantic.emerald.soft,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    letterSpacing: 0.4,
-  },
-  stopRolePillEnd: {
-    fontFamily,
-    fontSize: 9,
-    fontWeight: "800",
-    color: colors.navyDeep,
-    backgroundColor: colors.slate100,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    letterSpacing: 0.4,
-  },
-  directRouteNotice: {
-    fontFamily,
-    fontSize: 12,
-    color: colors.slate500,
-    fontStyle: "italic",
-    marginBottom: 4,
-  },
   notesCard: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -691,81 +423,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     color: colors.semantic.sky.deep,
-  },
-  driverBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.slate50,
-    borderRadius: 14,
-    padding: 10,
-    marginTop: 12,
-    gap: 10,
-  },
-  driverInfoCol: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-    gap: 10,
-  },
-  driverAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.coolTint,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  driverTextCol: {
-    flex: 1,
-  },
-  driverName: {
-    fontFamily,
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.onSurface,
-  },
-  driverPhone: {
-    fontFamily,
-    fontSize: 11,
-    color: colors.slate500,
-    marginTop: 1,
-  },
-  driverActionsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  driverActionBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: colors.semantic.emerald.soft,
-    paddingHorizontal: 10,
-    minHeight: 38,
-    borderRadius: BENTO_COLORS.pillRadius,
-  },
-  driverCallText: {
-    fontFamily,
-    fontSize: 11,
-    fontWeight: "800",
-    color: colors.semantic.emerald.darker,
-  },
-  driverActionBtnSecondary: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    paddingHorizontal: 10,
-    minHeight: 38,
-    borderRadius: BENTO_COLORS.pillRadius,
-  },
-  driverCopyText: {
-    fontFamily,
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.slate700,
   },
 });

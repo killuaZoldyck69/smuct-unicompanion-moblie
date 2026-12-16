@@ -1,21 +1,34 @@
 import React from "react";
 import {
-  Modal,
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
   ActivityIndicator,
+  Modal,
   Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { colors } from "@/theme/colors";
+import Toast from "react-native-toast-message";
+
+import { toastConfig } from "@/components/ui/toast-config";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
+import {
+  BUS_UI_THEME,
+  fontFamily,
+  titleFontFamily,
+} from "@/features/bus/bus-theme";
+import { BusPressable } from "@/features/bus/components/bus-pressable";
 import type { BusScheduleItem } from "@/features/bus/types";
-import { ADMIN_BUS_THEME, fontFamily, titleFontFamily } from "../constants";
+import { colors } from "@/theme/colors";
 
 interface BusDeleteModalProps {
   route: BusScheduleItem | null;
   isDeleting: boolean;
+  isOffline: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -23,28 +36,31 @@ interface BusDeleteModalProps {
 export const BusDeleteModal = React.memo(function BusDeleteModal({
   route,
   isDeleting,
+  isOffline,
   onCancel,
   onConfirm,
 }: BusDeleteModalProps) {
+  const insets = useSafeAreaInsets();
+  const isOpen = Boolean(route);
+  useModalStatusBar(isOpen, "light-content", "dark-content");
+  const syncedVisible = useStatusBarSyncedModalVisible(isOpen);
+
   return (
     <Modal
-      visible={Boolean(route)}
+      visible={syncedVisible}
       animationType="fade"
       transparent={true}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       onRequestClose={() => {
-        if (!isDeleting) {
-          onCancel();
-        }
+        if (!isDeleting) onCancel();
       }}
     >
-      <View style={styles.backdrop}>
+      <View style={styles.backdrop} accessibilityViewIsModal={true}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={() => {
-            if (!isDeleting) {
-              onCancel();
-            }
+            if (!isDeleting) onCancel();
           }}
           accessible={false}
         />
@@ -59,7 +75,9 @@ export const BusDeleteModal = React.memo(function BusDeleteModal({
               />
             </View>
 
-            <Text style={styles.title}>Delete Bus Route?</Text>
+            <Text style={styles.title} accessibilityRole="header">
+              Delete Bus Route?
+            </Text>
             <Text style={styles.desc}>
               This permanently removes this shuttle route from student and teacher schedules.
             </Text>
@@ -73,36 +91,76 @@ export const BusDeleteModal = React.memo(function BusDeleteModal({
               </Text>
             </View>
 
+            {isOffline ? (
+              <View
+                style={styles.offlineBanner}
+                accessible={true}
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+              >
+                <Feather
+                  name="wifi-off"
+                  size={13}
+                  color={colors.semantic.amber.darkText}
+                />
+                <Text style={styles.offlineBannerText}>
+                  You're offline. Reconnect to delete this route.
+                </Text>
+              </View>
+            ) : null}
+
             <View style={styles.actionsRow}>
-              <TouchableOpacity
-                style={styles.cancelBtn}
+              <BusPressable
+                containerStyle={styles.cancelBtnClip}
+                style={styles.actionBtn}
                 onPress={onCancel}
                 disabled={isDeleting}
-                activeOpacity={0.8}
                 accessible={true}
                 accessibilityRole="button"
+                accessibilityState={{ disabled: isDeleting }}
                 accessibilityLabel="Cancel route deletion"
               >
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
+                <Text style={styles.cancelText} maxFontSizeMultiplier={1.25}>
+                  Cancel
+                </Text>
+              </BusPressable>
 
-              <TouchableOpacity
-                style={[styles.confirmBtn, isDeleting && styles.disabledBtn]}
+              <BusPressable
+                containerStyle={[
+                  styles.confirmBtnClip,
+                  (isDeleting || isOffline) && styles.disabledBtn,
+                ]}
+                style={styles.actionBtn}
                 onPress={onConfirm}
-                disabled={isDeleting}
-                activeOpacity={0.85}
+                disabled={isDeleting || isOffline}
+                rippleColor={colors.whiteAlpha20}
                 accessible={true}
                 accessibilityRole="button"
+                accessibilityState={{
+                  disabled: isDeleting || isOffline,
+                  busy: isDeleting,
+                }}
                 accessibilityLabel={`Confirm deleting ${route.route}`}
               >
                 {isDeleting ? (
                   <ActivityIndicator size="small" color={colors.white} />
                 ) : (
-                  <Text style={styles.confirmText}>Delete Route</Text>
+                  <Text
+                    style={styles.confirmText}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    maxFontSizeMultiplier={1.25}
+                  >
+                    Delete Route
+                  </Text>
                 )}
-              </TouchableOpacity>
+              </BusPressable>
             </View>
           </View>
+        ) : null}
+
+        {syncedVisible ? (
+          <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
         ) : null}
       </View>
     </Modal>
@@ -121,10 +179,10 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 400,
     backgroundColor: colors.white,
-    borderRadius: ADMIN_BUS_THEME.cardRadius,
+    borderRadius: BUS_UI_THEME.cardRadius,
     padding: 24,
     alignItems: "center",
-    ...ADMIN_BUS_THEME.heroShadow,
+    ...BUS_UI_THEME.heroShadow,
   },
   iconCircle: {
     width: 60,
@@ -158,7 +216,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: colors.slate200,
-    marginBottom: 20,
+    marginBottom: 16,
     alignItems: "center",
   },
   summaryRoute: {
@@ -173,40 +231,65 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: colors.slate500,
+    fontVariant: ["tabular-nums"],
     marginTop: 3,
+  },
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    width: "100%",
+    marginBottom: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: colors.semantic.amber.tint,
+    borderWidth: 1,
+    borderColor: colors.semantic.amber.border,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontFamily,
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.semantic.amber.darkText,
   },
   actionsRow: {
     flexDirection: "row",
     gap: 10,
     width: "100%",
   },
-  cancelBtn: {
+  cancelBtnClip: {
     flex: 1,
-    minHeight: 46,
     borderRadius: 14,
     backgroundColor: colors.slate100,
+  },
+  confirmBtnClip: {
+    flex: 1,
+    borderRadius: 14,
+    backgroundColor: colors.semantic.red.accent,
+  },
+  actionBtn: {
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: 10,
   },
   cancelText: {
     fontFamily,
     fontSize: 14,
+    lineHeight: 18,
     fontWeight: "700",
     color: colors.slate700,
-  },
-  confirmBtn: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: 14,
-    backgroundColor: colors.semantic.red.accent,
-    alignItems: "center",
-    justifyContent: "center",
+    includeFontPadding: false,
   },
   confirmText: {
     fontFamily,
     fontSize: 14,
+    lineHeight: 18,
     fontWeight: "800",
     color: colors.white,
+    includeFontPadding: false,
   },
   disabledBtn: {
     opacity: 0.65,

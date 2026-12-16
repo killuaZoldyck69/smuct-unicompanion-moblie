@@ -5,28 +5,12 @@ import type {
   EventCategory,
 } from "@/services/calendar-service";
 
-import type {
-  BusDirection,
-  BusOperatingDay,
-  BusScheduleItem,
-  CreateBusScheduleInput,
-  UpdateBusScheduleInput,
-} from "@/features/bus/types";
-
 export type {
   AcademicCalendarItem,
   AcademicEventItem,
   CalendarStatus,
   EventCategory,
-  BusDirection,
-  BusOperatingDay,
-  BusScheduleItem,
-  CreateBusScheduleInput,
-  UpdateBusScheduleInput,
 };
-
-export type BusRouteItem = BusScheduleItem;
-export type CreateBusRouteInput = CreateBusScheduleInput;
 
 export interface TeacherDirectoryItem {
   id: string;

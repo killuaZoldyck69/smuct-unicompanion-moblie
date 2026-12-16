@@ -5,16 +5,17 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { colors } from "@/theme/colors";
 import {
+  BUS_ADMIN_LIMITS,
   minutesToFormattedDepartureTime,
   parseAndNormalizeDepartureTime,
 } from "@/features/bus/bus-admin-logic";
-import { ADMIN_BUS_THEME, fontFamily } from "../constants";
+import { BUS_UI_THEME, fontFamily } from "@/features/bus/bus-theme";
+import { BusPressable } from "@/features/bus/components/bus-pressable";
 
 interface BusTimePickerProps {
   visible: boolean;
@@ -26,9 +27,7 @@ interface BusTimePickerProps {
 function buildPickerDate(rawTime: string): Date {
   const parsed = parseAndNormalizeDepartureTime(rawTime);
   const minutes = parsed ? parsed.minutes : 7 * 60 + 30;
-  const hour = Math.floor(minutes / 60);
-  const minute = minutes % 60;
-  return new Date(2026, 0, 1, hour, minute, 0, 0);
+  return new Date(2026, 0, 1, Math.floor(minutes / 60), minutes % 60, 0, 0);
 }
 
 export const BusTimePicker = React.memo(function BusTimePicker({
@@ -47,9 +46,7 @@ export const BusTimePicker = React.memo(function BusTimePicker({
     }
   }, [visible, value]);
 
-  if (!visible) {
-    return null;
-  }
+  if (!visible) return null;
 
   const pickerDate = buildPickerDate(value);
 
@@ -62,14 +59,15 @@ export const BusTimePicker = React.memo(function BusTimePicker({
         display="default"
         onValueChange={(_event, selectedDate) => {
           onClose();
-          if (!selectedDate) {
-            return;
-          }
-          const nextMinutes =
-            selectedDate.getHours() * 60 + selectedDate.getMinutes();
-          onSelect(minutesToFormattedDepartureTime(nextMinutes));
+          if (!selectedDate) return;
+          onSelect(
+            minutesToFormattedDepartureTime(
+              selectedDate.getHours() * 60 + selectedDate.getMinutes(),
+            ),
+          );
         }}
         onDismiss={onClose}
+        onNeutralButtonPress={onClose}
       />
     );
   }
@@ -84,16 +82,22 @@ export const BusTimePicker = React.memo(function BusTimePicker({
         />
         <View style={styles.iosSheet}>
           <View style={styles.iosHeader}>
-            <Text style={styles.sheetTitle}>Select Departure Time</Text>
-            <TouchableOpacity
-              onPress={onClose}
+            <Text style={styles.sheetTitle} accessibilityRole="header">
+              Select Departure Time
+            </Text>
+            <BusPressable
+              containerStyle={styles.doneBtnClip}
               style={styles.doneBtn}
+              onPress={onClose}
+              rippleColor={colors.whiteAlpha20}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Done selecting departure time"
             >
-              <Text style={styles.doneBtnText}>Done</Text>
-            </TouchableOpacity>
+              <Text style={styles.doneBtnText} maxFontSizeMultiplier={1.25}>
+                Done
+              </Text>
+            </BusPressable>
           </View>
           <DateTimePicker
             value={pickerDate}
@@ -101,12 +105,12 @@ export const BusTimePicker = React.memo(function BusTimePicker({
             display="spinner"
             is24Hour={false}
             onValueChange={(_event, selectedDate) => {
-              if (!selectedDate) {
-                return;
-              }
-              const nextMinutes =
-                selectedDate.getHours() * 60 + selectedDate.getMinutes();
-              onSelect(minutesToFormattedDepartureTime(nextMinutes));
+              if (!selectedDate) return;
+              onSelect(
+                minutesToFormattedDepartureTime(
+                  selectedDate.getHours() * 60 + selectedDate.getMinutes(),
+                ),
+              );
             }}
             onDismiss={onClose}
           />
@@ -126,14 +130,16 @@ export const BusTimePicker = React.memo(function BusTimePicker({
   };
 
   return (
-    <View style={styles.overlay}>
+    <View style={styles.webOverlay}>
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}
         accessible={false}
       />
       <View style={styles.webCard}>
-        <Text style={styles.sheetTitle}>Set Departure Time</Text>
+        <Text style={styles.sheetTitle} accessibilityRole="header">
+          Set Departure Time
+        </Text>
         <Text style={styles.webHint}>
           Enter 12-hour (07:30 AM) or 24-hour (14:30) time
         </Text>
@@ -142,35 +148,51 @@ export const BusTimePicker = React.memo(function BusTimePicker({
           value={webText}
           onChangeText={(next) => {
             setWebText(next);
-            if (webError) {
-              setWebError(null);
-            }
+            if (webError) setWebError(null);
           }}
+          onSubmitEditing={handleApplyWeb}
+          returnKeyType="done"
+          maxLength={BUS_ADMIN_LIMITS.maxDepartureTimeInputLength}
           placeholder="07:30 AM"
-          placeholderTextColor={colors.slate400}
+          placeholderTextColor={colors.slate500}
           accessible={true}
           accessibilityLabel="Departure time text input"
         />
-        {webError ? <Text style={styles.webError}>{webError}</Text> : null}
+        {webError ? (
+          <Text
+            style={styles.webError}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+          >
+            {webError}
+          </Text>
+        ) : null}
         <View style={styles.webActions}>
-          <TouchableOpacity
-            onPress={onClose}
+          <BusPressable
+            containerStyle={styles.cancelBtnClip}
             style={styles.cancelBtn}
+            onPress={onClose}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Cancel time selection"
           >
-            <Text style={styles.cancelBtnText}>Cancel</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={handleApplyWeb}
+            <Text style={styles.cancelBtnText} maxFontSizeMultiplier={1.25}>
+              Cancel
+            </Text>
+          </BusPressable>
+          <BusPressable
+            containerStyle={styles.applyBtnClip}
             style={styles.applyBtn}
+            onPress={handleApplyWeb}
+            rippleColor={colors.whiteAlpha20}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Apply departure time"
           >
-            <Text style={styles.applyBtnText}>Apply</Text>
-          </TouchableOpacity>
+            <Text style={styles.applyBtnText} maxFontSizeMultiplier={1.25}>
+              Apply
+            </Text>
+          </BusPressable>
         </View>
       </View>
     </View>
@@ -186,6 +208,16 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: colors.scrimDark,
     justifyContent: "flex-end",
+    zIndex: 50,
+  },
+  webOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.scrimDark,
+    justifyContent: "center",
     zIndex: 50,
   },
   iosSheet: {
@@ -209,17 +241,22 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: colors.onSurface,
   },
-  doneBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
+  doneBtnClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
     backgroundColor: colors.navyDeep,
+  },
+  doneBtn: {
+    paddingHorizontal: 16,
+    minHeight: 48,
+    justifyContent: "center",
   },
   doneBtnText: {
     fontFamily,
     fontSize: 13,
+    lineHeight: 16,
     fontWeight: "700",
     color: colors.white,
+    includeFontPadding: false,
   },
   webCard: {
     margin: 20,
@@ -246,12 +283,13 @@ const styles = StyleSheet.create({
     borderColor: colors.slate200,
     borderRadius: 12,
     paddingHorizontal: 14,
-    height: 46,
+    height: 48,
   },
   webError: {
     fontFamily,
     fontSize: 12,
-    color: colors.semantic.red.accent,
+    fontWeight: "600",
+    color: colors.semantic.red.deep,
     marginTop: 6,
   },
   webActions: {
@@ -260,30 +298,38 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 16,
   },
-  cancelBtn: {
-    paddingHorizontal: 16,
-    minHeight: 40,
-    justifyContent: "center",
+  cancelBtnClip: {
     borderRadius: 12,
     backgroundColor: colors.slate100,
+  },
+  cancelBtn: {
+    paddingHorizontal: 16,
+    minHeight: 48,
+    justifyContent: "center",
   },
   cancelBtnText: {
     fontFamily,
     fontSize: 13,
+    lineHeight: 16,
     fontWeight: "700",
     color: colors.slate700,
+    includeFontPadding: false,
+  },
+  applyBtnClip: {
+    borderRadius: 12,
+    backgroundColor: colors.navyDeep,
   },
   applyBtn: {
     paddingHorizontal: 18,
-    minHeight: 40,
+    minHeight: 48,
     justifyContent: "center",
-    borderRadius: 12,
-    backgroundColor: colors.navyDeep,
   },
   applyBtnText: {
     fontFamily,
     fontSize: 13,
+    lineHeight: 16,
     fontWeight: "700",
     color: colors.white,
+    includeFontPadding: false,
   },
 });

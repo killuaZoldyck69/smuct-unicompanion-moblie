@@ -83,6 +83,10 @@ test("bus-admin-logic parses and normalizes 12h/24h departure times", () => {
   assert.equal(adminLogic.parseAndNormalizeDepartureTime("25:00"), null);
   assert.equal(adminLogic.parseAndNormalizeDepartureTime("13:00 PM"), null);
   assert.equal(adminLogic.parseAndNormalizeDepartureTime(""), null);
+  assert.equal(
+    adminLogic.parseAndNormalizeDepartureTime(`${" ".repeat(15)}07:30 AM`),
+    null,
+  );
 
   assert.equal(adminLogic.minutesToFormattedDepartureTime(450), "07:30 AM");
   assert.equal(adminLogic.minutesToFormattedDepartureTime(990), "04:30 PM");
@@ -119,6 +123,13 @@ test("bus-admin-logic validates and normalizes Bangladesh driver phones", () => 
     valid: false,
     value: null,
   });
+  assert.deepEqual(
+    adminLogic.normalizeAdminDriverPhone(`${"-".repeat(25)}01712345678`),
+    {
+      valid: false,
+      value: null,
+    },
+  );
 });
 
 test("bus-admin-logic normalizes, parses, reorders stops and toggles operating days", () => {
@@ -168,14 +179,14 @@ test("bus-admin-logic validates create payloads and computes minimal diff + null
 
   const validDraft = {
     ...emptyDraft,
-    route: "  Uttara to Campus  ",
-    busNumber: " Bus 21 ",
+    route: "  Uttara\n\nto  Campus\u0000  ",
+    busNumber: " Bus\t21 ",
     departureTime: "14:15",
     stops: ["Uttara Sector 10", "Airport"],
     operatingDays: ["THU", "SUN"],
-    driverName: "Mr. Rahim",
+    driverName: "Mr.\nRahim",
     driverPhone: "01811223344",
-    notes: "Express shuttle",
+    notes: "Express\r\nshuttle\u0007",
   };
   const validCreate = adminLogic.validateAndBuildBusCreatePayload(validDraft);
   assert.equal(validCreate.ok, true);
@@ -189,7 +200,7 @@ test("bus-admin-logic validates create payloads and computes minimal diff + null
     isActive: true,
     driverName: "Mr. Rahim",
     driverPhone: "+8801811223344",
-    notes: "Express shuttle",
+    notes: "Express\nshuttle",
   });
 
   // Bad driver phone + long notes rejected
@@ -291,18 +302,34 @@ test("bus-admin-logic filters fleet stats, sorts active-first chronologically, a
     [UUID_2],
   );
 
+  const busLogic = loadTsModule("src/features/bus/bus-logic.ts");
+  assert.equal(adminLogic.BUS_ADMIN_LIMITS.maxRoutesList, 100);
+  assert.equal(adminLogic.extractBusApiErrorMessage, undefined);
   assert.equal(
-    adminLogic.extractBusApiErrorMessage({
-      response: { data: { message: "Invalid departure window" } },
+    busLogic.extractBusErrorMessage({
+      response: { status: 400, data: { message: "Invalid departure window" } },
     }),
     "Invalid departure window",
   );
   assert.equal(
-    adminLogic.extractBusApiErrorMessage(new Error("Network error")),
-    "Network error",
+    busLogic.extractBusErrorMessage({
+      response: { status: 409, data: { message: "Maximum bus route limit (100) reached." } },
+    }),
+    "Maximum bus route limit (100) reached.",
+  );
+  assert.match(
+    busLogic.extractBusErrorMessage(new Error("Network error")),
+    /internet connection/i,
   );
   assert.equal(
-    adminLogic.extractBusApiErrorMessage(null, "Fallback error"),
+    busLogic.extractBusErrorMessage(
+      { response: { status: 500, data: { message: "Raw SQL failure" } } },
+      "Fallback error",
+    ),
+    "Fallback error",
+  );
+  assert.equal(
+    busLogic.extractBusErrorMessage(null, "Fallback error"),
     "Fallback error",
   );
 });
@@ -311,8 +338,17 @@ test("Phase 3 admin bus source contracts and hygiene guards hold", () => {
   const routeSrc = readMobileFile("src/app/admin-bus-manage.tsx");
   const scheduleHookSrc = readMobileFile("src/features/schedule/useSchedule.ts");
   const logicSrc = readMobileFile("src/features/bus/bus-admin-logic.ts");
-  const constantsSrc = readMobileFile("src/screens/admin-bus/constants.ts");
+  const themeSrc = readMobileFile("src/features/bus/bus-theme.ts");
+  const pressableSrc = readMobileFile(
+    "src/features/bus/components/bus-pressable.tsx",
+  );
+  const badgeSrc = readMobileFile(
+    "src/features/bus/components/bus-direction-badge.tsx",
+  );
   const screenSrc = readMobileFile("src/screens/admin-bus/index.tsx");
+  const controllerSrc = readMobileFile(
+    "src/screens/admin-bus/hooks/use-admin-bus-controller.ts",
+  );
   const summarySrc = readMobileFile(
     "src/screens/admin-bus/components/admin-bus-summary.tsx",
   );
@@ -322,12 +358,31 @@ test("Phase 3 admin bus source contracts and hygiene guards hold", () => {
   const formModalSrc = readMobileFile(
     "src/screens/admin-bus/components/bus-form-modal.tsx",
   );
+  const formStylesSrc = readMobileFile(
+    "src/screens/admin-bus/components/bus-form-modal-styles.ts",
+  );
+  const timingSectionSrc = readMobileFile(
+    "src/screens/admin-bus/components/bus-schedule-timing-section.tsx",
+  );
+  const driverNotesSectionSrc = readMobileFile(
+    "src/screens/admin-bus/components/bus-driver-notes-section.tsx",
+  );
+  const stopsBuilderSrc = readMobileFile(
+    "src/screens/admin-bus/components/bus-stops-builder.tsx",
+  );
   const timePickerSrc = readMobileFile(
     "src/screens/admin-bus/components/bus-time-picker.tsx",
   );
   const deleteModalSrc = readMobileFile(
     "src/screens/admin-bus/components/bus-delete-modal.tsx",
   );
+
+  // Dead screen-local constants & redundant wrapper removed
+  assert.equal(
+    fs.existsSync(path.resolve(ROOT, "src/screens/admin-bus/constants.ts")),
+    false,
+  );
+  assert.doesNotMatch(logicSrc, /extractBusApiErrorMessage/);
 
   // Route role guard
   assert.match(routeSrc, /isAuthenticated/);
@@ -337,27 +392,100 @@ test("Phase 3 admin bus source contracts and hygiene guards hold", () => {
   // Legacy transition aliases removed from useSchedule.ts
   assert.doesNotMatch(scheduleHookSrc, /useCreateBusRoute|useDeleteBusRoute/);
 
-  // Screen & modal architecture contracts
-  assert.match(screenSrc, /includeInactive:\s*true/);
+  // Screen, controller & virtualization contracts
+  assert.match(controllerSrc, /includeInactive:\s*true/);
+  assert.match(controllerSrc, /useFocusEffect/);
+  assert.match(controllerSrc, /refreshingRef/);
+  assert.match(controllerSrc, /submittingFormRef/);
+  assert.match(controllerSrc, /togglingRef/);
+  assert.match(controllerSrc, /deletingRef/);
+  assert.match(controllerSrc, /toastTimerRef/);
+  assert.match(controllerSrc, /maxRoutesList/);
+  assert.match(screenSrc, /useAdminBusController/);
   assert.match(screenSrc, /FlatList/);
+  assert.match(screenSrc, /initialNumToRender=\{8\}/);
+  assert.match(screenSrc, /maxToRenderPerBatch=\{8\}/);
+  assert.match(screenSrc, /windowSize=\{5\}/);
   assert.match(screenSrc, /removeClippedSubviews/);
-  assert.match(screenSrc, /useNetworkStatus/);
+  assert.match(screenSrc, /keyboardDismissMode="on-drag"/);
+  assert.match(screenSrc, /edges=\{\["top",\s*"left",\s*"right"\]\}/);
   assert.match(screenSrc, /ExpoStatusBar/);
+  assert.match(screenSrc, /tabletMaxWidth/);
 
+  // Modal status bar, a11y, offline & toast isolation contracts
+  for (const [label, modalSrc] of [
+    ["bus-form-modal.tsx", formModalSrc],
+    ["bus-delete-modal.tsx", deleteModalSrc],
+  ]) {
+    assert.match(modalSrc, /useModalStatusBar/, label);
+    assert.match(modalSrc, /useStatusBarSyncedModalVisible/, label);
+    assert.match(modalSrc, /navigationBarTranslucent=\{true\}/, label);
+    assert.match(modalSrc, /accessibilityViewIsModal=\{true\}/, label);
+    assert.match(modalSrc, /syncedVisible\s*\?\s*\(\s*<Toast/, label);
+    assert.match(modalSrc, /isOffline\s*\?/, label);
+  }
   assert.match(formModalSrc, /ModalKeyboardAvoidingView/);
-  assert.match(formModalSrc, /Toast/);
-  assert.match(formModalSrc, /toastConfig/);
+  assert.match(formModalSrc, /Keyboard\.dismiss/);
+  assert.match(formModalSrc, /BusStopsBuilder/);
+  assert.doesNotMatch(
+    formModalSrc,
+    /setDraft\(\([^)]*\)\s*=>\s*\{[\s\S]{0,400}?Toast\.show/,
+  );
+
   assert.match(timePickerSrc, /DateTimePicker/);
   assert.match(timePickerSrc, /onValueChange/);
+  assert.match(timePickerSrc, /onNeutralButtonPress/);
+  assert.doesNotMatch(timePickerSrc, /placeholderTextColor=\{colors\.slate400\}/);
 
-  // Zero raw hex colors in src/app/admin-bus-manage.tsx and src/screens/admin-bus/
+  // Android UI/UX, keyboard ergonomics & contrast regression guards
+  assert.match(pressableSrc, /android_ripple/);
+  assert.match(badgeSrc, /includeFontPadding:\s*false/);
+  assert.match(screenSrc, /AdminBusSkeleton/);
+  assert.match(screenSrc, /returnKeyType="search"/);
+  assert.match(screenSrc, /accessibilityRole="header"/);
+  assert.match(screenSrc, /accessibilityLiveRegion="polite"/);
+  assert.match(screenSrc, /BusPressable/);
+  assert.match(summarySrc, /BusPressable/);
+  assert.match(summarySrc, /tabular-nums/);
+  assert.match(cardSrc, /cardPaused:[\s\S]*?elevation:\s*0/);
+  assert.match(cardSrc, /BusDirectionBadge/);
+  assert.match(cardSrc, /BusPressable/);
+  assert.match(cardSrc, /includeFontPadding:\s*false/);
+  assert.match(cardSrc, /tabular-nums/);
+  assert.match(stopsBuilderSrc, /controlsDivider/);
+  assert.match(stopsBuilderSrc, /accessibilityState=\{\{\s*disabled:/);
+  assert.match(stopsBuilderSrc, /BusPressable/);
+  assert.doesNotMatch(stopsBuilderSrc, /placeholderTextColor=\{colors\.slate400\}/);
+  assert.match(formModalSrc, /returnKeyType="next"/);
+  assert.match(formModalSrc, /BusPressable/);
+  assert.match(formModalSrc, /BusScheduleTimingSection/);
+  assert.match(formModalSrc, /BusDriverNotesSection/);
+  assert.match(driverNotesSectionSrc, /returnKeyType="next"/);
+  assert.match(timingSectionSrc, /BusPressable/);
+  assert.doesNotMatch(formModalSrc, /placeholderTextColor=\{colors\.slate400\}/);
+  assert.doesNotMatch(
+    driverNotesSectionSrc,
+    /placeholderTextColor=\{colors\.slate400\}/,
+  );
+  assert.match(formStylesSrc, /includeFontPadding:\s*false/);
+  assert.match(deleteModalSrc, /BusPressable/);
+  assert.match(deleteModalSrc, /includeFontPadding:\s*false/);
+
+  // Zero raw hex colors in src/app/admin-bus-manage.tsx and admin/shared bus UI files
   const themedFiles = [
     ["admin-bus-manage.tsx", routeSrc],
-    ["constants.ts", constantsSrc],
+    ["bus-theme.ts", themeSrc],
+    ["bus-pressable.tsx", pressableSrc],
+    ["bus-direction-badge.tsx", badgeSrc],
     ["index.tsx", screenSrc],
+    ["use-admin-bus-controller.ts", controllerSrc],
     ["admin-bus-summary.tsx", summarySrc],
     ["admin-bus-card.tsx", cardSrc],
     ["bus-form-modal.tsx", formModalSrc],
+    ["bus-form-modal-styles.ts", formStylesSrc],
+    ["bus-schedule-timing-section.tsx", timingSectionSrc],
+    ["bus-driver-notes-section.tsx", driverNotesSectionSrc],
+    ["bus-stops-builder.tsx", stopsBuilderSrc],
     ["bus-time-picker.tsx", timePickerSrc],
     ["bus-delete-modal.tsx", deleteModalSrc],
   ];

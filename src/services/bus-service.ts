@@ -2,6 +2,7 @@ import api from "./api";
 import {
   BUS_REQUEST_TIMEOUT_MS,
   buildBusQueryParams,
+  isBusScheduleItem,
   isValidBusUuid,
 } from "@/features/bus/bus-logic";
 import type {
@@ -29,12 +30,16 @@ export async function getBusSchedules(
   signal?: AbortSignal,
 ): Promise<BusScheduleItem[]> {
   const queryParams = buildBusQueryParams(params);
-  const res = await api.get<{ data?: BusScheduleItem[] }>("/buses", {
+  const res = await api.get<{ data?: unknown }>("/buses", {
     params: Object.keys(queryParams).length > 0 ? queryParams : undefined,
     signal,
     timeout: BUS_REQUEST_TIMEOUT_MS,
   });
-  return Array.isArray(res.data?.data) ? res.data.data : [];
+  const payload = res.data?.data;
+  if (!Array.isArray(payload) || !payload.every(isBusScheduleItem)) {
+    throw new Error("Received an invalid bus schedule response.");
+  }
+  return payload;
 }
 
 export async function getBusScheduleById(
@@ -44,14 +49,14 @@ export async function getBusScheduleById(
   if (!isValidBusUuid(id)) {
     throw new Error("Invalid bus schedule ID");
   }
-  const res = await api.get<{ data?: BusScheduleItem }>(
+  const res = await api.get<{ data?: unknown }>(
     `/buses/${encodeURIComponent(id.trim())}`,
     {
       signal,
       timeout: BUS_REQUEST_TIMEOUT_MS,
     },
   );
-  if (!res.data?.data) {
+  if (!isBusScheduleItem(res.data?.data)) {
     throw new Error("Bus schedule not found");
   }
   return res.data.data;
@@ -60,10 +65,10 @@ export async function getBusScheduleById(
 export async function createBusSchedule(
   data: CreateBusScheduleInput,
 ): Promise<BusScheduleItem> {
-  const res = await api.post<{ data?: BusScheduleItem }>("/buses", data, {
+  const res = await api.post<{ data?: unknown }>("/buses", data, {
     timeout: BUS_REQUEST_TIMEOUT_MS,
   });
-  if (!res.data?.data) {
+  if (!isBusScheduleItem(res.data?.data)) {
     throw new Error("Failed to create bus schedule");
   }
   return res.data.data;
@@ -76,14 +81,14 @@ export async function updateBusSchedule(
   if (!isValidBusUuid(id)) {
     throw new Error("Invalid bus schedule ID");
   }
-  const res = await api.patch<{ data?: BusScheduleItem }>(
+  const res = await api.patch<{ data?: unknown }>(
     `/buses/${encodeURIComponent(id.trim())}`,
     data,
     {
       timeout: BUS_REQUEST_TIMEOUT_MS,
     },
   );
-  if (!res.data?.data) {
+  if (!isBusScheduleItem(res.data?.data)) {
     throw new Error("Failed to update bus schedule");
   }
   return res.data.data;

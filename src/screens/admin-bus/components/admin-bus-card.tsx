@@ -1,16 +1,16 @@
 import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-} from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
 import { formatOperatingDaysSummary } from "@/features/bus/bus-logic";
+import {
+  BUS_UI_THEME,
+  fontFamily,
+  titleFontFamily,
+} from "@/features/bus/bus-theme";
+import { BusDirectionBadge } from "@/features/bus/components/bus-direction-badge";
+import { BusPressable } from "@/features/bus/components/bus-pressable";
 import type { BusScheduleItem } from "@/features/bus/types";
-import { ADMIN_BUS_THEME, fontFamily, titleFontFamily } from "../constants";
 
 interface AdminBusCardProps {
   item: BusScheduleItem;
@@ -29,13 +29,10 @@ export const AdminBusCard = React.memo(function AdminBusCard({
   onToggleActive,
   onDelete,
 }: AdminBusCardProps) {
-  const isToCampus = item.direction === "TO_CAMPUS";
-  const stops = Array.isArray(item.stops) ? item.stops : [];
   const daysSummary = formatOperatingDaysSummary(item.operatingDays);
 
   return (
     <View style={[styles.card, !item.isActive && styles.cardPaused]}>
-      {/* Meta Badges Row */}
       <View style={styles.metaRow}>
         <View
           style={[
@@ -54,48 +51,21 @@ export const AdminBusCard = React.memo(function AdminBusCard({
               styles.statusText,
               item.isActive ? styles.statusTextActive : styles.statusTextPaused,
             ]}
-            maxFontSizeMultiplier={1.35}
+            maxFontSizeMultiplier={1.2}
           >
             {item.isActive ? "Active" : "Paused"}
           </Text>
         </View>
 
-        <View
-          style={[
-            styles.directionBadge,
-            isToCampus ? styles.directionToCampus : styles.directionFromCampus,
-          ]}
-        >
-          <Feather
-            name={isToCampus ? "arrow-up-right" : "arrow-down-left"}
-            size={11}
-            color={
-              isToCampus
-                ? colors.semantic.emerald.darker
-                : colors.semantic.blue.darker
-            }
-          />
-          <Text
-            style={[
-              styles.directionText,
-              isToCampus
-                ? styles.directionTextToCampus
-                : styles.directionTextFromCampus,
-            ]}
-            maxFontSizeMultiplier={1.35}
-          >
-            {isToCampus ? "To Campus" : "From Campus"}
-          </Text>
-        </View>
+        <BusDirectionBadge direction={item.direction} />
 
         <View style={styles.busNumBadge}>
-          <Text style={styles.busNumText} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.busNumText} maxFontSizeMultiplier={1.2}>
             {item.busNumber}
           </Text>
         </View>
       </View>
 
-      {/* Main Title & Time */}
       <View style={styles.headerRow}>
         <View style={styles.titleCol}>
           <Text
@@ -105,25 +75,24 @@ export const AdminBusCard = React.memo(function AdminBusCard({
             {item.route}
           </Text>
           <Text style={styles.metaLine}>
-            {stops.length} {stops.length === 1 ? "stop" : "stops"} • {daysSummary}
+            {item.stops.length} {item.stops.length === 1 ? "stop" : "stops"} •{" "}
+            {daysSummary}
           </Text>
         </View>
 
         <View style={styles.timeCol}>
-          <Text style={styles.timeText} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.timeText} maxFontSizeMultiplier={1.25}>
             {item.departureTime}
           </Text>
         </View>
       </View>
 
-      {/* Stops Preview */}
-      {stops.length > 0 ? (
+      {item.stops.length > 0 ? (
         <Text style={styles.stopsSnippet} numberOfLines={2}>
-          {stops.join(" → ")}
+          {item.stops.join(" → ")}
         </Text>
       ) : null}
 
-      {/* Optional Driver & Notes Line */}
       {item.driverName || item.driverPhone || item.notes ? (
         <View style={styles.extraMetaBox}>
           {item.driverName || item.driverPhone ? (
@@ -145,33 +114,46 @@ export const AdminBusCard = React.memo(function AdminBusCard({
         </View>
       ) : null}
 
-      {/* Action Bar */}
       <View style={styles.actionRow}>
-        <TouchableOpacity
+        <BusPressable
+          containerStyle={styles.actionBtnClip}
           style={styles.actionBtn}
           onPress={() => onEdit(item)}
-          activeOpacity={0.8}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel={`Edit ${item.route}`}
         >
           <Feather name="edit-2" size={14} color={colors.slate700} />
-          <Text style={styles.actionBtnText} maxFontSizeMultiplier={1.35}>
+          <Text
+            style={styles.actionBtnText}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.2}
+          >
             Edit
           </Text>
-        </TouchableOpacity>
+        </BusPressable>
 
-        <TouchableOpacity
-          style={[
-            styles.actionBtn,
+        <BusPressable
+          containerStyle={[
+            styles.actionBtnClip,
             item.isActive ? styles.actionBtnPause : styles.actionBtnActivate,
             (isToggling || isOffline) && styles.actionBtnDisabled,
           ]}
+          style={styles.actionBtn}
           onPress={() => onToggleActive(item)}
           disabled={isToggling || isOffline}
-          activeOpacity={0.8}
+          rippleColor={
+            item.isActive
+              ? colors.semantic.amber.border
+              : colors.semantic.emerald.border
+          }
           accessible={true}
           accessibilityRole="button"
+          accessibilityState={{
+            disabled: isToggling || isOffline,
+            busy: isToggling,
+          }}
           accessibilityLabel={
             item.isActive ? `Pause ${item.route}` : `Activate ${item.route}`
           }
@@ -202,31 +184,40 @@ export const AdminBusCard = React.memo(function AdminBusCard({
                     ? styles.actionPauseText
                     : styles.actionActivateText
                 }
-                maxFontSizeMultiplier={1.35}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                maxFontSizeMultiplier={1.2}
               >
                 {item.isActive ? "Pause" : "Activate"}
               </Text>
             </>
           )}
-        </TouchableOpacity>
+        </BusPressable>
 
-        <TouchableOpacity
-          style={[
-            styles.actionBtnDelete,
+        <BusPressable
+          containerStyle={[
+            styles.actionBtnDeleteClip,
             isOffline && styles.actionBtnDisabled,
           ]}
+          style={styles.actionBtn}
           onPress={() => onDelete(item)}
           disabled={isOffline}
-          activeOpacity={0.8}
+          rippleColor={colors.semantic.red.border}
           accessible={true}
           accessibilityRole="button"
+          accessibilityState={{ disabled: isOffline }}
           accessibilityLabel={`Delete ${item.route}`}
         >
           <Feather name="trash-2" size={14} color={colors.semantic.red.deep} />
-          <Text style={styles.actionDeleteText} maxFontSizeMultiplier={1.35}>
+          <Text
+            style={styles.actionDeleteText}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.2}
+          >
             Delete
           </Text>
-        </TouchableOpacity>
+        </BusPressable>
       </View>
     </View>
   );
@@ -235,16 +226,18 @@ export const AdminBusCard = React.memo(function AdminBusCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.white,
-    borderRadius: ADMIN_BUS_THEME.cardRadius,
+    borderRadius: BUS_UI_THEME.cardRadius,
     padding: 16,
     marginBottom: 14,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...ADMIN_BUS_THEME.cardShadow,
+    ...BUS_UI_THEME.cardShadow,
   },
   cardPaused: {
     borderColor: colors.semantic.amber.border,
     backgroundColor: colors.semantic.amber.softSurface,
+    elevation: 0,
+    shadowOpacity: 0,
   },
   metaRow: {
     flexDirection: "row",
@@ -258,7 +251,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
+    borderRadius: BUS_UI_THEME.pillRadius,
     gap: 5,
   },
   statusActive: {
@@ -281,7 +274,9 @@ const styles = StyleSheet.create({
   statusText: {
     fontFamily,
     fontSize: 10,
+    lineHeight: 13,
     fontWeight: "800",
+    includeFontPadding: false,
   },
   statusTextActive: {
     color: colors.semantic.emerald.darkText,
@@ -289,42 +284,19 @@ const styles = StyleSheet.create({
   statusTextPaused: {
     color: colors.semantic.amber.darkText,
   },
-  directionBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
-    gap: 4,
-  },
-  directionToCampus: {
-    backgroundColor: colors.semantic.emerald.tint,
-  },
-  directionFromCampus: {
-    backgroundColor: colors.semantic.blue.tint,
-  },
-  directionText: {
-    fontFamily,
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  directionTextToCampus: {
-    color: colors.semantic.emerald.darker,
-  },
-  directionTextFromCampus: {
-    color: colors.semantic.blue.darker,
-  },
   busNumBadge: {
     backgroundColor: colors.slate100,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
+    borderRadius: BUS_UI_THEME.pillRadius,
   },
   busNumText: {
     fontFamily,
     fontSize: 10,
+    lineHeight: 13,
     fontWeight: "700",
     color: colors.slate700,
+    includeFontPadding: false,
   },
   headerRow: {
     flexDirection: "row",
@@ -334,6 +306,7 @@ const styles = StyleSheet.create({
   },
   titleCol: {
     flex: 1,
+    minWidth: 0,
   },
   routeTitle: {
     fontFamily: titleFontFamily,
@@ -351,6 +324,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: colors.slate500,
+    fontVariant: ["tabular-nums"],
   },
   timeCol: {
     backgroundColor: colors.slate50,
@@ -363,8 +337,11 @@ const styles = StyleSheet.create({
   timeText: {
     fontFamily: titleFontFamily,
     fontSize: 14,
+    lineHeight: 18,
     fontWeight: "800",
     color: colors.navyDeep,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   stopsSnippet: {
     fontFamily,
@@ -408,17 +385,20 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.dividerSubtle,
   },
-  actionBtn: {
+  actionBtnClip: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    minHeight: 40,
     borderRadius: 12,
     backgroundColor: colors.slate50,
     borderWidth: 1,
     borderColor: colors.slate200,
+  },
+  actionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    paddingHorizontal: 8,
+    minHeight: 48,
   },
   actionBtnPause: {
     backgroundColor: colors.semantic.amber.tint,
@@ -428,13 +408,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.semantic.emerald.tint,
     borderColor: colors.semantic.emerald.border,
   },
-  actionBtnDelete: {
+  actionBtnDeleteClip: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    minHeight: 40,
     borderRadius: 12,
     backgroundColor: colors.semantic.red.tint,
     borderWidth: 1,
@@ -446,25 +421,33 @@ const styles = StyleSheet.create({
   actionBtnText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 15,
     fontWeight: "700",
     color: colors.slate700,
+    includeFontPadding: false,
   },
   actionPauseText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 15,
     fontWeight: "700",
     color: colors.semantic.amber.darkText,
+    includeFontPadding: false,
   },
   actionActivateText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 15,
     fontWeight: "700",
     color: colors.semantic.emerald.darker,
+    includeFontPadding: false,
   },
   actionDeleteText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 15,
     fontWeight: "700",
     color: colors.semantic.red.deep,
+    includeFontPadding: false,
   },
 });

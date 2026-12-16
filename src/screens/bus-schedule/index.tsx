@@ -1,14 +1,13 @@
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useCallback, useMemo } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
   FlatList,
-  RefreshControl,
-  Platform,
   ListRenderItem,
+  Platform,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import {
   SafeAreaView,
@@ -16,155 +15,56 @@ import {
 } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import * as Linking from "expo-linking";
-import * as Clipboard from "expo-clipboard";
-import Toast from "react-native-toast-message";
 
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { useNetworkStatus } from "@/hooks/use-network-status";
+import { BUS_SEARCH_MAX_LENGTH } from "@/features/bus/bus-logic";
 import {
-  useBusSchedules,
-  usePinnedBusRoutes,
-} from "@/features/bus/useBusSchedules";
-import {
-  BUS_SEARCH_MAX_LENGTH,
-  filterAndEnrichBusSchedules,
-  findNextBusDeparture,
-  summarizeFleetOperatingDays,
-} from "@/features/bus/bus-logic";
-import type { EnrichedBusScheduleItem } from "@/features/bus/types";
-import { colors } from "@/theme/colors";
-import {
-  BENTO_COLORS,
-  DirectionFilter,
+  BUS_UI_THEME,
   fontFamily,
   titleFontFamily,
-} from "./constants";
+} from "@/features/bus/bus-theme";
+import { BusPressable } from "@/features/bus/components/bus-pressable";
+import type { EnrichedBusScheduleItem } from "@/features/bus/types";
+import { colors } from "@/theme/colors";
+import { useBusScheduleController } from "./hooks/use-bus-schedule-controller";
 import { BusHeroCard } from "./components/bus-hero-card";
 import { BusFilterPills } from "./components/bus-filter-pills";
 import { BusRouteCard } from "./components/bus-route-card";
-import { BusSkeleton, BusError, BusEmpty } from "./components/bus-states";
+import { BusEmpty, BusError, BusSkeleton } from "./components/bus-states";
 
-export { BENTO_COLORS } from "./constants";
-export { filterAndCountBusSchedules } from "./utils";
-export { BusRouteCard } from "./components/bus-route-card";
+const ICON_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
+const COMPACT_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 } as const;
 
 export function BusScheduleScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { role: userRole } = useCurrentUser();
-  const { isOffline } = useNetworkStatus();
-
-  const [searchQuery, setSearchQuery] = useState("");
-  const [directionFilter, setDirectionFilter] =
-    useState<DirectionFilter>("ALL");
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [nowTick, setNowTick] = useState<Date>(() => new Date());
-
-  const { pinnedIds, togglePin } = usePinnedBusRoutes();
-
   const {
-    data: schedules,
+    userRole,
+    isFocused,
+    isOffline,
+    searchQuery,
+    setSearchQuery,
+    directionFilter,
+    setDirectionFilter,
+    isRefreshing,
     isLoading,
     isError,
-    error,
-    refetch,
-  } = useBusSchedules();
-
-  useEffect(() => {
-    const intervalId = setInterval(() => {
-      setNowTick(new Date());
-    }, 60_000);
-    return () => clearInterval(intervalId);
-  }, []);
-
-  const hasCachedSchedules = Array.isArray(schedules) && schedules.length > 0;
-  const showFullScreenError = isError && !hasCachedSchedules && !isLoading;
-  const showList = !isLoading && !showFullScreenError;
-
-  const { items: enrichedItems, counts } = useMemo(() => {
-    return filterAndEnrichBusSchedules(
-      schedules,
-      directionFilter,
-      searchQuery,
-      pinnedIds,
-      nowTick,
-    );
-  }, [schedules, directionFilter, searchQuery, pinnedIds, nowTick]);
-
-  const nextDeparture = useMemo(() => {
-    return findNextBusDeparture(schedules, nowTick);
-  }, [schedules, nowTick]);
-
-  const operatingDaysLabel = useMemo(() => {
-    return summarizeFleetOperatingDays(schedules);
-  }, [schedules]);
-
-  const onRefresh = useCallback(async () => {
-    if (isOffline) {
-      Toast.show({
-        type: "info",
-        text1: "You're offline",
-        text2: "Showing cached bus schedules.",
-      });
-      return;
-    }
-    setIsRefreshing(true);
-    try {
-      await refetch();
-      setNowTick(new Date());
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [isOffline, refetch]);
-
-  const handleResetFilters = useCallback(() => {
-    setDirectionFilter("ALL");
-    setSearchQuery("");
-  }, []);
-
-  const handleBack = useCallback(() => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/(tabs)/menu");
-    }
-  }, [router]);
-
-  const handleOpenTransportNotices = useCallback(() => {
-    router.push({
-      pathname: "/(tabs)/notices",
-      params: { category: "TRANSPORT" },
-    });
-  }, [router]);
-
-  const handleCopyPhone = useCallback(async (phone: string) => {
-    try {
-      await Clipboard.setStringAsync(phone);
-      Toast.show({
-        type: "success",
-        text1: "Phone number copied",
-        text2: phone,
-      });
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: "Unable to copy phone number",
-      });
-    }
-  }, []);
-
-  const handleCallDriver = useCallback(
-    async (phone: string) => {
-      try {
-        await Linking.openURL(`tel:${phone}`);
-      } catch {
-        await handleCopyPhone(phone);
-      }
-    },
-    [handleCopyPhone],
-  );
+    errorMessage,
+    hasCachedSchedules,
+    showFullScreenError,
+    showList,
+    enrichedItems,
+    counts,
+    nextDeparture,
+    operatingDaysLabel,
+    togglePin,
+    onRefresh,
+    handleRetry,
+    handleResetFilters,
+    handleBack,
+    handleOpenAdminManage,
+    handleOpenTransportNotices,
+    handleCopyPhone,
+    handleCallDriver,
+  } = useBusScheduleController();
 
   const renderRouteCard: ListRenderItem<EnrichedBusScheduleItem> = useCallback(
     ({ item: entry }) => (
@@ -187,9 +87,7 @@ export function BusScheduleScreen() {
   );
 
   const listHeaderElement = useMemo(() => {
-    if (!showList) {
-      return null;
-    }
+    if (!showList) return null;
     return (
       <View>
         <BusHeroCard
@@ -212,20 +110,17 @@ export function BusScheduleScreen() {
     operatingDaysLabel,
     handleOpenTransportNotices,
     directionFilter,
+    setDirectionFilter,
   ]);
 
   const listEmptyElement = useMemo(() => {
-    if (isLoading) {
-      return <BusSkeleton />;
-    }
+    if (isLoading) return <BusSkeleton />;
     if (showFullScreenError) {
       return (
         <BusError
           isOffline={isOffline}
-          message={error?.message}
-          onRetry={() => {
-            void refetch();
-          }}
+          message={errorMessage}
+          onRetry={handleRetry}
         />
       );
     }
@@ -242,54 +137,68 @@ export function BusScheduleScreen() {
     isLoading,
     showFullScreenError,
     isOffline,
-    error?.message,
-    refetch,
+    errorMessage,
+    handleRetry,
     directionFilter,
     searchQuery,
     handleResetFilters,
   ]);
 
   return (
-    <SafeAreaView style={styles.safeContainer} edges={["top"]}>
-      <ExpoStatusBar style="dark" />
+    <SafeAreaView style={styles.safeContainer} edges={["top", "left", "right"]}>
+      {isFocused ? <ExpoStatusBar style="dark" /> : null}
 
-      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity
-          onPress={handleBack}
+        <BusPressable
+          containerStyle={styles.headerIconClip}
           style={styles.headerIconButton}
+          onPress={handleBack}
+          hitSlop={ICON_HIT_SLOP}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          activeOpacity={0.7}
         >
           <Feather name="arrow-left" size={22} color={colors.navyDeep} />
-        </TouchableOpacity>
+        </BusPressable>
 
         <View style={styles.headerTitlesContainer}>
-          <Text style={styles.screenTitle}>Bus Schedule</Text>
-          <Text style={styles.screenSubtitle}>
+          <Text
+            style={styles.screenTitle}
+            accessibilityRole="header"
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.25}
+          >
+            Bus Schedule
+          </Text>
+          <Text
+            style={styles.screenSubtitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.25}
+          >
             University Transport Network
           </Text>
         </View>
 
         {userRole === "ADMIN" ? (
-          <TouchableOpacity
+          <BusPressable
+            containerStyle={styles.headerIconClip}
             style={styles.headerIconButton}
-            onPress={() => router.push("/admin-bus-manage")}
+            onPress={handleOpenAdminManage}
+            hitSlop={ICON_HIT_SLOP}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Manage bus routes"
-            activeOpacity={0.7}
           >
             <Feather name="edit-2" size={18} color={colors.navyDeep} />
-          </TouchableOpacity>
+          </BusPressable>
         ) : (
           <View style={styles.headerPlaceholder} />
         )}
       </View>
 
-      {/* Search Bar kept outside FlatList so keyboard stays focused while typing */}
+      {/* Kept outside FlatList so keyboard focus persists while typing */}
       <View style={styles.searchOuterContainer}>
         <View style={styles.searchBarWrapper}>
           <Feather
@@ -311,20 +220,27 @@ export function BusScheduleScreen() {
             accessibilityLabel="Search bus routes and stops"
           />
           {searchQuery.length > 0 ? (
-            <TouchableOpacity
-              onPress={() => setSearchQuery("")}
+            <BusPressable
+              containerStyle={styles.clearSearchClip}
               style={styles.clearSearchBtn}
+              onPress={() => setSearchQuery("")}
+              hitSlop={COMPACT_HIT_SLOP}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
             >
               <Feather name="x-circle" size={16} color={colors.slate500} />
-            </TouchableOpacity>
+            </BusPressable>
           ) : null}
         </View>
 
         {isOffline ? (
-          <View style={styles.offlineBanner}>
+          <View
+            style={styles.offlineBanner}
+            accessible={true}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+          >
             <Feather
               name="wifi-off"
               size={14}
@@ -335,7 +251,12 @@ export function BusScheduleScreen() {
             </Text>
           </View>
         ) : isError && hasCachedSchedules ? (
-          <View style={styles.refreshErrorBanner}>
+          <View
+            style={styles.refreshErrorBanner}
+            accessible={true}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+          >
             <Feather
               name="alert-circle"
               size={14}
@@ -344,17 +265,20 @@ export function BusScheduleScreen() {
             <Text style={styles.refreshErrorText} numberOfLines={1}>
               Couldn't refresh schedules
             </Text>
-            <TouchableOpacity
-              onPress={() => {
-                void refetch();
-              }}
+            <BusPressable
+              containerStyle={styles.refreshRetryClip}
               style={styles.refreshRetryPill}
+              onPress={handleRetry}
+              hitSlop={COMPACT_HIT_SLOP}
+              rippleColor={colors.semantic.red.border}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Retry refreshing bus schedules"
             >
-              <Text style={styles.refreshRetryText}>Retry</Text>
-            </TouchableOpacity>
+              <Text style={styles.refreshRetryText} maxFontSizeMultiplier={1.25}>
+                Retry
+              </Text>
+            </BusPressable>
           </View>
         ) : null}
       </View>
@@ -365,7 +289,11 @@ export function BusScheduleScreen() {
         renderItem={renderRouteCard}
         ListHeaderComponent={listHeaderElement}
         ListEmptyComponent={listEmptyElement}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={5}
         removeClippedSubviews={Platform.OS === "android"}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
@@ -398,20 +326,25 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 12,
     backgroundColor: colors.homeBackground,
+    width: "100%",
+    maxWidth: BUS_UI_THEME.tabletMaxWidth,
+    alignSelf: "center",
+  },
+  headerIconClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    ...BUS_UI_THEME.cardShadow,
   },
   headerIconButton: {
     width: 44,
     height: 44,
-    borderRadius: BENTO_COLORS.pillRadius,
-    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    ...BENTO_COLORS.shadow,
   },
   headerPlaceholder: {
-    width: 44,
+    width: 46,
   },
   headerTitlesContainer: {
     flex: 1,
@@ -424,6 +357,7 @@ const styles = StyleSheet.create({
     color: colors.navyDeep,
     letterSpacing: -0.4,
     lineHeight: 30,
+    includeFontPadding: false,
   },
   screenSubtitle: {
     fontFamily,
@@ -433,23 +367,27 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     lineHeight: 18,
     letterSpacing: -0.1,
+    includeFontPadding: false,
   },
   searchOuterContainer: {
     paddingHorizontal: 20,
     paddingTop: 4,
     paddingBottom: 8,
     backgroundColor: colors.homeBackground,
+    width: "100%",
+    maxWidth: BUS_UI_THEME.tabletMaxWidth,
+    alignSelf: "center",
   },
   searchBarWrapper: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.white,
-    borderRadius: BENTO_COLORS.pillRadius,
+    borderRadius: BUS_UI_THEME.pillRadius,
     paddingHorizontal: 16,
     height: 48,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...BENTO_COLORS.shadow,
+    ...BUS_UI_THEME.cardShadow,
   },
   searchIcon: {
     marginRight: 10,
@@ -460,6 +398,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.onSurface,
     padding: 0,
+  },
+  clearSearchClip: {
+    borderRadius: 18,
   },
   clearSearchBtn: {
     width: 36,
@@ -505,22 +446,30 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.semantic.red.deep,
   },
-  refreshRetryPill: {
+  refreshRetryClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
     backgroundColor: colors.white,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: BENTO_COLORS.pillRadius,
     borderWidth: 1,
     borderColor: colors.semantic.red.border,
+  },
+  refreshRetryPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    minHeight: 36,
+    justifyContent: "center",
   },
   refreshRetryText: {
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
     color: colors.semantic.red.deep,
+    includeFontPadding: false,
   },
   listContent: {
     paddingHorizontal: 20,
     paddingTop: 8,
+    width: "100%",
+    maxWidth: BUS_UI_THEME.tabletMaxWidth,
+    alignSelf: "center",
   },
 });

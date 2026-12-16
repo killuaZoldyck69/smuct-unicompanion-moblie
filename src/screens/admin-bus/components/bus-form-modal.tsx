@@ -1,28 +1,28 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Keyboard,
   Modal,
-  View,
+  ScrollView,
   Text,
   TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  Switch,
+  View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { toastConfig } from "@/components/ui/toast-config";
-import { colors } from "@/theme/colors";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import {
   BUS_ADMIN_LIMITS,
-  BUS_DAY_SHORT_LABELS,
-  BUS_OPERATING_DAYS,
-  BUS_QUICK_TIME_PRESETS,
-  DEFAULT_BUS_OPERATING_DAYS,
   BusFormDraft,
   BusFormFieldErrors,
   busScheduleToFormDraft,
@@ -30,18 +30,23 @@ import {
   moveStopInList,
   normalizeAdminStops,
   parseStopsFromText,
-  toggleOperatingDayInList,
   validateAndBuildBusCreatePayload,
   validateAndBuildBusUpdatePayload,
 } from "@/features/bus/bus-admin-logic";
+import { BusPressable } from "@/features/bus/components/bus-pressable";
 import type {
   BusDirection,
+  BusOperatingDay,
   BusScheduleItem,
   CreateBusScheduleInput,
   UpdateBusScheduleInput,
 } from "@/features/bus/types";
-import { ADMIN_BUS_THEME, fontFamily, titleFontFamily } from "../constants";
+import { colors } from "@/theme/colors";
+import { BusDriverNotesSection } from "./bus-driver-notes-section";
+import { BusScheduleTimingSection } from "./bus-schedule-timing-section";
+import { BusStopsBuilder } from "./bus-stops-builder";
 import { BusTimePicker } from "./bus-time-picker";
+import { busFormModalStyles as styles } from "./bus-form-modal-styles";
 
 interface BusFormModalProps {
   visible: boolean;
@@ -56,6 +61,8 @@ interface BusFormModalProps {
   ) => Promise<void>;
 }
 
+const CLOSE_BTN_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
+
 export const BusFormModal = React.memo(function BusFormModal({
   visible,
   editingRoute,
@@ -65,6 +72,11 @@ export const BusFormModal = React.memo(function BusFormModal({
   onSubmitCreate,
   onSubmitUpdate,
 }: BusFormModalProps) {
+  const insets = useSafeAreaInsets();
+  useModalStatusBar(visible, "dark-content", "dark-content");
+  const syncedVisible = useStatusBarSyncedModalVisible(visible);
+
+  const busNumberInputRef = useRef<TextInput>(null);
   const isEditing = Boolean(editingRoute);
   const [draft, setDraft] = useState<BusFormDraft>(() =>
     createEmptyBusFormDraft(),
@@ -74,9 +86,7 @@ export const BusFormModal = React.memo(function BusFormModal({
   const [isTimePickerOpen, setIsTimePickerOpen] = useState(false);
 
   useEffect(() => {
-    if (!visible) {
-      return;
-    }
+    if (!visible) return;
     setDraft(
       editingRoute
         ? busScheduleToFormDraft(editingRoute)
@@ -89,9 +99,7 @@ export const BusFormModal = React.memo(function BusFormModal({
 
   const clearFieldError = useCallback((key: keyof BusFormFieldErrors) => {
     setFieldErrors((prev) => {
-      if (!prev[key]) {
-        return prev;
-      }
+      if (!prev[key]) return prev;
       const next = { ...prev };
       delete next[key];
       return next;
@@ -102,29 +110,46 @@ export const BusFormModal = React.memo(function BusFormModal({
     setDraft((prev) => ({ ...prev, direction }));
   }, []);
 
+  const handleOpenTimePicker = useCallback(() => {
+    Keyboard.dismiss();
+    setIsTimePickerOpen(true);
+  }, []);
+
+  const handleSelectDepartureTime = useCallback(
+    (departureTime: string) => {
+      setDraft((prev) => ({ ...prev, departureTime }));
+      clearFieldError("departureTime");
+    },
+    [clearFieldError],
+  );
+
+  const handleSetOperatingDays = useCallback(
+    (operatingDays: BusOperatingDay[]) => {
+      setDraft((prev) => ({ ...prev, operatingDays }));
+      clearFieldError("operatingDays");
+    },
+    [clearFieldError],
+  );
+
   const handleAddStops = useCallback(() => {
     const parsed = parseStopsFromText(stopInput);
-    if (parsed.length === 0) {
-      return;
+    if (parsed.length === 0) return;
+
+    const combined = normalizeAdminStops([...draft.stops, ...parsed]);
+    if (combined.length > BUS_ADMIN_LIMITS.maxStopsCount) {
+      Toast.show({
+        type: "error",
+        text1: "Stop limit reached",
+        text2: `At most ${BUS_ADMIN_LIMITS.maxStopsCount} stops per route.`,
+      });
     }
-    setDraft((prev) => {
-      const combined = normalizeAdminStops([...prev.stops, ...parsed]);
-      if (combined.length > BUS_ADMIN_LIMITS.maxStopsCount) {
-        Toast.show({
-          type: "error",
-          text1: "Stop limit reached",
-          text2: `At most ${BUS_ADMIN_LIMITS.maxStopsCount} stops per route.`,
-        });
-        return {
-          ...prev,
-          stops: combined.slice(0, BUS_ADMIN_LIMITS.maxStopsCount),
-        };
-      }
-      return { ...prev, stops: combined };
-    });
+    setDraft((prev) => ({
+      ...prev,
+      stops: combined.slice(0, BUS_ADMIN_LIMITS.maxStopsCount),
+    }));
     setStopInput("");
     clearFieldError("stops");
-  }, [stopInput, clearFieldError]);
+  }, [stopInput, draft.stops, clearFieldError]);
 
   const handleMoveStop = useCallback(
     (fromIdx: number, toIdx: number) => {
@@ -137,20 +162,15 @@ export const BusFormModal = React.memo(function BusFormModal({
     [clearFieldError],
   );
 
-  const handleRemoveStop = useCallback(
-    (idx: number) => {
-      setDraft((prev) => ({
-        ...prev,
-        stops: prev.stops.filter((_, i) => i !== idx),
-      }));
-    },
-    [],
-  );
+  const handleRemoveStop = useCallback((idx: number) => {
+    setDraft((prev) => ({
+      ...prev,
+      stops: prev.stops.filter((_, i) => i !== idx),
+    }));
+  }, []);
 
   const handleSubmit = useCallback(async () => {
-    if (isSubmitting || isOffline) {
-      return;
-    }
+    if (isSubmitting || isOffline) return;
 
     if (editingRoute) {
       const result = validateAndBuildBusUpdatePayload(draft, editingRoute);
@@ -164,10 +184,7 @@ export const BusFormModal = React.memo(function BusFormModal({
         return;
       }
       if (!result.hasChanges) {
-        Toast.show({
-          type: "info",
-          text1: "No changes to save",
-        });
+        Toast.show({ type: "info", text1: "No changes to save" });
         onClose();
         return;
       }
@@ -198,1031 +215,272 @@ export const BusFormModal = React.memo(function BusFormModal({
 
   return (
     <Modal
-      visible={visible}
+      visible={syncedVisible}
       animationType="slide"
       transparent={true}
       statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       onRequestClose={() => {
-        if (!isSubmitting) {
-          onClose();
-        }
+        if (!isSubmitting) onClose();
       }}
     >
-      <View style={styles.modalBackdrop}>
+      <View style={styles.modalBackdrop} accessibilityViewIsModal={true}>
         <ModalKeyboardAvoidingView style={styles.modalSheet}>
-          <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
-            {/* Header */}
+          <SafeAreaView
+            style={styles.safeArea}
+            edges={["top", "bottom", "left", "right"]}
+          >
             <View style={styles.modalHeader}>
-              <TouchableOpacity
-                onPress={onClose}
-                disabled={isSubmitting}
-                style={styles.closeBtn}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel="Close route form"
-              >
-                <Feather name="x" size={20} color={colors.navyDeep} />
-              </TouchableOpacity>
-              <View style={styles.headerTextCol}>
-                <Text style={styles.modalTitle}>
-                  {isEditing ? "Edit Bus Route" : "Add Bus Route"}
-                </Text>
-                <Text style={styles.modalSubtitle}>
-                  {isEditing
-                    ? "Update schedule, stops, or driver details"
-                    : "Configure shuttle schedule for students"}
-                </Text>
+              <View style={styles.modalHeaderInner}>
+                <BusPressable
+                  containerStyle={styles.closeBtnClip}
+                  style={styles.closeBtn}
+                  onPress={onClose}
+                  disabled={isSubmitting}
+                  hitSlop={CLOSE_BTN_HIT_SLOP}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: isSubmitting }}
+                  accessibilityLabel="Close route form"
+                >
+                  <Feather name="x" size={20} color={colors.navyDeep} />
+                </BusPressable>
+
+                <View style={styles.headerTextCol}>
+                  <Text
+                    style={styles.modalTitle}
+                    accessibilityRole="header"
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    maxFontSizeMultiplier={1.25}
+                  >
+                    {isEditing ? "Edit Bus Route" : "Add Bus Route"}
+                  </Text>
+                  <Text
+                    style={styles.modalSubtitle}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    {isEditing
+                      ? "Update schedule, stops, or driver details"
+                      : "Configure shuttle schedule for students"}
+                  </Text>
+                </View>
+
+                <View style={styles.headerSpacer} />
               </View>
-              <View style={styles.headerSpacer} />
             </View>
 
-            {/* Form Body */}
             <ScrollView
               style={styles.scrollView}
               contentContainerStyle={styles.scrollContent}
+              keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              {/* 1. Direction Segmented Control */}
-              <View style={styles.sectionBlock}>
-                <Text style={styles.fieldLabel}>Travel Direction</Text>
-                <View style={styles.segmentRow}>
-                  <TouchableOpacity
-                    style={[
-                      styles.segmentBtn,
-                      draft.direction === "TO_CAMPUS" &&
-                        styles.segmentBtnActiveTo,
-                    ]}
-                    onPress={() => handleSetDirection("TO_CAMPUS")}
-                    activeOpacity={0.85}
-                    accessible={true}
-                    accessibilityRole="tab"
-                    accessibilityState={{
-                      selected: draft.direction === "TO_CAMPUS",
-                    }}
-                    accessibilityLabel="To Campus direction"
-                  >
-                    <Feather
-                      name="arrow-up-right"
-                      size={14}
-                      color={
-                        draft.direction === "TO_CAMPUS"
-                          ? colors.semantic.emerald.darker
-                          : colors.slate500
-                      }
-                    />
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        draft.direction === "TO_CAMPUS" &&
-                          styles.segmentTextTo,
-                      ]}
-                    >
-                      To Campus
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[
-                      styles.segmentBtn,
-                      draft.direction === "FROM_CAMPUS" &&
-                        styles.segmentBtnActiveFrom,
-                    ]}
-                    onPress={() => handleSetDirection("FROM_CAMPUS")}
-                    activeOpacity={0.85}
-                    accessible={true}
-                    accessibilityRole="tab"
-                    accessibilityState={{
-                      selected: draft.direction === "FROM_CAMPUS",
-                    }}
-                    accessibilityLabel="From Campus direction"
-                  >
-                    <Feather
-                      name="arrow-down-left"
-                      size={14}
-                      color={
-                        draft.direction === "FROM_CAMPUS"
-                          ? colors.semantic.blue.darker
-                          : colors.slate500
-                      }
-                    />
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        draft.direction === "FROM_CAMPUS" &&
-                          styles.segmentTextFrom,
-                      ]}
-                    >
-                      From Campus
-                    </Text>
-                  </TouchableOpacity>
+              {isOffline ? (
+                <View
+                  style={styles.offlineBanner}
+                  accessible={true}
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="polite"
+                >
+                  <Feather
+                    name="wifi-off"
+                    size={14}
+                    color={colors.semantic.amber.darkText}
+                  />
+                  <Text style={styles.offlineBannerText}>
+                    You're offline. Saving bus route changes requires an internet connection.
+                  </Text>
                 </View>
-              </View>
+              ) : null}
 
-              {/* 2. Route Name & Bus Number */}
+              <BusScheduleTimingSection
+                direction={draft.direction}
+                departureTime={draft.departureTime}
+                departureTimeError={fieldErrors.departureTime}
+                operatingDays={draft.operatingDays}
+                operatingDaysError={fieldErrors.operatingDays}
+                onSelectDirection={handleSetDirection}
+                onOpenTimePicker={handleOpenTimePicker}
+                onSelectTimePreset={handleSelectDepartureTime}
+                onSetOperatingDays={handleSetOperatingDays}
+              />
+
               <View style={styles.sectionBlock}>
-                <Text style={styles.fieldLabel}>Route Name *</Text>
+                <Text style={styles.fieldLabel} maxFontSizeMultiplier={1.25}>
+                  Route Name *
+                </Text>
                 <TextInput
                   style={[
                     styles.textInput,
                     fieldErrors.route && styles.inputErrorBorder,
                   ]}
                   value={draft.route}
-                  onChangeText={(text) => {
-                    setDraft((prev) => ({ ...prev, route: text }));
+                  onChangeText={(route) => {
+                    setDraft((prev) => ({ ...prev, route }));
                     clearFieldError("route");
                   }}
                   maxLength={BUS_ADMIN_LIMITS.maxRouteLength}
+                  autoCapitalize="words"
+                  returnKeyType="next"
+                  blurOnSubmit={false}
+                  onSubmitEditing={() => busNumberInputRef.current?.focus()}
                   placeholder="e.g. Mirpur 10 to Permanent Campus"
-                  placeholderTextColor={colors.slate400}
+                  placeholderTextColor={colors.slate500}
                   accessible={true}
                   accessibilityLabel="Route name"
                 />
                 {fieldErrors.route ? (
-                  <Text style={styles.errorText}>{fieldErrors.route}</Text>
+                  <Text
+                    style={styles.errorText}
+                    accessibilityRole="alert"
+                    accessibilityLiveRegion="polite"
+                  >
+                    {fieldErrors.route}
+                  </Text>
                 ) : null}
               </View>
 
               <View style={styles.sectionBlock}>
-                <Text style={styles.fieldLabel}>Bus Number *</Text>
+                <Text style={styles.fieldLabel} maxFontSizeMultiplier={1.25}>
+                  Bus Number *
+                </Text>
                 <TextInput
+                  ref={busNumberInputRef}
                   style={[
                     styles.textInput,
                     fieldErrors.busNumber && styles.inputErrorBorder,
                   ]}
                   value={draft.busNumber}
-                  onChangeText={(text) => {
-                    setDraft((prev) => ({ ...prev, busNumber: text }));
+                  onChangeText={(busNumber) => {
+                    setDraft((prev) => ({ ...prev, busNumber }));
                     clearFieldError("busNumber");
                   }}
                   maxLength={BUS_ADMIN_LIMITS.maxBusNumberLength}
+                  autoCapitalize="characters"
+                  returnKeyType="done"
                   placeholder="e.g. Bus 15 or Shuttle A"
-                  placeholderTextColor={colors.slate400}
+                  placeholderTextColor={colors.slate500}
                   accessible={true}
                   accessibilityLabel="Bus number"
                 />
                 {fieldErrors.busNumber ? (
-                  <Text style={styles.errorText}>{fieldErrors.busNumber}</Text>
-                ) : null}
-              </View>
-
-              {/* 3. Departure Time + Presets */}
-              <View style={styles.sectionBlock}>
-                <Text style={styles.fieldLabel}>Departure Time *</Text>
-                <TouchableOpacity
-                  style={[
-                    styles.timePickerButton,
-                    fieldErrors.departureTime && styles.inputErrorBorder,
-                  ]}
-                  onPress={() => setIsTimePickerOpen(true)}
-                  activeOpacity={0.8}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Select departure time, current ${draft.departureTime}`}
-                >
-                  <View style={styles.timePickerLeft}>
-                    <Feather name="clock" size={16} color={colors.navyDeep} />
-                    <Text style={styles.timePickerValue}>
-                      {draft.departureTime}
-                    </Text>
-                  </View>
-                  <Text style={styles.timePickerAction}>Change Time</Text>
-                </TouchableOpacity>
-                {fieldErrors.departureTime ? (
-                  <Text style={styles.errorText}>
-                    {fieldErrors.departureTime}
-                  </Text>
-                ) : null}
-
-                <View style={styles.presetRow}>
-                  {BUS_QUICK_TIME_PRESETS.map((preset) => {
-                    const isSelected = draft.departureTime === preset;
-                    return (
-                      <TouchableOpacity
-                        key={preset}
-                        style={[
-                          styles.presetChip,
-                          isSelected && styles.presetChipActive,
-                        ]}
-                        onPress={() => {
-                          setDraft((prev) => ({
-                            ...prev,
-                            departureTime: preset,
-                          }));
-                          clearFieldError("departureTime");
-                        }}
-                        accessible={true}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Set time to ${preset}`}
-                      >
-                        <Text
-                          style={[
-                            styles.presetChipText,
-                            isSelected && styles.presetChipTextActive,
-                          ]}
-                          maxFontSizeMultiplier={1.35}
-                        >
-                          {preset}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* 4. Operating Days */}
-              <View style={styles.sectionBlock}>
-                <View style={styles.labelWithActions}>
-                  <Text style={styles.fieldLabel}>Operating Days *</Text>
-                  <View style={styles.dayPresetsRow}>
-                    <TouchableOpacity
-                      style={styles.miniPresetBtn}
-                      onPress={() => {
-                        setDraft((prev) => ({
-                          ...prev,
-                          operatingDays: [...DEFAULT_BUS_OPERATING_DAYS],
-                        }));
-                        clearFieldError("operatingDays");
-                      }}
-                      accessible={true}
-                      accessibilityRole="button"
-                      accessibilityLabel="Select Sunday through Thursday"
-                    >
-                      <Text style={styles.miniPresetText}>Sun–Thu</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.miniPresetBtn}
-                      onPress={() => {
-                        setDraft((prev) => ({
-                          ...prev,
-                          operatingDays: [...BUS_OPERATING_DAYS],
-                        }));
-                        clearFieldError("operatingDays");
-                      }}
-                      accessible={true}
-                      accessibilityRole="button"
-                      accessibilityLabel="Select all days daily"
-                    >
-                      <Text style={styles.miniPresetText}>Daily</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                <View style={styles.daysGrid}>
-                  {BUS_OPERATING_DAYS.map((day) => {
-                    const selected = draft.operatingDays.includes(day);
-                    return (
-                      <TouchableOpacity
-                        key={day}
-                        style={[
-                          styles.dayChip,
-                          selected && styles.dayChipActive,
-                        ]}
-                        onPress={() => {
-                          setDraft((prev) => ({
-                            ...prev,
-                            operatingDays: toggleOperatingDayInList(
-                              prev.operatingDays,
-                              day,
-                            ),
-                          }));
-                          clearFieldError("operatingDays");
-                        }}
-                        accessible={true}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: selected }}
-                        accessibilityLabel={BUS_DAY_SHORT_LABELS[day]}
-                      >
-                        <Text
-                          style={[
-                            styles.dayChipText,
-                            selected && styles.dayChipTextActive,
-                          ]}
-                          maxFontSizeMultiplier={1.35}
-                        >
-                          {BUS_DAY_SHORT_LABELS[day]}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-                {fieldErrors.operatingDays ? (
-                  <Text style={styles.errorText}>
-                    {fieldErrors.operatingDays}
-                  </Text>
-                ) : null}
-              </View>
-
-              {/* 5. Interactive Stop Builder */}
-              <View style={styles.sectionBlock}>
-                <View style={styles.labelWithActions}>
-                  <Text style={styles.fieldLabel}>Route Stops *</Text>
-                  <Text style={styles.counterText}>
-                    {draft.stops.length} / {BUS_ADMIN_LIMITS.maxStopsCount}
-                  </Text>
-                </View>
-
-                <View style={styles.stopAddRow}>
-                  <TextInput
-                    style={styles.stopInput}
-                    value={stopInput}
-                    onChangeText={setStopInput}
-                    onSubmitEditing={handleAddStops}
-                    returnKeyType="done"
-                    placeholder="Add stop or paste comma-separated..."
-                    placeholderTextColor={colors.slate400}
-                    accessible={true}
-                    accessibilityLabel="Add route stop input"
-                  />
-                  <TouchableOpacity
-                    style={[
-                      styles.addStopBtn,
-                      !stopInput.trim() && styles.addStopBtnDisabled,
-                    ]}
-                    onPress={handleAddStops}
-                    disabled={!stopInput.trim()}
-                    activeOpacity={0.85}
-                    accessible={true}
-                    accessibilityRole="button"
-                    accessibilityLabel="Add stop to route"
+                  <Text
+                    style={styles.errorText}
+                    accessibilityRole="alert"
+                    accessibilityLiveRegion="polite"
                   >
-                    <Feather name="plus" size={16} color={colors.white} />
-                    <Text style={styles.addStopBtnText}>Add</Text>
-                  </TouchableOpacity>
-                </View>
-
-                {fieldErrors.stops ? (
-                  <Text style={styles.errorText}>{fieldErrors.stops}</Text>
-                ) : null}
-
-                {draft.stops.length > 0 ? (
-                  <View style={styles.stopsListBox}>
-                    {draft.stops.map((stop, idx) => (
-                      <View
-                        key={`${stop}-${idx}`}
-                        style={[
-                          styles.stopRow,
-                          idx > 0 && styles.stopRowDivider,
-                        ]}
-                      >
-                        <View style={styles.stopIndexPill}>
-                          <Text
-                            style={styles.stopIndexText}
-                            maxFontSizeMultiplier={1.35}
-                          >
-                            {idx + 1}
-                          </Text>
-                        </View>
-                        <Text style={styles.stopNameText} numberOfLines={2}>
-                          {stop}
-                        </Text>
-
-                        <View style={styles.stopControls}>
-                          <TouchableOpacity
-                            style={[
-                              styles.stopControlBtn,
-                              idx === 0 && styles.stopControlDisabled,
-                            ]}
-                            onPress={() => handleMoveStop(idx, idx - 1)}
-                            disabled={idx === 0}
-                            accessible={true}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Move ${stop} up`}
-                          >
-                            <Feather
-                              name="chevron-up"
-                              size={15}
-                              color={colors.slate700}
-                            />
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={[
-                              styles.stopControlBtn,
-                              idx === draft.stops.length - 1 &&
-                                styles.stopControlDisabled,
-                            ]}
-                            onPress={() => handleMoveStop(idx, idx + 1)}
-                            disabled={idx === draft.stops.length - 1}
-                            accessible={true}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Move ${stop} down`}
-                          >
-                            <Feather
-                              name="chevron-down"
-                              size={15}
-                              color={colors.slate700}
-                            />
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={styles.stopRemoveBtn}
-                            onPress={() => handleRemoveStop(idx)}
-                            accessible={true}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Remove stop ${stop}`}
-                          >
-                            <Feather
-                              name="x"
-                              size={15}
-                              color={colors.semantic.red.deep}
-                            />
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                ) : (
-                  <Text style={styles.helperText}>
-                    Tip: You can paste multiple stops separated by commas.
-                  </Text>
-                )}
-              </View>
-
-              {/* 6. Driver Details */}
-              <View style={styles.sectionBlock}>
-                <Text style={styles.fieldLabel}>Driver Name (Optional)</Text>
-                <TextInput
-                  style={[
-                    styles.textInput,
-                    fieldErrors.driverName && styles.inputErrorBorder,
-                  ]}
-                  value={draft.driverName}
-                  onChangeText={(text) => {
-                    setDraft((prev) => ({ ...prev, driverName: text }));
-                    clearFieldError("driverName");
-                  }}
-                  maxLength={BUS_ADMIN_LIMITS.maxDriverNameLength}
-                  placeholder="e.g. Md. Karim"
-                  placeholderTextColor={colors.slate400}
-                  accessible={true}
-                  accessibilityLabel="Driver name"
-                />
-                {fieldErrors.driverName ? (
-                  <Text style={styles.errorText}>{fieldErrors.driverName}</Text>
-                ) : null}
-              </View>
-
-              <View style={styles.sectionBlock}>
-                <Text style={styles.fieldLabel}>Driver Phone (Optional)</Text>
-                <TextInput
-                  style={[
-                    styles.textInput,
-                    fieldErrors.driverPhone && styles.inputErrorBorder,
-                  ]}
-                  value={draft.driverPhone}
-                  onChangeText={(text) => {
-                    setDraft((prev) => ({ ...prev, driverPhone: text }));
-                    clearFieldError("driverPhone");
-                  }}
-                  keyboardType="phone-pad"
-                  placeholder="e.g. 01712345678"
-                  placeholderTextColor={colors.slate400}
-                  accessible={true}
-                  accessibilityLabel="Driver phone number"
-                />
-                {fieldErrors.driverPhone ? (
-                  <Text style={styles.errorText}>
-                    {fieldErrors.driverPhone}
+                    {fieldErrors.busNumber}
                   </Text>
                 ) : null}
               </View>
 
-              {/* 7. Notes */}
-              <View style={styles.sectionBlock}>
-                <View style={styles.labelWithActions}>
-                  <Text style={styles.fieldLabel}>Route Notes (Optional)</Text>
-                  <Text style={styles.counterText}>
-                    {draft.notes.length} / {BUS_ADMIN_LIMITS.maxNotesLength}
-                  </Text>
-                </View>
-                <TextInput
-                  style={[
-                    styles.textArea,
-                    fieldErrors.notes && styles.inputErrorBorder,
-                  ]}
-                  value={draft.notes}
-                  onChangeText={(text) => {
-                    setDraft((prev) => ({ ...prev, notes: text }));
-                    clearFieldError("notes");
-                  }}
-                  multiline={true}
-                  numberOfLines={3}
-                  textAlignVertical="top"
-                  maxLength={BUS_ADMIN_LIMITS.maxNotesLength}
-                  placeholder="Pickup instructions, gate number, or seasonal remarks..."
-                  placeholderTextColor={colors.slate400}
-                  accessible={true}
-                  accessibilityLabel="Route notes"
-                />
-                {fieldErrors.notes ? (
-                  <Text style={styles.errorText}>{fieldErrors.notes}</Text>
-                ) : null}
-              </View>
+              <BusStopsBuilder
+                stops={draft.stops}
+                stopInput={stopInput}
+                error={fieldErrors.stops}
+                onChangeStopInput={setStopInput}
+                onAddStops={handleAddStops}
+                onMoveStop={handleMoveStop}
+                onRemoveStop={handleRemoveStop}
+              />
 
-              {/* 8. Visibility Toggle */}
-              <View style={styles.visibilityCard}>
-                <View style={styles.visibilityTextCol}>
-                  <Text style={styles.visibilityTitle}>
-                    {draft.isActive
-                      ? "Active — Visible to students"
-                      : "Paused — Hidden from students"}
-                  </Text>
-                  <Text style={styles.visibilitySub}>
-                    Paused schedules remain saved for quick seasonal re-enabling.
-                  </Text>
-                </View>
-                <Switch
-                  value={draft.isActive}
-                  onValueChange={(val) =>
-                    setDraft((prev) => ({ ...prev, isActive: val }))
-                  }
-                  trackColor={{
-                    false: colors.slate300,
-                    true: colors.semantic.emerald.solid,
-                  }}
-                  thumbColor={colors.white}
-                  accessible={true}
-                  accessibilityLabel="Toggle route active visibility"
-                />
-              </View>
+              <BusDriverNotesSection
+                driverName={draft.driverName}
+                driverPhone={draft.driverPhone}
+                notes={draft.notes}
+                isActive={draft.isActive}
+                fieldErrors={fieldErrors}
+                onChangeDriverName={(driverName) => {
+                  setDraft((prev) => ({ ...prev, driverName }));
+                  clearFieldError("driverName");
+                }}
+                onChangeDriverPhone={(driverPhone) => {
+                  setDraft((prev) => ({ ...prev, driverPhone }));
+                  clearFieldError("driverPhone");
+                }}
+                onChangeNotes={(notes) => {
+                  setDraft((prev) => ({ ...prev, notes }));
+                  clearFieldError("notes");
+                }}
+                onToggleActive={(isActive) =>
+                  setDraft((prev) => ({ ...prev, isActive }))
+                }
+              />
             </ScrollView>
 
-            {/* Footer Actions */}
             <View style={styles.footerBar}>
-              <TouchableOpacity
-                style={styles.cancelFooterBtn}
-                onPress={onClose}
-                disabled={isSubmitting}
-                activeOpacity={0.8}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel="Cancel"
-              >
-                <Text style={styles.cancelFooterText}>Cancel</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.submitFooterBtn,
-                  (isSubmitting || isOffline) && styles.submitFooterDisabled,
-                ]}
-                onPress={() => {
-                  void handleSubmit();
-                }}
-                disabled={isSubmitting || isOffline}
-                activeOpacity={0.85}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel={isEditing ? "Save route changes" : "Create bus route"}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator size="small" color={colors.white} />
-                ) : (
-                  <Text style={styles.submitFooterText}>
-                    {isEditing ? "Save Changes" : "Create Route"}
+              <View style={styles.footerBarInner}>
+                <BusPressable
+                  containerStyle={styles.cancelFooterClip}
+                  style={styles.cancelFooterBtn}
+                  onPress={onClose}
+                  disabled={isSubmitting}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: isSubmitting }}
+                  accessibilityLabel="Cancel"
+                >
+                  <Text
+                    style={styles.cancelFooterText}
+                    maxFontSizeMultiplier={1.25}
+                  >
+                    Cancel
                   </Text>
-                )}
-              </TouchableOpacity>
+                </BusPressable>
+
+                <BusPressable
+                  containerStyle={[
+                    styles.submitFooterClip,
+                    (isSubmitting || isOffline) && styles.submitFooterDisabled,
+                  ]}
+                  style={styles.submitFooterBtn}
+                  onPress={() => {
+                    void handleSubmit();
+                  }}
+                  disabled={isSubmitting || isOffline}
+                  rippleColor={colors.whiteAlpha20}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    disabled: isSubmitting || isOffline,
+                    busy: isSubmitting,
+                  }}
+                  accessibilityLabel={
+                    isEditing ? "Save route changes" : "Create bus route"
+                  }
+                >
+                  {isSubmitting ? (
+                    <ActivityIndicator size="small" color={colors.white} />
+                  ) : (
+                    <Text
+                      style={styles.submitFooterText}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      maxFontSizeMultiplier={1.25}
+                    >
+                      {isEditing ? "Save Changes" : "Create Route"}
+                    </Text>
+                  )}
+                </BusPressable>
+              </View>
             </View>
           </SafeAreaView>
 
           <BusTimePicker
             visible={isTimePickerOpen}
             value={draft.departureTime}
-            onSelect={(formattedTime) => {
-              setDraft((prev) => ({ ...prev, departureTime: formattedTime }));
-              clearFieldError("departureTime");
-            }}
+            onSelect={handleSelectDepartureTime}
             onClose={() => setIsTimePickerOpen(false)}
           />
         </ModalKeyboardAvoidingView>
-
-        <Toast config={toastConfig} />
+        {syncedVisible ? (
+          <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+        ) : null}
       </View>
     </Modal>
   );
-});
-
-const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: colors.scrimDark,
-  },
-  modalSheet: {
-    flex: 1,
-    backgroundColor: colors.homeBackground,
-  },
-  safeArea: {
-    flex: 1,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.slate200,
-    backgroundColor: colors.white,
-  },
-  closeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.slate100,
-  },
-  headerTextCol: {
-    flex: 1,
-    alignItems: "center",
-    paddingHorizontal: 8,
-  },
-  headerSpacer: {
-    width: 44,
-  },
-  modalTitle: {
-    fontFamily: titleFontFamily,
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.navyDeep,
-  },
-  modalSubtitle: {
-    fontFamily,
-    fontSize: 11,
-    color: colors.slate500,
-    marginTop: 1,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 32,
-  },
-  sectionBlock: {
-    marginBottom: 16,
-  },
-  fieldLabel: {
-    fontFamily,
-    fontSize: 12,
-    fontWeight: "800",
-    color: colors.slate700,
-    marginBottom: 6,
-  },
-  labelWithActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 6,
-  },
-  counterText: {
-    fontFamily,
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.slate500,
-  },
-  segmentRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  segmentBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    minHeight: 44,
-    borderRadius: 14,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-  },
-  segmentBtnActiveTo: {
-    backgroundColor: colors.semantic.emerald.tint,
-    borderColor: colors.semantic.emerald.solid,
-  },
-  segmentBtnActiveFrom: {
-    backgroundColor: colors.semantic.blue.tint,
-    borderColor: colors.semantic.blue.solid,
-  },
-  segmentText: {
-    fontFamily,
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.slate600,
-  },
-  segmentTextTo: {
-    color: colors.semantic.emerald.darker,
-  },
-  segmentTextFrom: {
-    color: colors.semantic.blue.darker,
-  },
-  textInput: {
-    fontFamily,
-    fontSize: 14,
-    color: colors.onSurface,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    minHeight: 46,
-  },
-  textArea: {
-    fontFamily,
-    fontSize: 14,
-    color: colors.onSurface,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 84,
-  },
-  inputErrorBorder: {
-    borderColor: colors.semantic.red.accent,
-  },
-  errorText: {
-    fontFamily,
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.semantic.red.accent,
-    marginTop: 5,
-  },
-  helperText: {
-    fontFamily,
-    fontSize: 11,
-    color: colors.slate500,
-    marginTop: 6,
-  },
-  timePickerButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    minHeight: 48,
-  },
-  timePickerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  timePickerValue: {
-    fontFamily: titleFontFamily,
-    fontSize: 15,
-    fontWeight: "800",
-    color: colors.navyDeep,
-  },
-  timePickerAction: {
-    fontFamily,
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.semantic.blue.accent,
-  },
-  presetRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginTop: 8,
-  },
-  presetChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-  },
-  presetChipActive: {
-    backgroundColor: colors.navyDeep,
-    borderColor: colors.navyDeep,
-  },
-  presetChipText: {
-    fontFamily,
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.slate600,
-  },
-  presetChipTextActive: {
-    color: colors.white,
-  },
-  dayPresetsRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  miniPresetBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
-    backgroundColor: colors.slate100,
-  },
-  miniPresetText: {
-    fontFamily,
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.navyDeep,
-  },
-  daysGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  dayChip: {
-    minWidth: 46,
-    minHeight: 38,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dayChipActive: {
-    backgroundColor: colors.navyDeep,
-    borderColor: colors.navyDeep,
-  },
-  dayChipText: {
-    fontFamily,
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.slate600,
-  },
-  dayChipTextActive: {
-    color: colors.white,
-  },
-  stopAddRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  stopInput: {
-    flex: 1,
-    fontFamily,
-    fontSize: 14,
-    color: colors.onSurface,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    minHeight: 46,
-  },
-  addStopBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    backgroundColor: colors.navyDeep,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    minHeight: 46,
-  },
-  addStopBtnDisabled: {
-    opacity: 0.45,
-  },
-  addStopBtnText: {
-    fontFamily,
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.white,
-  },
-  stopsListBox: {
-    marginTop: 10,
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    overflow: "hidden",
-  },
-  stopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 10,
-  },
-  stopRowDivider: {
-    borderTopWidth: 1,
-    borderTopColor: colors.dividerSubtle,
-  },
-  stopIndexPill: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.slate100,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stopIndexText: {
-    fontFamily,
-    fontSize: 11,
-    fontWeight: "800",
-    color: colors.navyDeep,
-  },
-  stopNameText: {
-    flex: 1,
-    fontFamily,
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.onSurface,
-  },
-  stopControls: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  stopControlBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: colors.slate50,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stopControlDisabled: {
-    opacity: 0.3,
-  },
-  stopRemoveBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: colors.semantic.red.tint,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  visibilityCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    padding: 14,
-    gap: 12,
-  },
-  visibilityTextCol: {
-    flex: 1,
-  },
-  visibilityTitle: {
-    fontFamily,
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.onSurface,
-  },
-  visibilitySub: {
-    fontFamily,
-    fontSize: 11,
-    color: colors.slate500,
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  footerBar: {
-    flexDirection: "row",
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    backgroundColor: colors.white,
-    borderTopWidth: 1,
-    borderTopColor: colors.slate200,
-  },
-  cancelFooterBtn: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 14,
-    backgroundColor: colors.slate100,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cancelFooterText: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.slate700,
-  },
-  submitFooterBtn: {
-    flex: 2,
-    minHeight: 48,
-    borderRadius: 14,
-    backgroundColor: colors.navyDeep,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  submitFooterDisabled: {
-    opacity: 0.6,
-  },
-  submitFooterText: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.white,
-  },
 });

@@ -1,12 +1,23 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
-import { BENTO_COLORS, fontFamily } from "../constants";
+import {
+  BUS_UI_THEME,
+  fontFamily,
+  titleFontFamily,
+} from "@/features/bus/bus-theme";
+import { BusPressable } from "@/features/bus/components/bus-pressable";
 
 export const BusSkeleton = React.memo(function BusSkeleton() {
   return (
     <View style={styles.stateContainer}>
+      <View style={styles.skeletonHero} />
+      <View style={styles.skeletonFilterRow}>
+        <View style={styles.skeletonFilterPill} />
+        <View style={styles.skeletonFilterPill} />
+        <View style={styles.skeletonFilterPillWide} />
+      </View>
       {[0, 1, 2].map((index) => (
         <View
           key={index}
@@ -56,7 +67,7 @@ export const BusError = React.memo(function BusError({
           }
         />
       </View>
-      <Text style={styles.title}>
+      <Text style={styles.title} accessibilityRole="header">
         {isOffline ? "You're Offline" : "Failed to Load Schedules"}
       </Text>
       <Text style={styles.desc}>
@@ -65,10 +76,11 @@ export const BusError = React.memo(function BusError({
           : message ||
             "Unable to load transport schedules. Please check your connection and try again."}
       </Text>
-      <TouchableOpacity
+      <BusPressable
+        containerStyle={styles.btnClip}
         style={styles.retryBtn}
         onPress={onRetry}
-        activeOpacity={0.8}
+        rippleColor={colors.whiteAlpha20}
         accessible={true}
         accessibilityRole="button"
         accessibilityLabel="Retry loading bus schedules"
@@ -79,8 +91,10 @@ export const BusError = React.memo(function BusError({
           color={colors.white}
           style={styles.btnIcon}
         />
-        <Text style={styles.btnText}>Try Again</Text>
-      </TouchableOpacity>
+        <Text style={styles.btnText} maxFontSizeMultiplier={1.25}>
+          Try Again
+        </Text>
+      </BusPressable>
     </View>
   );
 });
@@ -103,7 +117,7 @@ export const BusEmpty = React.memo(function BusEmpty({
       <View style={styles.emptyIconCircle}>
         <Feather name="truck" size={34} color={colors.slate500} />
       </View>
-      <Text style={styles.title}>
+      <Text style={styles.title} accessibilityRole="header">
         {trimmedSearch
           ? "No Matching Routes or Stops"
           : hasFilters
@@ -118,16 +132,19 @@ export const BusEmpty = React.memo(function BusEmpty({
             : "There are currently no active bus schedules published."}
       </Text>
       {hasFilters ? (
-        <TouchableOpacity
+        <BusPressable
+          containerStyle={styles.btnClip}
           style={styles.resetBtn}
           onPress={onReset}
-          activeOpacity={0.8}
+          rippleColor={colors.whiteAlpha20}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Reset filters"
         >
-          <Text style={styles.btnText}>Reset Filters</Text>
-        </TouchableOpacity>
+          <Text style={styles.btnText} maxFontSizeMultiplier={1.25}>
+            Reset Filters
+          </Text>
+        </BusPressable>
       ) : null}
     </View>
   );
@@ -136,12 +153,12 @@ export const BusEmpty = React.memo(function BusEmpty({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.white,
-    borderRadius: BENTO_COLORS.cardRadius,
+    borderRadius: BUS_UI_THEME.cardRadius,
     padding: 30,
     alignItems: "center",
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...BENTO_COLORS.shadow,
+    ...BUS_UI_THEME.cardShadow,
   },
   errorIconCircle: {
     width: 64,
@@ -165,7 +182,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    fontFamily,
+    fontFamily: titleFontFamily,
     fontSize: 18,
     fontWeight: "800",
     color: colors.onSurface,
@@ -181,22 +198,24 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     paddingHorizontal: 10,
   },
+  btnClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.navyDeep,
+  },
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.navyDeep,
-    paddingVertical: 12,
-    paddingHorizontal: 22,
-    minHeight: 44,
-    borderRadius: BENTO_COLORS.pillRadius,
-  },
-  resetBtn: {
-    backgroundColor: colors.navyDeep,
+    justifyContent: "center",
     paddingVertical: 12,
     paddingHorizontal: 24,
-    minHeight: 44,
+    minHeight: 48,
+  },
+  resetBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    minHeight: 48,
     justifyContent: "center",
-    borderRadius: BENTO_COLORS.pillRadius,
+    alignItems: "center",
   },
   btnIcon: {
     marginRight: 8,
@@ -204,15 +223,40 @@ const styles = StyleSheet.create({
   btnText: {
     fontFamily,
     fontSize: 13,
+    lineHeight: 16,
     fontWeight: "700",
     color: colors.white,
+    includeFontPadding: false,
   },
   stateContainer: {
     paddingVertical: 4,
   },
+  skeletonHero: {
+    height: 184,
+    borderRadius: 28,
+    backgroundColor: colors.slate200,
+    marginBottom: 16,
+  },
+  skeletonFilterRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 16,
+  },
+  skeletonFilterPill: {
+    width: 102,
+    height: 44,
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.slate100,
+  },
+  skeletonFilterPillWide: {
+    width: 122,
+    height: 44,
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.slate100,
+  },
   skeletonCard: {
     backgroundColor: colors.white,
-    borderRadius: BENTO_COLORS.cardRadius,
+    borderRadius: BUS_UI_THEME.cardRadius,
     padding: 18,
     borderWidth: 1,
     borderColor: colors.borderSubtle,

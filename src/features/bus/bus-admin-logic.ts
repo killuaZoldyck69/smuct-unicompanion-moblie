@@ -2,6 +2,10 @@ import {
   BUS_DAY_SHORT_LABELS,
   BUS_OPERATING_DAYS,
   DEFAULT_BUS_OPERATING_DAYS,
+  compareBusRoutes,
+  format12HourTime,
+  isBusOperatingDay,
+  normalizeBusSearchQuery,
 } from "./bus-logic";
 import type {
   BusDirection,
@@ -21,7 +25,24 @@ export const BUS_ADMIN_LIMITS = {
   maxStopsCount: 25,
   maxDriverNameLength: 80,
   maxNotesLength: 300,
+  maxDepartureTimeInputLength: 20,
+  maxDriverPhoneInputLength: 30,
+  maxRoutesList: 100,
 } as const;
+
+const ASCII_CONTROL_REGEX = /[\u0000-\u001f\u007f]/g;
+const MULTILINE_CONTROL_REGEX = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+
+export function collapseAdminSingleLineText(value: string): string {
+  return value.replace(ASCII_CONTROL_REGEX, " ").trim().replace(/\s+/g, " ");
+}
+
+export function sanitizeAdminMultilineText(value: string): string {
+  return value
+    .replace(/\r\n?/g, "\n")
+    .replace(MULTILINE_CONTROL_REGEX, "")
+    .trim();
+}
 
 export const BUS_QUICK_TIME_PRESETS = [
   "07:00 AM",
@@ -69,8 +90,6 @@ const DAY_ORDER_INDEX = new Map<BusOperatingDay, number>(
   BUS_OPERATING_DAYS.map((day, idx) => [day, idx]),
 );
 
-const VALID_DAY_SET = new Set<string>(BUS_OPERATING_DAYS);
-
 export function createEmptyBusFormDraft(): BusFormDraft {
   return {
     route: "",
@@ -88,7 +107,7 @@ export function createEmptyBusFormDraft(): BusFormDraft {
 
 export function busScheduleToFormDraft(item: BusScheduleItem): BusFormDraft {
   const days =
-    Array.isArray(item.operatingDays) && item.operatingDays.length > 0
+    item.operatingDays.length > 0
       ? normalizeOperatingDaysSelection(item.operatingDays)
       : [...DEFAULT_BUS_OPERATING_DAYS];
 
@@ -97,7 +116,7 @@ export function busScheduleToFormDraft(item: BusScheduleItem): BusFormDraft {
     direction: item.direction,
     busNumber: item.busNumber,
     departureTime: item.departureTime,
-    stops: Array.isArray(item.stops) ? [...item.stops] : [],
+    stops: [...item.stops],
     operatingDays: days,
     driverName: item.driverName ?? "",
     driverPhone: item.driverPhone ?? "",
@@ -109,7 +128,10 @@ export function busScheduleToFormDraft(item: BusScheduleItem): BusFormDraft {
 export function parseAndNormalizeDepartureTime(
   raw: string,
 ): { formatted: string; minutes: number } | null {
-  if (typeof raw !== "string") {
+  if (
+    typeof raw !== "string" ||
+    raw.length > BUS_ADMIN_LIMITS.maxDepartureTimeInputLength
+  ) {
     return null;
   }
   const normalized = raw.replace(/[\u202F\u00A0]/g, " ").trim();
@@ -136,7 +158,7 @@ export function parseAndNormalizeDepartureTime(
           : hour12 + 12;
 
     return {
-      formatted: `${String(hour12).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${meridiem}`,
+      formatted: format12HourTime(hour24, minute),
       minutes: hour24 * 60 + minute,
     };
   }
@@ -149,11 +171,8 @@ export function parseAndNormalizeDepartureTime(
       return null;
     }
 
-    const meridiem = hour24 >= 12 ? "PM" : "AM";
-    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-
     return {
-      formatted: `${String(hour12).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${meridiem}`,
+      formatted: format12HourTime(hour24, minute),
       minutes: hour24 * 60 + minute,
     };
   }
@@ -163,11 +182,7 @@ export function parseAndNormalizeDepartureTime(
 
 export function minutesToFormattedDepartureTime(minutes: number): string {
   const clamped = Math.max(0, Math.min(1439, Math.floor(minutes)));
-  const hour24 = Math.floor(clamped / 60);
-  const minute = clamped % 60;
-  const meridiem = hour24 >= 12 ? "PM" : "AM";
-  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  return `${String(hour12).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${meridiem}`;
+  return format12HourTime(Math.floor(clamped / 60), clamped % 60);
 }
 
 export function normalizeAdminDriverPhone(
@@ -175,6 +190,9 @@ export function normalizeAdminDriverPhone(
 ): { valid: boolean; value: string | null } {
   if (raw === undefined || raw === null) {
     return { valid: true, value: null };
+  }
+  if (raw.length > BUS_ADMIN_LIMITS.maxDriverPhoneInputLength) {
+    return { valid: false, value: null };
   }
   const stripped = raw.trim().replace(/[\s\-()]/g, "");
   if (!stripped) {
@@ -197,7 +215,7 @@ export function normalizeAdminDriverPhone(
 export function normalizeAdminStops(stops: readonly string[]): string[] {
   const result: string[] = [];
   for (const raw of stops) {
-    const cleaned = raw.trim().replace(/\s+/g, " ");
+    const cleaned = collapseAdminSingleLineText(raw);
     if (!cleaned) {
       continue;
     }
@@ -243,8 +261,8 @@ export function normalizeOperatingDaysSelection(
   const seen = new Set<BusOperatingDay>();
   for (const raw of days) {
     const code = raw.trim().toUpperCase();
-    if (VALID_DAY_SET.has(code)) {
-      seen.add(code as BusOperatingDay);
+    if (isBusOperatingDay(code)) {
+      seen.add(code);
     }
   }
   return Array.from(seen).sort(
@@ -256,11 +274,9 @@ export function toggleOperatingDayInList(
   days: readonly BusOperatingDay[],
   day: BusOperatingDay,
 ): BusOperatingDay[] {
-  const normalized = normalizeOperatingDaysSelection(days);
-  const exists = normalized.includes(day);
-  const next = exists
-    ? normalized.filter((item) => item !== day)
-    : [...normalized, day];
+  const next = days.includes(day)
+    ? days.filter((item) => item !== day)
+    : [...days, day];
   return normalizeOperatingDaysSelection(next);
 }
 
@@ -284,14 +300,14 @@ function validateAndNormalizeDraft(
   | { ok: false; fieldErrors: BusFormFieldErrors; firstError: string } {
   const fieldErrors: BusFormFieldErrors = {};
 
-  const route = draft.route.trim();
+  const route = collapseAdminSingleLineText(draft.route);
   if (!route) {
     fieldErrors.route = "Route name is required.";
   } else if (route.length > BUS_ADMIN_LIMITS.maxRouteLength) {
     fieldErrors.route = `Route name must be at most ${BUS_ADMIN_LIMITS.maxRouteLength} characters.`;
   }
 
-  const busNumber = draft.busNumber.trim();
+  const busNumber = collapseAdminSingleLineText(draft.busNumber);
   if (!busNumber) {
     fieldErrors.busNumber = "Bus number is required.";
   } else if (busNumber.length > BUS_ADMIN_LIMITS.maxBusNumberLength) {
@@ -318,7 +334,7 @@ function validateAndNormalizeDraft(
     fieldErrors.operatingDays = "Select at least one operating day.";
   }
 
-  const trimmedDriverName = draft.driverName.trim();
+  const trimmedDriverName = collapseAdminSingleLineText(draft.driverName);
   if (trimmedDriverName.length > BUS_ADMIN_LIMITS.maxDriverNameLength) {
     fieldErrors.driverName = `Driver name must be at most ${BUS_ADMIN_LIMITS.maxDriverNameLength} characters.`;
   }
@@ -329,7 +345,7 @@ function validateAndNormalizeDraft(
       "Driver phone must be a valid Bangladesh mobile number (e.g. 01712345678).";
   }
 
-  const trimmedNotes = draft.notes.trim();
+  const trimmedNotes = sanitizeAdminMultilineText(draft.notes);
   if (trimmedNotes.length > BUS_ADMIN_LIMITS.maxNotesLength) {
     fieldErrors.notes = `Notes must be at most ${BUS_ADMIN_LIMITS.maxNotesLength} characters.`;
   }
@@ -361,10 +377,10 @@ function validateAndNormalizeDraft(
       departureTime: parsedTime.formatted,
       stops,
       operatingDays,
-      driverName: trimmedDriverName.length > 0 ? trimmedDriverName : null,
+      driverName: trimmedDriverName || null,
       driverPhone: normalizedPhone.value,
-      notes: trimmedNotes.length > 0 ? trimmedNotes : null,
-      isActive: Boolean(draft.isActive),
+      notes: trimmedNotes || null,
+      isActive: draft.isActive,
     },
   };
 }
@@ -380,42 +396,32 @@ export function validateAndBuildBusCreatePayload(
   }
 
   const { normalized } = result;
-  const payload: CreateBusScheduleInput = {
-    route: normalized.route,
-    direction: normalized.direction,
-    busNumber: normalized.busNumber,
-    departureTime: normalized.departureTime,
-    stops: normalized.stops,
-    operatingDays: normalized.operatingDays,
-    isActive: normalized.isActive,
+  return {
+    ok: true,
+    payload: {
+      route: normalized.route,
+      direction: normalized.direction,
+      busNumber: normalized.busNumber,
+      departureTime: normalized.departureTime,
+      stops: normalized.stops,
+      operatingDays: normalized.operatingDays,
+      isActive: normalized.isActive,
+      ...(normalized.driverName !== null && {
+        driverName: normalized.driverName,
+      }),
+      ...(normalized.driverPhone !== null && {
+        driverPhone: normalized.driverPhone,
+      }),
+      ...(normalized.notes !== null && { notes: normalized.notes }),
+    },
   };
-
-  if (normalized.driverName !== null) {
-    payload.driverName = normalized.driverName;
-  }
-  if (normalized.driverPhone !== null) {
-    payload.driverPhone = normalized.driverPhone;
-  }
-  if (normalized.notes !== null) {
-    payload.notes = normalized.notes;
-  }
-
-  return { ok: true, payload };
 }
 
 function stringArraysEqual(
   a: readonly string[],
   b: readonly string[],
 ): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) {
-      return false;
-    }
-  }
-  return true;
+  return a.length === b.length && a.every((item, idx) => item === b[idx]);
 }
 
 export function validateAndBuildBusUpdatePayload(
@@ -430,53 +436,42 @@ export function validateAndBuildBusUpdatePayload(
   }
 
   const { normalized } = result;
-  const payload: UpdateBusScheduleInput = {};
-
-  if (normalized.route !== original.route) {
-    payload.route = normalized.route;
-  }
-  if (normalized.direction !== original.direction) {
-    payload.direction = normalized.direction;
-  }
-  if (normalized.busNumber !== original.busNumber) {
-    payload.busNumber = normalized.busNumber;
-  }
-  if (normalized.departureTime !== original.departureTime) {
-    payload.departureTime = normalized.departureTime;
-  }
-
-  const origStops = Array.isArray(original.stops) ? original.stops : [];
-  if (!stringArraysEqual(normalized.stops, origStops)) {
-    payload.stops = normalized.stops;
-  }
-
   const origDays = normalizeOperatingDaysSelection(
-    Array.isArray(original.operatingDays) && original.operatingDays.length > 0
+    original.operatingDays.length > 0
       ? original.operatingDays
       : DEFAULT_BUS_OPERATING_DAYS,
   );
-  if (!stringArraysEqual(normalized.operatingDays, origDays)) {
-    payload.operatingDays = normalized.operatingDays;
-  }
 
-  const origDriverName = original.driverName ?? null;
-  if (normalized.driverName !== origDriverName) {
-    payload.driverName = normalized.driverName;
-  }
-
-  const origDriverPhone = original.driverPhone ?? null;
-  if (normalized.driverPhone !== origDriverPhone) {
-    payload.driverPhone = normalized.driverPhone;
-  }
-
-  const origNotes = original.notes ?? null;
-  if (normalized.notes !== origNotes) {
-    payload.notes = normalized.notes;
-  }
-
-  if (normalized.isActive !== original.isActive) {
-    payload.isActive = normalized.isActive;
-  }
+  const payload: UpdateBusScheduleInput = {
+    ...(normalized.route !== original.route && { route: normalized.route }),
+    ...(normalized.direction !== original.direction && {
+      direction: normalized.direction,
+    }),
+    ...(normalized.busNumber !== original.busNumber && {
+      busNumber: normalized.busNumber,
+    }),
+    ...(normalized.departureTime !== original.departureTime && {
+      departureTime: normalized.departureTime,
+    }),
+    ...(!stringArraysEqual(normalized.stops, original.stops) && {
+      stops: normalized.stops,
+    }),
+    ...(!stringArraysEqual(normalized.operatingDays, origDays) && {
+      operatingDays: normalized.operatingDays,
+    }),
+    ...(normalized.driverName !== (original.driverName ?? null) && {
+      driverName: normalized.driverName,
+    }),
+    ...(normalized.driverPhone !== (original.driverPhone ?? null) && {
+      driverPhone: normalized.driverPhone,
+    }),
+    ...(normalized.notes !== (original.notes ?? null) && {
+      notes: normalized.notes,
+    }),
+    ...(normalized.isActive !== original.isActive && {
+      isActive: normalized.isActive,
+    }),
+  };
 
   return {
     ok: true,
@@ -491,7 +486,9 @@ export function filterAdminBusSchedules(
   directionFilter: BusDirectionFilter,
   searchQuery: string,
 ): { items: BusScheduleItem[]; stats: AdminBusFleetStats } {
-  const list = Array.isArray(schedules) ? schedules : [];
+  const list: readonly BusScheduleItem[] = Array.isArray(schedules)
+    ? schedules
+    : [];
 
   let active = 0;
   let paused = 0;
@@ -511,15 +508,7 @@ export function filterAdminBusSchedules(
     }
   }
 
-  const stats: AdminBusFleetStats = {
-    total: list.length,
-    active,
-    paused,
-    toCampus,
-    fromCampus,
-  };
-
-  const q = searchQuery.trim().toLowerCase();
+  const q = normalizeBusSearchQuery(searchQuery);
   const filtered = list.filter((item) => {
     if (statusFilter === "ACTIVE" && !item.isActive) {
       return false;
@@ -534,7 +523,7 @@ export function filterAdminBusSchedules(
       return true;
     }
 
-    const matchesText = [
+    const matchesPrimary = [
       item.route,
       item.busNumber,
       item.departureTime,
@@ -543,50 +532,27 @@ export function filterAdminBusSchedules(
       item.notes ?? "",
     ].some((field) => field.toLowerCase().includes(q));
 
-    if (matchesText) {
-      return true;
-    }
-
-    const itemStops: readonly string[] = Array.isArray(item.stops)
-      ? item.stops
-      : [];
-    return itemStops.some((stop) => stop.toLowerCase().includes(q));
+    return (
+      matchesPrimary ||
+      item.stops.some((stop) => stop.toLowerCase().includes(q))
+    );
   });
 
   filtered.sort((a, b) => {
     if (a.isActive !== b.isActive) {
       return a.isActive ? -1 : 1;
     }
-    if (a.departureMinutes !== b.departureMinutes) {
-      return a.departureMinutes - b.departureMinutes;
-    }
-    const routeCmp = a.route.localeCompare(b.route);
-    if (routeCmp !== 0) {
-      return routeCmp;
-    }
-    return a.id.localeCompare(b.id);
+    return compareBusRoutes(a, b);
   });
 
-  return { items: filtered, stats };
-}
-
-export function extractBusApiErrorMessage(
-  error: unknown,
-  fallback = "Something went wrong. Please try again.",
-): string {
-  if (typeof error === "object" && error !== null) {
-    if ("response" in error && typeof error.response === "object" && error.response !== null) {
-      const responseObj = error.response;
-      if ("data" in responseObj && typeof responseObj.data === "object" && responseObj.data !== null) {
-        const dataObj = responseObj.data;
-        if ("message" in dataObj && typeof dataObj.message === "string" && dataObj.message.trim()) {
-          return dataObj.message.trim();
-        }
-      }
-    }
-    if ("message" in error && typeof error.message === "string" && error.message.trim()) {
-      return error.message.trim();
-    }
-  }
-  return fallback;
+  return {
+    items: filtered,
+    stats: {
+      total: list.length,
+      active,
+      paused,
+      toCampus,
+      fromCampus,
+    },
+  };
 }

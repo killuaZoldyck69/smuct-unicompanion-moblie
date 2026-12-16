@@ -23,14 +23,6 @@ import {
   AcademicCalendarListResponse,
   AcademicEventItem,
 } from "@/services/schedule-service";
-import {
-  busKeys,
-  useBusSchedules,
-  useBusScheduleDetail,
-  useCreateBusSchedule,
-  useUpdateBusSchedule,
-  useDeleteBusSchedule,
-} from "@/features/bus/useBusSchedules";
 
 const calendarKeys = {
   all: ["academicCalendars"] as const,
@@ -47,17 +39,6 @@ const CALENDAR_CACHE = {
   staleTime: 1000 * 60 * 5,
   gcTime: 1000 * 60 * 30,
 } as const;
-
-// Bus Schedule (canonical module re-exports)
-
-export {
-  busKeys,
-  useBusSchedules,
-  useBusScheduleDetail,
-  useCreateBusSchedule,
-  useUpdateBusSchedule,
-  useDeleteBusSchedule,
-};
 
 // Student Calendar
 

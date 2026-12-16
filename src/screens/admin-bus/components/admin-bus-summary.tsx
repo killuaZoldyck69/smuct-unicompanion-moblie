@@ -1,31 +1,42 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
-import type { AdminBusFleetStats } from "@/features/bus/bus-admin-logic";
-import { ADMIN_BUS_THEME, fontFamily, titleFontFamily } from "../constants";
+import {
+  AdminBusFleetStats,
+  BUS_ADMIN_LIMITS,
+} from "@/features/bus/bus-admin-logic";
+import {
+  BUS_UI_THEME,
+  fontFamily,
+  titleFontFamily,
+} from "@/features/bus/bus-theme";
+import { BusPressable } from "@/features/bus/components/bus-pressable";
 
 interface AdminBusSummaryProps {
   stats: AdminBusFleetStats;
   isOffline: boolean;
+  isFleetFull: boolean;
   onAddRoute: () => void;
 }
 
 export const AdminBusSummary = React.memo(function AdminBusSummary({
   stats,
   isOffline,
+  isFleetFull,
   onAddRoute,
 }: AdminBusSummaryProps) {
+  const isAddDisabled = isOffline || isFleetFull;
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
         <View style={styles.badgePill}>
-          <Text style={styles.badgeText} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.badgeText} maxFontSizeMultiplier={1.2}>
             FLEET CONTROL
           </Text>
         </View>
         <View style={styles.directionChip}>
-          <Text style={styles.directionChipText} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.directionChipText} maxFontSizeMultiplier={1.25}>
             To Campus: {stats.toCampus} • From: {stats.fromCampus}
           </Text>
         </View>
@@ -37,48 +48,79 @@ export const AdminBusSummary = React.memo(function AdminBusSummary({
       </Text>
 
       <View style={styles.statsRow}>
-        <View style={styles.statItem}>
-          <Text style={styles.statValue} maxFontSizeMultiplier={1.35}>
+        <View
+          style={styles.statItem}
+          accessible={true}
+          accessibilityLabel={`${stats.total} total routes`}
+        >
+          <Text style={styles.statValue} maxFontSizeMultiplier={1.25}>
             {stats.total}
           </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
             Total Routes
           </Text>
         </View>
         <View style={styles.statDivider} />
-        <View style={styles.statItem}>
-          <Text style={styles.statValueActive} maxFontSizeMultiplier={1.35}>
+        <View
+          style={styles.statItem}
+          accessible={true}
+          accessibilityLabel={`${stats.active} active routes`}
+        >
+          <Text style={styles.statValueActive} maxFontSizeMultiplier={1.25}>
             {stats.active}
           </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
             Active
           </Text>
         </View>
         <View style={styles.statDivider} />
-        <View style={styles.statItem}>
-          <Text style={styles.statValuePaused} maxFontSizeMultiplier={1.35}>
+        <View
+          style={styles.statItem}
+          accessible={true}
+          accessibilityLabel={`${stats.paused} paused routes`}
+        >
+          <Text style={styles.statValuePaused} maxFontSizeMultiplier={1.25}>
             {stats.paused}
           </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
             Paused
           </Text>
         </View>
       </View>
 
-      <TouchableOpacity
-        style={[styles.addBtn, isOffline && styles.addBtnDisabled]}
+      <BusPressable
+        containerStyle={[
+          styles.addBtnClip,
+          isAddDisabled && styles.addBtnDisabled,
+        ]}
+        style={styles.addBtn}
         onPress={onAddRoute}
-        disabled={isOffline}
-        activeOpacity={0.85}
+        disabled={isAddDisabled}
         accessible={true}
         accessibilityRole="button"
-        accessibilityLabel="Add new bus route"
+        accessibilityState={{ disabled: isAddDisabled }}
+        accessibilityLabel={
+          isFleetFull
+            ? `Fleet limit reached (${BUS_ADMIN_LIMITS.maxRoutesList} of ${BUS_ADMIN_LIMITS.maxRoutesList})`
+            : "Add new bus route"
+        }
       >
-        <Feather name="plus" size={16} color={colors.navyDeep} />
-        <Text style={styles.addBtnText} maxFontSizeMultiplier={1.35}>
-          Add New Bus Route
+        <Feather
+          name={isFleetFull ? "slash" : "plus"}
+          size={16}
+          color={colors.navyDeep}
+        />
+        <Text
+          style={styles.addBtnText}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          maxFontSizeMultiplier={1.25}
+        >
+          {isFleetFull
+            ? `Fleet Limit Reached (${BUS_ADMIN_LIMITS.maxRoutesList}/${BUS_ADMIN_LIMITS.maxRoutesList})`
+            : "Add New Bus Route"}
         </Text>
-      </TouchableOpacity>
+      </BusPressable>
     </View>
   );
 });
@@ -89,7 +131,7 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     padding: 20,
     marginBottom: 16,
-    ...ADMIN_BUS_THEME.heroShadow,
+    ...BUS_UI_THEME.heroShadow,
   },
   topRow: {
     flexDirection: "row",
@@ -103,26 +145,31 @@ const styles = StyleSheet.create({
     backgroundColor: colors.whiteAlpha15,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
+    borderRadius: BUS_UI_THEME.pillRadius,
   },
   badgeText: {
     fontFamily,
     fontSize: 10,
+    lineHeight: 13,
     fontWeight: "800",
     color: colors.white,
     letterSpacing: 0.8,
+    includeFontPadding: false,
   },
   directionChip: {
     backgroundColor: colors.whiteAlpha10,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
+    borderRadius: BUS_UI_THEME.pillRadius,
   },
   directionChipText: {
     fontFamily,
     fontSize: 11,
+    lineHeight: 14,
     fontWeight: "700",
     color: colors.slate300,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   title: {
     fontFamily: titleFontFamily,
@@ -155,41 +202,54 @@ const styles = StyleSheet.create({
   statValue: {
     fontFamily,
     fontSize: 18,
+    lineHeight: 22,
     fontWeight: "800",
     color: colors.white,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statValueActive: {
     fontFamily,
     fontSize: 18,
+    lineHeight: 22,
     fontWeight: "800",
     color: colors.semantic.emerald.light,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statValuePaused: {
     fontFamily,
     fontSize: 18,
+    lineHeight: 22,
     fontWeight: "800",
     color: colors.semantic.amber.solid,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statLabel: {
     fontFamily,
     fontSize: 10,
+    lineHeight: 13,
     fontWeight: "600",
     color: colors.slate300,
     marginTop: 2,
+    includeFontPadding: false,
   },
   statDivider: {
     width: 1,
     height: 22,
     backgroundColor: colors.whiteAlpha15,
   },
+  addBtnClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.white,
+  },
   addBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: colors.white,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: 18,
   },
   addBtnDisabled: {
@@ -198,7 +258,9 @@ const styles = StyleSheet.create({
   addBtnText: {
     fontFamily,
     fontSize: 13,
+    lineHeight: 16,
     fontWeight: "800",
     color: colors.navyDeep,
+    includeFontPadding: false,
   },
 });

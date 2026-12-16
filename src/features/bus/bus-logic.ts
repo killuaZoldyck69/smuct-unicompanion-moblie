@@ -42,6 +42,23 @@ export const BUS_DAY_SHORT_LABELS: Record<BusOperatingDay, string> = {
   SAT: "Sat",
 };
 
+const VALID_OPERATING_DAY_SET = new Set<string>(BUS_OPERATING_DAYS);
+
+export function isBusOperatingDay(value: unknown): value is BusOperatingDay {
+  return typeof value === "string" && VALID_OPERATING_DAY_SET.has(value);
+}
+
+export function compareBusRoutes(
+  a: BusScheduleItem,
+  b: BusScheduleItem,
+): number {
+  if (a.departureMinutes !== b.departureMinutes) {
+    return a.departureMinutes - b.departureMinutes;
+  }
+  const routeCmp = a.route.localeCompare(b.route);
+  return routeCmp !== 0 ? routeCmp : a.id.localeCompare(b.id);
+}
+
 export const BUS_UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -72,11 +89,13 @@ export interface DhakaNowContext {
   formattedTime: string;
 }
 
-function formatDhakaTimeFromHoursMinutes(hours24: number, minutes: number): string {
-  const period = hours24 >= 12 ? "PM" : "AM";
-  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+export function format12HourTime(hours24: number, minutes: number): string {
+  const normalizedHours = ((Math.floor(hours24) % 24) + 24) % 24;
+  const normalizedMinutes = Math.max(0, Math.min(59, Math.floor(minutes)));
+  const period = normalizedHours >= 12 ? "PM" : "AM";
+  const hours12 = normalizedHours % 12 === 0 ? 12 : normalizedHours % 12;
   const hh = String(hours12).padStart(2, "0");
-  const mm = String(minutes).padStart(2, "0");
+  const mm = String(normalizedMinutes).padStart(2, "0");
   return `${hh}:${mm} ${period}`;
 }
 
@@ -90,7 +109,7 @@ export function getDhakaNowContext(now: Date = new Date()): DhakaNowContext {
     day: BUS_OPERATING_DAYS[dayIndex],
     dayIndex,
     minutesSinceMidnight: hours * 60 + minutes,
-    formattedTime: formatDhakaTimeFromHoursMinutes(hours, minutes),
+    formattedTime: format12HourTime(hours, minutes),
   };
 }
 
@@ -164,7 +183,7 @@ export function findNextBusDeparture(
     return null;
   }
 
-  const active = schedules.filter((item) => item.isActive !== false);
+  const active = schedules.filter((item) => item.isActive);
   if (active.length === 0) {
     return null;
   }
@@ -190,16 +209,7 @@ export function findNextBusDeparture(
       continue;
     }
 
-    candidates.sort((a, b) => {
-      if (a.departureMinutes !== b.departureMinutes) {
-        return a.departureMinutes - b.departureMinutes;
-      }
-      const routeCmp = a.route.localeCompare(b.route);
-      if (routeCmp !== 0) {
-        return routeCmp;
-      }
-      return a.id.localeCompare(b.id);
-    });
+    candidates.sort(compareBusRoutes);
 
     const best = candidates[0];
     const minutesUntil =
@@ -275,7 +285,7 @@ export function summarizeFleetOperatingDays(
     return formatOperatingDaysSummary(DEFAULT_BUS_OPERATING_DAYS);
   }
 
-  const active = schedules.filter((item) => item.isActive !== false);
+  const active = schedules.filter((item) => item.isActive);
   const source = active.length > 0 ? active : schedules;
   const union = new Set<BusOperatingDay>();
 
@@ -302,7 +312,9 @@ export function filterAndEnrichBusSchedules(
   items: EnrichedBusScheduleItem[];
   counts: BusScheduleCounts;
 } {
-  const list = Array.isArray(schedules) ? schedules : [];
+  const list: readonly BusScheduleItem[] = Array.isArray(schedules)
+    ? schedules
+    : [];
 
   let toCampus = 0;
   let fromCampus = 0;
@@ -320,12 +332,10 @@ export function filterAndEnrichBusSchedules(
       pinnedCount++;
     }
 
-    if (Array.isArray(item.stops)) {
-      for (const stop of item.stops) {
-        const cleaned = stop.trim().toLowerCase();
-        if (cleaned.length > 0) {
-          uniqueStops.add(cleaned);
-        }
+    for (const stop of item.stops) {
+      const cleaned = stop.trim().toLowerCase();
+      if (cleaned.length > 0) {
+        uniqueStops.add(cleaned);
       }
     }
   }
@@ -346,14 +356,11 @@ export function filterAndEnrichBusSchedules(
       continue;
     }
 
-    const stops: readonly string[] = Array.isArray(item.stops)
-      ? item.stops
-      : [];
     const matchedStopIndices: number[] = [];
     const matchedStopNames: string[] = [];
 
     if (q.length > 0) {
-      stops.forEach((stop, index) => {
+      item.stops.forEach((stop, index) => {
         if (stop.toLowerCase().includes(q)) {
           matchedStopIndices.push(index);
           matchedStopNames.push(stop);
@@ -386,14 +393,7 @@ export function filterAndEnrichBusSchedules(
     if (a.isPinned !== b.isPinned) {
       return a.isPinned ? -1 : 1;
     }
-    if (a.item.departureMinutes !== b.item.departureMinutes) {
-      return a.item.departureMinutes - b.item.departureMinutes;
-    }
-    const routeCmp = a.item.route.localeCompare(b.item.route);
-    if (routeCmp !== 0) {
-      return routeCmp;
-    }
-    return a.item.id.localeCompare(b.item.id);
+    return compareBusRoutes(a.item, b.item);
   });
 
   return { items: enriched, counts };
@@ -441,4 +441,175 @@ export function parseStoredPinnedBusIds(
   } catch {
     return [];
   }
+}
+
+export interface PendingPinOp {
+  id: string;
+  pinned: boolean;
+}
+
+export function mergeHydratedPinnedBusIds(
+  loaded: readonly string[],
+  pendingOps: readonly PendingPinOp[],
+  maxPinned: number = BUS_MAX_PINNED_ROUTES,
+): string[] {
+  let merged = [...loaded];
+  for (const op of pendingOps) {
+    if (!isValidBusUuid(op.id)) {
+      continue;
+    }
+    const trimmed = op.id.trim();
+    merged = op.pinned
+      ? [trimmed, ...merged.filter((x) => x !== trimmed)].slice(0, maxPinned)
+      : merged.filter((x) => x !== trimmed);
+  }
+  return merged;
+}
+
+const isNullableString = (value: unknown): boolean =>
+  value === undefined || value === null || typeof value === "string";
+
+export function isBusScheduleItem(value: unknown): value is BusScheduleItem {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.id === "string" &&
+    item.id.trim().length > 0 &&
+    typeof item.route === "string" &&
+    (item.direction === "TO_CAMPUS" || item.direction === "FROM_CAMPUS") &&
+    typeof item.busNumber === "string" &&
+    typeof item.departureTime === "string" &&
+    typeof item.departureMinutes === "number" &&
+    Number.isFinite(item.departureMinutes) &&
+    Array.isArray(item.stops) &&
+    item.stops.every((stop) => typeof stop === "string") &&
+    Array.isArray(item.operatingDays) &&
+    item.operatingDays.every(isBusOperatingDay) &&
+    typeof item.isActive === "boolean" &&
+    isNullableString(item.driverName) &&
+    isNullableString(item.driverPhone) &&
+    isNullableString(item.notes)
+  );
+}
+
+interface HttpErrorLike {
+  code?: unknown;
+  name?: unknown;
+  message?: unknown;
+  response?: {
+    status?: unknown;
+    data?: {
+      message?: unknown;
+    };
+  };
+}
+
+export function isBusCanceledError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const candidate = error as HttpErrorLike;
+  return (
+    candidate.code === "ERR_CANCELED" ||
+    candidate.name === "CanceledError" ||
+    candidate.name === "AbortError"
+  );
+}
+
+function getHttpStatus(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null) {
+    return undefined;
+  }
+  const status = (error as HttpErrorLike).response?.status;
+  return typeof status === "number" && Number.isFinite(status)
+    ? status
+    : undefined;
+}
+
+export function shouldRetryBusQuery(
+  failureCount: number,
+  error: unknown,
+): boolean {
+  if (isBusCanceledError(error)) {
+    return false;
+  }
+  const status = getHttpStatus(error);
+  if (status !== undefined && status >= 400 && status < 500) {
+    return false;
+  }
+  return failureCount < 2;
+}
+
+function extractSafeApiErrorMessage(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) {
+    return null;
+  }
+  const raw = (error as HttpErrorLike).response?.data?.message;
+  if (typeof raw !== "string") {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > 220 ||
+    /<html|<!doctype/i.test(trimmed)
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
+export function extractBusErrorMessage(
+  error: unknown,
+  fallback = "Unable to load bus schedules. Please try again.",
+): string {
+  if (isBusCanceledError(error)) {
+    return "";
+  }
+
+  const candidate =
+    typeof error === "object" && error !== null
+      ? (error as HttpErrorLike)
+      : null;
+  const rawMessage =
+    typeof candidate?.message === "string" ? candidate.message : "";
+
+  if (candidate?.code === "ECONNABORTED" || /timeout/i.test(rawMessage)) {
+    return "Request timed out. Please check your connection and try again.";
+  }
+
+  const status = getHttpStatus(error);
+  if (
+    candidate?.code === "ERR_NETWORK" ||
+    (status === undefined && /network error/i.test(rawMessage))
+  ) {
+    return "Unable to reach the server. Check your internet connection.";
+  }
+
+  if (status === 401) {
+    return "Session expired. Please sign in again.";
+  }
+  if (status === 403) {
+    return "You do not have permission to access bus schedules.";
+  }
+  if (status === 404) {
+    return "Bus schedule not found.";
+  }
+  if (status === 409) {
+    return (
+      extractSafeApiErrorMessage(error) ??
+      "Maximum bus route limit reached."
+    );
+  }
+  if (status === 429) {
+    return "Too many requests. Please wait a moment and try again.";
+  }
+
+  if (status !== undefined && status >= 400 && status < 500) {
+    return extractSafeApiErrorMessage(error) ?? fallback;
+  }
+
+  return fallback;
 }

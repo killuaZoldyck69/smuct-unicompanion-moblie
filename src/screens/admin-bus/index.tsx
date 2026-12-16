@@ -1,15 +1,13 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
   FlatList,
-  RefreshControl,
-  Platform,
   ListRenderItem,
-  ActivityIndicator,
+  Platform,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import {
   SafeAreaView,
@@ -17,30 +15,18 @@ import {
 } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import Toast from "react-native-toast-message";
 
-import { useNetworkStatus } from "@/hooks/use-network-status";
-import {
-  useBusSchedules,
-  useCreateBusSchedule,
-  useDeleteBusSchedule,
-  useUpdateBusSchedule,
-} from "@/features/bus/useBusSchedules";
 import { BUS_SEARCH_MAX_LENGTH } from "@/features/bus/bus-logic";
+import type { AdminBusStatusFilter } from "@/features/bus/bus-admin-logic";
 import {
-  AdminBusStatusFilter,
-  extractBusApiErrorMessage,
-  filterAdminBusSchedules,
-} from "@/features/bus/bus-admin-logic";
-import type {
-  BusDirectionFilter,
-  BusScheduleItem,
-  CreateBusScheduleInput,
-  UpdateBusScheduleInput,
-} from "@/features/bus/types";
+  BUS_UI_THEME,
+  fontFamily,
+  titleFontFamily,
+} from "@/features/bus/bus-theme";
+import { BusPressable } from "@/features/bus/components/bus-pressable";
+import type { BusDirectionFilter, BusScheduleItem } from "@/features/bus/types";
 import { colors } from "@/theme/colors";
-import { ADMIN_BUS_THEME, fontFamily, titleFontFamily } from "./constants";
+import { useAdminBusController } from "./hooks/use-admin-bus-controller";
 import { AdminBusSummary } from "./components/admin-bus-summary";
 import { AdminBusCard } from "./components/admin-bus-card";
 import { BusFormModal } from "./components/bus-form-modal";
@@ -58,193 +44,89 @@ const DIRECTION_OPTIONS: readonly { key: BusDirectionFilter; label: string }[] =
   { key: "FROM_CAMPUS", label: "From Campus" },
 ];
 
+const COMPACT_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 } as const;
+const ICON_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
+const PILL_HIT_SLOP = { top: 4, bottom: 4, left: 2, right: 2 } as const;
+
+const AdminBusSkeleton = React.memo(function AdminBusSkeleton() {
+  return (
+    <View style={styles.skeletonWrap}>
+      <View style={styles.skeletonHero} />
+      <View style={styles.skeletonFilterRow}>
+        <View style={styles.skeletonFilterPill} />
+        <View style={styles.skeletonFilterPill} />
+        <View style={styles.skeletonFilterPill} />
+      </View>
+      <View style={styles.skeletonFilterRow}>
+        <View style={styles.skeletonFilterPillWide} />
+        <View style={styles.skeletonFilterPill} />
+        <View style={styles.skeletonFilterPillWide} />
+      </View>
+      {[0, 1, 2].map((index) => (
+        <View
+          key={index}
+          style={[styles.skeletonCard, index > 0 && styles.skeletonCardSpaced]}
+        >
+          <View style={styles.skeletonPillRow}>
+            <View style={styles.skeletonBadge} />
+            <View style={styles.skeletonBadge} />
+            <View style={styles.skeletonBadgeSmall} />
+          </View>
+          <View style={styles.skeletonHeaderRow}>
+            <View style={styles.skeletonTitleCol}>
+              <View style={styles.skeletonTitleBar} />
+              <View style={styles.skeletonSubBar} />
+            </View>
+            <View style={styles.skeletonTimeBox} />
+          </View>
+          <View style={styles.skeletonActionBar} />
+        </View>
+      ))}
+    </View>
+  );
+});
+
 export function AdminBusManageScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isOffline } = useNetworkStatus();
-
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<AdminBusStatusFilter>("ALL");
-  const [directionFilter, setDirectionFilter] =
-    useState<BusDirectionFilter>("ALL");
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingRoute, setEditingRoute] = useState<BusScheduleItem | null>(
-    null,
-  );
-  const [deletingRoute, setDeletingRoute] = useState<BusScheduleItem | null>(
-    null,
-  );
-  const [togglingId, setTogglingId] = useState<string | null>(null);
-
   const {
-    data: schedules,
+    isFocused,
+    isOffline,
+    searchQuery,
+    setSearchQuery,
+    statusFilter,
+    setStatusFilter,
+    directionFilter,
+    setDirectionFilter,
+    isRefreshing,
+    isFormOpen,
+    editingRoute,
+    deletingRoute,
+    setDeletingRoute,
+    togglingId,
     isLoading,
     isError,
-    error,
-    refetch,
-  } = useBusSchedules({ includeInactive: true });
-
-  const createMutation = useCreateBusSchedule();
-  const updateMutation = useUpdateBusSchedule();
-  const deleteMutation = useDeleteBusSchedule();
-
-  const hasCachedSchedules = Array.isArray(schedules) && schedules.length > 0;
-  const showFullScreenError = isError && !hasCachedSchedules && !isLoading;
-  const showList = !isLoading && !showFullScreenError;
-
-  const { items: filteredItems, stats } = useMemo(() => {
-    return filterAdminBusSchedules(
-      schedules,
-      statusFilter,
-      directionFilter,
-      searchQuery,
-    );
-  }, [schedules, statusFilter, directionFilter, searchQuery]);
-
-  const hasActiveFilters =
-    statusFilter !== "ALL" ||
-    directionFilter !== "ALL" ||
-    searchQuery.trim().length > 0;
-
-  const handleBack = useCallback(() => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/bus-schedule");
-    }
-  }, [router]);
-
-  const onRefresh = useCallback(async () => {
-    if (isOffline) {
-      Toast.show({
-        type: "info",
-        text1: "You're offline",
-        text2: "Showing cached fleet schedules.",
-      });
-      return;
-    }
-    setIsRefreshing(true);
-    try {
-      await refetch();
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [isOffline, refetch]);
-
-  const handleOpenCreate = useCallback(() => {
-    setEditingRoute(null);
-    setIsFormOpen(true);
-  }, []);
-
-  const handleOpenEdit = useCallback((item: BusScheduleItem) => {
-    setEditingRoute(item);
-    setIsFormOpen(true);
-  }, []);
-
-  const handleCloseForm = useCallback(() => {
-    setIsFormOpen(false);
-    setEditingRoute(null);
-  }, []);
-
-  const handleCreateRoute = useCallback(
-    async (payload: CreateBusScheduleInput) => {
-      try {
-        await createMutation.mutateAsync(payload);
-        handleCloseForm();
-        Toast.show({
-          type: "success",
-          text1: "Bus route created",
-          text2: payload.route,
-        });
-      } catch (err) {
-        Toast.show({
-          type: "error",
-          text1: "Could not create route",
-          text2: extractBusApiErrorMessage(err),
-        });
-      }
-    },
-    [createMutation, handleCloseForm],
-  );
-
-  const handleUpdateRoute = useCallback(
-    async (id: string, payload: UpdateBusScheduleInput) => {
-      try {
-        await updateMutation.mutateAsync({ id, data: payload });
-        handleCloseForm();
-        Toast.show({
-          type: "success",
-          text1: "Bus route updated",
-        });
-      } catch (err) {
-        Toast.show({
-          type: "error",
-          text1: "Could not update route",
-          text2: extractBusApiErrorMessage(err),
-        });
-      }
-    },
-    [updateMutation, handleCloseForm],
-  );
-
-  const handleToggleActive = useCallback(
-    async (item: BusScheduleItem) => {
-      if (togglingId || isOffline) {
-        return;
-      }
-      setTogglingId(item.id);
-      try {
-        await updateMutation.mutateAsync({
-          id: item.id,
-          data: { isActive: !item.isActive },
-        });
-        Toast.show({
-          type: "success",
-          text1: item.isActive ? "Route paused" : "Route activated",
-          text2: item.route,
-        });
-      } catch (err) {
-        Toast.show({
-          type: "error",
-          text1: "Status update failed",
-          text2: extractBusApiErrorMessage(err),
-        });
-      } finally {
-        setTogglingId(null);
-      }
-    },
-    [togglingId, isOffline, updateMutation],
-  );
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!deletingRoute || deleteMutation.isPending || isOffline) {
-      return;
-    }
-    const target = deletingRoute;
-    try {
-      await deleteMutation.mutateAsync(target.id);
-      setDeletingRoute(null);
-      Toast.show({
-        type: "success",
-        text1: "Bus route deleted",
-        text2: target.route,
-      });
-    } catch (err) {
-      Toast.show({
-        type: "error",
-        text1: "Delete failed",
-        text2: extractBusApiErrorMessage(err),
-      });
-    }
-  }, [deletingRoute, deleteMutation, isOffline]);
-
-  const handleResetFilters = useCallback(() => {
-    setStatusFilter("ALL");
-    setDirectionFilter("ALL");
-    setSearchQuery("");
-  }, []);
+    errorMessage,
+    hasCachedSchedules,
+    showFullScreenError,
+    showList,
+    filteredItems,
+    stats,
+    isFleetFull,
+    hasActiveFilters,
+    isSubmittingForm,
+    isDeleting,
+    handleBack,
+    onRefresh,
+    handleRetry,
+    handleOpenCreate,
+    handleOpenEdit,
+    handleCloseForm,
+    handleCreateRoute,
+    handleUpdateRoute,
+    handleToggleActive,
+    handleConfirmDelete,
+    handleResetFilters,
+  } = useAdminBusController();
 
   const renderBusCard: ListRenderItem<BusScheduleItem> = useCallback(
     ({ item }) => (
@@ -259,22 +141,20 @@ export function AdminBusManageScreen() {
         onDelete={setDeletingRoute}
       />
     ),
-    [togglingId, isOffline, handleOpenEdit, handleToggleActive],
+    [togglingId, isOffline, handleOpenEdit, handleToggleActive, setDeletingRoute],
   );
 
   const listHeaderElement = useMemo(() => {
-    if (!showList) {
-      return null;
-    }
+    if (!showList) return null;
     return (
       <View>
         <AdminBusSummary
           stats={stats}
           isOffline={isOffline}
+          isFleetFull={isFleetFull}
           onAddRoute={handleOpenCreate}
         />
 
-        {/* Status Pills */}
         <View style={styles.filterGroup}>
           <View style={styles.filterRow} accessibilityRole="tablist">
             {STATUS_OPTIONS.map((opt) => {
@@ -286,11 +166,18 @@ export function AdminBusManageScreen() {
                     ? stats.active
                     : stats.paused;
               return (
-                <TouchableOpacity
+                <BusPressable
                   key={opt.key}
-                  style={[styles.filterPill, selected && styles.filterPillActive]}
+                  containerStyle={[
+                    styles.filterPillClip,
+                    selected && styles.filterPillClipActive,
+                  ]}
+                  style={styles.filterPill}
                   onPress={() => setStatusFilter(opt.key)}
-                  activeOpacity={0.8}
+                  hitSlop={PILL_HIT_SLOP}
+                  rippleColor={
+                    selected ? colors.whiteAlpha20 : colors.navyAlpha08
+                  }
                   accessible={true}
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
@@ -301,11 +188,11 @@ export function AdminBusManageScreen() {
                       styles.filterPillText,
                       selected && styles.filterPillTextActive,
                     ]}
-                    maxFontSizeMultiplier={1.35}
+                    maxFontSizeMultiplier={1.25}
                   >
                     {opt.label} ({count})
                   </Text>
-                </TouchableOpacity>
+                </BusPressable>
               );
             })}
           </View>
@@ -314,11 +201,18 @@ export function AdminBusManageScreen() {
             {DIRECTION_OPTIONS.map((opt) => {
               const selected = directionFilter === opt.key;
               return (
-                <TouchableOpacity
+                <BusPressable
                   key={opt.key}
-                  style={[styles.filterPill, selected && styles.filterPillActive]}
+                  containerStyle={[
+                    styles.filterPillClip,
+                    selected && styles.filterPillClipActive,
+                  ]}
+                  style={styles.filterPill}
                   onPress={() => setDirectionFilter(opt.key)}
-                  activeOpacity={0.8}
+                  hitSlop={PILL_HIT_SLOP}
+                  rippleColor={
+                    selected ? colors.whiteAlpha20 : colors.navyAlpha08
+                  }
                   accessible={true}
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
@@ -329,11 +223,11 @@ export function AdminBusManageScreen() {
                       styles.filterPillText,
                       selected && styles.filterPillTextActive,
                     ]}
-                    maxFontSizeMultiplier={1.35}
+                    maxFontSizeMultiplier={1.25}
                   >
                     {opt.label}
                   </Text>
-                </TouchableOpacity>
+                </BusPressable>
               );
             })}
           </View>
@@ -344,20 +238,16 @@ export function AdminBusManageScreen() {
     showList,
     stats,
     isOffline,
+    isFleetFull,
     handleOpenCreate,
     statusFilter,
+    setStatusFilter,
     directionFilter,
+    setDirectionFilter,
   ]);
 
   const listEmptyElement = useMemo(() => {
-    if (isLoading) {
-      return (
-        <View style={styles.centerStateCard}>
-          <ActivityIndicator size="large" color={colors.navyDeep} />
-          <Text style={styles.centerStateDesc}>Loading fleet schedules...</Text>
-        </View>
-      );
-    }
+    if (isLoading) return <AdminBusSkeleton />;
 
     if (showFullScreenError) {
       return (
@@ -371,33 +261,38 @@ export function AdminBusManageScreen() {
                 : colors.semantic.red.accent
             }
           />
-          <Text style={styles.centerStateTitle}>
+          <Text style={styles.centerStateTitle} accessibilityRole="header">
             {isOffline ? "You're Offline" : "Failed to Load Fleet"}
           </Text>
           <Text style={styles.centerStateDesc}>
             {isOffline
               ? "Reconnect to manage or create bus routes."
-              : error?.message || "Unable to load bus fleet schedules."}
+              : errorMessage}
           </Text>
-          <TouchableOpacity
+          <BusPressable
+            containerStyle={styles.primaryStateBtnClip}
             style={styles.primaryStateBtn}
-            onPress={() => {
-              void refetch();
-            }}
+            onPress={handleRetry}
+            rippleColor={colors.whiteAlpha20}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Retry loading bus fleet"
           >
-            <Text style={styles.primaryStateBtnText}>Try Again</Text>
-          </TouchableOpacity>
+            <Text
+              style={styles.primaryStateBtnText}
+              maxFontSizeMultiplier={1.25}
+            >
+              Try Again
+            </Text>
+          </BusPressable>
         </View>
       );
     }
 
     return (
       <View style={styles.centerStateCard}>
-        <Feather name="truck" size={34} color={colors.slate400} />
-        <Text style={styles.centerStateTitle}>
+        <Feather name="truck" size={34} color={colors.slate500} />
+        <Text style={styles.centerStateTitle} accessibilityRole="header">
           {hasActiveFilters
             ? "No Matching Bus Routes"
             : "No Bus Routes Created Yet"}
@@ -408,29 +303,44 @@ export function AdminBusManageScreen() {
             : "Add your first campus bus route so students and teachers can view live timings."}
         </Text>
         {hasActiveFilters ? (
-          <TouchableOpacity
+          <BusPressable
+            containerStyle={styles.primaryStateBtnClip}
             style={styles.primaryStateBtn}
             onPress={handleResetFilters}
+            rippleColor={colors.whiteAlpha20}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Reset filters"
           >
-            <Text style={styles.primaryStateBtnText}>Reset Filters</Text>
-          </TouchableOpacity>
+            <Text
+              style={styles.primaryStateBtnText}
+              maxFontSizeMultiplier={1.25}
+            >
+              Reset Filters
+            </Text>
+          </BusPressable>
         ) : (
-          <TouchableOpacity
-            style={[
-              styles.primaryStateBtn,
-              isOffline && styles.disabledStateBtn,
+          <BusPressable
+            containerStyle={[
+              styles.primaryStateBtnClip,
+              (isOffline || isFleetFull) && styles.disabledStateBtn,
             ]}
+            style={styles.primaryStateBtn}
             onPress={handleOpenCreate}
-            disabled={isOffline}
+            disabled={isOffline || isFleetFull}
+            rippleColor={colors.whiteAlpha20}
             accessible={true}
             accessibilityRole="button"
+            accessibilityState={{ disabled: isOffline || isFleetFull }}
             accessibilityLabel="Add first bus route"
           >
-            <Text style={styles.primaryStateBtnText}>Add First Route</Text>
-          </TouchableOpacity>
+            <Text
+              style={styles.primaryStateBtnText}
+              maxFontSizeMultiplier={1.25}
+            >
+              Add First Route
+            </Text>
+          </BusPressable>
         )}
       </View>
     );
@@ -438,54 +348,69 @@ export function AdminBusManageScreen() {
     isLoading,
     showFullScreenError,
     isOffline,
-    error?.message,
-    refetch,
+    isFleetFull,
+    errorMessage,
+    handleRetry,
     hasActiveFilters,
     handleResetFilters,
     handleOpenCreate,
   ]);
 
   return (
-    <SafeAreaView style={styles.safeContainer} edges={["top"]}>
-      <ExpoStatusBar style="dark" />
+    <SafeAreaView style={styles.safeContainer} edges={["top", "left", "right"]}>
+      {isFocused ? <ExpoStatusBar style="dark" /> : null}
 
-      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity
-          onPress={handleBack}
+        <BusPressable
+          containerStyle={styles.headerIconClip}
           style={styles.headerIconButton}
+          onPress={handleBack}
+          hitSlop={ICON_HIT_SLOP}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          activeOpacity={0.7}
         >
           <Feather name="arrow-left" size={22} color={colors.navyDeep} />
-        </TouchableOpacity>
+        </BusPressable>
 
         <View style={styles.headerTitles}>
-          <Text style={styles.screenTitle}>Manage Bus Fleet</Text>
-          <Text style={styles.screenSubtitle}>
+          <Text
+            style={styles.screenTitle}
+            accessibilityRole="header"
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.25}
+          >
+            Manage Bus Fleet
+          </Text>
+          <Text
+            style={styles.screenSubtitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.25}
+          >
             Create, edit, pause & reorder stops
           </Text>
         </View>
 
-        <TouchableOpacity
-          onPress={handleOpenCreate}
-          disabled={isOffline}
-          style={[
-            styles.headerIconButton,
-            isOffline && styles.headerIconDisabled,
+        <BusPressable
+          containerStyle={[
+            styles.headerIconClip,
+            (isOffline || isFleetFull) && styles.headerIconDisabled,
           ]}
+          style={styles.headerIconButton}
+          onPress={handleOpenCreate}
+          disabled={isOffline || isFleetFull}
+          hitSlop={ICON_HIT_SLOP}
           accessible={true}
           accessibilityRole="button"
+          accessibilityState={{ disabled: isOffline || isFleetFull }}
           accessibilityLabel="Add new bus route"
-          activeOpacity={0.7}
         >
           <Feather name="plus" size={20} color={colors.navyDeep} />
-        </TouchableOpacity>
+        </BusPressable>
       </View>
 
-      {/* Search Bar & Banners above FlatList */}
       <View style={styles.searchOuter}>
         <View style={styles.searchWrapper}>
           <Feather
@@ -501,25 +426,33 @@ export function AdminBusManageScreen() {
             value={searchQuery}
             onChangeText={setSearchQuery}
             maxLength={BUS_SEARCH_MAX_LENGTH}
+            returnKeyType="search"
             autoCorrect={false}
             accessible={true}
             accessibilityLabel="Search admin bus routes"
           />
           {searchQuery.length > 0 ? (
-            <TouchableOpacity
-              onPress={() => setSearchQuery("")}
+            <BusPressable
+              containerStyle={styles.clearBtnClip}
               style={styles.clearBtn}
+              onPress={() => setSearchQuery("")}
+              hitSlop={COMPACT_HIT_SLOP}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
             >
               <Feather name="x-circle" size={16} color={colors.slate500} />
-            </TouchableOpacity>
+            </BusPressable>
           ) : null}
         </View>
 
         {isOffline ? (
-          <View style={styles.offlineBanner}>
+          <View
+            style={styles.offlineBanner}
+            accessible={true}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+          >
             <Feather
               name="wifi-off"
               size={14}
@@ -530,7 +463,12 @@ export function AdminBusManageScreen() {
             </Text>
           </View>
         ) : isError && hasCachedSchedules ? (
-          <View style={styles.refreshErrorBanner}>
+          <View
+            style={styles.refreshErrorBanner}
+            accessible={true}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+          >
             <Feather
               name="alert-circle"
               size={14}
@@ -539,17 +477,20 @@ export function AdminBusManageScreen() {
             <Text style={styles.refreshErrorText} numberOfLines={1}>
               Couldn't refresh fleet list
             </Text>
-            <TouchableOpacity
-              onPress={() => {
-                void refetch();
-              }}
+            <BusPressable
+              containerStyle={styles.refreshRetryClip}
               style={styles.refreshRetryPill}
+              onPress={handleRetry}
+              hitSlop={COMPACT_HIT_SLOP}
+              rippleColor={colors.semantic.red.border}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Retry refreshing bus fleet"
             >
-              <Text style={styles.refreshRetryText}>Retry</Text>
-            </TouchableOpacity>
+              <Text style={styles.refreshRetryText} maxFontSizeMultiplier={1.25}>
+                Retry
+              </Text>
+            </BusPressable>
           </View>
         ) : null}
       </View>
@@ -560,7 +501,11 @@ export function AdminBusManageScreen() {
         renderItem={renderBusCard}
         ListHeaderComponent={listHeaderElement}
         ListEmptyComponent={listEmptyElement}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={5}
         removeClippedSubviews={Platform.OS === "android"}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
@@ -580,7 +525,7 @@ export function AdminBusManageScreen() {
       <BusFormModal
         visible={isFormOpen}
         editingRoute={editingRoute}
-        isSubmitting={createMutation.isPending || updateMutation.isPending}
+        isSubmitting={isSubmittingForm}
         isOffline={isOffline}
         onClose={handleCloseForm}
         onSubmitCreate={handleCreateRoute}
@@ -589,7 +534,8 @@ export function AdminBusManageScreen() {
 
       <BusDeleteModal
         route={deletingRoute}
-        isDeleting={deleteMutation.isPending}
+        isDeleting={isDeleting}
+        isOffline={isOffline}
         onCancel={() => setDeletingRoute(null)}
         onConfirm={() => {
           void handleConfirmDelete();
@@ -611,17 +557,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 12,
+    width: "100%",
+    maxWidth: BUS_UI_THEME.tabletMaxWidth,
+    alignSelf: "center",
+  },
+  headerIconClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    ...BUS_UI_THEME.cardShadow,
   },
   headerIconButton: {
     width: 44,
     height: 44,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
-    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    ...ADMIN_BUS_THEME.cardShadow,
   },
   headerIconDisabled: {
     opacity: 0.5,
@@ -632,32 +583,41 @@ const styles = StyleSheet.create({
   },
   screenTitle: {
     fontFamily: titleFontFamily,
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: "800",
     color: colors.navyDeep,
-    letterSpacing: -0.3,
+    letterSpacing: -0.4,
+    lineHeight: 30,
+    includeFontPadding: false,
   },
   screenSubtitle: {
     fontFamily,
-    fontSize: 12,
+    fontSize: 13,
+    lineHeight: 18,
+    letterSpacing: -0.1,
     color: colors.slate500,
     marginTop: 2,
     fontWeight: "500",
+    includeFontPadding: false,
   },
   searchOuter: {
     paddingHorizontal: 20,
+    paddingTop: 4,
     paddingBottom: 8,
+    width: "100%",
+    maxWidth: BUS_UI_THEME.tabletMaxWidth,
+    alignSelf: "center",
   },
   searchWrapper: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.white,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
+    borderRadius: BUS_UI_THEME.pillRadius,
     paddingHorizontal: 16,
     height: 48,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...ADMIN_BUS_THEME.cardShadow,
+    ...BUS_UI_THEME.cardShadow,
   },
   searchIcon: {
     marginRight: 10,
@@ -668,6 +628,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.onSurface,
     padding: 0,
+  },
+  clearBtnClip: {
+    borderRadius: 18,
   },
   clearBtn: {
     width: 36,
@@ -713,23 +676,31 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.semantic.red.deep,
   },
-  refreshRetryPill: {
+  refreshRetryClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
     backgroundColor: colors.white,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
     borderWidth: 1,
     borderColor: colors.semantic.red.border,
+  },
+  refreshRetryPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    minHeight: 36,
+    justifyContent: "center",
   },
   refreshRetryText: {
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
     color: colors.semantic.red.deep,
+    includeFontPadding: false,
   },
   listContent: {
     paddingHorizontal: 20,
     paddingTop: 8,
+    width: "100%",
+    maxWidth: BUS_UI_THEME.tabletMaxWidth,
+    alignSelf: "center",
   },
   filterGroup: {
     gap: 8,
@@ -740,36 +711,41 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 8,
   },
-  filterPill: {
+  filterPillClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
     backgroundColor: colors.white,
-    paddingHorizontal: 13,
-    minHeight: 38,
-    justifyContent: "center",
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
     borderWidth: 1,
     borderColor: colors.slate200,
   },
-  filterPillActive: {
+  filterPillClipActive: {
     backgroundColor: colors.navyDeep,
     borderColor: colors.navyDeep,
+  },
+  filterPill: {
+    paddingHorizontal: 14,
+    minHeight: 44,
+    justifyContent: "center",
   },
   filterPillText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: "700",
     color: colors.slate600,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   filterPillTextActive: {
     color: colors.white,
   },
   centerStateCard: {
     backgroundColor: colors.white,
-    borderRadius: ADMIN_BUS_THEME.cardRadius,
+    borderRadius: BUS_UI_THEME.cardRadius,
     padding: 30,
     alignItems: "center",
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...ADMIN_BUS_THEME.cardShadow,
+    ...BUS_UI_THEME.cardShadow,
   },
   centerStateTitle: {
     fontFamily: titleFontFamily,
@@ -789,12 +765,15 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 18,
   },
-  primaryStateBtn: {
+  primaryStateBtnClip: {
+    borderRadius: BUS_UI_THEME.pillRadius,
     backgroundColor: colors.navyDeep,
-    paddingHorizontal: 22,
-    minHeight: 44,
+  },
+  primaryStateBtn: {
+    paddingHorizontal: 24,
+    minHeight: 48,
     justifyContent: "center",
-    borderRadius: ADMIN_BUS_THEME.pillRadius,
+    alignItems: "center",
   },
   disabledStateBtn: {
     opacity: 0.5,
@@ -802,7 +781,97 @@ const styles = StyleSheet.create({
   primaryStateBtnText: {
     fontFamily,
     fontSize: 13,
+    lineHeight: 16,
     fontWeight: "700",
     color: colors.white,
+    includeFontPadding: false,
+  },
+  skeletonWrap: {
+    paddingVertical: 4,
+  },
+  skeletonHero: {
+    height: 224,
+    borderRadius: 28,
+    backgroundColor: colors.slate200,
+    marginBottom: 16,
+  },
+  skeletonFilterRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 8,
+  },
+  skeletonFilterPill: {
+    width: 86,
+    height: 44,
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.slate100,
+  },
+  skeletonFilterPillWide: {
+    width: 118,
+    height: 44,
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.slate100,
+  },
+  skeletonCard: {
+    backgroundColor: colors.white,
+    borderRadius: BUS_UI_THEME.cardRadius,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    marginTop: 8,
+  },
+  skeletonCardSpaced: {
+    marginTop: 14,
+  },
+  skeletonPillRow: {
+    flexDirection: "row",
+    gap: 6,
+    marginBottom: 12,
+  },
+  skeletonBadge: {
+    width: 72,
+    height: 22,
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.slate100,
+  },
+  skeletonBadgeSmall: {
+    width: 56,
+    height: 22,
+    borderRadius: BUS_UI_THEME.pillRadius,
+    backgroundColor: colors.slate100,
+  },
+  skeletonHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 14,
+  },
+  skeletonTitleCol: {
+    flex: 1,
+    marginRight: 16,
+  },
+  skeletonTitleBar: {
+    width: "72%",
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.slate200,
+    marginBottom: 8,
+  },
+  skeletonSubBar: {
+    width: "46%",
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.slate100,
+  },
+  skeletonTimeBox: {
+    width: 76,
+    height: 30,
+    borderRadius: 12,
+    backgroundColor: colors.slate100,
+  },
+  skeletonActionBar: {
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: colors.slate100,
   },
 });

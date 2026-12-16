@@ -1,12 +1,17 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
+import {
+  BUS_UI_THEME,
+  fontFamily,
+  titleFontFamily,
+} from "@/features/bus/bus-theme";
+import { BusPressable } from "@/features/bus/components/bus-pressable";
 import type {
   BusScheduleCounts,
   NextBusDepartureInfo,
 } from "@/features/bus/types";
-import { BENTO_COLORS, fontFamily, titleFontFamily } from "../constants";
 
 interface BusHeroCardProps {
   counts: BusScheduleCounts;
@@ -27,7 +32,7 @@ export const BusHeroCard = React.memo(function BusHeroCard({
     <View style={styles.card}>
       <View style={styles.topRow}>
         <View style={styles.tagPill}>
-          <Text style={styles.tagText} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.tagText} maxFontSizeMultiplier={1.2}>
             CAMPUS TRANSPORT
           </Text>
         </View>
@@ -52,7 +57,7 @@ export const BusHeroCard = React.memo(function BusHeroCard({
                   ? styles.nextBadgeTextToday
                   : styles.nextBadgeTextScheduled,
               ]}
-              maxFontSizeMultiplier={1.35}
+              maxFontSizeMultiplier={1.2}
             >
               {isTodayNext ? "NEXT DEPARTURE" : "NEXT SCHEDULED"}
             </Text>
@@ -98,7 +103,7 @@ export const BusHeroCard = React.memo(function BusHeroCard({
                   ? styles.countdownTextToday
                   : styles.countdownTextScheduled,
               ]}
-              maxFontSizeMultiplier={1.35}
+              maxFontSizeMultiplier={1.25}
             >
               {nextDeparture.label}
             </Text>
@@ -114,54 +119,68 @@ export const BusHeroCard = React.memo(function BusHeroCard({
       )}
 
       <View style={styles.statsRow}>
-        <View style={styles.statItem}>
-          <Text style={styles.statValue} maxFontSizeMultiplier={1.35}>
+        <View
+          style={styles.statItem}
+          accessible={true}
+          accessibilityLabel={`${counts.total} active routes`}
+        >
+          <Text style={styles.statValue} maxFontSizeMultiplier={1.25}>
             {counts.total}
           </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
             Active Routes
           </Text>
         </View>
         <View style={styles.statDivider} />
-        <View style={styles.statItem}>
-          <Text style={styles.statValue} maxFontSizeMultiplier={1.35}>
+        <View
+          style={styles.statItem}
+          accessible={true}
+          accessibilityLabel={`${counts.totalStops} unique stops`}
+        >
+          <Text style={styles.statValue} maxFontSizeMultiplier={1.25}>
             {counts.totalStops}
           </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
             Unique Stops
           </Text>
         </View>
         <View style={styles.statDivider} />
-        <View style={styles.statItem}>
+        <View
+          style={styles.statItem}
+          accessible={true}
+          accessibilityLabel={`Service days ${operatingDaysLabel}`}
+        >
           <Text
             style={styles.statValueCompact}
             numberOfLines={1}
-            maxFontSizeMultiplier={1.35}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.25}
           >
             {operatingDaysLabel}
           </Text>
-          <Text style={styles.statLabel} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.statLabel} maxFontSizeMultiplier={1.2}>
             Service Days
           </Text>
         </View>
       </View>
 
-      <TouchableOpacity
+      <BusPressable
+        containerStyle={styles.noticesButtonClip}
         style={styles.noticesButton}
         onPress={onOpenTransportNotices}
-        activeOpacity={0.8}
+        rippleColor={colors.whiteAlpha20}
         accessible={true}
         accessibilityRole="button"
         accessibilityLabel="View transport notices"
       >
         <View style={styles.noticesLeft}>
           <Feather name="bell" size={14} color={colors.whiteAlpha92} />
-          <Text style={styles.noticesText} maxFontSizeMultiplier={1.35}>
+          <Text style={styles.noticesText} maxFontSizeMultiplier={1.25}>
             Transport Notices
           </Text>
         </View>
         <Feather name="chevron-right" size={15} color={colors.slate300} />
-      </TouchableOpacity>
+      </BusPressable>
     </View>
   );
 });
@@ -172,10 +191,11 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     padding: 20,
     marginBottom: 16,
-    ...BENTO_COLORS.heroShadow,
+    ...BUS_UI_THEME.heroShadow,
   },
   topRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 14,
@@ -185,21 +205,23 @@ const styles = StyleSheet.create({
     backgroundColor: colors.whiteAlpha15,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: BENTO_COLORS.pillRadius,
+    borderRadius: BUS_UI_THEME.pillRadius,
   },
   tagText: {
     fontFamily,
     fontSize: 10,
+    lineHeight: 13,
     fontWeight: "800",
     color: colors.white,
     letterSpacing: 0.8,
+    includeFontPadding: false,
   },
   nextBadgePill: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: BENTO_COLORS.pillRadius,
+    borderRadius: BUS_UI_THEME.pillRadius,
     gap: 5,
   },
   nextBadgeToday: {
@@ -222,8 +244,10 @@ const styles = StyleSheet.create({
   nextBadgeText: {
     fontFamily,
     fontSize: 10,
+    lineHeight: 13,
     fontWeight: "800",
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   nextBadgeTextToday: {
     color: colors.semantic.emerald.light,
@@ -233,13 +257,16 @@ const styles = StyleSheet.create({
   },
   nextCalloutBox: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
+    gap: 10,
     marginBottom: 16,
   },
   nextCalloutLeft: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 160,
   },
   nextRouteTitle: {
     fontFamily: titleFontFamily,
@@ -261,8 +288,10 @@ const styles = StyleSheet.create({
   nextMetaText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: "600",
     color: colors.slate300,
+    fontVariant: ["tabular-nums"],
   },
   nextMetaDot: {
     fontFamily,
@@ -290,7 +319,10 @@ const styles = StyleSheet.create({
   countdownText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   countdownTextToday: {
     color: colors.semantic.emerald.light,
@@ -333,8 +365,11 @@ const styles = StyleSheet.create({
   statValue: {
     fontFamily,
     fontSize: 18,
+    lineHeight: 22,
     fontWeight: "800",
     color: colors.white,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   statValueCompact: {
     fontFamily,
@@ -342,29 +377,34 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: colors.white,
     lineHeight: 22,
+    includeFontPadding: false,
   },
   statLabel: {
     fontFamily,
     fontSize: 10,
+    lineHeight: 13,
     color: colors.slate300,
     marginTop: 2,
     fontWeight: "600",
     textAlign: "center",
+    includeFontPadding: false,
   },
   statDivider: {
     width: 1,
     height: 22,
     backgroundColor: colors.whiteAlpha15,
   },
+  noticesButtonClip: {
+    borderRadius: 14,
+    backgroundColor: colors.whiteAlpha12,
+  },
   noticesButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: colors.whiteAlpha12,
-    borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    minHeight: 42,
+    paddingVertical: 12,
+    minHeight: 48,
   },
   noticesLeft: {
     flexDirection: "row",
@@ -374,7 +414,9 @@ const styles = StyleSheet.create({
   noticesText: {
     fontFamily,
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: "700",
     color: colors.whiteAlpha92,
+    includeFontPadding: false,
   },
 });
