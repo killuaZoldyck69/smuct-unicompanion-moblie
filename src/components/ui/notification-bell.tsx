@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
+  AccessibilityInfo,
   Animated,
   AppState,
   AppStateStatus,
@@ -24,6 +25,9 @@ import {
   formatNotificationCount,
 } from "./notification-bell-logic";
 
+const NAV_LOCK_MS = 400;
+const BELL_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
+
 interface NotificationBellProps {
   style?: StyleProp<ViewStyle>;
   iconColor?: string;
@@ -33,18 +37,16 @@ interface NotificationBellProps {
   useCatAnimation?: boolean;
 }
 
-export const NotificationBell = React.memo(function NotificationBell({
-  style,
-  iconColor = colors.navyDeep,
-  iconSize = 20,
-  catSize = 144,
-  accessibilityLabel = "Notifications",
-  useCatAnimation = false,
-}: NotificationBellProps) {
-  const router = useRouter();
-  const { data: unreadCount = 0 } = useUnreadNotificationCount();
-  const progressAnim = useRef(new Animated.Value(0)).current;
+interface AnimatedCatBellProps {
+  catSize: number;
+  unreadCount: number;
+}
 
+const AnimatedCatBell = React.memo(function AnimatedCatBell({
+  catSize,
+  unreadCount,
+}: AnimatedCatBellProps) {
+  const progressAnim = useRef(new Animated.Value(0)).current;
   const [isScreenFocused, setIsScreenFocused] = useState(true);
   const [isAppActive, setIsAppActive] = useState(
     AppState.currentState === "active",
@@ -71,8 +73,7 @@ export const NotificationBell = React.memo(function NotificationBell({
     };
   }, []);
 
-  const isPlaying = useCatAnimation && isScreenFocused && isAppActive;
-
+  const isPlaying = isScreenFocused && isAppActive;
   const catCloudBox = useMemo(() => computeCatCloudBox(catSize), [catSize]);
 
   const catBadgeAnimatedStyle = useMemo(() => {
@@ -97,14 +98,113 @@ export const NotificationBell = React.memo(function NotificationBell({
   const catCountLabel = formatNotificationCount(unreadCount, {
     showZero: true,
   });
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.catAnimation, { width: catSize, height: catSize }]}
+    >
+      <CatLottie
+        size={catSize}
+        isPlaying={isPlaying}
+        progressAnim={progressAnim}
+      />
+
+      {catCountLabel !== null && (
+        <Animated.View
+          style={[
+            styles.catCloudOverlay,
+            catCloudBox,
+            catBadgeAnimatedStyle,
+          ]}
+        >
+          <Text
+            style={[
+              styles.catBadgeText,
+              unreadCount === 0 && styles.catBadgeTextZero,
+            ]}
+            maxFontSizeMultiplier={1.1}
+            numberOfLines={1}
+          >
+            {catCountLabel}
+          </Text>
+        </Animated.View>
+      )}
+    </View>
+  );
+});
+
+export const NotificationBell = React.memo(function NotificationBell({
+  style,
+  iconColor = colors.navyDeep,
+  iconSize = 20,
+  catSize = 144,
+  accessibilityLabel = "Notifications",
+  useCatAnimation = false,
+}: NotificationBellProps) {
+  const router = useRouter();
+  const { data: unreadCount = 0 } = useUnreadNotificationCount();
+  const [reduceMotionEnabled, setReduceMotionEnabled] = useState(false);
+
+  const navLockRef = useRef(false);
+  const navUnlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (navUnlockTimerRef.current) {
+        clearTimeout(navUnlockTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!useCatAnimation) {
+      setReduceMotionEnabled(false);
+      return;
+    }
+
+    let isMounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (isMounted) setReduceMotionEnabled(Boolean(enabled));
+      })
+      .catch(() => {});
+
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      (enabled) => {
+        if (isMounted) setReduceMotionEnabled(Boolean(enabled));
+      },
+    );
+
+    return () => {
+      isMounted = false;
+      subscription.remove();
+    };
+  }, [useCatAnimation]);
+
+  const handlePress = useCallback(() => {
+    if (navLockRef.current) return;
+    navLockRef.current = true;
+    if (navUnlockTimerRef.current) {
+      clearTimeout(navUnlockTimerRef.current);
+    }
+    navUnlockTimerRef.current = setTimeout(() => {
+      navLockRef.current = false;
+    }, NAV_LOCK_MS);
+    router.push("/(tabs)/notifications");
+  }, [router]);
+
+  const shouldRenderCat = useCatAnimation && !reduceMotionEnabled;
   const bellCountLabel = formatNotificationCount(unreadCount, {
     showZero: false,
   });
 
   return (
     <TouchableOpacity
-      onPress={() => router.push("/(tabs)/notifications")}
+      onPress={handlePress}
       style={[styles.button, style]}
+      hitSlop={BELL_HIT_SLOP}
       activeOpacity={0.7}
       accessible={true}
       accessibilityRole="button"
@@ -113,39 +213,10 @@ export const NotificationBell = React.memo(function NotificationBell({
           ? `${accessibilityLabel}, ${unreadCount} unread`
           : `${accessibilityLabel}, no unread notifications`
       }
+      accessibilityHint="Opens notifications inbox"
     >
-      {useCatAnimation ? (
-        <View
-          pointerEvents="none"
-          style={[styles.catAnimation, { width: catSize, height: catSize }]}
-        >
-          <CatLottie
-            size={catSize}
-            isPlaying={isPlaying}
-            progressAnim={progressAnim}
-          />
-
-          {catCountLabel !== null && (
-            <Animated.View
-              style={[
-                styles.catCloudOverlay,
-                catCloudBox,
-                catBadgeAnimatedStyle,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.catBadgeText,
-                  unreadCount === 0 && styles.catBadgeTextZero,
-                ]}
-                maxFontSizeMultiplier={1.1}
-                numberOfLines={1}
-              >
-                {catCountLabel}
-              </Text>
-            </Animated.View>
-          )}
-        </View>
+      {shouldRenderCat ? (
+        <AnimatedCatBell catSize={catSize} unreadCount={unreadCount} />
       ) : (
         <>
           <Feather name="bell" size={iconSize} color={iconColor} />
@@ -188,19 +259,25 @@ const styles = StyleSheet.create({
     height: 17,
     paddingHorizontal: 4,
     borderRadius: 100,
-    backgroundColor: colors.semantic.red.solid,
+    backgroundColor: colors.semantic.red.accent,
     borderWidth: 1.5,
     borderColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { color: colors.white, fontSize: 9, fontWeight: "800" },
+  badgeText: {
+    color: colors.white,
+    fontSize: 9,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
   catBadgeText: {
     color: colors.navyInk,
     fontSize: 10,
     fontWeight: "800",
     textAlign: "center",
     includeFontPadding: false,
+    fontVariant: ["tabular-nums"],
   },
   catBadgeTextZero: {
     color: colors.slate600,

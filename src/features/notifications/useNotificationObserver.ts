@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import { AppState, Platform } from "react-native";
 import { useRouter, useSegments, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { registerForPushNotificationsAsync } from "@/services/push-token.service";
+import { markNotificationRead } from "@/services/notification-service";
+import {
+  hasSyncedPushTokenForUser,
+  registerForPushNotificationsAsync,
+} from "@/services/push-token.service";
 import { getNotifications, isAndroidExpoGo } from "@/services/notifications-runtime";
+import { registerSessionCleanupListener } from "@/services/session-storage";
 import {
   getHubQueryKeysToInvalidateForRoute,
   isSafeToFlushNotificationNavigation,
@@ -11,7 +17,29 @@ import {
 } from "./notification-logic";
 
 const MAX_HANDLED_NOTIFICATION_IDS = 50;
+const NOTIFICATION_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const handledNotificationIds = new Set<string>();
+
+function extractNotificationId(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return NOTIFICATION_UUID_REGEX.test(trimmed) ? trimmed : null;
+}
+
+function markTappedNotificationReadIfPresent(
+  queryClient: ReturnType<typeof useQueryClient>,
+  notificationId: string | null,
+) {
+  if (!notificationId) return;
+  void markNotificationRead(notificationId)
+    .then(() => queryClient.invalidateQueries({ queryKey: ["notifications"] }))
+    .catch(() => {});
+}
+
+registerSessionCleanupListener(() => {
+  handledNotificationIds.clear();
+});
 
 function markNotificationResponseHandled(identifier?: string | null): boolean {
   if (!identifier) return true;
@@ -28,41 +56,47 @@ function markNotificationResponseHandled(identifier?: string | null): boolean {
   return true;
 }
 
-function invalidateScheduleIfRelevant(
+function invalidateQueriesForNotificationRoute(
   queryClient: ReturnType<typeof useQueryClient>,
-  route: unknown,
+  route: string | null,
+  includeInbox: boolean,
 ) {
-  if (typeof route !== "string") return;
-
-  if (
-    route.includes("my-schedule") ||
-    route.includes("exams") ||
-    route.startsWith("/hub/")
-  ) {
-    void queryClient.invalidateQueries({ queryKey: ["myHubs"] });
+  if (includeInbox) {
+    void queryClient.invalidateQueries({ queryKey: ["notifications"] });
   }
+  if (!route) return;
 
   for (const queryKey of getHubQueryKeysToInvalidateForRoute(route)) {
-    if (queryKey.length === 1 && queryKey[0] === "myHubs") continue;
     void queryClient.invalidateQueries({ queryKey: [...queryKey] });
   }
 }
 
 /**
  * Global Notification Observer:
- * 1. Synchronizes Expo push token on user authentication.
- * 2. Invalidates relevant hub/schedule queries when notifications arrive or are tapped.
- * 3. Handles cold-start & background notification click deep linking once out of (auth)/splash.
- * 4. Completely inert inside Android Expo Go to prevent SDK 53+ fatal warnings.
+ * 1. Synchronizes Expo push token on login, FCM/APNs token rotation, and foreground retry.
+ * 2. Invalidates inbox and destination React Query caches on notification receipt and tap.
+ * 3. Handles cold-start & background notification click deep linking once out of (auth)/splash/oauth.
+ * 4. Clears pending navigation and dedupe history on logout or account switch.
+ * 5. Inert on Web and Android Expo Go to prevent SDK 53+ runtime errors.
  */
 export function useNotificationObserver() {
   const router = useRouter();
   const segments = useSegments();
   const queryClient = useQueryClient();
-  const { user, isAuthenticated } = useCurrentUser();
+  const { user, isAuthenticated, isPending } = useCurrentUser();
   const [isNavigationReady, setIsNavigationReady] = useState(false);
   const [pendingRoute, setPendingRoute] = useState<string | null>(null);
+  const pendingNotificationIdRef = useRef<string | null>(null);
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isNavigationReadyRef = useRef(isNavigationReady);
+  const isAuthenticatedRef = useRef(isAuthenticated);
+  const currentUserIdRef = useRef<string | undefined>(user?.id);
+  const prevUserIdRef = useRef<string | undefined>(user?.id);
+
+  isNavigationReadyRef.current = isNavigationReady;
+  isAuthenticatedRef.current = isAuthenticated;
+  currentUserIdRef.current = user?.id;
 
   useEffect(() => {
     return () => {
@@ -74,38 +108,105 @@ export function useNotificationObserver() {
   }, []);
 
   useEffect(() => {
-    setIsNavigationReady(
-      isSafeToFlushNotificationNavigation(segments, isAuthenticated),
-    );
+    const ready = isSafeToFlushNotificationNavigation(segments, isAuthenticated);
+    setIsNavigationReady(ready);
   }, [segments, isAuthenticated]);
 
   useEffect(() => {
+    const prevUserId = prevUserIdRef.current;
+    const nextUserId = isAuthenticated ? user?.id : undefined;
+    const resolvedLoggedOut = !isPending && !isAuthenticated;
+    const inAuthStack = segments[0] === "(auth)";
+    const switchedAccount = Boolean(
+      prevUserId && nextUserId && prevUserId !== nextUserId,
+    );
+
+    if (resolvedLoggedOut || inAuthStack || switchedAccount) {
+      setPendingRoute(null);
+      pendingNotificationIdRef.current = null;
+      if (flushTimerRef.current) {
+        clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+    }
+    prevUserIdRef.current = nextUserId;
+  }, [isAuthenticated, isPending, segments, user?.id]);
+
+  useEffect(() => {
+    if (Platform.OS === "web" || isAndroidExpoGo) return;
     if (isAuthenticated && user?.id) {
       void registerForPushNotificationsAsync(user.id);
     }
   }, [isAuthenticated, user?.id]);
 
   useEffect(() => {
-    if (isAndroidExpoGo) return;
+    if (Platform.OS === "web" || isAndroidExpoGo) return;
+    const Notifications = getNotifications();
+    if (!Notifications) return;
+
+    const pushTokenSubscription = Notifications.addPushTokenListener?.(() => {
+      if (isAuthenticatedRef.current && currentUserIdRef.current) {
+        void registerForPushNotificationsAsync(currentUserIdRef.current, {
+          forceRefresh: true,
+        });
+      }
+    });
+
+    const appStateSubscription = AppState.addEventListener("change", (nextState) => {
+      if (
+        nextState === "active" &&
+        isAuthenticatedRef.current &&
+        currentUserIdRef.current &&
+        !hasSyncedPushTokenForUser(currentUserIdRef.current)
+      ) {
+        void registerForPushNotificationsAsync(currentUserIdRef.current);
+      }
+    });
+
+    return () => {
+      pushTokenSubscription?.remove();
+      appStateSubscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === "web" || isAndroidExpoGo) return;
     const Notifications = getNotifications();
     if (!Notifications) return;
 
     let isSubscribed = true;
 
-    Notifications.getLastNotificationResponseAsync()
-      .then((response) => {
-        if (!isSubscribed || !response) return;
-        const responseId = response.notification.request.identifier;
-        if (!markNotificationResponseHandled(responseId)) return;
+    const handleInitialResponse = (
+      response: ReturnType<
+        NonNullable<typeof Notifications.getLastNotificationResponse>
+      >,
+    ) => {
+      if (!isSubscribed || !response) return;
+      const responseId = response.notification.request.identifier;
+      if (!markNotificationResponseHandled(responseId)) return;
 
-        const targetRoute = sanitizeNotificationRoute(
-          response.notification.request.content.data?.route,
+      const targetRoute = sanitizeNotificationRoute(
+        response.notification.request.content.data?.route,
+      );
+      if (targetRoute) {
+        pendingNotificationIdRef.current = extractNotificationId(
+          response.notification.request.content.data?.notificationId,
         );
-        if (targetRoute) {
-          setPendingRoute(targetRoute);
-        }
-      })
-      .catch(() => {});
+        setPendingRoute(targetRoute);
+      }
+    };
+
+    if (typeof Notifications.getLastNotificationResponse === "function") {
+      try {
+        handleInitialResponse(Notifications.getLastNotificationResponse());
+      } catch {
+        // Ignore cold-start read failures on unsupported builds
+      }
+    } else if (typeof Notifications.getLastNotificationResponseAsync === "function") {
+      Notifications.getLastNotificationResponseAsync()
+        .then(handleInitialResponse)
+        .catch(() => {});
+    }
 
     return () => {
       isSubscribed = false;
@@ -113,7 +214,7 @@ export function useNotificationObserver() {
   }, []);
 
   useEffect(() => {
-    if (isAndroidExpoGo) return;
+    if (Platform.OS === "web" || isAndroidExpoGo) return;
     const Notifications = getNotifications();
     if (!Notifications) return;
 
@@ -126,37 +227,45 @@ export function useNotificationObserver() {
         const targetRoute = sanitizeNotificationRoute(rawRoute);
         if (!targetRoute) return;
 
-        invalidateScheduleIfRelevant(queryClient, targetRoute);
+        const tappedNotificationId = extractNotificationId(
+          response.notification.request.content.data?.notificationId,
+        );
+        invalidateQueriesForNotificationRoute(queryClient, targetRoute, true);
 
-        if (isNavigationReady && isAuthenticated) {
+        if (isNavigationReadyRef.current && isAuthenticatedRef.current) {
+          markTappedNotificationReadIfPresent(
+            queryClient,
+            tappedNotificationId,
+          );
           router.push(targetRoute as Href);
         } else {
+          pendingNotificationIdRef.current = tappedNotificationId;
           setPendingRoute(targetRoute);
         }
       });
 
     const receivedSubscription =
       Notifications.addNotificationReceivedListener((notification) => {
-        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
         const targetRoute = sanitizeNotificationRoute(
           notification.request.content.data?.route,
         );
-        if (targetRoute) {
-          invalidateScheduleIfRelevant(queryClient, targetRoute);
-        }
+        invalidateQueriesForNotificationRoute(queryClient, targetRoute, true);
       });
 
     return () => {
       responseSubscription.remove();
       receivedSubscription.remove();
     };
-  }, [isNavigationReady, isAuthenticated, queryClient, router]);
+  }, [queryClient, router]);
 
   useEffect(() => {
     if (isNavigationReady && isAuthenticated && pendingRoute) {
       const destination = pendingRoute;
+      const tappedNotificationId = pendingNotificationIdRef.current;
+      pendingNotificationIdRef.current = null;
       setPendingRoute(null);
-      invalidateScheduleIfRelevant(queryClient, destination);
+      markTappedNotificationReadIfPresent(queryClient, tappedNotificationId);
+      invalidateQueriesForNotificationRoute(queryClient, destination, true);
       if (flushTimerRef.current) {
         clearTimeout(flushTimerRef.current);
       }

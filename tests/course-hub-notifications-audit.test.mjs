@@ -4,11 +4,15 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
+  deduplicateNotificationsById,
   formatNotificationDateSafe,
   getHubQueryKeysToInvalidateForRoute,
+  getNotificationQueryKeysToInvalidate,
   isSafeToFlushNotificationNavigation,
+  MAX_NOTIFICATION_PAGE,
   parseHubNotificationTarget,
   sanitizeNotificationRoute,
+  shouldRetryNotificationQuery,
 } from "../src/features/notifications/notification-logic.ts";
 import {
   computeCatCloudBox,
@@ -122,15 +126,41 @@ test("Batch 7 Mobile notification observer, hooks, inbox UI & cross-hub wiring s
   assert.match(hooksSrc, /onSettled:/);
 
   const inboxSrc = readMobileFile("src/screens/notifications/index.tsx");
+  const inboxConstantsSrc = readMobileFile("src/screens/notifications/constants.ts");
+  const inboxStylesSrc = readMobileFile("src/screens/notifications/styles.ts");
+  const inboxControllerSrc = readMobileFile(
+    "src/screens/notifications/hooks/use-notifications-controller.ts",
+  );
+  const inboxCardSrc = readMobileFile(
+    "src/screens/notifications/components/notification-card.tsx",
+  );
+  const inboxStatesSrc = readMobileFile(
+    "src/screens/notifications/components/notifications-states.tsx",
+  );
+  assert.ok(inboxSrc.split(/\r?\n/).length <= 300);
   assert.match(inboxSrc, /ExpoStatusBar/);
-  assert.match(inboxSrc, /sanitizeNotificationRoute/);
-  assert.match(inboxSrc, /formatNotificationDateSafe/);
-  assert.match(inboxSrc, /navLockRef/);
-  assert.match(inboxSrc, /refreshErrorBanner/);
+  assert.match(inboxSrc, /NOTIFICATION_FLATLIST_WINDOWING/);
   assert.match(inboxSrc, /removeClippedSubviews=\{Platform\.OS === "android"\}/);
-  assert.match(inboxSrc, /from "@\/theme\/colors"/);
-  assert.equal(inboxSrc.includes("await markRead.mutateAsync"), false);
-  assert.equal(/#[0-9a-fA-F]{3,8}/.test(inboxSrc), false);
+  assert.match(inboxControllerSrc, /sanitizeNotificationRoute/);
+  assert.match(inboxControllerSrc, /navLockRef/);
+  assert.equal(inboxControllerSrc.includes("await markRead.mutateAsync"), false);
+  assert.match(inboxCardSrc, /formatNotificationDateSafe/);
+  assert.match(inboxCardSrc, /<Pressable/);
+  assert.match(inboxCardSrc, /android_ripple/);
+  assert.match(inboxStatesSrc, /refreshErrorBanner/);
+  assert.match(inboxStatesSrc, /offlineBanner/);
+  assert.match(inboxStatesSrc, /footerRetryBtn/);
+  assert.match(inboxConstantsSrc, /from "@\/theme\/colors"/);
+  for (const modSrc of [
+    inboxSrc,
+    inboxConstantsSrc,
+    inboxStylesSrc,
+    inboxControllerSrc,
+    inboxCardSrc,
+    inboxStatesSrc,
+  ]) {
+    assert.equal(/#[0-9a-fA-F]{3,8}/.test(modSrc), false);
+  }
 
   const bellSrc = readMobileFile("src/components/ui/notification-bell.tsx");
   assert.match(bellSrc, /from "@\/theme\/colors"/);
@@ -205,4 +235,114 @@ test("Notification cat callout geometry centers inside Top 4 cloud and shows 0 w
   assert.equal(formatNotificationCount(12, { showZero: true }), "12");
   assert.equal(formatNotificationCount(99, { showZero: true }), "99");
   assert.equal(formatNotificationCount(100, { showZero: true }), "99+");
+});
+
+test("Sub-cycle 2 cross-app deep-link cache invalidation, OAuth flush guard, retry suppression & source guards", () => {
+  const sampleUuid = "11111111-1111-4111-8111-111111111111";
+
+  assert.deepEqual(
+    getNotificationQueryKeysToInvalidate(`/(tabs)/notices?noticeId=${sampleUuid}`),
+    [["notices"], ["notice", sampleUuid]],
+  );
+  assert.deepEqual(
+    getNotificationQueryKeysToInvalidate(`/(tabs)/forum/${sampleUuid}`),
+    [["forumPosts"], ["forumPosts", "detail", sampleUuid]],
+  );
+  assert.deepEqual(
+    getNotificationQueryKeysToInvalidate("/(tabs)/forum?section=MEMES"),
+    [["memes"]],
+  );
+  assert.deepEqual(
+    getNotificationQueryKeysToInvalidate(`/campus-hub/lost-found/${sampleUuid}`),
+    [
+      ["lostFound"],
+      ["lostFound", "detail", sampleUuid],
+      ["lostFound", "claims", sampleUuid],
+    ],
+  );
+  assert.deepEqual(
+    getNotificationQueryKeysToInvalidate(`/campus-hub/marketplace/${sampleUuid}`),
+    [["marketplace"], ["marketplace", "post", sampleUuid]],
+  );
+  assert.deepEqual(getNotificationQueryKeysToInvalidate("https://evil.example/forum/1"), []);
+
+  assert.equal(isSafeToFlushNotificationNavigation(["oauth", "google-drive"], true), false);
+  assert.equal(MAX_NOTIFICATION_PAGE, 200);
+
+  assert.equal(shouldRetryNotificationQuery(0, { code: "ERR_CANCELED" }), false);
+  assert.equal(shouldRetryNotificationQuery(0, { name: "AbortError" }), false);
+  assert.equal(shouldRetryNotificationQuery(0, { response: { status: 400 } }), false);
+  assert.equal(shouldRetryNotificationQuery(0, { response: { status: 401 } }), false);
+  assert.equal(shouldRetryNotificationQuery(0, { response: { status: 404 } }), false);
+  assert.equal(shouldRetryNotificationQuery(0, { response: { status: 429 } }), false);
+  assert.equal(shouldRetryNotificationQuery(0, { response: { status: 500 } }), true);
+  assert.equal(shouldRetryNotificationQuery(1, { response: { status: 503 } }), true);
+  assert.equal(shouldRetryNotificationQuery(2, { response: { status: 503 } }), false);
+
+  const observerSrc = readMobileFile("src/features/notifications/useNotificationObserver.ts");
+  assert.match(observerSrc, /addPushTokenListener/);
+  assert.match(observerSrc, /AppState/);
+  assert.match(observerSrc, /registerSessionCleanupListener/);
+  assert.match(observerSrc, /getLastNotificationResponse/);
+
+  const runtimeSrc = readMobileFile("src/services/notifications-runtime.ts");
+  assert.match(runtimeSrc, /Platform\.OS === "web"/);
+
+  const pushServiceSrc = readMobileFile("src/services/push-token.service.ts");
+  assert.equal(pushServiceSrc.includes("FALLBACK_EAS_PROJECT_ID"), false);
+  assert.match(pushServiceSrc, /PUSH_REGISTER_TIMEOUT_MS\s*=\s*45_000/);
+
+  const notifServiceSrc = readMobileFile("src/services/notification-service.ts");
+  assert.match(notifServiceSrc, /NOTIFICATION_TIMEOUT_MS\s*=\s*45_000/);
+  assert.match(notifServiceSrc, /signal\?: AbortSignal/);
+  assert.match(notifServiceSrc, /NOTIFICATION_UUID_PATTERN/);
+
+  const hooksSrc = readMobileFile("src/features/notifications/useNotifications.ts");
+  assert.match(hooksSrc, /MAX_NOTIFICATION_PAGE/);
+  assert.match(hooksSrc, /shouldRetryNotificationQuery/);
+  assert.match(hooksSrc, /refetchOnReconnect:\s*true/);
+});
+
+test("Sub-cycle 3 inbox auth gate, deduplication, WCAG contrast, Reduce Motion & lazy web Lottie guards", () => {
+  const deduped = deduplicateNotificationsById([
+    { items: [{ id: "n1" }, { id: "n2" }] },
+    { items: [{ id: "n2" }, { id: "n3" }, { id: "" }] },
+  ]);
+  assert.deepEqual(
+    deduped.map((item) => item.id),
+    ["n1", "n2", "n3"],
+  );
+
+  const tabRouteSrc = readMobileFile("src/app/(tabs)/notifications.tsx");
+  assert.match(tabRouteSrc, /useCurrentUser/);
+  assert.match(tabRouteSrc, /isPending/);
+  assert.match(tabRouteSrc, /!isAuthenticated/);
+  assert.match(tabRouteSrc, /Redirect href="\/\(auth\)\/login"/);
+
+  const constantsSrc = readMobileFile("src/screens/notifications/constants.ts");
+  assert.match(constantsSrc, /timestamp:\s*colors\.slate500/);
+
+  const bellSrc = readMobileFile("src/components/ui/notification-bell.tsx");
+  assert.match(bellSrc, /colors\.semantic\.red\.accent/);
+  assert.match(bellSrc, /isReduceMotionEnabled/);
+  assert.match(bellSrc, /AnimatedCatBell/);
+  assert.match(bellSrc, /tabular-nums/);
+  assert.match(bellSrc, /navLockRef/);
+
+  const catWebSrc = readMobileFile("src/components/ui/cat-lottie.web.tsx");
+  assert.match(catWebSrc, /function getCatLottieJson/);
+  assert.equal(
+    catWebSrc.includes('const CAT_LOTTIE_JSON = JSON.stringify(require("@/assets/icons/cat.json"))'),
+    false,
+  );
+
+  const hooksSrc = readMobileFile("src/features/notifications/useNotifications.ts");
+  assert.match(hooksSrc, /useNetworkStatus/);
+  assert.match(hooksSrc, /refetchInterval:\s*isOffline\s*\?\s*false\s*:\s*60_000/);
+
+  const observerSrc = readMobileFile("src/features/notifications/useNotificationObserver.ts");
+  assert.match(observerSrc, /!isPending\s*&&\s*!isAuthenticated/);
+  assert.match(observerSrc, /segments\[0\]\s*===\s*"\(auth\)"/);
+  assert.match(observerSrc, /markNotificationRead/);
+  assert.match(observerSrc, /pendingNotificationIdRef/);
 });

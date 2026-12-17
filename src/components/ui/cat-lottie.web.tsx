@@ -3,7 +3,14 @@ import { DotLottieReact, type DotLottie } from "@lottiefiles/dotlottie-react";
 import { Animated } from "react-native";
 import { CAT_TOTAL_FRAMES } from "./notification-bell-logic";
 
-const CAT_LOTTIE_JSON = JSON.stringify(require("@/assets/icons/cat.json"));
+let cachedCatLottieJson: string | null = null;
+
+function getCatLottieJson(): string {
+  if (!cachedCatLottieJson) {
+    cachedCatLottieJson = JSON.stringify(require("@/assets/icons/cat.json"));
+  }
+  return cachedCatLottieJson;
+}
 
 export interface CatLottieProps {
   size: number;
@@ -18,6 +25,7 @@ export const CatLottie = React.memo(function CatLottie({
 }: CatLottieProps) {
   const [dotLottie, setDotLottie] = useState<DotLottie | null>(null);
   const webStyle = useMemo(() => ({ width: size, height: size }), [size]);
+  const lottieData = useMemo(() => getCatLottieJson(), []);
 
   useEffect(() => {
     if (!dotLottie) return;
@@ -68,7 +76,7 @@ export const CatLottie = React.memo(function CatLottie({
 
   return (
     <DotLottieReact
-      data={CAT_LOTTIE_JSON}
+      data={lottieData}
       autoplay={isPlaying}
       loop
       dotLottieRefCallback={setDotLottie}

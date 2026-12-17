@@ -503,8 +503,8 @@ describe("Class Routine mobile regression & UI token guards", () => {
     assert.match(hubServiceSrc, /HUB_SCHEDULE_TIMEOUT_MS = 45_000/);
     assert.match(hubServiceSrc, /signal\?: AbortSignal/);
 
-    const notifSrc = readSrc("src/screens/notifications/index.tsx");
-    assert.match(notifSrc, /CLASS_REMINDER:\s*"clock"/);
+    const notifConstantsSrc = readSrc("src/screens/notifications/constants.ts");
+    assert.match(notifConstantsSrc, /CLASS_REMINDER:\s*"clock"/);
 
     const staffBtnPos = cardSrc.indexOf("styles.staffNoticeBtn");
     const textRolePos = cardSrc.indexOf('accessibilityRole="text"');
@@ -541,7 +541,10 @@ describe("Class Routine mobile regression & UI token guards", () => {
     assert.equal(homeSectionSrc.includes("handleOpenLink(notice.meetUrl)"), false);
 
     const observerSrc = readSrc("src/features/notifications/useNotificationObserver.ts");
-    assert.match(observerSrc, /queryKey:\s*\["myHubs"\]/);
+    const notifLogicSrc = readSrc("src/features/notifications/notification-logic.ts");
+    assert.match(observerSrc, /getHubQueryKeysToInvalidateForRoute/);
+    assert.match(notifLogicSrc, /segments\.includes\("my-schedule"\)/);
+    assert.match(notifLogicSrc, /\["myHubs"\]/);
     assert.match(
       readSrc("src/app/_layout.tsx"),
       /export\s*\{\s*ErrorBoundary\s*\}\s*from\s*"expo-router"/,
@@ -656,9 +659,11 @@ describe("Class Routine mobile regression & UI token guards", () => {
     assert.equal(observerSrc.includes("pendingRouteRef"), false);
     assert.match(observerSrc, /isNavigationReady && isAuthenticated/);
 
-    const notifScreenSrc = readSrc("src/screens/notifications/index.tsx");
-    assert.match(notifScreenSrc, /useQueryClient/);
-    assert.match(notifScreenSrc, /invalidateQueries\(\{\s*queryKey:\s*\["myHubs"\]\s*\}\)/);
+    const notifControllerSrc = readSrc(
+      "src/screens/notifications/hooks/use-notifications-controller.ts",
+    );
+    assert.match(notifControllerSrc, /useQueryClient/);
+    assert.match(notifControllerSrc, /getHubQueryKeysToInvalidateForRoute/);
 
     const cohortSrc = readSrc("src/screens/hubs/components/create-hub/components/CohortSection.tsx");
     assert.equal(cohortSrc.includes('|| "Fall 2026"'), false);

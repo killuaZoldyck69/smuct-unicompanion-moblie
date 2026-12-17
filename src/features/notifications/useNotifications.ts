@@ -6,6 +6,7 @@ import {
   type InfiniteData,
 } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useNetworkStatus } from "@/hooks/use-network-status";
 import {
   getNotifications,
   getUnreadNotificationCount,
@@ -13,6 +14,10 @@ import {
   markNotificationRead,
   type NotificationListResponse,
 } from "@/services/notification-service";
+import {
+  MAX_NOTIFICATION_PAGE,
+  shouldRetryNotificationQuery,
+} from "./notification-logic";
 
 export const notificationKeys = {
   list: (userId?: string) => ["notifications", "list", userId] as const,
@@ -21,30 +26,40 @@ export const notificationKeys = {
 
 export const useNotifications = () => {
   const { user } = useCurrentUser();
+  const { isOffline } = useNetworkStatus();
   return useInfiniteQuery({
     queryKey: notificationKeys.list(user?.id),
-    queryFn: ({ pageParam = 1 }) => getNotifications(pageParam as number),
+    queryFn: ({ pageParam = 1, signal }) =>
+      getNotifications(pageParam as number, 30, signal),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
-      lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined,
+      lastPage.pagination.hasMore &&
+      lastPage.pagination.page < MAX_NOTIFICATION_PAGE
+        ? lastPage.pagination.page + 1
+        : undefined,
     enabled: !!user?.id,
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval: isOffline ? false : 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    retry: shouldRetryNotificationQuery,
   });
 };
 
 export const useUnreadNotificationCount = () => {
   const { user } = useCurrentUser();
+  const { isOffline } = useNetworkStatus();
   return useQuery({
     queryKey: notificationKeys.unread(user?.id),
-    queryFn: getUnreadNotificationCount,
+    queryFn: ({ signal }) => getUnreadNotificationCount(signal),
     enabled: !!user?.id,
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval: isOffline ? false : 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    retry: shouldRetryNotificationQuery,
   });
 };
 
@@ -55,6 +70,7 @@ export const useMarkNotificationRead = () => {
   const unreadKey = notificationKeys.unread(user?.id);
 
   return useMutation({
+    mutationKey: ["notifications", "markRead"],
     mutationFn: markNotificationRead,
     onMutate: async (notificationId: string) => {
       await Promise.all([
@@ -114,8 +130,12 @@ export const useMarkNotificationRead = () => {
       }
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: listKey });
-      void queryClient.invalidateQueries({ queryKey: unreadKey });
+      if (
+        queryClient.isMutating({ mutationKey: ["notifications", "markRead"] }) <= 1
+      ) {
+        void queryClient.invalidateQueries({ queryKey: listKey });
+        void queryClient.invalidateQueries({ queryKey: unreadKey });
+      }
     },
   });
 };

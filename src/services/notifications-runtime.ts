@@ -21,7 +21,7 @@ let isHandlerConfigured = false;
  * Prevents fatal initialization crashes inside standard Expo Go on Android.
  */
 export function getNotifications(): typeof NotificationsType | null {
-  if (isAndroidExpoGo) {
+  if (Platform.OS === "web" || isAndroidExpoGo) {
     return null;
   }
 
@@ -48,8 +48,11 @@ export function getNotifications(): typeof NotificationsType | null {
     }
 
     return loadedModule;
-  } catch (error) {
-    console.warn("[Push] Could not load expo-notifications module:", error);
+  } catch (error: unknown) {
+    console.warn(
+      "[Push] Could not load expo-notifications module:",
+      error instanceof Error ? error.name : "UnknownError",
+    );
     return null;
   }
 }

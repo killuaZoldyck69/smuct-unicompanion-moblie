@@ -6,24 +6,41 @@ import api from "./api";
 import { getNotifications, isAndroidExpoGo } from "./notifications-runtime";
 import { registerSessionCleanupListener } from "./session-storage";
 
-const FALLBACK_EAS_PROJECT_ID = "e5163abb-47dc-4ffe-9cf6-40b794db19a3";
+const PUSH_REGISTER_TIMEOUT_MS = 45_000;
+const PUSH_UNREGISTER_TIMEOUT_MS = 10_000;
 
-let lastRegisteredSync: { userId?: string; token: string } | null = null;
+let lastRegisteredSync: { userId: string; token: string } | null = null;
 
 export function resetPushTokenSyncState(): void {
   lastRegisteredSync = null;
+}
+
+export function hasSyncedPushTokenForUser(userId?: string | null): boolean {
+  const trimmed = userId?.trim();
+  if (!trimmed || !lastRegisteredSync) return false;
+  return lastRegisteredSync.userId === trimmed && Boolean(lastRegisteredSync.token);
 }
 
 registerSessionCleanupListener(() => {
   resetPushTokenSyncState();
 });
 
+function formatSafeErrorTag(error: unknown): string {
+  if (!error || typeof error !== "object") return "UnknownError";
+  const record = error as { name?: unknown; response?: { status?: unknown } };
+  const name = typeof record.name === "string" ? record.name : "UnknownError";
+  const status =
+    typeof record.response?.status === "number" ? record.response.status : null;
+  return status !== null ? `${name}(${status})` : name;
+}
+
 function resolveEasProjectId(): string | undefined {
-  return (
+  const raw =
     Constants?.expoConfig?.extra?.eas?.projectId ??
-    Constants?.easConfig?.projectId ??
-    FALLBACK_EAS_PROJECT_ID
-  );
+    Constants?.easConfig?.projectId;
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 /**
@@ -33,9 +50,15 @@ function resolveEasProjectId(): string | undefined {
  */
 export async function registerForPushNotificationsAsync(
   userId?: string,
+  options?: { forceRefresh?: boolean },
 ): Promise<string | null> {
   try {
     if (Platform.OS === "web") {
+      return null;
+    }
+
+    const trimmedUserId = userId?.trim();
+    if (!trimmedUserId) {
       return null;
     }
 
@@ -87,7 +110,7 @@ export async function registerForPushNotificationsAsync(
     // 5. Retrieve project ID from Expo / EAS config
     const projectId = resolveEasProjectId();
     if (!projectId) {
-      console.warn("[Push] EAS Project ID could not be resolved.");
+      console.warn("[Push] EAS Project ID missing from expo config.");
       return null;
     }
 
@@ -98,30 +121,35 @@ export async function registerForPushNotificationsAsync(
     if (!token) return null;
 
     if (
+      !options?.forceRefresh &&
       lastRegisteredSync &&
       lastRegisteredSync.token === token &&
-      (!userId || lastRegisteredSync.userId === userId)
+      lastRegisteredSync.userId === trimmedUserId
     ) {
       return token;
     }
 
-    // 7. Synchronize token with backend API
-    await api.post("/notifications/push-token", {
-      token,
-      platform: Platform.OS,
-    });
+    // 7. Synchronize token with backend API (45s timeout for Render Free cold starts)
+    await api.post(
+      "/notifications/push-token",
+      {
+        token,
+        platform: Platform.OS,
+      },
+      { timeout: PUSH_REGISTER_TIMEOUT_MS },
+    );
 
-    lastRegisteredSync = { userId, token };
+    lastRegisteredSync = { userId: trimmedUserId, token };
     return token;
-  } catch (error) {
+  } catch (error: unknown) {
     // Defensive design: never allow notification registration errors to crash the app
-    console.warn("[Push] Push token registration skipped or failed:", error);
+    console.warn("[Push] Push token registration skipped or failed:", formatSafeErrorTag(error));
     return null;
   }
 }
 
 /**
- * Revokes the device's push token from the backend database on sign out.
+ * Revokes this device's push token from the backend database on sign out.
  */
 export async function unregisterPushNotificationsAsync(token?: string): Promise<void> {
   try {
@@ -144,11 +172,12 @@ export async function unregisterPushNotificationsAsync(token?: string): Promise<
     if (tokenToRevoke) {
       await api.delete("/notifications/push-token", {
         data: { token: tokenToRevoke },
+        timeout: PUSH_UNREGISTER_TIMEOUT_MS,
       });
     }
-  } catch (error) {
+  } catch (error: unknown) {
     // Suppress network errors during logout unregister to prevent blocking logout
-    console.warn("[Push] Unregistering push token failed:", error);
+    console.warn("[Push] Unregistering push token failed:", formatSafeErrorTag(error));
   } finally {
     lastRegisteredSync = null;
   }

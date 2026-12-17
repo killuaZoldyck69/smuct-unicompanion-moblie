@@ -285,12 +285,19 @@ describe("Exam Schedule mobile integration, role guard, theme & dead-code checks
     const observerSrc = readSrc(
       "src/features/notifications/useNotificationObserver.ts",
     );
-    assert.match(observerSrc, /route\.includes\("exams"\)/);
+    const notifLogicSrc = readSrc(
+      "src/features/notifications/notification-logic.ts",
+    );
+    assert.match(observerSrc, /getHubQueryKeysToInvalidateForRoute/);
+    assert.match(notifLogicSrc, /segments\.includes\("exams"\)/);
 
-    const notifScreenSrc = readSrc("src/screens/notifications/index.tsx");
-    assert.match(notifScreenSrc, /EXAM_REMINDER:\s*"award"/);
-    assert.match(notifScreenSrc, /EXAM_SCHEDULE_UPDATE:\s*"calendar"/);
-    assert.match(notifScreenSrc, /item\.route\.includes\("exams"\)/);
+    const notifConstantsSrc = readSrc("src/screens/notifications/constants.ts");
+    assert.match(notifConstantsSrc, /EXAM_REMINDER:\s*"award"/);
+    assert.match(notifConstantsSrc, /EXAM_SCHEDULE_UPDATE:\s*"calendar"/);
+    const notifControllerSrc = readSrc(
+      "src/screens/notifications/hooks/use-notifications-controller.ts",
+    );
+    assert.match(notifControllerSrc, /getHubQueryKeysToInvalidateForRoute/);
 
     const editHookSrc = readSrc(
       "src/screens/hub-detail/components/edit-hub/use-edit-hub.ts",
@@ -428,8 +435,10 @@ describe("Exam Schedule mobile integration, role guard, theme & dead-code checks
     assert.match(observerSrc, /type Href/);
     assert.equal(observerSrc.includes("as any"), false);
 
-    const notifScreenSrc = readSrc("src/screens/notifications/index.tsx");
-    assert.match(notifScreenSrc, /type Href/);
-    assert.equal(/router\.push\([^)]*as any/.test(notifScreenSrc), false);
+    const notifControllerSrc = readSrc(
+      "src/screens/notifications/hooks/use-notifications-controller.ts",
+    );
+    assert.match(notifControllerSrc, /type Href/);
+    assert.equal(/router\.push\([^)]*as any/.test(notifControllerSrc), false);
   });
 });
