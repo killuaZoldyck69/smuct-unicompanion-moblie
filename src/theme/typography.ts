@@ -409,11 +409,10 @@ const originalStyleSheetFlatten = StyleSheet.flatten;
 };
 
 // ============================================================================
-// SYSTEM FONT SCALING GUARDRAILS (BOUNDED ACCESSIBILITY FOR ANDROID & iOS)
+// SYSTEM FONT SCALING LOCK (FIXED 1.0x SCALE ACROSS OS TEXT SETTINGS)
 // ============================================================================
-// Preserve Android system font scaling for low-vision users while capping the
-// multiplier at a safe upper bound (overridable per compact badge/OTP input)
-// so large OS font sizes stay readable without clipping fixed containers.
+// Disables OS font-size scaling globally for Text and TextInput so layouts stay
+// consistent across Android & iOS Small/Default/Large/XL system text settings.
 function applyFontLock(targetRN: any) {
   if (!targetRN) return;
 
@@ -424,8 +423,8 @@ function applyFontLock(targetRN: any) {
         function LockedText(props, ref) {
           return React.createElement(OriginalText, {
             ...props,
-            allowFontScaling: props?.allowFontScaling ?? true,
-            maxFontSizeMultiplier: props?.maxFontSizeMultiplier ?? 1.3,
+            allowFontScaling: false,
+            maxFontSizeMultiplier: 1,
             ref,
           });
         },
@@ -451,8 +450,8 @@ function applyFontLock(targetRN: any) {
         function LockedTextInput(props, ref) {
           return React.createElement(OriginalTextInput, {
             ...props,
-            allowFontScaling: props?.allowFontScaling ?? true,
-            maxFontSizeMultiplier: props?.maxFontSizeMultiplier ?? 1.25,
+            allowFontScaling: false,
+            maxFontSizeMultiplier: 1,
             ref,
           });
         },

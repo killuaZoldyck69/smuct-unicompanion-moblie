@@ -325,7 +325,7 @@ describe("Auth UI/UX & Android Ergonomics Audit", () => {
     assert.equal(bloodSrc.includes("rgba(19, 27, 46, 0.45)"), false);
   });
 
-  it("AuthKeyboardScrollView constrains tablet width, Splash is reactive/tokenized, and typography permits bounded scaling", () => {
+  it("AuthKeyboardScrollView constrains tablet width, Splash is reactive/tokenized, and typography locks fixed font scaling", () => {
     const scrollSrc = read("src/components/ui/auth-keyboard-scroll-view.tsx");
     assert.match(scrollSrc, /maxWidth:\s*460/);
     assert.match(scrollSrc, /stopAnimation\(\)/);
@@ -338,7 +338,8 @@ describe("Auth UI/UX & Android Ergonomics Audit", () => {
     assert.match(splashConstantsSrc, /colors\.auth\.background/);
 
     const typographySrc = read("src/theme/typography.ts");
-    assert.equal(typographySrc.includes("allowFontScaling: false"), false);
+    assert.equal(typographySrc.includes("allowFontScaling: false"), true);
+    assert.equal(typographySrc.includes("maxFontSizeMultiplier: 1"), true);
     assert.equal(typographySrc.includes("getFontScale = () => 1"), false);
   });
 
