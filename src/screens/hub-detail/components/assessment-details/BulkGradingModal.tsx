@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -28,7 +28,13 @@ import { bulkGradingStyles as styles } from "./bulk-grading/styles";
 import { BulkQuickActionsMenu } from "./bulk-grading/BulkQuickActionsMenu";
 import { BulkStudentGradeCard } from "./bulk-grading/BulkStudentGradeCard";
 import { useBulkGrading } from "./bulk-grading/useBulkGrading";
-import type { BulkGradeEntry, BulkHubMember } from "./bulk-grading/types";
+import type {
+  BulkGradeEntry,
+  BulkHubMember,
+  BulkStudentRowItem,
+} from "./bulk-grading/types";
+
+const bulkStudentKeyExtractor = (st: BulkStudentRowItem) => st.studentId;
 
 export type { BulkGradeEntry };
 
@@ -116,6 +122,39 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
   const saveDisabled =
     modifiedEntries.length === 0 || invalidEntriesCount > 0 || isPending;
 
+  const renderStudentItem = useCallback(
+    ({ item }: { item: BulkStudentRowItem }) => {
+      const currentGrade = gradesState[item.studentId] || {
+        marks: "",
+        feedback: "",
+      };
+      return (
+        <BulkStudentGradeCard
+          item={item}
+          totalMarks={assessment.totalMarks}
+          isOffline={isOffline}
+          marksVal={currentGrade.marks}
+          feedbackVal={currentGrade.feedback}
+          isExpanded={expandedStudentId === item.studentId}
+          onChangeMarks={handleMarksChange}
+          onChangeFeedback={handleFeedbackChange}
+          onApplyPresetFeedback={handleApplyPresetFeedback}
+          onToggleExpand={handleToggleExpand}
+        />
+      );
+    },
+    [
+      assessment.totalMarks,
+      expandedStudentId,
+      gradesState,
+      handleApplyPresetFeedback,
+      handleFeedbackChange,
+      handleMarksChange,
+      handleToggleExpand,
+      isOffline,
+    ],
+  );
+
   return (
     <>
       {isVisible && (
@@ -180,6 +219,7 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 clearButtonMode="while-editing"
+                accessibilityLabel="Search students by name or ID"
               />
               {searchQuery.length > 0 && (
                 <TouchableOpacity
@@ -278,7 +318,7 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
           >
             <FlatList
               data={filteredStudents}
-              keyExtractor={(st) => st.studentId}
+              keyExtractor={bulkStudentKeyExtractor}
               style={styles.listScrollView}
               contentContainerStyle={styles.listScrollContent}
               keyboardShouldPersistTaps="handled"
@@ -295,26 +335,7 @@ export const BulkGradingModal: React.FC<BulkGradingModalProps> = ({
                   </Text>
                 </View>
               }
-              renderItem={({ item }) => {
-                const currentGrade = gradesState[item.studentId] || {
-                  marks: "",
-                  feedback: "",
-                };
-                return (
-                  <BulkStudentGradeCard
-                    item={item}
-                    totalMarks={assessment.totalMarks}
-                    isOffline={isOffline}
-                    marksVal={currentGrade.marks}
-                    feedbackVal={currentGrade.feedback}
-                    isExpanded={expandedStudentId === item.studentId}
-                    onChangeMarks={handleMarksChange}
-                    onChangeFeedback={handleFeedbackChange}
-                    onApplyPresetFeedback={handleApplyPresetFeedback}
-                    onToggleExpand={handleToggleExpand}
-                  />
-                );
-              }}
+              renderItem={renderStudentItem}
             />
 
             <View

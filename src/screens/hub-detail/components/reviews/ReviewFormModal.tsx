@@ -15,7 +15,10 @@ import { Feather, Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import {
   getReviewQuestionLabel,
@@ -56,12 +59,13 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = React.memo(
   }) => {
     const insets = useSafeAreaInsets();
     useModalStatusBar(isVisible, "light-content", "dark-content");
+    const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
-    if (!isVisible) return null;
+    if (!isVisible && !nativeVisible) return null;
 
     return (
       <Modal
-        visible={isVisible}
+        visible={nativeVisible}
         animationType="slide"
         transparent={true}
         statusBarTranslucent={true}
@@ -112,6 +116,7 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = React.memo(
                 <TouchableOpacity
                   onPress={onClose}
                   style={styles.modalCloseBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   disabled={isSubmitting}
                   accessible={true}
                   accessibilityRole="button"
@@ -148,6 +153,7 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = React.memo(
                         key={s}
                         onPress={() => setRating(s)}
                         style={styles.starTouch}
+                        hitSlop={6}
                         activeOpacity={0.7}
                         accessible={true}
                         accessibilityRole="button"
@@ -180,6 +186,7 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = React.memo(
                   onChangeText={setComment}
                   maxLength={MAX_REVIEW_COMMENT_LENGTH}
                   multiline
+                  accessibilityLabel="Detailed course feedback"
                 />
 
                 {reviewQuestions.length > 0 && (
@@ -217,6 +224,11 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = React.memo(
                           placeholder="Your answer (optional)..."
                           placeholderTextColor={colors.slate400}
                           maxLength={MAX_REVIEW_ANSWER_LENGTH}
+                          accessibilityLabel={getReviewQuestionLabel(
+                            String(idx),
+                            idx,
+                            reviewQuestions,
+                          )}
                           value={
                             answers[String(idx)] ??
                             answers[idx] ??
@@ -300,6 +312,8 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     maxHeight: "100%",
     width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
   },
   dragHandleWrap: {
     alignItems: "center",
@@ -387,7 +401,7 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "800",
-    color: colors.semantic.amber.solid,
+    color: colors.semantic.amber.deep,
     marginTop: 6,
   },
   input: {
@@ -440,11 +454,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: colors.slate700,
+    flexShrink: 1,
   },
   optionalMiniBadge: {
     fontFamily,
     fontSize: 10,
-    color: colors.slate400,
+    color: colors.slate500,
     marginLeft: 6,
   },
   scrollArea: {

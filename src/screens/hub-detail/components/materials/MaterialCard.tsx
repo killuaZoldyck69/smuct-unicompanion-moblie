@@ -134,18 +134,25 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
               ]}
             >
               {hasMultipleResources ? (
-                <Feather name="folder" size={20} color={colors.slate600} />
+                <Feather
+                  name="folder"
+                  size={20}
+                  color={colors.slate600}
+                  importantForAccessibility="no"
+                />
               ) : theme.iconFamily === "MaterialCommunityIcons" ? (
                 <MaterialCommunityIcons
                   name={theme.iconName}
                   size={23}
                   color={theme.iconColor}
+                  importantForAccessibility="no"
                 />
               ) : (
                 <Feather
                   name={theme.iconName}
                   size={20}
                   color={theme.iconColor}
+                  importantForAccessibility="no"
                 />
               )}
             </View>
@@ -162,8 +169,9 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                   <Feather
                     name={isExpanded ? "chevron-up" : "chevron-down"}
                     size={12}
-                    color={colors.slate400}
+                    color={colors.slate500}
                     style={{ marginLeft: 4 }}
+                    importantForAccessibility="no"
                   />
                 )}
               </View>
@@ -387,12 +395,16 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                     onPress={() =>
                       void handleOpen(item.driveUrl, undefined, true)
                     }
+                    accessible={true}
+                    accessibilityRole="link"
+                    accessibilityLabel="Open primary resource link"
                   >
                     <View style={styles.subLinkIconDot}>
                       <Feather
                         name="link-2"
                         size={13}
                         color={colors.semantic.sky.accent}
+                        importantForAccessibility="no"
                       />
                     </View>
                     <Text style={styles.subLinkText} numberOfLines={1}>
@@ -403,6 +415,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(
                       size={13}
                       color={colors.semantic.sky.accent}
                       style={{ marginLeft: "auto" }}
+                      importantForAccessibility="no"
                     />
                   </TouchableOpacity>
                 )}

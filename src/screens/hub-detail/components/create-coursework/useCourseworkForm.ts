@@ -66,7 +66,7 @@ export function useCourseworkForm(params: UseCourseworkFormParams) {
   const assessment = mode === "edit" ? params.assessment : null;
 
   const { isOffline } = useNetworkStatus();
-  const googleDrive = useGoogleDrive();
+  const googleDrive = useGoogleDrive({ enabled: isVisible });
   const { ensureConnected, uploadFiles, deleteFiles, uploadProgress } =
     googleDrive;
 
@@ -209,7 +209,6 @@ export function useCourseworkForm(params: UseCourseworkFormParams) {
     }
 
     inFlightRef.current = true;
-    setIsUploading(true);
     let driveUploadCompleted = false;
     try {
       let finalAttachments: UploadedCourseworkAttachment[] = [];
@@ -222,6 +221,7 @@ export function useCourseworkForm(params: UseCourseworkFormParams) {
 
         let newUploaded: UploadedCourseworkAttachment[] = [];
         if (filesNeedingUpload.length > 0) {
+          setIsUploading(true);
           const connected = await ensureConnected();
           if (!connected) {
             Toast.show({

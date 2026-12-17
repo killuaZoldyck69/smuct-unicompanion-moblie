@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import Toast from "react-native-toast-message";
 
 import {
@@ -24,6 +24,24 @@ interface UseReviewTabProps {
 export function useReviewTab({ hubId }: UseReviewTabProps) {
   const { isOffline } = useNetworkStatus();
   const inFlightRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const schedulePostModalToast = useCallback(
+    (text1: string, text2?: string) => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        toastTimerRef.current = null;
+        Toast.show({ type: "success", text1, ...(text2 ? { text2 } : {}) });
+      }, 320);
+    },
+    [],
+  );
 
   const {
     data: rawReviewsData,
@@ -35,10 +53,14 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
   } = useReviews(hubId);
   const reviewsData = rawReviewsData as ReviewsDataResponse | undefined;
 
-  const submitMutation = useSubmitReview(hubId);
-  const editMutation = useEditReview(hubId);
-  const deleteMutation = useDeleteReview(hubId);
-  const settingsMutation = useUpdateReviewSettings(hubId);
+  const { mutate: submitReviewMutate, isPending: isSubmitPending } =
+    useSubmitReview(hubId);
+  const { mutate: editReviewMutate, isPending: isEditPending } =
+    useEditReview(hubId);
+  const { mutate: deleteReviewMutate, isPending: isDeletePending } =
+    useDeleteReview(hubId);
+  const { mutate: settingsMutate, isPending: isSettingsPending } =
+    useUpdateReviewSettings(hubId);
 
   // Student Review Form Modal (Create & Edit)
   const [isSubmitModalVisible, setIsSubmitModalVisible] = useState(false);
@@ -106,13 +128,13 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
   }, [isReviewOpen, reviewQuestions]);
 
   const handleCloseSettingsModal = useCallback(() => {
-    if (!settingsMutation.isPending) {
+    if (!isSettingsPending) {
       setIsSettingsModalVisible(false);
     }
-  }, [settingsMutation.isPending]);
+  }, [isSettingsPending]);
 
   const handleSaveSettings = useCallback(() => {
-    if (settingsMutation.isPending || inFlightRef.current) return;
+    if (isSettingsPending || inFlightRef.current) return;
     if (isOffline) {
       Toast.show({
         type: "error",
@@ -128,7 +150,7 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
     );
 
     inFlightRef.current = true;
-    settingsMutation.mutate(
+    settingsMutate(
       {
         isReviewOpen: settingsOpen,
         reviewQuestions: sanitizedQuestions,
@@ -137,7 +159,7 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
         onSuccess: () => {
           setNewQuestionText("");
           setIsSettingsModalVisible(false);
-          Toast.show({ type: "success", text1: "Review Settings Updated" });
+          schedulePostModalToast("Review Settings Updated");
         },
         onError: (err: unknown) => {
           Toast.show({
@@ -151,7 +173,15 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
         },
       },
     );
-  }, [settingsMutation, isOffline, settingsOpen, customQuestions, newQuestionText]);
+  }, [
+    isSettingsPending,
+    settingsMutate,
+    isOffline,
+    settingsOpen,
+    customQuestions,
+    newQuestionText,
+    schedulePostModalToast,
+  ]);
 
   const handleAddQuestion = useCallback(() => {
     const trimmed = newQuestionText.trim();
@@ -203,13 +233,13 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
   }, [myReview]);
 
   const handleCloseSubmitModal = useCallback(() => {
-    if (!submitMutation.isPending && !editMutation.isPending) {
+    if (!isSubmitPending && !isEditPending) {
       setIsSubmitModalVisible(false);
     }
-  }, [submitMutation.isPending, editMutation.isPending]);
+  }, [isSubmitPending, isEditPending]);
 
   const handleSubmitOrEditReview = useCallback(() => {
-    if (submitMutation.isPending || editMutation.isPending || inFlightRef.current) {
+    if (isSubmitPending || isEditPending || inFlightRef.current) {
       return;
     }
 
@@ -235,7 +265,7 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
 
     if (isEditMode) {
       inFlightRef.current = true;
-      editMutation.mutate(
+      editReviewMutate(
         {
           rating: built.payload.rating,
           comment: built.payload.comment,
@@ -244,11 +274,10 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
         {
           onSuccess: () => {
             setIsSubmitModalVisible(false);
-            Toast.show({
-              type: "success",
-              text1: "Review Updated",
-              text2: "Your evaluation has been updated successfully.",
-            });
+            schedulePostModalToast(
+              "Review Updated",
+              "Your evaluation has been updated successfully.",
+            );
           },
           onError: (err: unknown) => {
             Toast.show({
@@ -276,7 +305,7 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
     }
 
     inFlightRef.current = true;
-    submitMutation.mutate(
+    submitReviewMutate(
       {
         rating: built.payload.rating,
         comment: built.payload.comment,
@@ -286,11 +315,10 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
       {
         onSuccess: () => {
           setIsSubmitModalVisible(false);
-          Toast.show({
-            type: "success",
-            text1: "Review Submitted Anonymously",
-            text2: "Thank you for your academic evaluation!",
-          });
+          schedulePostModalToast(
+            "Review Submitted Anonymously",
+            "Thank you for your academic evaluation!",
+          );
         },
         onError: (err: unknown) => {
           Toast.show({
@@ -310,14 +338,17 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
     comment,
     answers,
     isEditMode,
-    editMutation,
-    submitMutation,
+    isEditPending,
+    isSubmitPending,
+    editReviewMutate,
+    submitReviewMutate,
     hasSubmitted,
     myReview,
+    schedulePostModalToast,
   ]);
 
   const handleDeleteReview = useCallback(() => {
-    if (deleteMutation.isPending || inFlightRef.current) return;
+    if (isDeletePending || inFlightRef.current) return;
     if (isOffline) {
       Toast.show({
         type: "error",
@@ -328,14 +359,13 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
     }
 
     inFlightRef.current = true;
-    deleteMutation.mutate(undefined, {
+    deleteReviewMutate(undefined, {
       onSuccess: () => {
         setIsDeleteModalVisible(false);
-        Toast.show({
-          type: "success",
-          text1: "Review Deleted",
-          text2: "Your evaluation has been removed.",
-        });
+        schedulePostModalToast(
+          "Review Deleted",
+          "Your evaluation has been removed.",
+        );
       },
       onError: (err: unknown) => {
         Toast.show({
@@ -348,9 +378,9 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
         inFlightRef.current = false;
       },
     });
-  }, [deleteMutation, isOffline]);
+  }, [deleteReviewMutate, isDeletePending, isOffline, schedulePostModalToast]);
 
-  const isFormSubmitting = submitMutation.isPending || editMutation.isPending;
+  const isFormSubmitting = isSubmitPending || isEditPending;
 
   return {
     allReviews,
@@ -391,7 +421,7 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
     customQuestions,
     newQuestionText,
     setNewQuestionText,
-    isSavingSettings: settingsMutation.isPending,
+    isSavingSettings: isSettingsPending,
     handleOpenSettingsModal,
     handleCloseSettingsModal,
     handleSaveSettings,
@@ -401,7 +431,7 @@ export function useReviewTab({ hubId }: UseReviewTabProps) {
     // Delete Modal State & Handlers
     isDeleteModalVisible,
     setIsDeleteModalVisible,
-    isDeletingReview: deleteMutation.isPending,
+    isDeletingReview: isDeletePending,
     handleDeleteReview,
   };
 }

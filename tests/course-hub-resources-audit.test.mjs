@@ -8,6 +8,7 @@ import {
   MAX_MATERIAL_DESCRIPTION_LENGTH,
   MAX_MATERIAL_LINKS,
   MAX_MATERIAL_TITLE_LENGTH,
+  MAX_RESOURCE_FILE_SIZE_BYTES,
   canDeleteMaterialItem,
   classifyMaterialsError,
   normalizeSafeMaterialUrl,
@@ -37,6 +38,9 @@ test("Materials domain: normalizeSafeMaterialUrl validates HTTP(S)/domains and b
   assert.equal(normalizeSafeMaterialUrl("mailto:user@smuct.ac.bd"), null);
   assert.equal(normalizeSafeMaterialUrl("   "), null);
   assert.equal(normalizeSafeMaterialUrl("localhost"), null);
+  assert.equal(normalizeSafeMaterialUrl("http://127.0.0.1:8080/slide.pdf"), null);
+  assert.equal(normalizeSafeMaterialUrl("http://192.168.1.10/notes"), null);
+  assert.equal(normalizeSafeMaterialUrl("https://10.0.0.5/file"), null);
 });
 
 test("Materials domain: resolveMaterialPermissions and Option A canDeleteMaterialItem", () => {
@@ -183,6 +187,7 @@ test("Materials domain: classifyMaterialsError & limits align with backend", () 
   assert.equal(MAX_MATERIAL_DESCRIPTION_LENGTH, 2000);
   assert.equal(MAX_MATERIAL_ATTACHMENTS, 10);
   assert.equal(MAX_MATERIAL_LINKS, 10);
+  assert.equal(MAX_RESOURCE_FILE_SIZE_BYTES, 2_147_483_647);
 });
 
 test("Materials Mobile contract: legacy files deleted, Drive vault scoped, timeouts/guards/UI wired", () => {
@@ -228,7 +233,10 @@ test("Materials Mobile contract: legacy files deleted, Drive vault scoped, timeo
 
   assert.match(hubServiceSrc, /const HUB_SCHEDULE_TIMEOUT_MS = 45_000/);
   assert.match(hubServiceSrc, /getResources[\s\S]*?timeout: HUB_API_TIMEOUT_MS,\s*signal/);
-  assert.match(hooksSrc, /useResources[\s\S]*?enabled:\s*isAuthenticated && !!hubId/);
+  assert.match(
+    hooksSrc,
+    /useResources[\s\S]*?enabled:\s*isAuthenticated && isValidHubUuid\(hubId\)[\s\S]*?retry:\s*shouldRetryHubQuery[\s\S]*?refetchOnReconnect:\s*true/,
+  );
   assert.equal(userServiceSrc.includes("syncGoogleDriveConnectionStatus"), false);
   assert.equal(driveHookSrc.includes("syncGoogleDriveConnectionStatus"), false);
 
@@ -240,6 +248,9 @@ test("Materials Mobile contract: legacy files deleted, Drive vault scoped, timeo
   assert.match(driveHookSrc, /getMemoryDriveTokens/);
 
   assert.match(hubDetailSrc, /<MaterialsTab[\s\S]*?readOnly=\{isAdmin \|\| isArchived\}/);
+  assert.match(actionsSrc, /useGoogleDrive\(\{\s*enabled:\s*!effectiveReadOnly\s*\}\)/);
+  assert.match(actionsSrc, /schedulePostModalToast/);
+  assert.match(actionsSrc, /canCleanupMaterialDriveFiles/);
   assert.match(actionsSrc, /useNetworkStatus/);
   assert.match(actionsSrc, /extractApiErrorMessage/);
   assert.match(actionsSrc, /classifyMaterialsError/);
@@ -260,24 +271,30 @@ test("Materials Mobile contract: legacy files deleted, Drive vault scoped, timeo
 
   assert.equal(fileActionsSrc.includes("as any"), false);
   assert.equal(fileActionsSrc.includes("console.warn"), false);
+  assert.match(fileActionsSrc, /FileSystem\.cacheDirectory \?\? FileSystem\.documentDirectory/);
+  assert.match(fileActionsSrc, /catch[\s\S]*?name = last/);
+  assert.match(fileActionsSrc, /isPrivateOrLocalHostname/);
   assert.match(fileActionsSrc, /hashUrlForCacheKey/);
   assert.match(fileActionsSrc, /isGoogleDriveOrDocsUrl/);
   assert.match(fileActionsSrc, /allowFallback/);
   assert.match(fileActionsSrc, /downloadRes\.status >= 200 &&[\s\S]*?downloadRes\.status < 300/);
 
+  assert.match(uploadHookSrc, /useGoogleDrive\(\{\s*enabled:\s*isVisible\s*\}\)/);
   assert.match(uploadHookSrc, /unsavedDriveIdsRef/);
   assert.match(attachmentsSrc, /key=\{file\.id\}/);
   assert.match(attachmentsSrc, /disabled=\{isBusy/);
 
   assert.equal(filterTabsSrc.includes("officialCount"), false);
   assert.match(emptySrc, /!readOnly &&\s*onSwitchToStudentNotes/);
+  assert.match(emptySrc, /colors\.semantic\.emerald\.darker/);
   assert.match(uploadModalSrc, /ModalKeyboardAvoidingView/);
-  assert.match(uploadModalSrc, /useModalStatusBar/);
+  assert.match(uploadModalSrc, /useStatusBarSyncedModalVisible/);
   assert.match(uploadModalSrc, /statusBarTranslucent/);
   assert.match(uploadModalSrc, /normalizeSafeMaterialUrl/);
   assert.match(uploadModalSrc, /navigationBarTranslucent=\{true\}/);
-  assert.match(uploadModalSrc, /\{isVisible \?[\s\S]*?<Toast/);
+  assert.match(uploadModalSrc, /\{nativeVisible \?[\s\S]*?<Toast/);
   assert.match(deleteModalSrc, /from "expo-status-bar"/);
-  assert.match(deleteModalSrc, /useModalStatusBar/);
+  assert.match(deleteModalSrc, /useStatusBarSyncedModalVisible/);
+  assert.match(deleteModalSrc, /<Toast config=\{toastConfig\}/);
   assert.match(deleteModalSrc, /navigationBarTranslucent=\{true\}/);
 });

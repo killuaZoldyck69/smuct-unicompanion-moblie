@@ -9,17 +9,18 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.slate50,
   },
   scrollBody: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     padding: 16,
     paddingBottom: 24,
   },
-
-  // 1. Top Summary Hero Card
   topHeroCard: {
     backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     marginBottom: 16,
     shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 2 },
@@ -57,7 +58,7 @@ export const styles = StyleSheet.create({
   editedLabelText: {
     fontFamily,
     fontSize: 10.5,
-    color: colors.slate400,
+    color: colors.slate500,
     fontStyle: "italic",
     fontWeight: "500",
   },
@@ -203,7 +204,7 @@ export const styles = StyleSheet.create({
   feedbackContainer: {
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: "rgba(126, 34, 206, 0.12)",
+    borderTopColor: colors.semantic.violet.border,
   },
   feedbackHeader: {
     flexDirection: "row",
@@ -223,13 +224,12 @@ export const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  // Instructions inside Card
   instructionsContainer: {
     backgroundColor: colors.slate50,
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.04)",
+    borderColor: colors.navyAlpha05,
     marginBottom: 10,
   },
   instructionsHeader: {
@@ -250,13 +250,12 @@ export const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  // Resources inside Card
   resourcesBox: {
     backgroundColor: colors.slate50,
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.04)",
+    borderColor: colors.navyAlpha05,
   },
   resourcesHeadingRow: {
     flexDirection: "row",
@@ -277,7 +276,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     marginBottom: 6,
   },
   resourceItemIcon: {
@@ -304,18 +303,15 @@ export const styles = StyleSheet.create({
     color: colors.slate500,
   },
 
-  // 2. Resources Wrapper
   resourcesWrapper: {
     marginBottom: 16,
   },
-
-  // 3. Existing Submission Card
   mySubmissionCard: {
     backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     marginBottom: 16,
   },
   subStatusBadge: {
@@ -363,7 +359,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "rgba(239, 68, 68, 0.15)",
+    borderColor: colors.semantic.red.alpha20,
   },
   closedSubmissionLockText: {
     fontFamily,
@@ -371,8 +367,6 @@ export const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.semantic.red.deep,
   },
-
-  // 4. Overdue / Late Status Banners
   closedNoticeBanner: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -380,7 +374,7 @@ export const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: "rgba(220, 38, 38, 0.2)",
+    borderColor: colors.semantic.red.alpha20,
     marginBottom: 16,
   },
   closedIconBox: {
@@ -400,7 +394,7 @@ export const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: "rgba(217, 119, 6, 0.25)",
+    borderColor: colors.semantic.amber.border,
     marginBottom: 16,
   },
   lateIconBox: {
@@ -443,14 +437,13 @@ export const styles = StyleSheet.create({
     lineHeight: 16,
   },
 
-  // 5. Closed Empty State Card
   closedEmptyCard: {
     backgroundColor: colors.white,
     borderRadius: 16,
     padding: 24,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     marginTop: 4,
     marginBottom: 16,
   },
@@ -479,7 +472,6 @@ export const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  // 6. Section Heading
   sectionHeading: {
     fontFamily,
     fontSize: 13,
@@ -490,13 +482,11 @@ export const styles = StyleSheet.create({
     marginBottom: 10,
     marginTop: 4,
   },
-
-  // 7. Radio Selector Group
   radioGroupCard: {
     backgroundColor: colors.white,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     marginBottom: 20,
     overflow: "hidden",
   },
@@ -541,21 +531,22 @@ export const styles = StyleSheet.create({
   },
   radioDivider: {
     height: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.06)",
+    backgroundColor: colors.navyAlpha06,
     marginLeft: 46,
   },
-
-  // 8. Add Submission Section (Online)
   addSubmissionSection: {
     marginTop: 4,
   },
   actionButtonsRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
     marginBottom: 16,
   },
   actionTabBtn: {
     flex: 1,
+    minWidth: 100,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -564,7 +555,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 8,
     borderWidth: 1,
-    borderColor: "rgba(37, 99, 235, 0.15)",
+    borderColor: colors.semantic.blue.alpha15,
   },
   actionTabBtnActive: {
     backgroundColor: colors.semantic.blue.soft,
@@ -575,15 +566,14 @@ export const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: colors.semantic.blue.accent,
+    flexShrink: 1,
   },
-
-  // 9. Inline Drawers
   drawerCard: {
     backgroundColor: colors.white,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: "rgba(37, 99, 235, 0.2)",
+    borderColor: colors.semantic.blue.alpha20,
     marginBottom: 16,
     shadowColor: colors.semantic.blue.accent,
     shadowOffset: { width: 0, height: 2 },
@@ -604,7 +594,7 @@ export const styles = StyleSheet.create({
     color: colors.navyInk,
     backgroundColor: colors.slate50,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.1)",
+    borderColor: colors.inkAlpha08,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -616,8 +606,10 @@ export const styles = StyleSheet.create({
     marginTop: 12,
   },
   drawerCancelBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    minHeight: 40,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 8,
     backgroundColor: colors.slate100,
   },
@@ -625,11 +617,13 @@ export const styles = StyleSheet.create({
     fontFamily,
     fontSize: 12,
     fontWeight: "600",
-    color: colors.slate500,
+    color: colors.slate600,
   },
   drawerSaveBtn: {
+    minHeight: 40,
+    justifyContent: "center",
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: 8,
     backgroundColor: colors.semantic.blue.accent,
   },
@@ -639,8 +633,6 @@ export const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.white,
   },
-
-  // 10. Attached Items List
   itemCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -648,7 +640,7 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     marginBottom: 8,
   },
   fileIconBox: {
@@ -739,7 +731,6 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.slate100,
   },
 
-  // 11. Helper Text
   helperTextContainer: {
     marginTop: 8,
     paddingHorizontal: 4,
@@ -747,17 +738,15 @@ export const styles = StyleSheet.create({
   helperText: {
     fontFamily,
     fontSize: 11,
-    color: colors.slate400,
+    color: colors.slate500,
     lineHeight: 16,
   },
-
-  // 12. Offline Mode Card
   offlineNoticeCard: {
     backgroundColor: colors.white,
     borderRadius: 16,
     padding: 20,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
+    borderColor: colors.navyAlpha06,
     alignItems: "center",
     marginTop: 8,
   },
@@ -785,11 +774,10 @@ export const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  // 13. Fixed Bottom Bar
   fixedBottomBar: {
     backgroundColor: colors.white,
     borderTopWidth: 1,
-    borderTopColor: "rgba(15, 23, 42, 0.06)",
+    borderTopColor: colors.navyAlpha06,
     paddingHorizontal: 16,
     paddingTop: 12,
     shadowColor: colors.black,
@@ -809,7 +797,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.slate400,
   },
   submitButtonLate: {
-    backgroundColor: colors.semantic.amber.accent,
+    backgroundColor: colors.semantic.amber.deep,
   },
   submitButtonDisabled: {
     opacity: 0.5,

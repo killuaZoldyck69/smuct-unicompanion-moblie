@@ -10,7 +10,12 @@ import {
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 import type { MaterialItem } from "./types";
@@ -35,11 +40,9 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
       onConfirm,
     }) => {
       const insets = useSafeAreaInsets();
-      useModalStatusBar(
-        Boolean(isVisible && item),
-        "light-content",
-        "dark-content",
-      );
+      const activeVisible = Boolean(isVisible && item);
+      useModalStatusBar(activeVisible, "light-content", "dark-content");
+      const nativeVisible = useStatusBarSyncedModalVisible(activeVisible);
 
       if (!item) return null;
 
@@ -58,7 +61,7 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
 
       return (
         <Modal
-          visible={isVisible}
+          visible={nativeVisible}
           animationType="fade"
           transparent={true}
           onRequestClose={() => {
@@ -67,7 +70,7 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
           statusBarTranslucent={true}
           navigationBarTranslucent={true}
         >
-          {isVisible ? <ExpoStatusBar style="light" /> : null}
+          {nativeVisible ? <ExpoStatusBar style="light" /> : null}
           <View
             style={[
               styles.overlay,
@@ -95,12 +98,18 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
                       name="trash-2"
                       size={24}
                       color={colors.semantic.red.accent}
+                      importantForAccessibility="no"
                     />
                   </View>
                 </View>
 
                 <View style={styles.pillBadge}>
-                  <Text style={styles.pillBadgeText}>PERMANENT REMOVAL</Text>
+                  <Text
+                    style={styles.pillBadgeText}
+                    maxFontSizeMultiplier={1.25}
+                  >
+                    PERMANENT REMOVAL
+                  </Text>
                 </View>
 
                 <Text style={styles.titleText}>Delete Material?</Text>
@@ -128,6 +137,7 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
                             : colors.semantic.blue.darker
                         }
                         style={{ marginRight: 4 }}
+                        importantForAccessibility="no"
                       />
                       <Text
                         style={[
@@ -138,6 +148,7 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
                               : colors.semantic.blue.deep,
                           },
                         ]}
+                        maxFontSizeMultiplier={1.25}
                       >
                         {item.isStudentNote
                           ? "Student Resource"
@@ -152,8 +163,14 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
                           size={11}
                           color={colors.slate500}
                           style={{ marginRight: 4 }}
+                          importantForAccessibility="no"
                         />
-                        <Text style={styles.metaChipText}>{item.category}</Text>
+                        <Text
+                          style={styles.metaChipText}
+                          maxFontSizeMultiplier={1.25}
+                        >
+                          {item.category}
+                        </Text>
                       </View>
                     ) : null}
 
@@ -164,8 +181,12 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
                           size={11}
                           color={colors.slate500}
                           style={{ marginRight: 4 }}
+                          importantForAccessibility="no"
                         />
-                        <Text style={styles.metaChipText}>
+                        <Text
+                          style={styles.metaChipText}
+                          maxFontSizeMultiplier={1.25}
+                        >
                           {totalFiles} file{totalFiles > 1 ? "s" : ""}
                         </Text>
                       </View>
@@ -178,8 +199,12 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
                           size={11}
                           color={colors.slate500}
                           style={{ marginRight: 4 }}
+                          importantForAccessibility="no"
                         />
-                        <Text style={styles.metaChipText}>
+                        <Text
+                          style={styles.metaChipText}
+                          maxFontSizeMultiplier={1.25}
+                        >
                           {linksCount} link{linksCount > 1 ? "s" : ""}
                         </Text>
                       </View>
@@ -226,6 +251,7 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
                         size={15}
                         color={colors.white}
                         style={{ marginRight: 6 }}
+                        importantForAccessibility="no"
                       />
                     )}
                     <Text style={styles.confirmBtnText}>
@@ -236,6 +262,9 @@ export const DeleteMaterialModal: React.FC<DeleteMaterialModalProps> =
               </View>
             </View>
           </View>
+          {nativeVisible ? (
+            <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+          ) : null}
         </Modal>
       );
     },
@@ -369,7 +398,7 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 13,
     backgroundColor: colors.slate100,
     alignItems: "center",
@@ -385,7 +414,7 @@ const styles = StyleSheet.create({
   },
   confirmBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 13,
     backgroundColor: colors.semantic.red.accent,
     flexDirection: "row",

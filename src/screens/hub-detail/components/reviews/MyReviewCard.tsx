@@ -126,6 +126,7 @@ export const MyReviewCard: React.FC<MyReviewCardProps> = React.memo(
           {canEdit && (
             <TouchableOpacity
               onPress={onEdit}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Edit feedback"
@@ -253,7 +254,7 @@ const styles = StyleSheet.create({
   timestamp: {
     fontFamily,
     fontSize: 11,
-    color: colors.slate400,
+    color: colors.slate500,
     fontWeight: "500",
   },
   editLinkText: {

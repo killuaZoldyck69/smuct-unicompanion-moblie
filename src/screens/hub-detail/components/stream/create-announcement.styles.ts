@@ -33,7 +33,8 @@ export const createAnnouncementStyles = StyleSheet.create({
   },
   headerTitleWrap: {
     flex: 1,
-    alignItems: "center",
+    alignItems: "flex-start",
+    marginRight: 12,
   },
   headerTitle: {
     fontFamily,
@@ -41,9 +42,6 @@ export const createAnnouncementStyles = StyleSheet.create({
     fontWeight: "800",
     color: BENTO_THEME.deepNavy,
     letterSpacing: -0.3,
-  },
-  headerSpacer: {
-    width: 38,
   },
   scrollContent: {
     width: "100%",

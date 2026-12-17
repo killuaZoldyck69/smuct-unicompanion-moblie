@@ -73,6 +73,8 @@ export const useMyHubs = (enabled = true) => {
     queryKey: ["myHubs"],
     queryFn: ({ signal }) => getMyHubs(signal),
     enabled: isAuthenticated && enabled,
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 
@@ -93,6 +95,8 @@ export const useMyHubsSchedule = (enabled = true) => {
     queryKey: ["myHubs", "schedule"],
     queryFn: ({ signal }) => getMyHubsSchedule(signal),
     enabled: isAuthenticated && enabled,
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 
@@ -102,6 +106,8 @@ export const useMyHubsExams = (enabled = true) => {
     queryKey: ["myHubs", "exams"],
     queryFn: ({ signal }) => getMyHubsExams(signal),
     enabled: isAuthenticated && enabled,
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 
@@ -113,6 +119,7 @@ export const useMyHubsCgpa = (enabled = false) => {
     enabled: isAuthenticated && enabled,
     staleTime: 5 * 60 * 1000,
     retry: false,
+    refetchOnReconnect: true,
   });
 };
 
@@ -277,7 +284,9 @@ export const useAssessments = (hubId: string) => {
   return useQuery({
     queryKey: ["assessments", hubId],
     queryFn: ({ signal }) => getAssessments(hubId, signal),
-    enabled: isAuthenticated && !!hubId,
+    enabled: isAuthenticated && isValidHubUuid(hubId),
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 
@@ -313,8 +322,11 @@ export const useDeleteAssessment = (hubId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (assessmentId: string) => deleteAssessment(hubId, assessmentId),
-    onSuccess: () => {
+    onSuccess: (_data, assessmentId) => {
       queryClient.invalidateQueries({ queryKey: ["assessments", hubId] });
+      queryClient.removeQueries({
+        queryKey: ["submissions", hubId, assessmentId],
+      });
       queryClient.invalidateQueries({ queryKey: ["myHubs"] });
     },
   });
@@ -329,7 +341,12 @@ export const useAssessmentSubmissions = (
     queryKey: ["submissions", hubId, assessmentId],
     queryFn: ({ signal }) =>
       getAssessmentSubmissions(hubId, assessmentId, signal),
-    enabled: isAuthenticated && !!hubId && !!assessmentId,
+    enabled:
+      isAuthenticated &&
+      isValidHubUuid(hubId) &&
+      isValidHubUuid(assessmentId),
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 
@@ -412,7 +429,9 @@ export const useResources = (
   return useQuery({
     queryKey: ["resources", hubId, filters?.isStudentNote, filters?.category],
     queryFn: ({ signal }) => getResources(hubId, filters, signal),
-    enabled: isAuthenticated && !!hubId,
+    enabled: isAuthenticated && isValidHubUuid(hubId),
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 
@@ -547,7 +566,9 @@ export const useReviews = (hubId: string) => {
   return useQuery({
     queryKey: ["reviews", hubId],
     queryFn: ({ signal }) => getReviews(hubId, signal),
-    enabled: isAuthenticated && !!hubId,
+    enabled: isAuthenticated && isValidHubUuid(hubId),
+    retry: shouldRetryHubQuery,
+    refetchOnReconnect: true,
   });
 };
 

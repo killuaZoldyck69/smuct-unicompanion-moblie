@@ -16,7 +16,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { SMUCT_PROGRAM_DEPARTMENTS } from "@/data/programs";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { BENTO_THEME } from "../constants";
 import { styles } from "../styles";
@@ -39,6 +42,7 @@ export const DepartmentPickerModal = React.memo(function DepartmentPickerModal({
   const insets = useSafeAreaInsets();
   const [departmentSearch, setDepartmentSearch] = useState("");
   useModalStatusBar(!renderInline && visible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(!renderInline && visible);
 
   const filteredDepartments = useMemo(() => {
     const query = departmentSearch.trim().toLowerCase();
@@ -233,7 +237,7 @@ export const DepartmentPickerModal = React.memo(function DepartmentPickerModal({
 
   return (
     <Modal
-      visible={visible}
+      visible={nativeVisible}
       transparent={true}
       animationType="fade"
       statusBarTranslucent={true}

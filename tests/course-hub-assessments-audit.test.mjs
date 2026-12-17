@@ -33,6 +33,13 @@ test("normalizeSafeClassworkUrl accepts http(s) and bare dotted domains, rejects
   assert.equal(normalizeSafeClassworkUrl("file:///etc/passwd"), null);
   assert.equal(normalizeSafeClassworkUrl("mailto:test@example.com"), null);
   assert.equal(normalizeSafeClassworkUrl("localhost"), null);
+  assert.equal(normalizeSafeClassworkUrl("https://localhost/test"), null);
+  assert.equal(normalizeSafeClassworkUrl("http://127.0.0.1:3000/test"), null);
+  assert.equal(normalizeSafeClassworkUrl("http://10.0.0.1/internal"), null);
+  assert.equal(normalizeSafeClassworkUrl("http://192.168.1.1/router"), null);
+  assert.equal(normalizeSafeClassworkUrl("http://169.254.169.254/meta"), null);
+  assert.equal(normalizeSafeClassworkUrl("http://[::1]/loopback"), null);
+  assert.equal(normalizeSafeClassworkUrl("https://printer.local/doc.pdf"), null);
   assert.equal(normalizeSafeClassworkUrl("https://example.com/with space"), null);
 });
 
@@ -175,9 +182,12 @@ test("Mobile Classwork files satisfy Sub-cycle 5 contracts, dead cleanup, and al
   assert.ok(hubServiceSrc.includes("/hubs/${hubId}/assessments/submissions/${submissionId}/grade"));
   assert.ok(hubServiceSrc.includes("/hubs/${hubId}/assessments/${assessmentId}/bulk-grade"));
 
-  // useHubs gates assessment queries on isAuthenticated
+  // useHubs gates assessment queries on UUID + retry + reconnect
   const useHubsSrc = fs.readFileSync(path.join(srcRoot, "features/hubs/useHubs.ts"), "utf8");
-  assert.ok(useHubsSrc.includes("enabled: isAuthenticated && !!hubId && !!assessmentId"));
+  assert.ok(useHubsSrc.includes("isValidHubUuid(hubId)"));
+  assert.ok(useHubsSrc.includes("isValidHubUuid(assessmentId)"));
+  assert.ok(useHubsSrc.includes("retry: shouldRetryHubQuery"));
+  assert.ok(useHubsSrc.includes("refetchOnReconnect: true"));
 
   // EditCourseworkModal sends arrays (including empty []) rather than undefined
   const editModalSrc = fs.readFileSync(
@@ -297,4 +307,70 @@ test("Batch 5 mobile hardening: dead code removed, UI/UX sync & safety, O(N+M) s
     assert.equal(src.includes(": any"), false, `${relPath} must not contain : any`);
     assert.equal(src.includes("as any"), false, `${relPath} must not contain as any`);
   }
+});
+
+test("Sub-cycle 6 mobile hardening: offline classification, token hygiene, gated Drive, modal sync & virtualized list", () => {
+  const rootDir = path.resolve(import.meta.dirname, "..");
+  const readMob = (relPath) => fs.readFileSync(path.join(rootDir, relPath), "utf8");
+
+  // classifyClassworkError respects isOffline === true even for generic server errors
+  const offlineClassified = classifyClassworkError(new Error("Unknown"), true);
+  assert.equal(offlineClassified.kind, "network");
+  assert.equal(offlineClassified.title, "You are offline");
+
+  // student-submission/styles.ts uses theme tokens only (zero raw rgba or hex)
+  const submissionStylesSrc = readMob(
+    "src/screens/hub-detail/components/assessment-details/student-submission/styles.ts",
+  );
+  assert.equal(/rgba\(/i.test(submissionStylesSrc), false);
+  assert.equal(/#[0-9a-fA-F]{3,8}/.test(submissionStylesSrc), false);
+
+  // useGoogleDrive is gated with enabled across all Classwork hooks/screens
+  for (const relPath of [
+    "src/screens/hub-detail/tabs/ClassworkTab.tsx",
+    "src/screens/hub-detail/components/assessment-details-modal.tsx",
+    "src/screens/hub-detail/components/create-coursework/useCourseworkForm.ts",
+    "src/screens/hub-detail/components/assessment-details/student-submission/useStudentSubmissionForm.ts",
+  ]) {
+    assert.ok(
+      /useGoogleDrive\(\{\s*enabled:/m.test(readMob(relPath)),
+      `Expected gated useGoogleDrive({ enabled: ... }) in ${relPath}`,
+    );
+  }
+
+  // All Classwork modals sync visibility with useStatusBarSyncedModalVisible
+  for (const modalPath of [
+    "src/screens/hub-detail/components/classwork/ClassworkCard.tsx",
+    "src/screens/hub-detail/components/create-coursework-modal.tsx",
+    "src/screens/hub-detail/components/edit-coursework-modal.tsx",
+    "src/screens/hub-detail/components/classwork/DeleteCourseworkModal.tsx",
+    "src/screens/hub-detail/components/assessment-details-modal.tsx",
+    "src/screens/hub-detail/components/assessment-details/GradingModalSheet.tsx",
+    "src/screens/hub-detail/components/assessment-details/BulkGradingModal.tsx",
+    "src/screens/hub-detail/components/assessment-details/student-submission/UnsubmitConfirmModal.tsx",
+  ]) {
+    assert.ok(
+      readMob(modalPath).includes("useStatusBarSyncedModalVisible"),
+      `Expected useStatusBarSyncedModalVisible in ${modalPath}`,
+    );
+  }
+
+  // DeleteCourseworkModal & UnsubmitConfirmModal mount in-modal Toast; ClassworkTab defers delete handoff by 120ms
+  assert.ok(readMob("src/screens/hub-detail/components/classwork/DeleteCourseworkModal.tsx").includes("<Toast"));
+  assert.ok(
+    readMob("src/screens/hub-detail/components/assessment-details/student-submission/UnsubmitConfirmModal.tsx").includes("<Toast"),
+  );
+  const classworkTabSrc = readMob("src/screens/hub-detail/tabs/ClassworkTab.tsx");
+  assert.ok(classworkTabSrc.includes("deleteDelayTimerRef"));
+  assert.ok(classworkTabSrc.includes("120"));
+
+  // TeacherSubmissionsList virtualizes submissions via FlatList; BulkGradingModal remains < 500 lines
+  const teacherListSrc = readMob(
+    "src/screens/hub-detail/components/assessment-details/TeacherSubmissionsList.tsx",
+  );
+  assert.ok(teacherListSrc.includes("<FlatList"));
+  const bulkModalLines = readMob(
+    "src/screens/hub-detail/components/assessment-details/BulkGradingModal.tsx",
+  ).split(/\r?\n/).length;
+  assert.ok(bulkModalLines < 500, `Expected BulkGradingModal < 500 lines, got ${bulkModalLines}`);
 });

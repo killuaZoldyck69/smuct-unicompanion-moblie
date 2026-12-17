@@ -42,8 +42,7 @@ export function parseHubNotificationTarget(
 
   const [pathPart, queryPart = ""] = safe.split(/[?#]/);
   const segments = pathPart.split("/").filter(Boolean);
-  // Expect /hub/<hubId> (or legacy /hub/<hubId>/assessments)
-  if (segments.length < 2 || segments[0] !== "hub") return null;
+  if (segments.length !== 2 || segments[0] !== "hub") return null;
 
   const hubId = segments[1]?.trim();
   if (!hubId || hubId === "[id]") return null;
@@ -52,11 +51,10 @@ export function parseHubNotificationTarget(
   const tabParam = params.get("tab")?.trim() || undefined;
   const assessmentId = params.get("assessmentId")?.trim() || undefined;
   const section = params.get("section")?.trim() || undefined;
-  const legacyTab = segments[2] === "assessments" ? "classwork" : undefined;
 
   return {
     hubId,
-    tab: tabParam ?? legacyTab,
+    tab: tabParam,
     assessmentId,
     section,
   };
@@ -137,7 +135,7 @@ export function getHubQueryKeysToInvalidateForRoute(
     keys.push(["resources", hubId]);
   } else if (tab === "review") {
     keys.push(["reviews", hubId]);
-  } else {
+  } else if (tab !== "members") {
     keys.push(["announcements", hubId]);
   }
 

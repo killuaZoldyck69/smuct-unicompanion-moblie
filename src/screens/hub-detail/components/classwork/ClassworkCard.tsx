@@ -9,7 +9,10 @@ import {
 import { Image } from "expo-image";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { AssessmentData, AssessmentSubmission } from "./types";
 import {
@@ -45,6 +48,9 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
     const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     useModalStatusBar(isMenuOpen, "light-content", "dark-content");
+    const nativeMenuVisible = useStatusBarSyncedModalVisible(
+      canManage && isMenuOpen,
+    );
     const [menuCoords, setMenuCoords] = useState<{ top: number; right: number }>({
       top: 0,
       right: 16,
@@ -144,6 +150,9 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
         style={styles.card}
         activeOpacity={0.85}
         onPress={() => onPress(item)}
+        accessible={true}
+        accessibilityRole="button"
+        accessibilityLabel={`${typeConfig.label}: ${item.title}, due ${formatDueDate(item.deadline)}${isGraded ? `, graded ${mySub?.marks} of ${item.totalMarks}` : isSubmitted ? ", submitted" : ""}`}
       >
         <View style={styles.cardContentRow}>
           <View
@@ -184,6 +193,7 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
                       styles.typeBadgeText,
                       { color: typeConfig.badgeText },
                     ]}
+                    maxFontSizeMultiplier={1.2}
                   >
                     {typeConfig.label}
                   </Text>
@@ -203,7 +213,7 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
                     color={
                       submissionTypeInfo.isHand
                         ? colors.semantic.amber.deep
-                        : colors.semantic.sky.accent
+                        : colors.semantic.sky.deep
                     }
                     style={{ marginRight: 4 }}
                   />
@@ -213,9 +223,10 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
                       {
                         color: submissionTypeInfo.isHand
                           ? colors.semantic.amber.deep
-                          : colors.semantic.sky.accent,
+                          : colors.semantic.sky.deep,
                       },
                     ]}
+                    maxFontSizeMultiplier={1.2}
                   >
                     {submissionTypeInfo.label}
                   </Text>
@@ -234,7 +245,7 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
                     size={9.5}
                     color={
                       item.allowLateSubmission
-                        ? colors.semantic.teal.solid
+                        ? colors.semantic.teal.deep
                         : colors.slate500
                     }
                     style={{ marginRight: 3 }}
@@ -246,6 +257,7 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
                         ? styles.policyBadgeTextLate
                         : styles.policyBadgeTextStrict,
                     ]}
+                    maxFontSizeMultiplier={1.2}
                   >
                     {item.allowLateSubmission ? "Late OK" : "Strict"}
                   </Text>
@@ -277,7 +289,9 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
             </View>
 
             <View style={styles.titleRow}>
-              <Text style={styles.classworkTitle}>{item.title}</Text>
+              <Text style={styles.classworkTitle} numberOfLines={2}>
+                {item.title}
+              </Text>
               {isSubmitted && (
                 <View
                   style={[
@@ -437,80 +451,82 @@ export const ClassworkCard: React.FC<ClassworkCardProps> = React.memo(
           </View>
         </View>
 
-        <Modal
-          visible={isMenuOpen}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setIsMenuOpen(false)}
-          statusBarTranslucent={true}
-          navigationBarTranslucent={true}
-        >
-          {isMenuOpen && <ExpoStatusBar style="light" />}
-          <TouchableOpacity
-            style={styles.menuBackdrop}
-            activeOpacity={1}
-            onPress={() => setIsMenuOpen(false)}
-            accessible={false}
+        {canManage && isMenuOpen && (
+          <Modal
+            visible={nativeMenuVisible}
+            transparent={true}
+            animationType="fade"
+            onRequestClose={() => setIsMenuOpen(false)}
+            statusBarTranslucent={true}
+            navigationBarTranslucent={true}
           >
-            <View
-              style={[
-                styles.dropdownMenu,
-                {
-                  top: menuCoords.top,
-                  right: menuCoords.right,
-                },
-              ]}
-              accessibilityViewIsModal={true}
-              onStartShouldSetResponder={() => true}
+            {isMenuOpen && <ExpoStatusBar style="light" />}
+            <TouchableOpacity
+              style={styles.menuBackdrop}
+              activeOpacity={1}
+              onPress={() => setIsMenuOpen(false)}
+              accessible={false}
             >
-              <TouchableOpacity
-                style={styles.dropdownItem}
-                activeOpacity={0.7}
-                onPress={handleEdit}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel="Edit classwork"
+              <View
+                style={[
+                  styles.dropdownMenu,
+                  {
+                    top: menuCoords.top,
+                    right: menuCoords.right,
+                  },
+                ]}
+                accessibilityViewIsModal={true}
+                onStartShouldSetResponder={() => true}
               >
-                <View
-                  style={[styles.dropdownIconBox, styles.dropdownIconBoxEdit]}
+                <TouchableOpacity
+                  style={styles.dropdownItem}
+                  activeOpacity={0.7}
+                  onPress={handleEdit}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit classwork"
                 >
-                  <Feather
-                    name="edit-2"
-                    size={14}
-                    color={colors.semantic.blue.accent}
-                  />
-                </View>
-                <Text style={styles.dropdownItemText}>Edit Classwork</Text>
-              </TouchableOpacity>
+                  <View
+                    style={[styles.dropdownIconBox, styles.dropdownIconBoxEdit]}
+                  >
+                    <Feather
+                      name="edit-2"
+                      size={14}
+                      color={colors.semantic.blue.accent}
+                    />
+                  </View>
+                  <Text style={styles.dropdownItemText}>Edit Classwork</Text>
+                </TouchableOpacity>
 
-              <View style={styles.dropdownDivider} />
+                <View style={styles.dropdownDivider} />
 
-              <TouchableOpacity
-                style={styles.dropdownItem}
-                activeOpacity={0.7}
-                onPress={handleDelete}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel="Delete classwork"
-              >
-                <View
-                  style={[styles.dropdownIconBox, styles.dropdownIconBoxDelete]}
+                <TouchableOpacity
+                  style={styles.dropdownItem}
+                  activeOpacity={0.7}
+                  onPress={handleDelete}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete classwork"
                 >
-                  <Feather
-                    name="trash-2"
-                    size={14}
-                    color={colors.semantic.rose.solid}
-                  />
-                </View>
-                <Text
-                  style={[styles.dropdownItemText, styles.dropdownItemTextDelete]}
-                >
-                  Delete Classwork
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        </Modal>
+                  <View
+                    style={[styles.dropdownIconBox, styles.dropdownIconBoxDelete]}
+                  >
+                    <Feather
+                      name="trash-2"
+                      size={14}
+                      color={colors.semantic.rose.solid}
+                    />
+                  </View>
+                  <Text
+                    style={[styles.dropdownItemText, styles.dropdownItemTextDelete]}
+                  >
+                    Delete Classwork
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          </Modal>
+        )}
       </TouchableOpacity>
     );
   },

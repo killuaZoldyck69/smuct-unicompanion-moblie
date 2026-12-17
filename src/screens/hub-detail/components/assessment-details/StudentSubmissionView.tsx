@@ -33,7 +33,7 @@ interface StudentSubmissionViewProps {
   onUnsubmit?: (options?: {
     clearWork?: boolean;
     deleteDriveFileIds?: string[];
-  }) => Promise<void> | void;
+  }) => Promise<boolean> | Promise<void> | void;
   onSyncDraft?: (payload: UnsubmitAssessmentInput) => Promise<void>;
   onSubmit: (payload: {
     submittedUrl?: string;
@@ -145,20 +145,18 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
     }, [files, mySub?.attachments]);
 
     const handleUnsubmitToEdit = useCallback(async () => {
-      try {
-        await onUnsubmit?.({ clearWork: false });
-      } finally {
+      const succeeded = await onUnsubmit?.({ clearWork: false });
+      if (succeeded !== false) {
         setConfirmMode(null);
       }
     }, [onUnsubmit]);
 
     const handleUnsubmitAndDeleteAll = useCallback(async () => {
-      try {
-        await onUnsubmit?.({
-          clearWork: true,
-          deleteDriveFileIds: uploadedDriveFileIds,
-        });
-      } finally {
+      const succeeded = await onUnsubmit?.({
+        clearWork: true,
+        deleteDriveFileIds: uploadedDriveFileIds,
+      });
+      if (succeeded !== false) {
         setConfirmMode(null);
       }
     }, [onUnsubmit, uploadedDriveFileIds]);
@@ -254,17 +252,19 @@ export const StudentSubmissionView: React.FC<StudentSubmissionViewProps> = React
           />
         )}
 
-        <UnsubmitConfirmModal
-          visible={confirmMode !== null}
-          mode={confirmMode ?? "unsubmit"}
-          driveFileCount={uploadedDriveFileIds.length}
-          isPending={isUnsubmitting}
-          onCancel={() => {
-            if (!isUnsubmitting) setConfirmMode(null);
-          }}
-          onUnsubmitToEdit={handleUnsubmitToEdit}
-          onUnsubmitAndDeleteAll={handleUnsubmitAndDeleteAll}
-        />
+        {!readOnly && !isOfflineAssessment && !isGraded && confirmMode !== null && (
+          <UnsubmitConfirmModal
+            visible={confirmMode !== null}
+            mode={confirmMode}
+            driveFileCount={uploadedDriveFileIds.length}
+            isPending={isUnsubmitting}
+            onCancel={() => {
+              if (!isUnsubmitting) setConfirmMode(null);
+            }}
+            onUnsubmitToEdit={handleUnsubmitToEdit}
+            onUnsubmitAndDeleteAll={handleUnsubmitAndDeleteAll}
+          />
+        )}
       </View>
     );
   }

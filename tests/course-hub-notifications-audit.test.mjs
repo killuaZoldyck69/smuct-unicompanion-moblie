@@ -85,6 +85,11 @@ test("parseHubNotificationTarget & getHubQueryKeysToInvalidateForRoute extract h
       ["announcements", "hub-4"],
     ],
   );
+  assert.deepEqual(parseHubNotificationTarget("/hub/hub-1/assessments"), null);
+  assert.deepEqual(
+    getHubQueryKeysToInvalidateForRoute("/hub/hub-5?tab=members&fromNotification=true"),
+    [["myHubs"], ["hubDetails", "hub-5"]],
+  );
   assert.deepEqual(parseHubNotificationTarget("/(tabs)/notices"), null);
   assert.deepEqual(getHubQueryKeysToInvalidateForRoute("/(tabs)/exams"), [["myHubs"]]);
 });
@@ -104,10 +109,11 @@ test("isSafeToFlushNotificationNavigation & formatNotificationDateSafe handle au
 
 test("Batch 7 Mobile notification observer, hooks, inbox UI & cross-hub wiring source guards", () => {
   const observerSrc = readMobileFile("src/features/notifications/useNotificationObserver.ts");
-  assert.match(observerSrc, /isSafeToFlushNotificationNavigation/);
+  assert.match(observerSrc, /isSafeToFlushNotificationNavigation\(segments,\s*isAuthenticated\)/);
   assert.match(observerSrc, /markNotificationResponseHandled/);
   assert.match(observerSrc, /sanitizeNotificationRoute/);
   assert.match(observerSrc, /getHubQueryKeysToInvalidateForRoute/);
+  assert.equal(observerSrc.includes("invalidateScheduleIfRelevant(queryClient, rawRoute)"), false);
 
   const hooksSrc = readMobileFile("src/features/notifications/useNotifications.ts");
   assert.match(hooksSrc, /export const notificationKeys/);

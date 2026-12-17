@@ -3,6 +3,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as WebBrowser from "expo-web-browser";
 import Toast from "react-native-toast-message";
+import { isPrivateOrLocalHostname } from "./materials-logic";
 
 const MIME_MAP: Record<string, string> = {
   pdf: "application/pdf",
@@ -73,7 +74,8 @@ export function sanitizeUrl(url?: string): string {
     const parsed = new URL(candidate);
     if (
       (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
-      !parsed.hostname
+      !parsed.hostname ||
+      isPrivateOrLocalHostname(parsed.hostname)
     ) {
       return "";
     }
@@ -119,7 +121,11 @@ export function getSafeFilename(
       const cleanUrl = url.split("?")[0].split("#")[0];
       const last = cleanUrl.split("/").pop();
       if (last && last.trim()) {
-        name = decodeURIComponent(last);
+        try {
+          name = decodeURIComponent(last);
+        } catch {
+          name = last;
+        }
       }
     }
   }
@@ -222,7 +228,7 @@ export async function downloadAndSaveDocument(
 
   try {
     const baseDir =
-      FileSystem.documentDirectory ?? FileSystem.cacheDirectory ?? "";
+      FileSystem.cacheDirectory ?? FileSystem.documentDirectory ?? "";
     const localUri = `${baseDir}${hashUrlForCacheKey(safeUrl)}_${safeName}`;
 
     // Check if already downloaded and valid

@@ -34,6 +34,7 @@ export const MaterialsFilterTabs: React.FC<MaterialsFilterTabsProps> = React.mem
               size={14}
               color={activeTab === "OFFICIAL" ? colors.navyInk : colors.slate500}
               style={{ marginRight: 6 }}
+              importantForAccessibility="no"
             />
             <Text
               style={[
@@ -66,6 +67,7 @@ export const MaterialsFilterTabs: React.FC<MaterialsFilterTabsProps> = React.mem
               size={14}
               color={activeTab === "STUDENT_NOTES" ? colors.navyInk : colors.slate500}
               style={{ marginRight: 6 }}
+              importantForAccessibility="no"
             />
             <Text
               style={[

@@ -39,6 +39,8 @@ interface MaterialsTabProps {
   initialSection?: string;
 }
 
+const keyExtractor = (item: MaterialItem) => item.id;
+
 export default function MaterialsTab({
   hubId,
   canManage,
@@ -130,7 +132,7 @@ export default function MaterialsTab({
       ) : (
         <FlatList
           data={materials.displayedResources}
-          keyExtractor={(item) => item.id}
+          keyExtractor={keyExtractor}
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
@@ -144,12 +146,16 @@ export default function MaterialsTab({
           ListHeaderComponent={
             <>
               {materials.errorInfo ? (
-                <View style={styles.refreshErrorBanner}>
+                <View
+                  style={styles.refreshErrorBanner}
+                  accessibilityRole="alert"
+                >
                   <Feather
                     name={materials.isOffline ? "wifi-off" : "alert-circle"}
                     size={14}
                     color={colors.semantic.red.deep}
                     style={{ marginRight: 8 }}
+                    importantForAccessibility="no"
                   />
                   <Text style={styles.refreshErrorText} numberOfLines={2}>
                     {materials.errorInfo.message}
@@ -157,6 +163,7 @@ export default function MaterialsTab({
                   <TouchableOpacity
                     style={styles.refreshRetryBtn}
                     onPress={materials.handleRefresh}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     accessible={true}
                     accessibilityRole="button"
                     accessibilityLabel="Retry refreshing materials"
@@ -194,28 +201,28 @@ export default function MaterialsTab({
         />
       )}
 
-      <UploadMaterialModal
-        isVisible={
-          materials.isUploadModalVisible && !materials.effectiveReadOnly
-        }
-        onClose={materials.closeUploadModal}
-        onSubmit={materials.handleUploadSubmit}
-        isPending={materials.isUploadingPending}
-        canManage={materials.effectiveCanManage}
-        initialTab={materials.activeSection}
-        courseTitle={materials.courseTitle}
-      />
+      {!materials.effectiveReadOnly ? (
+        <>
+          <UploadMaterialModal
+            isVisible={materials.isUploadModalVisible}
+            onClose={materials.closeUploadModal}
+            onSubmit={materials.handleUploadSubmit}
+            isPending={materials.isUploadingPending}
+            canManage={materials.effectiveCanManage}
+            initialTab={materials.activeSection}
+            courseTitle={materials.courseTitle}
+          />
 
-      <DeleteMaterialModal
-        isVisible={
-          Boolean(materials.materialToDelete) && !materials.effectiveReadOnly
-        }
-        item={materials.materialToDelete}
-        isDeleting={materials.isDeletingMaterial}
-        willDeleteFromDrive={materials.willDeleteFromDrive}
-        onClose={materials.closeDeleteModal}
-        onConfirm={materials.handleConfirmDelete}
-      />
+          <DeleteMaterialModal
+            isVisible={Boolean(materials.materialToDelete)}
+            item={materials.materialToDelete}
+            isDeleting={materials.isDeletingMaterial}
+            willDeleteFromDrive={materials.willDeleteFromDrive}
+            onClose={materials.closeDeleteModal}
+            onConfirm={materials.handleConfirmDelete}
+          />
+        </>
+      ) : null}
     </View>
   );
 }
@@ -252,14 +259,17 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   refreshRetryBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 8,
     backgroundColor: colors.semantic.red.softBorder,
+    justifyContent: "center",
+    alignItems: "center",
   },
   refreshRetryText: {
     fontFamily,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700",
     color: colors.semantic.red.deep,
   },
@@ -298,9 +308,10 @@ const styles = StyleSheet.create({
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 48,
     backgroundColor: colors.navyInk,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
     borderRadius: 12,
   },
   retryBtnText: {

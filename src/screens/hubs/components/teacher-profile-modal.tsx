@@ -14,7 +14,10 @@ import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { toastConfig } from "@/components/ui/toast-config";
 import type { Teacher } from "@/features/hubs/types";
 import { normalizeSafeHttpUrl } from "@/screens/profile/profile-form-logic";
@@ -55,6 +58,7 @@ export default function TeacherProfileModal({
   const insets = useSafeAreaInsets();
   const isVisible = Boolean(teacher);
   useModalStatusBar(!renderInline && isVisible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(!renderInline && isVisible);
   const lastTeacherRef = useRef<Teacher | null>(teacher);
   if (teacher) {
     lastTeacherRef.current = teacher;
@@ -392,7 +396,7 @@ export default function TeacherProfileModal({
 
   return (
     <Modal
-      visible={isVisible}
+      visible={nativeVisible}
       animationType="fade"
       transparent
       statusBarTranslucent

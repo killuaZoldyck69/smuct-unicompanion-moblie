@@ -9,6 +9,32 @@ export const MAX_SUBMISSION_CONTENT_LENGTH = 5000;
 export const MAX_GRADE_FEEDBACK_LENGTH = 2000;
 export const MAX_BULK_GRADE_ENTRIES = 300;
 
+const PRIVATE_OR_LOCAL_IPV4_RE =
+  /^(?:0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+|100\.(?:6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\.\d+\.\d+)$/;
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !clean ||
+    clean === "localhost" ||
+    clean.endsWith(".localhost") ||
+    clean.endsWith(".local") ||
+    clean.endsWith(".internal")
+  ) {
+    return true;
+  }
+  if (PRIVATE_OR_LOCAL_IPV4_RE.test(clean)) {
+    return true;
+  }
+  return (
+    clean === "::1" ||
+    clean === "::" ||
+    clean.startsWith("fe80:") ||
+    clean.startsWith("fc") ||
+    clean.startsWith("fd")
+  );
+}
+
 /**
  * Validates and normalizes coursework/submission URLs to strict http:// or https://.
  * Bare dotted domains are auto-prefixed with https://.
@@ -38,7 +64,8 @@ export function normalizeSafeClassworkUrl(raw?: string | null): string | null {
     if (
       (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
       !parsed.hostname ||
-      !parsed.hostname.includes(".")
+      !parsed.hostname.includes(".") ||
+      isPrivateOrLocalHostname(parsed.hostname)
     ) {
       return null;
     }
@@ -186,7 +213,17 @@ export interface ClassifiedClassworkError {
  */
 export function classifyClassworkError(
   error: unknown,
+  isOffline?: boolean,
 ): ClassifiedClassworkError {
+  if (isOffline) {
+    return {
+      kind: "network",
+      title: "You are offline",
+      message:
+        "Could not load coursework right now. Check your connection and try again.",
+    };
+  }
+
   const errObj = error as
     | {
         response?: { status?: number; data?: { message?: string } };

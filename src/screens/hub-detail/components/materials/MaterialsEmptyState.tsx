@@ -28,8 +28,9 @@ export const MaterialsEmptyState: React.FC<MaterialsEmptyStateProps> = React.mem
             color={
               isOfficial
                 ? colors.semantic.blue.accent
-                : colors.semantic.emerald.accent
+                : colors.semantic.emerald.darker
             }
+            importantForAccessibility="no"
           />
         </View>
 
@@ -50,7 +51,7 @@ export const MaterialsEmptyState: React.FC<MaterialsEmptyStateProps> = React.mem
               {
                 backgroundColor: isOfficial
                   ? colors.navyInk
-                  : colors.semantic.emerald.accent,
+                  : colors.semantic.emerald.darker,
               },
             ]}
             onPress={onUploadPress}
@@ -64,6 +65,7 @@ export const MaterialsEmptyState: React.FC<MaterialsEmptyStateProps> = React.mem
               size={15}
               color={colors.white}
               style={{ marginRight: 6 }}
+              importantForAccessibility="no"
             />
             <Text style={styles.actionBtnText}>
               {isOfficial ? "Upload Course Material" : "Share Student Resource"}
@@ -75,7 +77,7 @@ export const MaterialsEmptyState: React.FC<MaterialsEmptyStateProps> = React.mem
             <TouchableOpacity
               style={[
                 styles.actionBtn,
-                { backgroundColor: colors.semantic.emerald.accent },
+                { backgroundColor: colors.semantic.emerald.darker },
               ]}
               onPress={onSwitchToStudentNotes}
               activeOpacity={0.85}
@@ -88,6 +90,7 @@ export const MaterialsEmptyState: React.FC<MaterialsEmptyStateProps> = React.mem
                 size={15}
                 color={colors.white}
                 style={{ marginRight: 6 }}
+                importantForAccessibility="no"
               />
               <Text style={styles.actionBtnText}>
                 Share in Student Resources
@@ -136,8 +139,9 @@ const styles = StyleSheet.create({
   actionBtn: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    minHeight: 48,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
     borderRadius: 12,
     shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 2 },

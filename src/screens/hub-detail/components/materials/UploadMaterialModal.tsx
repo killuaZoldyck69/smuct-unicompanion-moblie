@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useRef } from "react";
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   ScrollView,
   Text,
   TextInput,
@@ -13,10 +14,16 @@ import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 
-import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
+import {
+  ModalKeyboardAvoidingView,
+  useSoftKeyboardOpen,
+} from "@/components/ui/modal-keyboard-avoider";
 import { GoogleDriveConnectPrompt } from "./GoogleDriveConnectPrompt";
 import {
   MAX_MATERIAL_DESCRIPTION_LENGTH,
@@ -42,7 +49,10 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
       courseTitle,
     }) => {
       const insets = useSafeAreaInsets();
+      const isKeyboardOpen = useSoftKeyboardOpen(isVisible);
+      const descriptionInputRef = useRef<TextInput>(null);
       useModalStatusBar(isVisible, "dark-content", "dark-content");
+      const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
       const upload = useMaterialUpload({
         isVisible,
         isPending,
@@ -93,55 +103,38 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
 
       return (
         <Modal
-          visible={isVisible}
+          visible={nativeVisible}
           animationType="slide"
-          transparent={true}
+          presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
           statusBarTranslucent={true}
           navigationBarTranslucent={true}
           onRequestClose={upload.handleClose}
         >
-          {isVisible ? <ExpoStatusBar style="dark" /> : null}
+          {nativeVisible ? <ExpoStatusBar style="dark" /> : null}
 
           <View
             style={[
-              styles.modalOverlay,
-              { paddingTop: Math.max(insets.top, 24) },
+              styles.container,
+              {
+                paddingTop: Platform.OS === "android" ? insets.top : 0,
+                paddingBottom: 0,
+              },
             ]}
             accessibilityViewIsModal={true}
           >
-            <TouchableOpacity
-              style={styles.backdrop}
-              activeOpacity={1}
-              onPress={
-                isPending || upload.isUploadingFiles
-                  ? undefined
-                  : upload.handleClose
-              }
-              accessible={false}
-            />
-
             <ModalKeyboardAvoidingView
-              enabled={isVisible}
+              enabled={nativeVisible}
               statusBarTranslucent
-              style={styles.sheetWrap}
+              style={styles.keyboardFill}
             >
-              <View
-                style={[
-                  styles.sheetContent,
-                  { paddingBottom: Math.max(insets.bottom + 10, 14) },
-                ]}
-              >
-                <View style={styles.dragHandleWrap}>
-                  <View style={styles.dragHandle} />
-                </View>
-
-                <View style={styles.header}>
+              <View style={styles.header}>
                   <View style={styles.headerLeft}>
                     <View style={styles.iconCircle}>
                       <Feather
                         name={upload.isStudentNote ? "file-text" : "book-open"}
                         size={16}
                         color={colors.navyInk}
+                        importantForAccessibility="no"
                       />
                     </View>
                     <View style={styles.headerTitleWrap}>
@@ -167,7 +160,12 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                     accessibilityRole="button"
                     accessibilityLabel="Close upload modal"
                   >
-                    <Feather name="x" size={20} color={colors.navyInk} />
+                    <Feather
+                      name="x"
+                      size={20}
+                      color={colors.navyInk}
+                      importantForAccessibility="no"
+                    />
                   </TouchableOpacity>
                 </View>
 
@@ -181,7 +179,10 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                   {canManage && (
                     <View style={styles.typeSelectorWrapper}>
                       <Text style={styles.fieldLabel}>PUBLISH DESTINATION</Text>
-                      <View style={styles.typeSwitcher}>
+                      <View
+                        style={styles.typeSwitcher}
+                        accessibilityRole="tablist"
+                      >
                         <TouchableOpacity
                           style={[
                             styles.typeSwitchBtn,
@@ -189,6 +190,12 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                           ]}
                           onPress={() => upload.setIsStudentNote(false)}
                           activeOpacity={0.8}
+                          accessible={true}
+                          accessibilityRole="tab"
+                          accessibilityLabel="Publish to Course Material"
+                          accessibilityState={{
+                            selected: !upload.isStudentNote,
+                          }}
                         >
                           <Feather
                             name="book-open"
@@ -199,6 +206,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                                 : colors.slate500
                             }
                             style={{ marginRight: 6 }}
+                            importantForAccessibility="no"
                           />
                           <Text
                             style={[
@@ -206,6 +214,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                               !upload.isStudentNote &&
                                 styles.typeSwitchTextActive,
                             ]}
+                            maxFontSizeMultiplier={1.2}
                           >
                             Course Material
                           </Text>
@@ -218,6 +227,12 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                           ]}
                           onPress={() => upload.setIsStudentNote(true)}
                           activeOpacity={0.8}
+                          accessible={true}
+                          accessibilityRole="tab"
+                          accessibilityLabel="Publish to Student Resources"
+                          accessibilityState={{
+                            selected: upload.isStudentNote,
+                          }}
                         >
                           <Feather
                             name="users"
@@ -228,6 +243,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                                 : colors.slate500
                             }
                             style={{ marginRight: 6 }}
+                            importantForAccessibility="no"
                           />
                           <Text
                             style={[
@@ -235,6 +251,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                               upload.isStudentNote &&
                                 styles.typeSwitchTextActive,
                             ]}
+                            maxFontSizeMultiplier={1.2}
                           >
                             Student Resources
                           </Text>
@@ -264,6 +281,10 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                       value={upload.title}
                       onChangeText={upload.setTitle}
                       maxLength={MAX_MATERIAL_TITLE_LENGTH}
+                      returnKeyType="next"
+                      onSubmitEditing={() => descriptionInputRef.current?.focus()}
+                      accessible={true}
+                      accessibilityLabel="Material title"
                     />
                   </View>
 
@@ -272,6 +293,7 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                       DESCRIPTION (OPTIONAL)
                     </Text>
                     <TextInput
+                      ref={descriptionInputRef}
                       style={[styles.textInput, styles.textAreaInput]}
                       placeholder="Add brief notes, topics covered, or syllabus context..."
                       placeholderTextColor={colors.slate400}
@@ -279,8 +301,10 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                       onChangeText={upload.setDescription}
                       maxLength={MAX_MATERIAL_DESCRIPTION_LENGTH}
                       multiline={true}
-                      numberOfLines={3}
+                      numberOfLines={6}
                       textAlignVertical="top"
+                      accessible={true}
+                      accessibilityLabel="Material description"
                     />
                   </View>
 
@@ -311,17 +335,29 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                 </ScrollView>
 
                 {upload.uploadProgress ? (
-                  <View style={{ paddingHorizontal: 18, paddingTop: 10 }}>
+                  <View style={styles.progressWrap}>
                     <DriveUploadProgressCard progress={upload.uploadProgress} />
                   </View>
                 ) : null}
 
-                <View style={styles.footerBar}>
+                <View
+                  style={[
+                    styles.footerBar,
+                    {
+                      paddingBottom: isKeyboardOpen
+                        ? 12
+                        : Math.max(insets.bottom + 10, 14),
+                    },
+                  ]}
+                >
                   <TouchableOpacity
                     style={styles.cancelBtn}
                     onPress={upload.handleClose}
                     disabled={upload.isUploadingFiles || isPending}
                     activeOpacity={0.7}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel material upload"
                   >
                     <Text style={styles.cancelBtnText}>Cancel</Text>
                   </TouchableOpacity>
@@ -341,6 +377,9 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                       isPending
                     }
                     activeOpacity={0.85}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel="Publish Material"
                   >
                     {isPending || upload.isUploadingFiles ? (
                       <View
@@ -367,10 +406,9 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> =
                     )}
                   </TouchableOpacity>
                 </View>
-              </View>
             </ModalKeyboardAvoidingView>
           </View>
-          {isVisible ? (
+          {nativeVisible ? (
             <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
           ) : null}
         </Modal>

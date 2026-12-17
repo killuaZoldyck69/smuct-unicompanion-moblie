@@ -117,6 +117,16 @@ export default function CreateAnnouncementModal({
           style={{ flex: 1 }}
         >
           <View style={styles.header}>
+            <View style={styles.headerTitleWrap}>
+              <Text
+                style={styles.headerTitle}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {composer.isEditing ? "Edit Announcement" : "New Announcement"}
+              </Text>
+            </View>
+
             <TouchableOpacity
               onPress={handleClose}
               disabled={isPending || composer.isUploadingFiles}
@@ -134,14 +144,6 @@ export default function CreateAnnouncementModal({
                 importantForAccessibility="no"
               />
             </TouchableOpacity>
-
-            <View style={styles.headerTitleWrap}>
-              <Text style={styles.headerTitle}>
-                {composer.isEditing ? "Edit Announcement" : "New Announcement"}
-              </Text>
-            </View>
-
-            <View style={styles.headerSpacer} />
           </View>
 
           <ScrollView

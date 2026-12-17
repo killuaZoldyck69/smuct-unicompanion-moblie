@@ -136,7 +136,11 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                   style={{ marginRight: 6 }}
                 />
               )}
-              <Text style={styles.actionTabBtnText}>
+              <Text
+                style={styles.actionTabBtnText}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.15}
+              >
                 {isUploadingFiles ? "Uploading..." : "Upload Files"}
               </Text>
             </TouchableOpacity>
@@ -159,7 +163,13 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                 color={colors.semantic.blue.accent}
                 style={{ marginRight: 6 }}
               />
-              <Text style={styles.actionTabBtnText}>Add Link</Text>
+              <Text
+                style={styles.actionTabBtnText}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.15}
+              >
+                Add Link
+              </Text>
             </TouchableOpacity>
 
             {/* Button 3: Add Text */}
@@ -180,7 +190,13 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                 color={colors.semantic.blue.accent}
                 style={{ marginRight: 6 }}
               />
-              <Text style={styles.actionTabBtnText}>Add Text</Text>
+              <Text
+                style={styles.actionTabBtnText}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.15}
+              >
+                Add Text
+              </Text>
             </TouchableOpacity>
           </View>
         )}
@@ -198,6 +214,8 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
+              maxLength={2000}
+              accessibilityLabel="Submission link URL"
             />
             <TextInput
               style={[styles.drawerInput, { marginTop: 8 }]}
@@ -205,11 +223,17 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
               placeholderTextColor={colors.slate400}
               value={tempLinkTitle}
               onChangeText={onChangeTempLinkTitle}
+              maxLength={200}
+              accessibilityLabel="Submission link title"
             />
             <View style={styles.drawerActions}>
               <TouchableOpacity
                 style={styles.drawerCancelBtn}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 onPress={() => onOpenDrawer(null)}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel attaching link"
               >
                 <Text style={styles.drawerCancelText}>Cancel</Text>
               </TouchableOpacity>
@@ -218,8 +242,12 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
                   styles.drawerSaveBtn,
                   !tempLinkUrl.trim() && { opacity: 0.5 },
                 ]}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 disabled={!tempLinkUrl.trim()}
                 onPress={onSaveLink}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Attach link to submission"
               >
                 <Text style={styles.drawerSaveText}>Attach Link</Text>
               </TouchableOpacity>
@@ -238,17 +266,27 @@ export const SubmissionOnlineContent: React.FC<SubmissionOnlineContentProps> = R
               value={tempNoteText}
               onChangeText={onChangeTempNoteText}
               multiline
+              maxLength={5000}
+              accessibilityLabel="Submission notes or text answer"
             />
             <View style={styles.drawerActions}>
               <TouchableOpacity
                 style={styles.drawerCancelBtn}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 onPress={() => onOpenDrawer(null)}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel submission note"
               >
                 <Text style={styles.drawerCancelText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.drawerSaveBtn}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 onPress={onSaveNote}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Save submission note"
               >
                 <Text style={styles.drawerSaveText}>Save Note</Text>
               </TouchableOpacity>

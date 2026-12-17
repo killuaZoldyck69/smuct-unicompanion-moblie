@@ -3,11 +3,38 @@ export const MAX_MATERIAL_DESCRIPTION_LENGTH = 2000;
 export const MAX_MATERIAL_LINK_TITLE_LENGTH = 200;
 export const MAX_MATERIAL_ATTACHMENTS = 10;
 export const MAX_MATERIAL_LINKS = 10;
+export const MAX_RESOURCE_FILE_SIZE_BYTES = 2_147_483_647;
+
+const PRIVATE_OR_LOCAL_IPV4_RE =
+  /^(?:0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+|100\.(?:6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\.\d+\.\d+)$/;
+
+export function isPrivateOrLocalHostname(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !clean ||
+    clean === "localhost" ||
+    clean.endsWith(".localhost") ||
+    clean.endsWith(".local") ||
+    clean.endsWith(".internal")
+  ) {
+    return true;
+  }
+  if (PRIVATE_OR_LOCAL_IPV4_RE.test(clean)) {
+    return true;
+  }
+  return (
+    clean === "::1" ||
+    clean === "::" ||
+    clean.startsWith("fe80:") ||
+    clean.startsWith("fc") ||
+    clean.startsWith("fd")
+  );
+}
 
 /**
  * Validates and normalizes resource URLs to strict http:// or https://.
  * Bare domains with a host dot are auto-prefixed with https://.
- * Rejects javascript:, data:, file:, vbscript:, mailto:, tel:, and spaces.
+ * Rejects javascript:, data:, file:, vbscript:, mailto:, tel:, spaces, and private/local hosts.
  */
 export function normalizeSafeMaterialUrl(raw?: string | null): string | null {
   if (!raw || typeof raw !== "string") return null;
@@ -33,7 +60,8 @@ export function normalizeSafeMaterialUrl(raw?: string | null): string | null {
     if (
       (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
       !parsed.hostname ||
-      !parsed.hostname.includes(".")
+      !parsed.hostname.includes(".") ||
+      isPrivateOrLocalHostname(parsed.hostname)
     ) {
       return null;
     }

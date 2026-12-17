@@ -11,7 +11,10 @@ import {
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 
@@ -32,10 +35,11 @@ export const HubsSettingsModal = React.memo(function HubsSettingsModal({
 }: HubsSettingsModalProps) {
   const insets = useSafeAreaInsets();
   useModalStatusBar(isVisible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
   return (
     <Modal
-      visible={isVisible}
+      visible={nativeVisible}
       animationType="fade"
       transparent
       onRequestClose={onClose}

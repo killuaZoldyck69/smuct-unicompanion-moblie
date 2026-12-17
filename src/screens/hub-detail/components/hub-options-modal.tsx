@@ -176,21 +176,6 @@ export default function HubOptionsModal({
         <View style={styles.modalContent}>
           {/* Header */}
           <View style={styles.modalHeader}>
-            {confirmAction && (
-              <TouchableOpacity
-                onPress={() => setConfirmAction(null)}
-                style={styles.backBtn}
-                hitSlop={8}
-                disabled={isPending}
-                activeOpacity={0.7}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel="Back to Options"
-              >
-                <Feather name="arrow-left" size={17} color={BENTO.navy} />
-              </TouchableOpacity>
-            )}
-
             <View style={styles.headerLeftGroup}>
               <View
                 style={[
@@ -199,6 +184,8 @@ export default function HubOptionsModal({
                     backgroundColor:
                       confirmAction === "delete"
                         ? colors.semantic.red.softBorder
+                        : confirmAction === "leave"
+                        ? colors.semantic.rose.softBorder
                         : confirmAction === "unarchive"
                         ? colors.semantic.emerald.soft
                         : colors.semantic.amber.soft,
@@ -212,6 +199,8 @@ export default function HubOptionsModal({
                       color:
                         confirmAction === "delete"
                           ? colors.semantic.red.darkText
+                          : confirmAction === "leave"
+                          ? colors.semantic.rose.darkText
                           : confirmAction === "unarchive"
                           ? colors.semantic.emerald.darkText
                           : colors.semantic.amber.darkText,
@@ -520,15 +509,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: BENTO.borderSubtle,
     backgroundColor: colors.white,
-  },
-  backBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: BENTO.neutralSoft,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 10,
   },
   headerLeftGroup: {
     flex: 1,

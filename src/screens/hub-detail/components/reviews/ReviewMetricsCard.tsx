@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.slate500,
     fontWeight: "600",
-    width: 18,
+    minWidth: 24,
     textAlign: "right",
     fontVariant: ["tabular-nums"],
     includeFontPadding: false,

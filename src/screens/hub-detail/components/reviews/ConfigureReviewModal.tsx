@@ -16,7 +16,10 @@ import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import {
   MAX_REVIEW_QUESTION_LENGTH,
@@ -54,12 +57,13 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
   }) => {
     const insets = useSafeAreaInsets();
     useModalStatusBar(isVisible, "light-content", "dark-content");
+    const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
-    if (!isVisible) return null;
+    if (!isVisible && !nativeVisible) return null;
 
     return (
       <Modal
-        visible={isVisible}
+        visible={nativeVisible}
         animationType="slide"
         transparent={true}
         statusBarTranslucent={true}
@@ -108,6 +112,7 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
                 <TouchableOpacity
                   onPress={onClose}
                   style={styles.modalCloseBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   disabled={isSaving}
                   accessible={true}
                   accessibilityRole="button"
@@ -185,9 +190,11 @@ export const ConfigureReviewModal: React.FC<ConfigureReviewModalProps> = React.m
                       maxLength={MAX_REVIEW_QUESTION_LENGTH}
                       onSubmitEditing={onAddQuestion}
                       returnKeyType="done"
+                      accessibilityLabel="New evaluation question"
                     />
                     <TouchableOpacity
                       style={styles.addQuestionBtn}
+                      hitSlop={4}
                       onPress={onAddQuestion}
                       activeOpacity={0.8}
                       accessible={true}
@@ -254,6 +261,8 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     maxHeight: "100%",
     width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
   },
   dragHandleWrap: {
     alignItems: "center",

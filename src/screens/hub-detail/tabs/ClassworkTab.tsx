@@ -47,13 +47,16 @@ import {
 } from "../components/classwork";
 import { fontFamily, titleFontFamily } from "@/theme/typography";
 
+const assessmentKeyExtractor = (item: AssessmentData) => item.id;
+
 function getDeletableCourseworkDriveIds(
   item: AssessmentData,
   userId?: string,
 ): string[] {
+  if (!userId) return [];
   const ids = new Set<string>();
   const ownerId = item.creatorId || item.creator?.id;
-  if (!ownerId || !userId || ownerId === userId) {
+  if (!ownerId || ownerId === userId) {
     for (const id of extractAttachmentDriveFileIds(item.attachments)) {
       ids.add(id);
     }
@@ -101,11 +104,11 @@ export default function ClassworkTab({
   const { isOffline } = useNetworkStatus();
   const { user: authUser } = useCurrentUser();
   const effectiveUserId = currentUserId || authUser?.id;
-  const { deleteFiles } = useGoogleDrive();
   const hasAutoOpenedRef = useRef<string | null>(null);
   const mutationInFlightRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deleteDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const permissions = useMemo(
     () =>
@@ -142,6 +145,9 @@ export default function ClassworkTab({
 
   const effectiveCanCreate = Boolean(canManage && permissions.canCreateAssessment);
   const effectiveCanSubmit = Boolean(canSubmit && permissions.canSubmit);
+  const { deleteFiles } = useGoogleDrive({
+    enabled: !permissions.isReadOnly && permissions.canCreateAssessment,
+  });
 
   const courseTitle = useMemo(() => formatCourseFolderName(hubDetails), [hubDetails]);
 
@@ -156,6 +162,9 @@ export default function ClassworkTab({
   const createMutation = useCreateAssessment(hubId);
   const updateMutation = useUpdateAssessment(hubId);
   const deleteMutation = useDeleteAssessment(hubId);
+  const { mutateAsync: createAssessmentAsync } = createMutation;
+  const { mutateAsync: updateAssessmentAsync } = updateMutation;
+  const { mutateAsync: deleteAssessmentAsync } = deleteMutation;
 
   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
   const [editingAssessment, setEditingAssessment] = useState<AssessmentData | null>(null);
@@ -167,15 +176,19 @@ export default function ClassworkTab({
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (editDelayTimerRef.current) clearTimeout(editDelayTimerRef.current);
+      if (deleteDelayTimerRef.current) clearTimeout(deleteDelayTimerRef.current);
     };
   }, []);
 
-  const scheduleSuccessToast = useCallback((text1: string, text2: string) => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => {
-      Toast.show({ type: "success", text1, text2 });
-    }, 350);
-  }, []);
+  const schedulePostModalToast = useCallback(
+    (type: "success" | "info", text1: string, text2: string) => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        Toast.show({ type, text1, text2 });
+      }, 350);
+    },
+    [],
+  );
 
   const assessmentList: AssessmentData[] = useMemo(
     () => (Array.isArray(assessments) ? assessments : []),
@@ -255,9 +268,10 @@ export default function ClassworkTab({
 
       mutationInFlightRef.current = true;
       try {
-        await createMutation.mutateAsync(payload);
+        await createAssessmentAsync(payload);
         setIsCreateModalVisible(false);
-        scheduleSuccessToast(
+        schedulePostModalToast(
+          "success",
           "Coursework Published!",
           "Your coursework has been published successfully.",
         );
@@ -265,7 +279,7 @@ export default function ClassworkTab({
         mutationInFlightRef.current = false;
       }
     },
-    [effectiveCanCreate, isOffline, createMutation, scheduleSuccessToast]
+    [effectiveCanCreate, isOffline, createAssessmentAsync, schedulePostModalToast]
   );
 
   const handleEditSubmit = useCallback(
@@ -292,11 +306,11 @@ export default function ClassworkTab({
       const ownerId =
         previousAssessment.creatorId || previousAssessment.creator?.id;
       const canCleanupDrive =
-        !ownerId || !effectiveUserId || ownerId === effectiveUserId;
+        Boolean(effectiveUserId) && (!ownerId || ownerId === effectiveUserId);
 
       mutationInFlightRef.current = true;
       try {
-        await updateMutation.mutateAsync({
+        await updateAssessmentAsync({
           assessmentId: previousAssessment.id,
           payload,
         });
@@ -320,14 +334,14 @@ export default function ClassworkTab({
 
         setEditingAssessment(null);
         if (driveCleanupFailed) {
-          Toast.show({
-            type: "info",
-            text1: "Coursework Updated",
-            text2:
-              "Changes saved, but removed Google Drive file(s) could not be deleted.",
-          });
+          schedulePostModalToast(
+            "info",
+            "Coursework Updated",
+            "Changes saved, but removed Google Drive file(s) could not be deleted.",
+          );
         } else {
-          scheduleSuccessToast(
+          schedulePostModalToast(
+            "success",
             "Coursework Updated!",
             "Your changes have been saved successfully.",
           );
@@ -342,8 +356,8 @@ export default function ClassworkTab({
       effectiveUserId,
       isOffline,
       permissions.isReadOnly,
-      scheduleSuccessToast,
-      updateMutation,
+      schedulePostModalToast,
+      updateAssessmentAsync,
     ]
   );
 
@@ -371,7 +385,7 @@ export default function ClassworkTab({
 
     mutationInFlightRef.current = true;
     try {
-      await deleteMutation.mutateAsync(target.id);
+      await deleteAssessmentAsync(target.id);
       const driveIds = getDeletableCourseworkDriveIds(target, effectiveUserId);
       let driveCleanupFailed = false;
       if (driveIds.length > 0) {
@@ -387,19 +401,20 @@ export default function ClassworkTab({
 
       setDeletingAssessment(null);
       if (driveIds.length === 0) {
-        scheduleSuccessToast(
+        schedulePostModalToast(
+          "success",
           "Coursework Deleted",
           "The coursework has been removed.",
         );
       } else if (driveCleanupFailed) {
-        Toast.show({
-          type: "info",
-          text1: "Coursework Deleted",
-          text2:
-            "The coursework was removed, but some Google Drive file(s) could not be deleted.",
-        });
+        schedulePostModalToast(
+          "info",
+          "Coursework Deleted",
+          "The coursework was removed, but some Google Drive file(s) could not be deleted.",
+        );
       } else {
-        scheduleSuccessToast(
+        schedulePostModalToast(
+          "success",
           "Coursework Deleted",
           "The coursework and its Google Drive file(s) have been removed.",
         );
@@ -415,16 +430,24 @@ export default function ClassworkTab({
     }
   }, [
     deleteFiles,
-    deleteMutation,
+    deleteAssessmentAsync,
     deletingAssessment,
     effectiveUserId,
     isOffline,
     permissions.isReadOnly,
-    scheduleSuccessToast,
+    schedulePostModalToast,
   ]);
 
   const handleCardPress = useCallback((item: AssessmentData) => {
     setSelectedAssessment(item);
+  }, []);
+
+  const handleEditFromCard = useCallback((item: AssessmentData) => {
+    setEditingAssessment(item);
+  }, []);
+
+  const handleDeleteFromCard = useCallback((item: AssessmentData) => {
+    setDeletingAssessment(item);
   }, []);
 
   const handleRefresh = useCallback(() => {
@@ -456,8 +479,8 @@ export default function ClassworkTab({
           currentUserId={effectiveUserId}
           isTeacher={permissions.canViewAllSubmissions}
           onPress={handleCardPress}
-          onEdit={(it) => setEditingAssessment(it)}
-          onDelete={(it) => setDeletingAssessment(it)}
+          onEdit={handleEditFromCard}
+          onDelete={handleDeleteFromCard}
         />
       );
     },
@@ -468,10 +491,12 @@ export default function ClassworkTab({
       permissions.canViewAllSubmissions,
       effectiveUserId,
       handleCardPress,
+      handleEditFromCard,
+      handleDeleteFromCard,
     ]
   );
 
-  const errorInfo = isError ? classifyClassworkError(error) : null;
+  const errorInfo = isError ? classifyClassworkError(error, isOffline) : null;
 
   return (
     <View style={styles.container}>
@@ -512,7 +537,7 @@ export default function ClassworkTab({
       ) : (
         <FlatList
           data={displayedAssessments}
-          keyExtractor={(item) => item.id}
+          keyExtractor={assessmentKeyExtractor}
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
@@ -521,12 +546,16 @@ export default function ClassworkTab({
           ListHeaderComponent={
             <>
               {errorInfo && assessmentList.length > 0 ? (
-                <View style={styles.refreshErrorBanner}>
+                <View
+                  style={styles.refreshErrorBanner}
+                  accessibilityRole="alert"
+                >
                   <Text style={styles.refreshErrorText} numberOfLines={2}>
                     {errorInfo.message}
                   </Text>
                   <TouchableOpacity
                     style={styles.refreshRetryBtn}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     onPress={handleRefresh}
                     accessibilityRole="button"
                     accessibilityLabel="Retry refreshing coursework"
@@ -635,25 +664,31 @@ export default function ClassworkTab({
               currentSelectedAssessment;
             setSelectedAssessment(null);
             if (item) {
-              setDeletingAssessment(item);
+              if (deleteDelayTimerRef.current) {
+                clearTimeout(deleteDelayTimerRef.current);
+              }
+              deleteDelayTimerRef.current = setTimeout(() => {
+                setDeletingAssessment(item);
+              }, 120);
             }
           }}
         />
       )}
 
       {/* Soft Campus Bento Delete Confirmation Modal */}
-      <DeleteCourseworkModal
-        isVisible={!!deletingAssessment}
-        onClose={() => setDeletingAssessment(null)}
-        onConfirm={handleConfirmDelete}
-        assessment={deletingAssessment}
-        isPending={deleteMutation.isPending || isDeletingDriveFiles}
-        willDeleteFromDrive={Boolean(
-          deletingAssessment &&
+      {!permissions.isReadOnly && deletingAssessment && (
+        <DeleteCourseworkModal
+          isVisible={!!deletingAssessment}
+          onClose={() => setDeletingAssessment(null)}
+          onConfirm={handleConfirmDelete}
+          assessment={deletingAssessment}
+          isPending={deleteMutation.isPending || isDeletingDriveFiles}
+          willDeleteFromDrive={Boolean(
             getDeletableCourseworkDriveIds(deletingAssessment, effectiveUserId)
               .length > 0,
-        )}
-      />
+          )}
+        />
+      )}
     </View>
   );
 }
@@ -672,9 +707,10 @@ const styles = StyleSheet.create({
   createBtn: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
     backgroundColor: colors.navyInk,
     paddingHorizontal: 16,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderRadius: 10,
     shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 2 },
@@ -760,9 +796,10 @@ const styles = StyleSheet.create({
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 46,
     backgroundColor: colors.navyInk,
     paddingHorizontal: 18,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRadius: 9999,
   },
   retryBtnText: {

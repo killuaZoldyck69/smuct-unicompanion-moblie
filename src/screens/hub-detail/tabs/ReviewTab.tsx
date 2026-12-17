@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useMemo } from "react";
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/theme/colors";
 
 import {
+  ReviewItem,
   ReviewTabProps,
   BENTO,
   fontFamily,
@@ -28,6 +29,8 @@ import {
   DeleteReviewModal,
 } from "../components/reviews";
 import CourseHubSkeleton from "../components/course-hub-skeleton";
+
+const reviewKeyExtractor = (item: ReviewItem) => item.id;
 
 export default function ReviewTab({
   hubId,
@@ -109,7 +112,22 @@ export default function ReviewTab({
   const showAllReviewsFeed = permissions.effectiveIsTeacher || permissions.isAdmin;
   const displayedReviews = showAllReviewsFeed ? allReviews : otherReviews;
   const showStudentControls = Boolean(canSubmit && permissions.canShowStudentActions);
-  const errorInfo = isError ? classifyReviewsError(error) : null;
+  const errorInfo = isError ? classifyReviewsError(error, isOffline) : null;
+
+  const handleOpenDeleteModal = useCallback(() => {
+    setIsDeleteModalVisible(true);
+  }, [setIsDeleteModalVisible]);
+
+  const handleCloseDeleteModal = useCallback(() => {
+    if (!isDeletingReview) setIsDeleteModalVisible(false);
+  }, [isDeletingReview, setIsDeleteModalVisible]);
+
+  const renderReviewItem = useCallback(
+    ({ item }: { item: ReviewItem }) => (
+      <ReviewCard item={item} reviewQuestions={reviewQuestions} />
+    ),
+    [reviewQuestions],
+  );
 
   return (
     <View style={styles.container}>
@@ -140,7 +158,7 @@ export default function ReviewTab({
       ) : (
         <FlatList
           data={displayedReviews}
-          keyExtractor={(item) => item.id}
+          keyExtractor={reviewKeyExtractor}
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
@@ -162,12 +180,13 @@ export default function ReviewTab({
           ListHeaderComponent={
             <>
               {errorInfo && (allReviews.length > 0 || Boolean(myReview)) ? (
-                <View style={styles.refreshErrorBanner}>
+                <View style={styles.refreshErrorBanner} accessibilityRole="alert">
                   <Text style={styles.refreshErrorText} numberOfLines={2}>
                     {errorInfo.message}
                   </Text>
                   <TouchableOpacity
                     style={styles.refreshRetryBtn}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     onPress={handleRefresh}
                     accessibilityRole="button"
                     accessibilityLabel="Retry refreshing evaluations"
@@ -197,7 +216,7 @@ export default function ReviewTab({
                         canEdit={permissions.canEditMyReview}
                         canDelete={permissions.canDeleteMyReview}
                         onEdit={handleOpenEditModal}
-                        onDelete={() => setIsDeleteModalVisible(true)}
+                        onDelete={handleOpenDeleteModal}
                       />
                     ) : null
                   ) : (
@@ -219,9 +238,7 @@ export default function ReviewTab({
               </View>
             </>
           }
-          renderItem={({ item }) => (
-            <ReviewCard item={item} reviewQuestions={reviewQuestions} />
-          )}
+          renderItem={renderReviewItem}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <View style={styles.emptyIconBox}>
@@ -275,9 +292,7 @@ export default function ReviewTab({
         <DeleteReviewModal
           isVisible={isDeleteModalVisible}
           isDeleting={isDeletingReview}
-          onClose={() => {
-            if (!isDeletingReview) setIsDeleteModalVisible(false);
-          }}
+          onClose={handleCloseDeleteModal}
           onDelete={handleDeleteReview}
         />
       )}
@@ -318,7 +333,7 @@ const styles = StyleSheet.create({
   feedSubheading: {
     fontFamily,
     fontSize: 11,
-    color: colors.slate400,
+    color: colors.slate500,
     fontWeight: "600",
   },
   refreshErrorBanner: {
@@ -420,9 +435,10 @@ const styles = StyleSheet.create({
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 46,
     backgroundColor: colors.navyInk,
     paddingHorizontal: 18,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRadius: 9999,
   },
   retryBtnText: {

@@ -1,11 +1,10 @@
-import React, { useState, useMemo, useCallback, useRef } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import {
   View,
   Text,
   StyleSheet,
   Modal,
   TouchableOpacity,
-  ScrollView,
   Platform,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,7 +12,10 @@ import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { toastConfig } from "@/components/ui/toast-config";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 
 import {
@@ -82,9 +84,15 @@ function AssessmentDetailsContent({
   courseTitle,
 }: AssessmentDetailsContentProps) {
   const { isOffline } = useNetworkStatus();
-  const { deleteFiles } = useGoogleDrive();
   const actionInFlightRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isDeletingDriveFiles, setIsDeletingDriveFiles] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const permissions = useMemo(
     () =>
@@ -128,6 +136,11 @@ function AssessmentDetailsContent({
   const bulkGradeMutation = useBulkGrade(hubId, assessment.id);
   const isOfflineAssessment =
     assessment.submissionType === "HAND" || assessment.submissionType === "OFFLINE";
+  const effectiveCanSubmit = Boolean(canSubmit && permissions.canSubmit);
+  const { deleteFiles } = useGoogleDrive({
+    enabled:
+      !permissions.isReadOnly && effectiveCanSubmit && !isOfflineAssessment,
+  });
 
   const [activeTab, setActiveTab] = useState<"DETAILS" | "MY_SUBMISSION">(
     permissions.canViewAllSubmissions ? "DETAILS" : "MY_SUBMISSION",
@@ -189,8 +202,6 @@ function AssessmentDetailsContent({
     return "Submit Classwork";
   }, [activeTab, permissions.canViewAllSubmissions]);
 
-  const effectiveCanSubmit = Boolean(canSubmit && permissions.canSubmit);
-
   const handleOpenGrading = useCallback(
     (
       target: GradingStudentTarget,
@@ -234,7 +245,10 @@ function AssessmentDetailsContent({
         {
           onSuccess: () => {
             setGradingTarget(null);
-            Toast.show({ type: "success", text1: "Grade & Feedback Saved!" });
+            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+            toastTimerRef.current = setTimeout(() => {
+              Toast.show({ type: "success", text1: "Grade & Feedback Saved!" });
+            }, 320);
           },
           onError: (err: unknown) => {
             Toast.show({
@@ -313,15 +327,18 @@ function AssessmentDetailsContent({
   );
 
   const handleStudentUnsubmit = useCallback(
-    async (options?: { clearWork?: boolean; deleteDriveFileIds?: string[] }) => {
-      if (!effectiveCanSubmit || actionInFlightRef.current) return;
+    async (options?: {
+      clearWork?: boolean;
+      deleteDriveFileIds?: string[];
+    }): Promise<boolean> => {
+      if (!effectiveCanSubmit || actionInFlightRef.current) return false;
       if (isOffline) {
         Toast.show({
           type: "error",
           text1: "No Internet Connection",
           text2: "Reconnect before modifying your submission.",
         });
-        return;
+        return false;
       }
 
       actionInFlightRef.current = true;
@@ -371,17 +388,52 @@ function AssessmentDetailsContent({
             text1: "Submission cleared",
           });
         }
+        return true;
       } catch (err: unknown) {
         Toast.show({
           type: "error",
           text1: "Could not unsubmit coursework",
           text2: extractApiErrorMessage(err, "Failed to unsubmit coursework."),
         });
+        return false;
       } finally {
         actionInFlightRef.current = false;
       }
     },
     [effectiveCanSubmit, isOffline, deleteFiles, unsubmitMutation],
+  );
+
+  const teacherHeaderComponent = useMemo(
+    () => (
+      <>
+        <AssessmentHeroCard assessment={assessment} typeConfig={typeConfig} />
+
+        <SubmissionsAnalyticsCard
+          total={eligibleStudentCount}
+          submitted={isOfflineAssessment ? gradedCount : totalSubmitted}
+          pending={
+            isOfflineAssessment
+              ? Math.max(0, eligibleStudentCount - gradedCount)
+              : pendingCount
+          }
+          graded={gradedCount}
+          isOffline={isOfflineAssessment}
+          readOnly={!permissions.canGrade}
+        />
+
+        <View style={styles.submissionsSectionContainer} />
+      </>
+    ),
+    [
+      assessment,
+      eligibleStudentCount,
+      gradedCount,
+      isOfflineAssessment,
+      pendingCount,
+      permissions.canGrade,
+      totalSubmitted,
+      typeConfig,
+    ],
   );
 
   const handleSyncSubmissionDraft = useCallback(
@@ -425,6 +477,14 @@ function AssessmentDetailsContent({
                   styles.modeTogglePill,
                   activeTab === "MY_SUBMISSION" && styles.modeTogglePillActive,
                 ]}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  activeTab === "MY_SUBMISSION"
+                    ? "Switch to classwork overview"
+                    : "Switch to my submission"
+                }
                 onPress={() =>
                   setActiveTab((prev) =>
                     prev === "MY_SUBMISSION" ? "DETAILS" : "MY_SUBMISSION"
@@ -474,48 +534,22 @@ function AssessmentDetailsContent({
       {/* VIEW 1: TEACHER & ADMIN CLASSWORK DETAILS & SUBMISSIONS */}
       {permissions.canViewAllSubmissions && activeTab === "DETAILS" && (
         <View style={{ flex: 1 }}>
-          <ScrollView
+          <TeacherSubmissionsList
+            submissions={activeSubmissions}
+            totalMarks={assessment.totalMarks}
+            isLoading={isLoadingSubmissions}
+            hubMembers={hubMembers}
+            isOffline={isOfflineAssessment}
+            readOnly={!permissions.canGrade}
+            listHeaderComponent={teacherHeaderComponent}
             contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={false}
-          >
-            <AssessmentHeroCard
-              assessment={assessment}
-              typeConfig={typeConfig}
-            />
-
-            <SubmissionsAnalyticsCard
-              total={eligibleStudentCount}
-              submitted={isOfflineAssessment ? gradedCount : totalSubmitted}
-              pending={
-                isOfflineAssessment
-                  ? Math.max(0, eligibleStudentCount - gradedCount)
-                  : pendingCount
-              }
-              graded={gradedCount}
-              isOffline={isOfflineAssessment}
-              readOnly={!permissions.canGrade}
-            />
-
-            {/* ALL SUBMISSIONS UNDER STATS */}
-            <View style={styles.submissionsSectionContainer}>
-              <TeacherSubmissionsList
-                submissions={activeSubmissions}
-                totalMarks={assessment.totalMarks}
-                isLoading={isLoadingSubmissions}
-                hubMembers={hubMembers}
-                isOffline={isOfflineAssessment}
-                readOnly={!permissions.canGrade}
-                onOpenGrading={handleOpenGrading}
-                onOpenBulkGrading={
-                  permissions.canGrade
-                    ? () => setIsBulkGradingOpen(true)
-                    : undefined
-                }
-              />
-            </View>
-
-            <View style={{ height: 40 }} />
-          </ScrollView>
+            onOpenGrading={handleOpenGrading}
+            onOpenBulkGrading={
+              permissions.canGrade
+                ? () => setIsBulkGradingOpen(true)
+                : undefined
+            }
+          />
 
           {permissions.canGrade && (
             <GradingModalSheet
@@ -576,10 +610,11 @@ export default function AssessmentDetailsModal(
   const { isVisible, onClose, assessment } = props;
   const insets = useSafeAreaInsets();
   useModalStatusBar(isVisible, "dark-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
   return (
     <Modal
-      visible={isVisible}
+      visible={nativeVisible}
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={true}
@@ -655,8 +690,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.semantic.red.tint,
   },
   scrollContent: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     padding: 18,
-    paddingBottom: 40,
+    paddingBottom: 60,
   },
   submissionsSectionContainer: {
     marginTop: 16,

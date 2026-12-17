@@ -10,7 +10,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 import { AssessmentData } from "./types";
@@ -35,11 +40,12 @@ export function DeleteCourseworkModal({
 }: Props) {
   const insets = useSafeAreaInsets();
   useModalStatusBar(isVisible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
   const typeConfig = assessment ? getAssessmentTypeConfig(assessment.type) : null;
 
   return (
     <Modal
-      visible={isVisible}
+      visible={nativeVisible}
       animationType="fade"
       transparent={true}
       onRequestClose={() => {
@@ -171,6 +177,9 @@ export function DeleteCourseworkModal({
           </View>
         </View>
       </View>
+      {isVisible && (
+        <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+      )}
     </Modal>
   );
 }
@@ -301,7 +310,7 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 14,
     backgroundColor: colors.slate50,
     borderWidth: 1,
@@ -313,11 +322,11 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 13,
     fontWeight: "700",
-    color: colors.slate500,
+    color: colors.slate600,
   },
   deleteBtn: {
     flex: 1.2,
-    height: 44,
+    minHeight: 48,
     borderRadius: 14,
     backgroundColor: colors.semantic.red.accent,
     flexDirection: "row",

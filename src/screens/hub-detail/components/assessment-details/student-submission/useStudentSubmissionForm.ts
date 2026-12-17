@@ -48,8 +48,15 @@ export function useStudentSubmissionForm({
   onSyncDraft,
   courseTitle,
 }: UseStudentSubmissionFormProps) {
+  const isOfflineAssessment =
+    assessment.submissionType === "HAND" ||
+    assessment.submissionType === "OFFLINE";
+
+  const allowOnline = !isOfflineAssessment;
+  const allowOffline = isOfflineAssessment;
+
   const { isOffline } = useNetworkStatus();
-  const googleDrive = useGoogleDrive();
+  const googleDrive = useGoogleDrive({ enabled: !readOnly && allowOnline });
   const { ensureConnected, uploadFiles, deleteFiles, uploadProgress } =
     googleDrive;
   const inFlightRef = useRef(false);
@@ -71,13 +78,6 @@ export function useStudentSubmissionForm({
       }
     };
   }, []);
-
-  const isOfflineAssessment =
-    assessment.submissionType === "HAND" ||
-    assessment.submissionType === "OFFLINE";
-
-  const allowOnline = !isOfflineAssessment;
-  const allowOffline = isOfflineAssessment;
 
   const initialMethod: SubmissionMethod =
     allowOffline && !allowOnline

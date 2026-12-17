@@ -1,8 +1,17 @@
-import React from "react";
-import { Text, TextInput, TouchableOpacity, View } from "react-native";
+import React, { useRef } from "react";
+import {
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
-import { MAX_MATERIAL_ATTACHMENTS } from "../materials-logic";
+import {
+  MAX_MATERIAL_ATTACHMENTS,
+  MAX_MATERIAL_LINK_TITLE_LENGTH,
+} from "../materials-logic";
 import type { MaterialLink } from "../types";
 import { formatFileSize, getFileIcon } from "../utils";
 import { uploadMaterialStyles as styles } from "./styles";
@@ -47,6 +56,9 @@ export function MaterialAttachmentsSection({
   onAddLink,
   onRemoveLink,
 }: MaterialAttachmentsSectionProps) {
+  const { width } = useWindowDimensions();
+  const isCompactPhone = width < 380;
+  const linkTitleInputRef = useRef<TextInput>(null);
   const isBusy = isUploadingFiles || isPending;
 
   return (
@@ -58,20 +70,29 @@ export function MaterialAttachmentsSection({
             size={13}
             color={colors.slate500}
             style={{ marginRight: 6 }}
+            importantForAccessibility="no"
           />
           <Text style={styles.fieldLabel}>ATTACHMENTS & MATERIALS</Text>
         </View>
         {totalAttached > 0 && (
           <View style={styles.countPill}>
-            <Text style={styles.countPillText}>{totalAttached} attached</Text>
+            <Text style={styles.countPillText} maxFontSizeMultiplier={1.25}>
+              {totalAttached} attached
+            </Text>
           </View>
         )}
       </View>
 
-      <View style={styles.attachmentActionsRow}>
+      <View
+        style={[
+          styles.attachmentActionsRow,
+          isCompactPhone && { flexDirection: "column" },
+        ]}
+      >
         <TouchableOpacity
           style={[
             styles.attachmentActionBtn,
+            isCompactPhone && { flex: undefined },
             {
               backgroundColor: colors.semantic.emerald.softTint,
               borderColor: colors.semantic.emerald.mintBorder,
@@ -80,6 +101,9 @@ export function MaterialAttachmentsSection({
           onPress={onPickFiles}
           disabled={isBusy || attachedFiles.length >= MAX_MATERIAL_ATTACHMENTS}
           activeOpacity={0.8}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Attach files from device"
         >
           <View
             style={[
@@ -91,6 +115,7 @@ export function MaterialAttachmentsSection({
               name="file-plus"
               size={15}
               color={colors.semantic.emerald.darker}
+              importantForAccessibility="no"
             />
           </View>
           <View style={styles.actionTextCol}>
@@ -116,6 +141,7 @@ export function MaterialAttachmentsSection({
         <TouchableOpacity
           style={[
             styles.attachmentActionBtn,
+            isCompactPhone && { flex: undefined },
             {
               backgroundColor: colors.semantic.blue.tint,
               borderColor: colors.semantic.blue.border,
@@ -124,6 +150,11 @@ export function MaterialAttachmentsSection({
           onPress={onToggleLinkDrawer}
           disabled={isBusy}
           activeOpacity={0.8}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isLinkDrawerOpen ? "Close link drawer" : "Add resource link"
+          }
         >
           <View
             style={[
@@ -135,6 +166,7 @@ export function MaterialAttachmentsSection({
               name="link-2"
               size={15}
               color={colors.semantic.blue.darker}
+              importantForAccessibility="no"
             />
           </View>
           <View style={styles.actionTextCol}>
@@ -165,9 +197,17 @@ export function MaterialAttachmentsSection({
             <TouchableOpacity
               onPress={onCloseLinkDrawer}
               disabled={isBusy}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Close add link drawer"
             >
-              <Feather name="x" size={15} color={colors.slate500} />
+              <Feather
+                name="x"
+                size={15}
+                color={colors.slate500}
+                importantForAccessibility="no"
+              />
             </TouchableOpacity>
           </View>
 
@@ -177,6 +217,7 @@ export function MaterialAttachmentsSection({
               size={14}
               color={colors.slate500}
               style={{ marginRight: 8 }}
+              importantForAccessibility="no"
             />
             <TextInput
               style={styles.linkTextInput}
@@ -185,11 +226,19 @@ export function MaterialAttachmentsSection({
               value={tempLinkUrl}
               onChangeText={onChangeTempLinkUrl}
               autoCapitalize="none"
+              autoCorrect={false}
               keyboardType="url"
+              maxLength={2048}
+              returnKeyType="next"
+              onSubmitEditing={() => linkTitleInputRef.current?.focus()}
+              accessible={true}
+              accessibilityLabel="Resource link URL"
             />
           </View>
           {linkUrlError ? (
-            <Text style={styles.linkErrorText}>{linkUrlError}</Text>
+            <Text style={styles.linkErrorText} accessibilityRole="alert">
+              {linkUrlError}
+            </Text>
           ) : null}
 
           <View style={[styles.linkInputField, { marginTop: 8 }]}>
@@ -198,13 +247,20 @@ export function MaterialAttachmentsSection({
               size={14}
               color={colors.slate500}
               style={{ marginRight: 8 }}
+              importantForAccessibility="no"
             />
             <TextInput
+              ref={linkTitleInputRef}
               style={styles.linkTextInput}
               placeholder="Title (e.g. Google Drive Folder, Git Repo)"
               placeholderTextColor={colors.slate400}
               value={tempLinkTitle}
               onChangeText={onChangeTempLinkTitle}
+              maxLength={MAX_MATERIAL_LINK_TITLE_LENGTH}
+              returnKeyType="done"
+              onSubmitEditing={onAddLink}
+              accessible={true}
+              accessibilityLabel="Resource link title"
             />
           </View>
 
@@ -213,6 +269,9 @@ export function MaterialAttachmentsSection({
               style={styles.linkDrawerCancelBtn}
               onPress={onCloseLinkDrawer}
               disabled={isBusy}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel adding link"
             >
               <Text style={styles.linkDrawerCancelText}>Cancel</Text>
             </TouchableOpacity>
@@ -223,6 +282,9 @@ export function MaterialAttachmentsSection({
               ]}
               disabled={!tempLinkUrl.trim() || isBusy}
               onPress={onAddLink}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Attach link"
             >
               <Text style={styles.linkDrawerDoneText}>Attach Link</Text>
             </TouchableOpacity>
@@ -239,6 +301,7 @@ export function MaterialAttachmentsSection({
                   name={getFileIcon(file.type, file.name)}
                   size={15}
                   color={colors.navyInk}
+                  importantForAccessibility="no"
                 />
               </View>
               <View style={styles.fileCardTextCol}>
@@ -255,12 +318,17 @@ export function MaterialAttachmentsSection({
                 onPress={() => onRemoveFile(idx)}
                 disabled={isBusy}
                 style={styles.removeChipBtn}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${file.name}`}
               >
-                <Feather name="x" size={14} color={colors.slate500} />
+                <Feather
+                  name="x"
+                  size={14}
+                  color={colors.slate500}
+                  importantForAccessibility="no"
+                />
               </TouchableOpacity>
             </View>
           ))}
@@ -276,6 +344,7 @@ export function MaterialAttachmentsSection({
                   name="link-2"
                   size={15}
                   color={colors.semantic.blue.darker}
+                  importantForAccessibility="no"
                 />
               </View>
               <View style={styles.fileCardTextCol}>
@@ -290,12 +359,17 @@ export function MaterialAttachmentsSection({
                 onPress={() => onRemoveLink(idx)}
                 disabled={isBusy}
                 style={styles.removeChipBtn}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove link ${item.title || item.url}`}
               >
-                <Feather name="x" size={14} color={colors.slate500} />
+                <Feather
+                  name="x"
+                  size={14}
+                  color={colors.slate500}
+                  importantForAccessibility="no"
+                />
               </TouchableOpacity>
             </View>
           ))}

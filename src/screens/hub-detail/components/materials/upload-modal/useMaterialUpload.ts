@@ -4,7 +4,10 @@ import Toast from "react-native-toast-message";
 import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { extractApiErrorMessage } from "@/features/profile/profile-error-utils";
-import { MAX_MATERIAL_ATTACHMENTS } from "../materials-logic";
+import {
+  MAX_MATERIAL_ATTACHMENTS,
+  MAX_RESOURCE_FILE_SIZE_BYTES,
+} from "../materials-logic";
 import type {
   CreateMaterialPayload,
   MaterialAttachment,
@@ -32,7 +35,7 @@ export function useMaterialUpload({
   onClose,
   onSubmit,
 }: UseMaterialUploadParams) {
-  const googleDrive = useGoogleDrive();
+  const googleDrive = useGoogleDrive({ enabled: isVisible });
   const { isOffline } = useNetworkStatus();
   const submitInFlightRef = useRef(false);
   const unsavedDriveIdsRef = useRef<Set<string>>(new Set());
@@ -196,7 +199,6 @@ export function useMaterialUpload({
     }
 
     submitInFlightRef.current = true;
-    setIsUploadingFiles(true);
     let driveUploadCompleted = false;
     try {
       let finalAttachments: MaterialAttachment[] = [];
@@ -209,64 +211,69 @@ export function useMaterialUpload({
 
         let newUploadedResults: MaterialAttachment[] = [];
         if (filesNeedingUpload.length > 0) {
-          const connected = await googleDrive.ensureConnected();
-          if (!connected) return;
-          setUploadProgressText(
-            `Uploading ${filesNeedingUpload.length} file${filesNeedingUpload.length > 1 ? "s" : ""} to Google Drive...`,
-          );
-          const courseFolder = courseTitle || "Course Hub";
-          const subFolder = isStudentNote
-            ? "Student Resources"
-            : "Course Materials";
-          const folderPath = [
-            "SMUCT UniCompanion - Course Hub",
-            courseFolder,
-            "Materials",
-            subFolder,
-          ];
-          const uploadedDrive = await googleDrive.uploadFiles(
-            filesNeedingUpload.map((f) => ({
-              uri: f.localUri,
-              name: f.name,
-              mimeType: f.mimeType,
-              size: f.size,
-            })),
-            {
-              folderPath,
-              onProgressUpdate: (progress) => setUploadProgressText(progress),
-            },
-          );
+          setIsUploadingFiles(true);
+          try {
+            const connected = await googleDrive.ensureConnected();
+            if (!connected) return;
+            setUploadProgressText(
+              `Uploading ${filesNeedingUpload.length} file${filesNeedingUpload.length > 1 ? "s" : ""} to Google Drive...`,
+            );
+            const courseFolder = courseTitle || "Course Hub";
+            const subFolder = isStudentNote
+              ? "Student Resources"
+              : "Course Materials";
+            const folderPath = [
+              "SMUCT UniCompanion - Course Hub",
+              courseFolder,
+              "Materials",
+              subFolder,
+            ];
+            const uploadedDrive = await googleDrive.uploadFiles(
+              filesNeedingUpload.map((f) => ({
+                uri: f.localUri,
+                name: f.name,
+                mimeType: f.mimeType,
+                size: f.size,
+              })),
+              {
+                folderPath,
+                onProgressUpdate: (progress) => setUploadProgressText(progress),
+              },
+            );
 
-          for (const uploadedItem of uploadedDrive) {
-            if (uploadedItem.id) {
-              unsavedDriveIdsRef.current.add(uploadedItem.id);
+            for (const uploadedItem of uploadedDrive) {
+              if (uploadedItem.id) {
+                unsavedDriveIdsRef.current.add(uploadedItem.id);
+              }
             }
+
+            const driveFilesById = new Map(
+              filesNeedingUpload.map((file, idx) => [file.id, uploadedDrive[idx]]),
+            );
+            setAttachedFiles((prev) =>
+              prev.map((item) => {
+                const uploaded = driveFilesById.get(item.id);
+                return uploaded
+                  ? {
+                      ...item,
+                      uploadedUrl: uploaded.url,
+                      driveFileId: uploaded.id,
+                    }
+                  : item;
+              }),
+            );
+
+            newUploadedResults = uploadedDrive.map((uploaded, idx) => ({
+              name: uploaded.name,
+              url: uploaded.url,
+              size: uploaded.size,
+              type:
+                filesNeedingUpload[idx]?.name.split(".").pop()?.toLowerCase() ||
+                uploaded.type,
+            }));
+          } finally {
+            setIsUploadingFiles(false);
           }
-
-          const driveFilesById = new Map(
-            filesNeedingUpload.map((file, idx) => [file.id, uploadedDrive[idx]]),
-          );
-          setAttachedFiles((prev) =>
-            prev.map((item) => {
-              const uploaded = driveFilesById.get(item.id);
-              return uploaded
-                ? {
-                    ...item,
-                    uploadedUrl: uploaded.url,
-                    driveFileId: uploaded.id,
-                  }
-                : item;
-            }),
-          );
-
-          newUploadedResults = uploadedDrive.map((uploaded, idx) => ({
-            name: uploaded.name,
-            url: uploaded.url,
-            size: uploaded.size,
-            type:
-              filesNeedingUpload[idx]?.name.split(".").pop()?.toLowerCase() ||
-              uploaded.type,
-          }));
         }
 
         finalAttachments = [
@@ -283,9 +290,11 @@ export function useMaterialUpload({
       const primaryUrl =
         links[0]?.url || finalAttachments[0]?.url || "https://drive.google.com";
 
-      const totalBytes = finalAttachments.reduce(
-        (acc, a) => acc + (a.size || 0),
-        0,
+      const totalBytes = Math.min(
+        MAX_RESOURCE_FILE_SIZE_BYTES,
+        Math.round(
+          finalAttachments.reduce((acc, a) => acc + (a.size || 0), 0),
+        ),
       );
       const derivedType =
         finalAttachments.length === 1
@@ -323,7 +332,6 @@ export function useMaterialUpload({
       }
     } finally {
       submitInFlightRef.current = false;
-      setIsUploadingFiles(false);
       setUploadProgressText(null);
     }
   };

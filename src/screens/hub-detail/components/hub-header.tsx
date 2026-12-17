@@ -47,6 +47,7 @@ export default function HubHeader({
   theme,
 }: HubHeaderProps) {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [teacherImageError, setTeacherImageError] = useState(false);
 
   const handleBack = () => {
@@ -58,12 +59,23 @@ export default function HubHeader({
   };
 
   const handleCopyCode = async () => {
-    if (!hubDetails?.joinCode) return;
+    const code = hubDetails?.joinCode?.trim();
+    if (!code) return;
+    const topOffset = Math.max(insets.top + 8, 44);
     try {
-      await Clipboard.setStringAsync(hubDetails.joinCode);
-      Toast.show({ type: "success", text1: "Invite Code Copied!" });
+      await Clipboard.setStringAsync(code);
+      Toast.show({
+        type: "success",
+        text1: "Invite Code Copied!",
+        text2: `${code} copied to clipboard.`,
+        topOffset,
+      });
     } catch {
-      Toast.show({ type: "error", text1: "Could not copy invite code" });
+      Toast.show({
+        type: "error",
+        text1: "Could not copy invite code",
+        topOffset,
+      });
     }
   };
 
@@ -154,7 +166,6 @@ export default function HubHeader({
     }
   };
 
-  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isCompactPhone = width < 380;
   const isJoinDisabled = !hubDetails?.meetUrl && !canEditClassLink;
@@ -373,7 +384,11 @@ export default function HubHeader({
             <Text style={styles.instructorRole} maxFontSizeMultiplier={1.2}>
               INSTRUCTOR
             </Text>
-            <Text style={styles.instructorName} numberOfLines={1}>
+            <Text
+              style={styles.instructorName}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
               {teacherName}
             </Text>
           </View>
@@ -383,17 +398,14 @@ export default function HubHeader({
       <View style={[styles.bentoRow, isCompactPhone && styles.bentoRowStacked]}>
         {/* Left Bento Card: Invite Code + Copy + Share */}
         <View style={styles.bentoCard}>
-          <Text style={styles.codeLabel} maxFontSizeMultiplier={1.2}>
-            INVITE CODE
-          </Text>
-          <View style={styles.cardBodyRow}>
+          <View style={styles.codeHeaderRow}>
             <Text
-              style={styles.codeValue}
+              style={styles.codeLabel}
               numberOfLines={1}
               ellipsizeMode="tail"
-              maxFontSizeMultiplier={1.25}
+              maxFontSizeMultiplier={1.15}
             >
-              {hubDetails?.joinCode || "------"}
+              INVITE CODE
             </Text>
 
             <View style={styles.actionBtnGroup}>
@@ -402,14 +414,14 @@ export default function HubHeader({
                   styles.actionCircleBtn,
                   pressed && Platform.OS === "ios" && { opacity: 0.7 },
                 ]}
-                hitSlop={8}
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 3 }}
                 android_ripple={{ color: colors.navyAlpha08, borderless: false }}
                 onPress={handleCopyCode}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Copy invite code"
               >
-                <Feather name="copy" size={14} color={colors.navyInk} />
+                <Feather name="copy" size={13} color={colors.navyInk} />
               </Pressable>
 
               <Pressable
@@ -417,16 +429,30 @@ export default function HubHeader({
                   styles.actionCircleBtn,
                   pressed && Platform.OS === "ios" && { opacity: 0.7 },
                 ]}
-                hitSlop={8}
+                hitSlop={{ top: 10, bottom: 10, left: 3, right: 8 }}
                 android_ripple={{ color: colors.navyAlpha08, borderless: false }}
                 onPress={handleShareCode}
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel="Share invite code"
               >
-                <Feather name="share-2" size={14} color={colors.navyInk} />
+                <Feather name="share-2" size={13} color={colors.navyInk} />
               </Pressable>
             </View>
+          </View>
+
+          <View style={styles.codeValuePill}>
+            <Text
+              style={styles.codeValue}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={1.2}
+              selectable
+            >
+              {hubDetails?.joinCode || "------"}
+            </Text>
           </View>
         </View>
 
@@ -690,10 +716,12 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   instructorCol: {
-    flex: 1,
+    flexShrink: 1,
+    maxWidth: "100%",
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
   },
   avatarImg: {
     width: 48,
@@ -722,7 +750,7 @@ const styles = StyleSheet.create({
     color: colors.navyInk,
   },
   instructorTextWrapper: {
-    flex: 1,
+    flexShrink: 1,
     minWidth: 0,
     justifyContent: "center",
   },
@@ -765,30 +793,42 @@ const styles = StyleSheet.create({
     borderColor: colors.navyAlpha06,
     elevation: 1,
   },
-  codeLabel: {
-    fontFamily,
-    fontSize: 10,
-    fontWeight: "700",
-    color: colors.slate600,
-    letterSpacing: 0.5,
-    includeFontPadding: false,
-  },
-  cardBodyRow: {
+  codeHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
-    marginTop: 4,
+    gap: 6,
+    minHeight: 32,
+    marginBottom: 6,
+  },
+  codeLabel: {
+    flexShrink: 1,
+    fontFamily,
+    fontSize: 9.5,
+    fontWeight: "700",
+    color: colors.slate600,
+    letterSpacing: 0.4,
+    includeFontPadding: false,
+  },
+  codeValuePill: {
+    minHeight: 36,
+    backgroundColor: colors.slate100,
+    borderRadius: 9999,
+    borderWidth: 1,
+    borderColor: colors.navyAlpha06,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    justifyContent: "center",
   },
   codeValue: {
-    flexShrink: 1,
     fontFamily,
     fontSize: 15,
     fontWeight: "800",
     color: colors.navyInk,
-    letterSpacing: 0.6,
+    letterSpacing: 1,
     fontVariant: ["tabular-nums"],
     includeFontPadding: false,
+    textAlign: "center",
   },
   actionBtnGroup: {
     flexDirection: "row",
@@ -796,9 +836,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   actionCircleBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: colors.slate100,
     justifyContent: "center",
     alignItems: "center",

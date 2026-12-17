@@ -50,23 +50,35 @@ export const MaterialsHeaderAction: React.FC<MaterialsHeaderActionProps> = React
           <TouchableOpacity
             style={styles.actionBtn}
             onPress={onUploadPress}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             activeOpacity={0.75}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel={`Upload to ${sectionTitle}`}
           >
-            <Feather name="plus" size={18} color={colors.navyInk} />
+            <Feather
+              name="plus"
+              size={18}
+              color={colors.navyInk}
+              importantForAccessibility="no"
+            />
           </TouchableOpacity>
         ) : !readOnly ? (
           <TouchableOpacity
             style={styles.lockBadge}
             onPress={handleLockNotice}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             activeOpacity={0.7}
             accessible={true}
             accessibilityRole="button"
             accessibilityLabel="Only teachers and CRs can upload course materials"
           >
-            <Feather name="lock" size={13} color={colors.slate400} />
+            <Feather
+              name="lock"
+              size={13}
+              color={colors.slate600}
+              importantForAccessibility="no"
+            />
           </TouchableOpacity>
         ) : null}
       </View>

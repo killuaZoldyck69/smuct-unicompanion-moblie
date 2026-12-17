@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
@@ -17,7 +17,10 @@ import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { toastConfig } from "@/components/ui/toast-config";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
@@ -52,8 +55,10 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
   const [marksStr, setMarksStr] = useState("");
   const [feedback, setFeedback] = useState("");
   const [avatarError, setAvatarError] = useState(false);
+  const feedbackInputRef = useRef<TextInput>(null);
 
   useModalStatusBar(Boolean(target), "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(Boolean(target));
 
   useEffect(() => {
     if (target) {
@@ -120,7 +125,7 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
 
   return (
     <Modal
-      visible={Boolean(target)}
+      visible={nativeVisible}
       animationType="fade"
       transparent
       statusBarTranslucent={true}
@@ -219,11 +224,14 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
                   setMarksStr(sanitizeMarksInput(text));
                 }}
                 keyboardType="decimal-pad"
+                returnKeyType="next"
+                onSubmitEditing={() => feedbackInputRef.current?.focus()}
+                accessibilityLabel={`Marks out of ${totalMarks} for ${target.name}`}
               />
               <Text style={styles.marksSuffix}>/ {totalMarks} Marks</Text>
             </View>
             {isMarksInvalid && (
-              <View style={styles.errorHintRow}>
+              <View style={styles.errorHintRow} accessibilityRole="alert">
                 <Feather
                   name="alert-circle"
                   size={12}
@@ -239,6 +247,7 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
             {/* Feedback Input */}
             <Text style={styles.inputLabel}>Instructor Feedback (Optional)</Text>
             <TextInput
+              ref={feedbackInputRef}
               style={styles.feedbackInput}
               placeholder="Add comments, corrections, or encouraging feedback..."
               placeholderTextColor={colors.slate400}
@@ -247,6 +256,7 @@ export const GradingModalSheet: React.FC<GradingModalSheetProps> = ({
               maxLength={MAX_GRADE_FEEDBACK_LENGTH}
               multiline
               numberOfLines={3}
+              accessibilityLabel={`Instructor feedback for ${target.name}`}
             />
 
             {/* Actions */}
@@ -476,7 +486,7 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
-    minHeight: 46,
+    minHeight: 48,
     justifyContent: "center",
     backgroundColor: colors.slate100,
     borderWidth: 1,
@@ -493,9 +503,9 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     flex: 1.4,
-    minHeight: 46,
+    minHeight: 48,
     justifyContent: "center",
-    backgroundColor: colors.semantic.emerald.accent,
+    backgroundColor: colors.semantic.emerald.darker,
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: "center",

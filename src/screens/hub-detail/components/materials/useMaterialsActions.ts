@@ -81,7 +81,6 @@ export function useMaterialsActions({
   const { isOffline } = useNetworkStatus();
   const { user: authUser } = useCurrentUser();
   const effectiveUserId = currentUserId || authUser?.id;
-  const { deleteFiles } = useGoogleDrive();
   const courseTitle = useMemo(
     () => formatCourseFolderName(hubDetails),
     [hubDetails],
@@ -102,6 +101,7 @@ export function useMaterialsActions({
   const effectiveReadOnly = Boolean(readOnly || permissions.isReadOnly);
   const effectiveCanManage =
     !effectiveReadOnly && (canManage || permissions.canUploadOfficial);
+  const { deleteFiles } = useGoogleDrive({ enabled: !effectiveReadOnly });
 
   const {
     data: resources,
@@ -111,8 +111,10 @@ export function useMaterialsActions({
     refetch,
     isRefetching,
   } = useResources(hubId);
-  const createMutation = useCreateResource(hubId);
-  const deleteMutation = useDeleteResource(hubId);
+  const { mutateAsync: createResourceAsync, isPending: isCreating } =
+    useCreateResource(hubId);
+  const { mutateAsync: deleteResourceAsync, isPending: isDeleting } =
+    useDeleteResource(hubId);
 
   const [activeSection, setActiveSection] = useState<MaterialSectionTab>(
     () => resolveInitialMaterialSection(initialSection) ?? "OFFICIAL",
@@ -129,6 +131,36 @@ export function useMaterialsActions({
     useState<MaterialItem | null>(null);
   const [isDeletingDriveFiles, setIsDeletingDriveFiles] = useState(false);
   const mutationInFlightRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const schedulePostModalToast = useCallback(
+    (params: Parameters<typeof Toast.show>[0]) => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = setTimeout(() => {
+        toastTimerRef.current = null;
+        Toast.show(params);
+      }, 150);
+    },
+    [],
+  );
+
+  const canCleanupMaterialDriveFiles = useCallback(
+    (item: MaterialItem) => {
+      const ownerId = item.uploaderId || item.uploader?.id;
+      return Boolean(ownerId && effectiveUserId && ownerId === effectiveUserId);
+    },
+    [effectiveUserId],
+  );
 
   const resourceList: MaterialItem[] = useMemo(
     () => (Array.isArray(resources) ? (resources as MaterialItem[]) : []),
@@ -170,10 +202,10 @@ export function useMaterialsActions({
 
       mutationInFlightRef.current = true;
       try {
-        await createMutation.mutateAsync(payload);
+        await createResourceAsync(payload);
         setIsUploadModalVisible(false);
         const isStudentResource = payload.isStudentNote;
-        Toast.show({
+        schedulePostModalToast({
           type: "success",
           text1: isStudentResource
             ? "Student Resource Shared"
@@ -196,7 +228,13 @@ export function useMaterialsActions({
         mutationInFlightRef.current = false;
       }
     },
-    [createMutation, effectiveArchived, effectiveReadOnly, isOffline],
+    [
+      createResourceAsync,
+      effectiveArchived,
+      effectiveReadOnly,
+      isOffline,
+      schedulePostModalToast,
+    ],
   );
 
   const handleDeletePress = useCallback(
@@ -230,12 +268,10 @@ export function useMaterialsActions({
 
     const target = materialToDelete;
     const targetTitle = target.title;
-    const ownerId = target.uploaderId || target.uploader?.id;
-    const canCleanupDrive =
-      !ownerId || !effectiveUserId || ownerId === effectiveUserId;
+    const canCleanupDrive = canCleanupMaterialDriveFiles(target);
     mutationInFlightRef.current = true;
     try {
-      await deleteMutation.mutateAsync(target.id);
+      await deleteResourceAsync(target.id);
       const driveIds = canCleanupDrive ? getMaterialDriveFileIds(target) : [];
       let driveCleanupFailed = false;
       if (driveIds.length > 0) {
@@ -250,21 +286,21 @@ export function useMaterialsActions({
       }
       setMaterialToDelete(null);
       if (driveIds.length === 0) {
-        Toast.show({
+        schedulePostModalToast({
           type: "success",
           text1: "Material Deleted",
           text2: `"${targetTitle}" was permanently removed from this hub.`,
           visibilityTime: 3500,
         });
       } else if (driveCleanupFailed) {
-        Toast.show({
+        schedulePostModalToast({
           type: "info",
           text1: "Material Deleted",
           text2: `"${targetTitle}" was removed from this hub, but its Google Drive file(s) could not be deleted.`,
           visibilityTime: 4000,
         });
       } else {
-        Toast.show({
+        schedulePostModalToast({
           type: "success",
           text1: "Material Deleted",
           text2: `"${targetTitle}" and its Google Drive file(s) were permanently removed.`,
@@ -285,12 +321,13 @@ export function useMaterialsActions({
       mutationInFlightRef.current = false;
     }
   }, [
+    canCleanupMaterialDriveFiles,
     deleteFiles,
-    deleteMutation,
+    deleteResourceAsync,
     effectiveReadOnly,
-    effectiveUserId,
     isOffline,
     materialToDelete,
+    schedulePostModalToast,
   ]);
 
   const openUploadModal = useCallback(() => {
@@ -312,10 +349,7 @@ export function useMaterialsActions({
 
   const willDeleteFromDrive = Boolean(
     materialToDelete &&
-      (!(materialToDelete.uploaderId || materialToDelete.uploader?.id) ||
-        !effectiveUserId ||
-        (materialToDelete.uploaderId || materialToDelete.uploader?.id) ===
-          effectiveUserId) &&
+      canCleanupMaterialDriveFiles(materialToDelete) &&
       getMaterialDriveFileIds(materialToDelete).length > 0,
   );
 
@@ -340,12 +374,12 @@ export function useMaterialsActions({
     closeUploadModal,
     switchToStudentUpload,
     handleUploadSubmit,
-    isUploadingPending: createMutation.isPending,
+    isUploadingPending: isCreating,
     materialToDelete,
     closeDeleteModal,
     handleDeletePress,
     handleConfirmDelete,
-    isDeletingMaterial: deleteMutation.isPending || isDeletingDriveFiles,
+    isDeletingMaterial: isDeleting || isDeletingDriveFiles,
     willDeleteFromDrive,
   };
 }

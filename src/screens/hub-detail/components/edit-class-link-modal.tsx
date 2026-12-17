@@ -194,6 +194,7 @@ export default function EditClassLinkModal({
         />
         <ModalKeyboardAvoidingView
           style={styles.keyboardWrap}
+          pointerEvents="box-none"
           statusBarTranslucent
         >
           <View style={styles.modalContent}>
@@ -455,15 +456,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   keyboardWrap: {
+    flex: 1,
     width: "100%",
-    maxWidth: 420,
-    maxHeight: "90%",
+    justifyContent: "center",
+    alignItems: "center",
   },
   modalContent: {
     backgroundColor: BENTO.card,
     borderRadius: 24,
     width: "100%",
-    maxHeight: "100%",
+    maxWidth: 420,
+    maxHeight: "90%",
     overflow: "hidden",
     shadowColor: colors.navyInk,
     shadowOffset: { width: 0, height: 12 },

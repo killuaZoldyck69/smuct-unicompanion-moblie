@@ -73,21 +73,18 @@ export function useNotificationObserver() {
     };
   }, []);
 
-  // 1. Mark navigation ready only once mounted past Splash & (auth) onboarding flows
   useEffect(() => {
     setIsNavigationReady(
-      isSafeToFlushNotificationNavigation(segments, true),
+      isSafeToFlushNotificationNavigation(segments, isAuthenticated),
     );
-  }, [segments]);
+  }, [segments, isAuthenticated]);
 
-  // 2. Automatically register / sync push token on login or session resume
   useEffect(() => {
     if (isAuthenticated && user?.id) {
       void registerForPushNotificationsAsync(user.id);
     }
   }, [isAuthenticated, user?.id]);
 
-  // 3. Cold Start: Check if app was opened directly from a notification click
   useEffect(() => {
     if (isAndroidExpoGo) return;
     const Notifications = getNotifications();
@@ -115,7 +112,6 @@ export function useNotificationObserver() {
     };
   }, []);
 
-  // 4. Background / Foreground: Handle notification tap events
   useEffect(() => {
     if (isAndroidExpoGo) return;
     const Notifications = getNotifications();
@@ -128,25 +124,26 @@ export function useNotificationObserver() {
 
         const rawRoute = response.notification.request.content.data?.route;
         const targetRoute = sanitizeNotificationRoute(rawRoute);
-        invalidateScheduleIfRelevant(queryClient, rawRoute);
+        if (!targetRoute) return;
 
-        if (targetRoute) {
-          if (isNavigationReady && isAuthenticated) {
-            router.push(targetRoute as Href);
-          } else {
-            setPendingRoute(targetRoute);
-          }
+        invalidateScheduleIfRelevant(queryClient, targetRoute);
+
+        if (isNavigationReady && isAuthenticated) {
+          router.push(targetRoute as Href);
+        } else {
+          setPendingRoute(targetRoute);
         }
       });
 
-    // Invalidate notification & target hub queries when notification arrives in foreground
     const receivedSubscription =
       Notifications.addNotificationReceivedListener((notification) => {
         void queryClient.invalidateQueries({ queryKey: ["notifications"] });
-        invalidateScheduleIfRelevant(
-          queryClient,
+        const targetRoute = sanitizeNotificationRoute(
           notification.request.content.data?.route,
         );
+        if (targetRoute) {
+          invalidateScheduleIfRelevant(queryClient, targetRoute);
+        }
       });
 
     return () => {
@@ -155,7 +152,6 @@ export function useNotificationObserver() {
     };
   }, [isNavigationReady, isAuthenticated, queryClient, router]);
 
-  // 5. Safely flush pending cold-start navigation once navigation tree and session are ready
   useEffect(() => {
     if (isNavigationReady && isAuthenticated && pendingRoute) {
       const destination = pendingRoute;

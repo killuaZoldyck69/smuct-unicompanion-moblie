@@ -57,6 +57,7 @@ export const classworkCardStyles = StyleSheet.create({
     fontFamily,
     fontSize: 11,
     fontWeight: "700",
+    includeFontPadding: false,
   },
   submissionTypeBadge: {
     flexDirection: "row",
@@ -78,6 +79,7 @@ export const classworkCardStyles = StyleSheet.create({
     fontFamily,
     fontSize: 10.5,
     fontWeight: "700",
+    includeFontPadding: false,
   },
   moreBtn: {
     padding: 4,
@@ -154,6 +156,7 @@ export const classworkCardStyles = StyleSheet.create({
     fontWeight: "800",
     color: colors.navyInk,
     lineHeight: 20,
+    flexShrink: 1,
   },
   dueRow: {
     flexDirection: "row",
@@ -319,11 +322,12 @@ export const classworkCardStyles = StyleSheet.create({
     fontFamily,
     fontSize: 10,
     fontWeight: "700",
+    includeFontPadding: false,
   },
   policyBadgeTextStrict: {
     color: colors.slate500,
   },
   policyBadgeTextLate: {
-    color: colors.semantic.teal.solid,
+    color: colors.semantic.teal.deep,
   },
 });

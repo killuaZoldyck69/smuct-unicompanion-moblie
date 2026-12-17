@@ -7,9 +7,15 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import Toast from "react-native-toast-message";
+import { toastConfig } from "@/components/ui/toast-config";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/typography";
 
@@ -34,7 +40,9 @@ export const UnsubmitConfirmModal: React.FC<UnsubmitConfirmModalProps> =
       onUnsubmitToEdit,
       onUnsubmitAndDeleteAll,
     }) => {
+      const insets = useSafeAreaInsets();
       useModalStatusBar(visible, "light-content", "dark-content");
+      const nativeVisible = useStatusBarSyncedModalVisible(visible);
       const isDiscard = mode === "discard";
       const fileCountNote =
         driveFileCount > 0
@@ -43,7 +51,7 @@ export const UnsubmitConfirmModal: React.FC<UnsubmitConfirmModalProps> =
 
       return (
         <Modal
-          visible={visible}
+          visible={nativeVisible}
           transparent={true}
           animationType="fade"
           statusBarTranslucent={true}
@@ -144,6 +152,9 @@ export const UnsubmitConfirmModal: React.FC<UnsubmitConfirmModalProps> =
               </TouchableOpacity>
             </View>
           </View>
+          {visible && (
+            <Toast config={toastConfig} topOffset={Math.max(insets.top + 8, 44)} />
+          )}
         </Modal>
       );
     },

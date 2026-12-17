@@ -91,6 +91,15 @@ export function useBulkGrading({
     const enrolled = (hubMembers || []).filter(
       (m) => m.role === "STUDENT" || m.role === "CR",
     );
+    const submissionByStudentId = new Map<string, AssessmentSubmission>();
+    for (const sub of submissions) {
+      if (sub.studentId && !submissionByStudentId.has(sub.studentId)) {
+        submissionByStudentId.set(sub.studentId, sub);
+      }
+      if (sub.student?.id && !submissionByStudentId.has(sub.student.id)) {
+        submissionByStudentId.set(sub.student.id, sub);
+      }
+    }
     const studentMap = new Map<string, BulkStudentRowItem>();
 
     for (const member of enrolled) {
@@ -109,13 +118,9 @@ export function useBulkGrading({
         studentUser?.studentId ||
         member.studentId;
 
-      const sub = submissions.find(
-        (s) =>
-          (s.studentId &&
-            (s.studentId === studentId || s.studentId === member.userId)) ||
-          (s.student?.id &&
-            (s.student?.id === studentId || s.student?.id === member.userId)),
-      );
+      const sub =
+        submissionByStudentId.get(studentId) ||
+        (member.userId ? submissionByStudentId.get(member.userId) : undefined);
 
       studentMap.set(
         studentId,

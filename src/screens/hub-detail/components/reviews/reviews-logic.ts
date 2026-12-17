@@ -213,7 +213,19 @@ export interface ClassifiedReviewsError {
 /**
  * Classifies API/network errors on Reviews into actionable retry states.
  */
-export function classifyReviewsError(error: unknown): ClassifiedReviewsError {
+export function classifyReviewsError(
+  error: unknown,
+  isOffline?: boolean,
+): ClassifiedReviewsError {
+  if (isOffline) {
+    return {
+      kind: "network",
+      title: "You are offline",
+      message:
+        "Could not load course evaluations right now. Check your connection and try again.",
+    };
+  }
+
   const errObj = error as
     | {
         response?: { status?: number; data?: { message?: string } };

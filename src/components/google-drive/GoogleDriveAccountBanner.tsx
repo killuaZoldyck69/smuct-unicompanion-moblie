@@ -100,11 +100,7 @@ export const GoogleDriveAccountBanner: React.FC<GoogleDriveAccountBannerProps> =
                   {isCompact ? "Google Drive" : "Google Drive Connected"}
                 </Text>
                 <Text style={styles.connectedSubText} numberOfLines={1}>
-                  {isCompact
-                    ? accountLabel
-                    : normalizedHint
-                      ? `${accountLabel} • ${normalizedHint}`
-                      : accountLabel}
+                  {accountLabel}
                 </Text>
               </View>
 

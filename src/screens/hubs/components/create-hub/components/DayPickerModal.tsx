@@ -12,7 +12,10 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { BENTO_THEME, DAYS_OF_WEEK } from "../constants";
 import { styles } from "../styles";
@@ -37,6 +40,7 @@ export const DayPickerModal = React.memo(function DayPickerModal({
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
   useModalStatusBar(!renderInline && visible, "light-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(!renderInline && visible);
 
   useEffect(() => {
     if (!renderInline || !visible) return;
@@ -129,7 +133,7 @@ export const DayPickerModal = React.memo(function DayPickerModal({
 
   return (
     <Modal
-      visible={visible}
+      visible={nativeVisible}
       animationType="fade"
       transparent={true}
       statusBarTranslucent={true}

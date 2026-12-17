@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
   date: {
     fontFamily,
     fontSize: 11,
-    color: colors.slate400,
+    color: colors.slate500,
     fontWeight: "500",
     marginTop: 1,
   },

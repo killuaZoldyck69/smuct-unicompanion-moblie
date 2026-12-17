@@ -1,5 +1,14 @@
-import React, { useEffect, useMemo, useRef } from "react";
-import { Animated, View, Text, TouchableOpacity, Platform } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  Animated,
+  FlatList,
+  Platform,
+  StyleProp,
+  Text,
+  TouchableOpacity,
+  View,
+  ViewStyle,
+} from "react-native";
 import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/theme/colors";
@@ -20,6 +29,8 @@ interface TeacherSubmissionsListProps {
   hubMembers?: BulkHubMember[];
   isOffline?: boolean;
   readOnly?: boolean;
+  listHeaderComponent?: React.ReactElement | null;
+  contentContainerStyle?: StyleProp<ViewStyle>;
   onOpenGrading: (
     target: GradingStudentTarget,
     currentMarks?: number | null,
@@ -139,6 +150,8 @@ const SubmissionsSkeleton = React.memo(function SubmissionsSkeleton({
   );
 });
 
+const submissionKeyExtractor = (item: StudentSubmissionRecord) => item.key;
+
 export const TeacherSubmissionsList: React.FC<TeacherSubmissionsListProps> =
   React.memo(
     ({
@@ -148,6 +161,8 @@ export const TeacherSubmissionsList: React.FC<TeacherSubmissionsListProps> =
       hubMembers = [],
       isOffline = false,
       readOnly = false,
+      listHeaderComponent,
+      contentContainerStyle,
       onOpenGrading,
       onOpenBulkGrading,
     }) => {
@@ -270,271 +285,305 @@ export const TeacherSubmissionsList: React.FC<TeacherSubmissionsListProps> =
         submissionByStudentId,
       ]);
 
-      return (
-        <View style={styles.container}>
-          <View style={styles.sectionHeaderRow}>
-            <View>
-              <Text style={styles.headingText}>
-                {isOffline
-                  ? `Class Students (${studentRecords.length})`
-                  : `Student Submissions (${studentRecords.length})`}
-              </Text>
-              {studentRecords.length > 0 && (
-                <Text style={styles.subheadingText}>
-                  {studentRecords.filter((s) => s.isGraded).length} of{" "}
-                  {studentRecords.length} graded
-                </Text>
-              )}
-            </View>
+      const gradedCount = useMemo(
+        () => studentRecords.filter((s) => s.isGraded).length,
+        [studentRecords],
+      );
 
-            {!readOnly &&
-              onOpenBulkGrading &&
-              (studentRecords.length > 0 || enrolledStudents.length > 0) && (
+      const renderSubmissionItem = useCallback(
+        ({ item }: { item: StudentSubmissionRecord }) => {
+          const parsedSubmittedDate = parseDateSafe(item.submittedAt);
+
+          return (
+            <View style={styles.subCard}>
+              <View style={styles.subCardHeaderRow}>
+                {item.studentAvatar ? (
+                  <Image
+                    source={{ uri: item.studentAvatar }}
+                    style={styles.studentAvatar}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                  />
+                ) : (
+                  <View style={styles.studentAvatarFallback}>
+                    <Text style={styles.studentAvatarText}>
+                      {item.studentName.charAt(0).toUpperCase() || "S"}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.studentInfoCol}>
+                  <Text style={styles.studentNameText} numberOfLines={1}>
+                    {item.studentName}
+                  </Text>
+
+                  {item.studentIdDisplay ? (
+                    <View style={styles.studentIdBadge}>
+                      <Feather
+                        name="hash"
+                        size={10}
+                        color={colors.slate600}
+                        style={{ marginRight: 2 }}
+                      />
+                      <Text style={styles.studentIdText}>
+                        ID: {item.studentIdDisplay}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <Text style={styles.submittedDateText}>
+                    {item.isOfflineEntry
+                      ? item.isGraded
+                        ? "Graded in class"
+                        : "In-Person Evaluation • Awaiting Grade"
+                      : parsedSubmittedDate
+                        ? `Submitted: ${parsedSubmittedDate.toLocaleDateString(
+                            [],
+                            {
+                              month: "short",
+                              day: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            },
+                          )}`
+                        : "Declared In-Class"}
+                  </Text>
+                </View>
+
+                <View style={styles.gradeCol}>
+                  <View
+                    style={[
+                      styles.gradeStatusPill,
+                      item.isGraded
+                        ? styles.gradePillGraded
+                        : styles.gradePillUngraded,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.gradeStatusPillText,
+                        item.isGraded
+                          ? styles.gradeTextGraded
+                          : styles.gradeTextUngraded,
+                      ]}
+                    >
+                      {item.isGraded
+                        ? `${item.marks}/${totalMarks} Marks`
+                        : "Not Graded"}
+                    </Text>
+                  </View>
+
+                  {item.isLate ? (
+                    <View style={styles.lateSubmissionBadge}>
+                      <Feather
+                        name="clock"
+                        size={9.5}
+                        color={colors.semantic.amber.deep}
+                        style={{ marginRight: 3 }}
+                      />
+                      <Text style={styles.lateSubmissionBadgeText}>
+                        Late Submission
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+
+              {item.resolvedLinks.map((lnk, lIdx) => (
                 <TouchableOpacity
-                  style={styles.bulkGradeBtn}
-                  onPress={onOpenBulkGrading}
-                  activeOpacity={0.8}
+                  key={`sub-lnk-${lIdx}-${lnk.url}`}
+                  style={styles.attachmentChip}
+                  onPress={() => openSafeUrl(lnk.url)}
                   accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel="Open bulk mark input"
+                  accessibilityRole="link"
+                  accessibilityLabel={`Open submission link ${lnk.title || lnk.url}`}
                 >
                   <Feather
-                    name="layers"
-                    size={13}
+                    name="link-2"
+                    size={14}
+                    color={colors.semantic.blue.accent}
+                    style={{ marginRight: 6 }}
+                  />
+                  <Text style={styles.attachmentChipText} numberOfLines={1}>
+                    {lnk.title || lnk.url}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+
+              {item.attachments &&
+                item.attachments.map((att, aIdx) => (
+                  <TouchableOpacity
+                    key={`sub-att-${aIdx}-${att.url}`}
+                    style={styles.attachmentChip}
+                    onPress={() => openSafeUrl(att.url)}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open attachment ${att.name}`}
+                  >
+                    <Feather
+                      name="file-text"
+                      size={14}
+                      color={colors.semantic.blue.accent}
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={styles.attachmentChipText} numberOfLines={1}>
+                      {att.name || "Attachment Document"}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+
+              {item.content ? (
+                <Text style={styles.contentNotesText}>"{item.content}"</Text>
+              ) : null}
+
+              {item.feedback ? (
+                <View style={styles.feedbackContainer}>
+                  <Text style={styles.feedbackLabel}>Feedback:</Text>
+                  <Text style={styles.feedbackContentText}>
+                    {item.feedback}
+                  </Text>
+                </View>
+              ) : null}
+
+              {!readOnly && (
+                <TouchableOpacity
+                  style={styles.gradeActionBtn}
+                  onPress={() =>
+                    onOpenGrading(
+                      {
+                        submissionId: item.submissionId,
+                        userId: item.studentId,
+                        name: item.studentName,
+                        avatar: item.studentAvatar,
+                        studentIdDisplay: item.studentIdDisplay,
+                      },
+                      item.marks,
+                      item.feedback,
+                    )
+                  }
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Grade ${item.studentName}`}
+                >
+                  <Feather
+                    name="check-square"
+                    size={14}
                     color={colors.white}
                     style={{ marginRight: 6 }}
                   />
-                  <Text style={styles.bulkGradeBtnText}>Bulk Grade</Text>
+                  <Text style={styles.gradeActionBtnText}>
+                    {item.isGraded ? "Edit Marks & Feedback" : "Assign Grade"}
+                  </Text>
                 </TouchableOpacity>
               )}
-          </View>
-
-          {isOffline && (
-            <View style={styles.offlineInfoBanner}>
-              <Feather
-                name="info"
-                size={14}
-                color={colors.semantic.sky.deep}
-                style={{ marginRight: 8 }}
-              />
-              <Text style={styles.offlineInfoBannerText}>
-                In-person coursework. Record marks and feedback for enrolled
-                students below.
-              </Text>
             </View>
-          )}
+          );
+        },
+        [onOpenGrading, readOnly, totalMarks],
+      );
 
-          {isLoading ? (
-            <SubmissionsSkeleton isOffline={isOffline} />
-          ) : studentRecords.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Feather
-                name={isOffline ? "users" : "inbox"}
-                size={40}
-                color={colors.slate400}
-              />
-              <Text style={styles.emptyTitle}>
-                {isOffline ? "No Enrolled Students" : "No Submissions Yet"}
-              </Text>
-              <Text style={styles.emptySubtitle}>
-                {isOffline
-                  ? "There are no students enrolled in this Course Hub yet."
-                  : "Students have not submitted their coursework for this assignment yet."}
-              </Text>
+      const sectionHeader = useMemo(
+        () => (
+          <>
+            {listHeaderComponent}
+            <View style={styles.sectionHeaderRow}>
+              <View>
+                <Text style={styles.headingText}>
+                  {isOffline
+                    ? `Class Students (${studentRecords.length})`
+                    : `Student Submissions (${studentRecords.length})`}
+                </Text>
+                {studentRecords.length > 0 && (
+                  <Text style={styles.subheadingText}>
+                    {gradedCount} of {studentRecords.length} graded
+                  </Text>
+                )}
+              </View>
+
+              {!readOnly &&
+                onOpenBulkGrading &&
+                (studentRecords.length > 0 || enrolledStudents.length > 0) && (
+                  <TouchableOpacity
+                    style={styles.bulkGradeBtn}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    onPress={onOpenBulkGrading}
+                    activeOpacity={0.8}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open bulk mark input"
+                  >
+                    <Feather
+                      name="layers"
+                      size={13}
+                      color={colors.white}
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={styles.bulkGradeBtnText}>Bulk Grade</Text>
+                  </TouchableOpacity>
+                )}
             </View>
-          ) : (
-            studentRecords.map((item) => {
-              const parsedSubmittedDate = parseDateSafe(item.submittedAt);
 
-              return (
-                <View key={item.key} style={styles.subCard}>
-                  <View style={styles.subCardHeaderRow}>
-                    {item.studentAvatar ? (
-                      <Image
-                        source={{ uri: item.studentAvatar }}
-                        style={styles.studentAvatar}
-                        contentFit="cover"
-                        cachePolicy="memory-disk"
-                      />
-                    ) : (
-                      <View style={styles.studentAvatarFallback}>
-                        <Text style={styles.studentAvatarText}>
-                          {item.studentName.charAt(0).toUpperCase() || "S"}
-                        </Text>
-                      </View>
-                    )}
+            {isOffline && (
+              <View style={styles.offlineInfoBanner}>
+                <Feather
+                  name="info"
+                  size={14}
+                  color={colors.semantic.sky.deep}
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.offlineInfoBannerText}>
+                  In-person coursework. Record marks and feedback for enrolled
+                  students below.
+                </Text>
+              </View>
+            )}
+          </>
+        ),
+        [
+          enrolledStudents.length,
+          gradedCount,
+          isOffline,
+          listHeaderComponent,
+          onOpenBulkGrading,
+          readOnly,
+          studentRecords.length,
+        ],
+      );
 
-                    <View style={styles.studentInfoCol}>
-                      <Text style={styles.studentNameText} numberOfLines={1}>
-                        {item.studentName}
-                      </Text>
-
-                      {item.studentIdDisplay ? (
-                        <View style={styles.studentIdBadge}>
-                          <Feather
-                            name="hash"
-                            size={10}
-                            color={colors.slate600}
-                            style={{ marginRight: 2 }}
-                          />
-                          <Text style={styles.studentIdText}>
-                            ID: {item.studentIdDisplay}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      <Text style={styles.submittedDateText}>
-                        {item.isOfflineEntry
-                          ? item.isGraded
-                            ? "Graded in class"
-                            : "In-Person Evaluation • Awaiting Grade"
-                          : parsedSubmittedDate
-                            ? `Submitted: ${parsedSubmittedDate.toLocaleDateString(
-                                [],
-                                {
-                                  month: "short",
-                                  day: "numeric",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                },
-                              )}`
-                            : "Declared In-Class"}
-                      </Text>
-                    </View>
-
-                    <View style={styles.gradeCol}>
-                      <View
-                        style={[
-                          styles.gradeStatusPill,
-                          item.isGraded
-                            ? styles.gradePillGraded
-                            : styles.gradePillUngraded,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.gradeStatusPillText,
-                            item.isGraded
-                              ? styles.gradeTextGraded
-                              : styles.gradeTextUngraded,
-                          ]}
-                        >
-                          {item.isGraded
-                            ? `${item.marks}/${totalMarks} Marks`
-                            : "Not Graded"}
-                        </Text>
-                      </View>
-
-                      {item.isLate ? (
-                        <View style={styles.lateSubmissionBadge}>
-                          <Feather
-                            name="clock"
-                            size={9.5}
-                            color={colors.semantic.amber.deep}
-                            style={{ marginRight: 3 }}
-                          />
-                          <Text style={styles.lateSubmissionBadgeText}>
-                            Late Submission
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  </View>
-
-                  {item.resolvedLinks.map((lnk, lIdx) => (
-                    <TouchableOpacity
-                      key={`sub-lnk-${lIdx}-${lnk.url}`}
-                      style={styles.attachmentChip}
-                      onPress={() => openSafeUrl(lnk.url)}
-                      accessible={true}
-                      accessibilityRole="link"
-                      accessibilityLabel={`Open submission link ${lnk.title || lnk.url}`}
-                    >
-                      <Feather
-                        name="link-2"
-                        size={14}
-                        color={colors.semantic.blue.accent}
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.attachmentChipText} numberOfLines={1}>
-                        {lnk.title || lnk.url}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-
-                  {item.attachments &&
-                    item.attachments.map((att, aIdx) => (
-                      <TouchableOpacity
-                        key={`sub-att-${aIdx}-${att.url}`}
-                        style={styles.attachmentChip}
-                        onPress={() => openSafeUrl(att.url)}
-                        accessible={true}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Open attachment ${att.name}`}
-                      >
-                        <Feather
-                          name="file-text"
-                          size={14}
-                          color={colors.semantic.blue.accent}
-                          style={{ marginRight: 6 }}
-                        />
-                        <Text style={styles.attachmentChipText} numberOfLines={1}>
-                          {att.name || "Attachment Document"}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-
-                  {item.content ? (
-                    <Text style={styles.contentNotesText}>
-                      "{item.content}"
-                    </Text>
-                  ) : null}
-
-                  {item.feedback ? (
-                    <View style={styles.feedbackContainer}>
-                      <Text style={styles.feedbackLabel}>Feedback:</Text>
-                      <Text style={styles.feedbackContentText}>
-                        {item.feedback}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {!readOnly && (
-                    <TouchableOpacity
-                      style={styles.gradeActionBtn}
-                      onPress={() =>
-                        onOpenGrading(
-                          {
-                            submissionId: item.submissionId,
-                            userId: item.studentId,
-                            name: item.studentName,
-                            avatar: item.studentAvatar,
-                            studentIdDisplay: item.studentIdDisplay,
-                          },
-                          item.marks,
-                          item.feedback,
-                        )
-                      }
-                      accessible={true}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Grade ${item.studentName}`}
-                    >
-                      <Feather
-                        name="check-square"
-                        size={14}
-                        color={colors.white}
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.gradeActionBtnText}>
-                        {item.isGraded ? "Edit Marks & Feedback" : "Assign Grade"}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              );
-            })
-          )}
-        </View>
+      return (
+        <FlatList
+          data={isLoading ? [] : studentRecords}
+          keyExtractor={submissionKeyExtractor}
+          renderItem={renderSubmissionItem}
+          ListHeaderComponent={sectionHeader}
+          ListEmptyComponent={
+            isLoading ? (
+              <SubmissionsSkeleton isOffline={isOffline} />
+            ) : (
+              <View style={styles.emptyContainer}>
+                <Feather
+                  name={isOffline ? "users" : "inbox"}
+                  size={40}
+                  color={colors.slate400}
+                />
+                <Text style={styles.emptyTitle}>
+                  {isOffline ? "No Enrolled Students" : "No Submissions Yet"}
+                </Text>
+                <Text style={styles.emptySubtitle}>
+                  {isOffline
+                    ? "There are no students enrolled in this Course Hub yet."
+                    : "Students have not submitted their coursework for this assignment yet."}
+                </Text>
+              </View>
+            )
+          }
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === "android"}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={contentContainerStyle ?? styles.container}
+        />
       );
     },
   );

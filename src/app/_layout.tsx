@@ -2,8 +2,8 @@ import "@/theme/typography";
 import { useEffect } from "react";
 import { Slot, useRouter, useSegments } from "expo-router";
 export { ErrorBoundary } from "expo-router";
-import { Platform, StatusBar } from "react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Platform, StatusBar, StyleSheet, View } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 import { QueryClientProvider } from "@tanstack/react-query";
 import * as SplashScreen from "expo-splash-screen";
@@ -163,6 +163,22 @@ function AuthRouteGuard() {
   return null;
 }
 
+function RootToastHost() {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      pointerEvents="box-none"
+      collapsable={false}
+      style={[StyleSheet.absoluteFill, styles.toastLayer]}
+    >
+      <Toast
+        config={toastConfig}
+        topOffset={Math.max(insets.top + 8, 44)}
+      />
+    </View>
+  );
+}
+
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     BricolageGrotesque_400Regular,
@@ -214,8 +230,15 @@ export default function RootLayout() {
           translucent={true}
         />
         <Slot />
-        <Toast config={toastConfig} />
+        <RootToastHost />
       </SafeAreaProvider>
     </QueryClientProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  toastLayer: {
+    zIndex: 9999,
+    elevation: 50,
+  },
+});

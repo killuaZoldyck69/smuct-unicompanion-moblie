@@ -265,6 +265,8 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
               onChangeText={setTempLinkUrl}
               autoCapitalize="none"
               keyboardType="url"
+              maxLength={2000}
+              accessibilityLabel="Coursework resource link URL"
             />
           </View>
 
@@ -276,12 +278,15 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
               placeholderTextColor={BENTO.subtleText}
               value={tempLinkTitle}
               onChangeText={setTempLinkTitle}
+              maxLength={200}
+              accessibilityLabel="Coursework resource link title"
             />
           </View>
 
           <View style={styles.linkDrawerActions}>
             <TouchableOpacity
               style={styles.linkDrawerCancelBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               onPress={() => setIsLinkDrawerOpen(false)}
               accessible={true}
               accessibilityRole="button"
@@ -294,6 +299,7 @@ export const CourseworkAttachmentsSection: React.FC<Props> = ({
                 styles.linkDrawerDoneBtn,
                 !tempLinkUrl.trim() && { opacity: 0.5 },
               ]}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               disabled={!tempLinkUrl.trim()}
               onPress={handleSaveLink}
               accessible={true}
@@ -573,8 +579,10 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   linkDrawerCancelBtn: {
+    minHeight: 40,
+    justifyContent: "center",
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
   },
   linkDrawerCancelText: {
     fontFamily,
@@ -583,10 +591,12 @@ const styles = StyleSheet.create({
     color: BENTO.slate,
   },
   linkDrawerDoneBtn: {
+    minHeight: 40,
+    justifyContent: "center",
     backgroundColor: BENTO.navy,
     borderRadius: 6,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
   },
   linkDrawerDoneText: {
     fontFamily,

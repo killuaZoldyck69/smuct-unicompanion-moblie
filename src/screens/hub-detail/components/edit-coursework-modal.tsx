@@ -8,7 +8,10 @@ import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import Toast from "react-native-toast-message";
 import { ModalKeyboardAvoidingView } from "@/components/ui/modal-keyboard-avoider";
 import { toastConfig } from "@/components/ui/toast-config";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import type { UpdateAssessmentInput } from "@/features/hubs/types";
 import type { AssessmentData } from "./assessment-details/types";
 import {
@@ -46,6 +49,7 @@ export default function EditCourseworkModal({
 }: Props) {
   const insets = useSafeAreaInsets();
   useModalStatusBar(isVisible, "dark-content", "dark-content");
+  const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
   const {
     form,
@@ -76,7 +80,7 @@ export default function EditCourseworkModal({
 
   return (
     <Modal
-      visible={isVisible}
+      visible={nativeVisible}
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={true}
@@ -194,6 +198,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
     padding: 16,
     paddingBottom: 30,
   },

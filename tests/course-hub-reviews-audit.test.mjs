@@ -120,23 +120,20 @@ test("classifyReviewsError categorizes auth, not_found, network, and server erro
 test("Mobile Reviews & Legacy Routes satisfy Sub-cycle 6 contracts", () => {
   const srcRoot = path.resolve(import.meta.dirname, "../src");
 
-  // Dead reviews.tsx deleted; assessments.tsx forwarder kept & hardened
+  // All legacy /hub/[id] sub-routes deleted cleanly
   assert.equal(fs.existsSync(path.join(srcRoot, "app/hub/[id]/reviews.tsx")), false);
-  assert.equal(fs.existsSync(path.join(srcRoot, "app/hub/[id]/assessments.tsx")), true);
-  const assessmentsForwarder = fs.readFileSync(
-    path.join(srcRoot, "app/hub/[id]/assessments.tsx"),
-    "utf8",
-  );
-  assert.ok(assessmentsForwarder.includes('router.replace("/(tabs)/hubs")'));
+  assert.equal(fs.existsSync(path.join(srcRoot, "app/hub/[id]/assessments.tsx")), false);
 
   // hub-service.ts timeouts & signals; HUB_SCHEDULE_TIMEOUT_MS preserved
   const hubServiceSrc = fs.readFileSync(path.join(srcRoot, "services/hub-service.ts"), "utf8");
   assert.ok(hubServiceSrc.includes("HUB_SCHEDULE_TIMEOUT_MS"));
   assert.ok(hubServiceSrc.includes("api.get(`/hubs/${hubId}/reviews`, {"));
 
-  // useHubs gates useReviews on isAuthenticated
+  // useHubs gates useReviews on isAuthenticated + isValidHubUuid + retry + reconnect
   const useHubsSrc = fs.readFileSync(path.join(srcRoot, "features/hubs/useHubs.ts"), "utf8");
-  assert.match(useHubsSrc, /useReviews[\s\S]*enabled: isAuthenticated && !!hubId/);
+  assert.match(useHubsSrc, /useReviews[\s\S]*enabled: isAuthenticated && isValidHubUuid\(hubId\)/);
+  assert.match(useHubsSrc, /useReviews[\s\S]*retry: shouldRetryHubQuery/);
+  assert.match(useHubsSrc, /useReviews[\s\S]*refetchOnReconnect: true/);
 
   // Modals use ModalKeyboardAvoidingView, navigationBarTranslucent, and in-modal Toast
   const formModal = fs.readFileSync(
@@ -222,4 +219,40 @@ test("Batch 6 reviews mobile hardening: safe dates, modal sync, refresh banner, 
     assert.equal(src.includes("as any"), false, `${relPath} must not contain as any`);
     assert.equal(/#[0-9a-fA-F]{3,6}/.test(src), false, `${relPath} must not contain raw hex colors`);
   }
+});
+
+test("Sub-cycle 7 mobile reviews hardening: offline classification, post-modal toast scheduling, modal sync & WCAG contrast", () => {
+  const offlineClassified = classifyReviewsError(new Error("Unknown"), true);
+  assert.equal(offlineClassified.kind, "network");
+  assert.equal(offlineClassified.title, "You are offline");
+
+  const rootDir = path.resolve(import.meta.dirname, "..");
+  const readMob = (relPath) => fs.readFileSync(path.join(rootDir, relPath), "utf8");
+
+  const useReviewTabSrc = readMob(
+    "src/screens/hub-detail/components/reviews/useReviewTab.ts",
+  );
+  assert.ok(useReviewTabSrc.includes("toastTimerRef"));
+  assert.ok(useReviewTabSrc.includes("schedulePostModalToast"));
+
+  for (const modalPath of [
+    "src/screens/hub-detail/components/reviews/ConfigureReviewModal.tsx",
+    "src/screens/hub-detail/components/reviews/ReviewFormModal.tsx",
+    "src/screens/hub-detail/components/reviews/DeleteReviewModal.tsx",
+  ]) {
+    assert.ok(
+      readMob(modalPath).includes("useStatusBarSyncedModalVisible"),
+      `Expected useStatusBarSyncedModalVisible in ${modalPath}`,
+    );
+  }
+
+  const deleteModalSrc = readMob(
+    "src/screens/hub-detail/components/reviews/DeleteReviewModal.tsx",
+  );
+  assert.ok(deleteModalSrc.includes("backgroundColor: colors.semantic.red.accent"));
+
+  const formModalSrc = readMob(
+    "src/screens/hub-detail/components/reviews/ReviewFormModal.tsx",
+  );
+  assert.ok(formModalSrc.includes("color: colors.semantic.amber.deep"));
 });

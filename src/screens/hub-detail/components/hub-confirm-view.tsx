@@ -63,18 +63,18 @@ const ACTION_CONFIG = {
   },
   leave: {
     icon: "log-out" as const,
-    iconColor: colors.semantic.orange.accent,
-    haloBg: colors.semantic.orange.tint,
-    haloBorder: colors.semantic.orange.soft,
-    innerBg: colors.semantic.orange.soft,
+    iconColor: colors.semantic.rose.solid,
+    haloBg: colors.semantic.rose.tint,
+    haloBorder: colors.semantic.rose.border,
+    innerBg: colors.semantic.rose.softBorder,
     badgeLabel: "LEAVE MEMBERSHIP",
-    badgeBg: colors.semantic.orange.soft,
-    badgeText: colors.semantic.orange.darkText,
+    badgeBg: colors.semantic.rose.softBorder,
+    badgeText: colors.semantic.rose.darkText,
     title: "Leave Course Hub?",
     message:
       "Are you sure you want to leave this hub? You will lose access to course materials and will need the course invite code to rejoin later.",
     confirmLabel: "Leave Hub",
-    confirmBg: colors.semantic.orange.deep,
+    confirmBg: colors.semantic.rose.solid,
   },
 };
 

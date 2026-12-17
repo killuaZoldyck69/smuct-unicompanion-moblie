@@ -12,7 +12,10 @@ import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/components/ui/toast-config";
-import { useModalStatusBar } from "@/hooks/use-modal-status-bar";
+import {
+  useModalStatusBar,
+  useStatusBarSyncedModalVisible,
+} from "@/hooks/use-modal-status-bar";
 import { colors } from "@/theme/colors";
 import { BENTO, fontFamily } from "./types";
 
@@ -27,12 +30,13 @@ export const DeleteReviewModal: React.FC<DeleteReviewModalProps> = React.memo(
   ({ isVisible, isDeleting, onClose, onDelete }) => {
     const insets = useSafeAreaInsets();
     useModalStatusBar(isVisible, "light-content", "dark-content");
+    const nativeVisible = useStatusBarSyncedModalVisible(isVisible);
 
-    if (!isVisible) return null;
+    if (!isVisible && !nativeVisible) return null;
 
     return (
       <Modal
-        visible={isVisible}
+        visible={nativeVisible}
         animationType="fade"
         transparent={true}
         statusBarTranslucent={true}
@@ -152,6 +156,8 @@ const styles = StyleSheet.create({
   },
   confirmCancelBtn: {
     flex: 1,
+    minHeight: 48,
+    justifyContent: "center",
     backgroundColor: colors.slate100,
     paddingVertical: 12,
     borderRadius: 12,
@@ -165,7 +171,9 @@ const styles = StyleSheet.create({
   },
   confirmDeleteBtn: {
     flex: 1,
-    backgroundColor: colors.semantic.red.solid,
+    minHeight: 48,
+    justifyContent: "center",
+    backgroundColor: colors.semantic.red.accent,
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: "center",
