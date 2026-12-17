@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/colors";
@@ -45,6 +46,8 @@ import { ChronologicalDateGroup, WeekHeadingInfo } from "./utils";
 
 export { BENTO_COLORS, CATEGORY_CONFIG } from "./constants";
 export { formatEventDate, getMonthAndDay } from "./utils";
+
+const ACADEMIC_CALENDAR_HEADER_BG = require("@/assets/header-bg-images/academic-calendar-bg.png");
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
@@ -645,25 +648,39 @@ export function AcademicCalendarScreen({
       <StatusBar style="dark" />
 
       <View style={[styles.navHeader, isTablet && styles.tabletConstraint]}>
-        <Pressable
-          onPress={handleBack}
-          style={({ pressed }) => [styles.backBtn, pressed && styles.btnPressed]}
-          android_ripple={{ color: "rgba(15, 23, 42, 0.08)" }}
-          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <Feather name="arrow-left" size={22} color={BENTO_COLORS.deepNavy} />
-        </Pressable>
-
         <View style={styles.navTitleBox}>
-          <Text style={styles.navTitle} numberOfLines={1} maxFontSizeMultiplier={1.25}>
+          <Text
+            style={styles.navTitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.25}
+            accessibilityRole="header"
+          >
             Academic Calendar
           </Text>
-          <Text style={styles.navSubtitle} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+          <Text
+            style={styles.navSubtitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={1.2}
+          >
             {isPreviewMode ? `Student Preview • ${semesterLabel}` : semesterLabel}
           </Text>
+        </View>
+
+        <View
+          style={styles.headerIllustrationWrap}
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          accessible={false}
+        >
+          <Image
+            source={ACADEMIC_CALENDAR_HEADER_BG}
+            style={styles.headerIllustration}
+            contentFit="contain"
+            contentPosition="right center"
+            accessible={false}
+          />
         </View>
       </View>
 
@@ -720,7 +737,15 @@ export function AcademicCalendarScreen({
         contentContainerStyle={[
           styles.scrollContent,
           isTablet && styles.tabletConstraint,
-          { paddingBottom: insets.bottom > 0 ? insets.bottom + 40 : 56 },
+          {
+            paddingBottom: isPreviewMode
+              ? insets.bottom > 0
+                ? insets.bottom + 40
+                : 56
+              : insets.bottom > 0
+                ? insets.bottom + 112
+                : 124,
+          },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -787,28 +812,33 @@ const styles = StyleSheet.create({
   navHeader: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 12,
     backgroundColor: BENTO_COLORS.background,
-  },
-  backBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: BENTO_COLORS.white,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.slate200,
-    overflow: "hidden",
-    marginRight: 14,
   },
   btnPressed: {
     opacity: 0.85,
   },
   navTitleBox: {
     flex: 1,
+    minWidth: 0,
+    marginRight: 6,
+  },
+  headerIllustrationWrap: {
+    width: 116,
+    height: 76,
+    marginVertical: -6,
+    marginRight: -6,
+    justifyContent: "center",
+    alignItems: "flex-end",
+    flexShrink: 0,
+  },
+  headerIllustration: {
+    width: 152,
+    height: 96,
+    opacity: 0.95,
   },
   navTitle: {
     fontFamily: titleFontFamily,

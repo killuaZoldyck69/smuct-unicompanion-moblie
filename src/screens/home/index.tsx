@@ -78,7 +78,7 @@ const QUICK_ACTION_CALENDAR = {
   id: "calendar",
   title: "Calendar",
   assetIcon: require("@/assets/icons/calendar.png"),
-  route: "/academic_calendar",
+  route: "/(tabs)/academic_calendar",
   color: colors.semantic.emerald.accent,
   bg: colors.semantic.emerald.tint,
 };

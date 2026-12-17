@@ -118,7 +118,7 @@ export const ALL_MENU_ITEMS: MenuItemConfig[] = [
     assetIcon: require("@/assets/icons/calendar.png"),
     fallbackIcon: "calendar",
     roles: ["STUDENT", "TEACHER"],
-    route: "/academic_calendar" as Href,
+    route: "/(tabs)/academic_calendar" as Href,
   },
   {
     id: "class_routines",

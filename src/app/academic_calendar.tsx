@@ -1,4 +1,5 @@
-import { AcademicCalendarScreen } from "@/screens/academic-calendar";
+import React from "react";
+import { Redirect } from "expo-router";
 
 export {
   BENTO_COLORS,
@@ -7,4 +8,6 @@ export {
   getMonthAndDay,
 } from "@/screens/academic-calendar";
 
-export default AcademicCalendarScreen;
+export default function AcademicCalendarLegacyRedirectScreen() {
+  return <Redirect href="/(tabs)/academic_calendar" />;
+}
