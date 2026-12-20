@@ -13,6 +13,7 @@ import {
   parseHubNotificationTarget,
   sanitizeNotificationRoute,
   shouldRetryNotificationQuery,
+  shouldSyncRotatedDevicePushToken,
 } from "../src/features/notifications/notification-logic.ts";
 import {
   computeCatCloudBox,
@@ -345,4 +346,50 @@ test("Sub-cycle 3 inbox auth gate, deduplication, WCAG contrast, Reduce Motion &
   assert.match(observerSrc, /segments\[0\]\s*===\s*"\(auth\)"/);
   assert.match(observerSrc, /markNotificationRead/);
   assert.match(observerSrc, /pendingNotificationIdRef/);
+});
+
+test("shouldSyncRotatedDevicePushToken prevents Android onDevicePushToken infinite loop", () => {
+  // First emission establishes baseline without triggering a duplicate sync
+  assert.deepEqual(shouldSyncRotatedDevicePushToken(null, "fcm-token-1"), {
+    shouldSync: false,
+    nextDeviceToken: "fcm-token-1",
+  });
+
+  // Re-emission of the same token is ignored
+  assert.deepEqual(
+    shouldSyncRotatedDevicePushToken("fcm-token-1", "  fcm-token-1  "),
+    {
+      shouldSync: false,
+      nextDeviceToken: "fcm-token-1",
+    },
+  );
+
+  // Genuine rotation to a new token triggers sync and updates baseline
+  assert.deepEqual(
+    shouldSyncRotatedDevicePushToken("fcm-token-1", "fcm-token-2"),
+    {
+      shouldSync: true,
+      nextDeviceToken: "fcm-token-2",
+    },
+  );
+
+  // Empty or non-string inputs are ignored while preserving baseline
+  assert.deepEqual(shouldSyncRotatedDevicePushToken("fcm-token-2", "   "), {
+    shouldSync: false,
+    nextDeviceToken: "fcm-token-2",
+  });
+  assert.deepEqual(shouldSyncRotatedDevicePushToken("fcm-token-2", null), {
+    shouldSync: false,
+    nextDeviceToken: "fcm-token-2",
+  });
+
+  const observerSrc = readMobileFile("src/features/notifications/useNotificationObserver.ts");
+  assert.match(observerSrc, /shouldSyncRotatedDevicePushToken/);
+  assert.match(observerSrc, /devicePushToken,/);
+  assert.match(observerSrc, /lastDevicePushTokenRef\.current = null/);
+
+  const pushServiceSrc = readMobileFile("src/services/push-token.service.ts");
+  assert.match(pushServiceSrc, /inFlightRegistration/);
+  assert.match(pushServiceSrc, /isUnregistering/);
+  assert.match(pushServiceSrc, /devicePushToken:\s*options\.devicePushToken/);
 });

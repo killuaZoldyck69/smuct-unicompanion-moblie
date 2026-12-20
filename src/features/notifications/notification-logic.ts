@@ -270,3 +270,28 @@ export function deduplicateNotificationsById<T extends { id: string }>(
   }
   return result;
 }
+
+/**
+ * Decides whether an `onDevicePushToken` event represents a real token rotation.
+ * Android emits the current token on every `getDevicePushTokenAsync()` call, so the
+ * first emission establishes the baseline without triggering a duplicate sync.
+ */
+export function shouldSyncRotatedDevicePushToken(
+  previousDeviceToken: string | null,
+  incomingDeviceToken: unknown,
+): { shouldSync: boolean; nextDeviceToken: string | null } {
+  if (typeof incomingDeviceToken !== "string") {
+    return { shouldSync: false, nextDeviceToken: previousDeviceToken };
+  }
+  const normalized = incomingDeviceToken.trim();
+  if (!normalized) {
+    return { shouldSync: false, nextDeviceToken: previousDeviceToken };
+  }
+  if (previousDeviceToken === null) {
+    return { shouldSync: false, nextDeviceToken: normalized };
+  }
+  if (previousDeviceToken === normalized) {
+    return { shouldSync: false, nextDeviceToken: previousDeviceToken };
+  }
+  return { shouldSync: true, nextDeviceToken: normalized };
+}

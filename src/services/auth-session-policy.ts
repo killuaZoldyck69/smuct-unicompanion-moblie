@@ -6,6 +6,10 @@ const PUBLIC_AUTH_PATH_PREFIXES = [
   "/auth/reset-password",
 ];
 
+const NON_SESSION_INVALIDATING_PATH_PREFIXES = [
+  "/notifications/push-token",
+];
+
 /**
  * Determines whether an HTTP error represents an expired, invalidated, or
  * restricted authenticated session that requires clearing local auth state.
@@ -18,7 +22,10 @@ export function shouldHandleSessionInvalidation(
   if (!status) return false;
   const normalizedUrl = (url || "").toLowerCase();
   if (
-    PUBLIC_AUTH_PATH_PREFIXES.some((prefix) => normalizedUrl.includes(prefix))
+    PUBLIC_AUTH_PATH_PREFIXES.some((prefix) => normalizedUrl.includes(prefix)) ||
+    NON_SESSION_INVALIDATING_PATH_PREFIXES.some((prefix) =>
+      normalizedUrl.includes(prefix),
+    )
   ) {
     return false;
   }

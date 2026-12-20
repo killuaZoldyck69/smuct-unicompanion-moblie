@@ -416,4 +416,29 @@ describe("auth-helpers & code-quality refactoring invariants", () => {
     assert.equal(read("src/screens/login/hooks/use-login-form.ts").includes("isEmailFocused"), false);
     assert.equal(read("src/screens/register/hooks/use-register-form.ts").includes("isEmailFocused"), false);
   });
+
+  it("prevents post-logout login redirect flicker from stale 401 responses and push-token sync", async () => {
+    const { shouldHandleSessionInvalidation } = await import(
+      "../src/services/auth-session-policy.ts"
+    );
+    assert.equal(
+      shouldHandleSessionInvalidation(401, "/notifications/push-token", {}),
+      false,
+    );
+    assert.equal(
+      shouldHandleSessionInvalidation(401, "/api/notifications/push-token", {}),
+      false,
+    );
+    assert.equal(
+      shouldHandleSessionInvalidation(401, "/hubs/my", {}),
+      true,
+    );
+
+    const apiSrc = read("src/services/api.ts");
+    assert.match(apiSrc, /getStoredSessionToken/);
+    assert.match(
+      apiSrc,
+      /if\s*\(!hasCachedQueryUser\s*&&\s*!cachedSession\?\.user\s*&&\s*!storedToken\)/,
+    );
+  });
 });

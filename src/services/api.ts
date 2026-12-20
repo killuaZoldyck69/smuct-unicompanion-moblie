@@ -11,6 +11,7 @@ import { queryClient } from "./query-client";
 import {
   clearStoredAuthSession,
   getStoredSessionData,
+  getStoredSessionToken,
 } from "./session-storage";
 
 export { shouldHandleSessionInvalidation };
@@ -160,9 +161,18 @@ api.interceptors.response.use(
       if (!sessionResetPromise) {
         sessionResetPromise = (async () => {
           try {
+            const hasCachedQueryUser = Boolean(
+              queryClient.getQueryData(["currentUser"]),
+            );
             const cachedSession = await getStoredSessionData<{
               user?: { id?: string };
             }>().catch(() => null);
+            const storedToken = await getStoredSessionToken().catch(() => null);
+
+            if (!hasCachedQueryUser && !cachedSession?.user && !storedToken) {
+              return;
+            }
+
             const cachedUserId = cachedSession?.user?.id ?? null;
 
             await clearStoredAuthSession(cachedUserId);

@@ -14,6 +14,7 @@ import {
   getHubQueryKeysToInvalidateForRoute,
   isSafeToFlushNotificationNavigation,
   sanitizeNotificationRoute,
+  shouldSyncRotatedDevicePushToken,
 } from "./notification-logic";
 
 const MAX_HANDLED_NOTIFICATION_IDS = 50;
@@ -93,6 +94,7 @@ export function useNotificationObserver() {
   const isAuthenticatedRef = useRef(isAuthenticated);
   const currentUserIdRef = useRef<string | undefined>(user?.id);
   const prevUserIdRef = useRef<string | undefined>(user?.id);
+  const lastDevicePushTokenRef = useRef<string | null>(null);
 
   isNavigationReadyRef.current = isNavigationReady;
   isAuthenticatedRef.current = isAuthenticated;
@@ -124,6 +126,7 @@ export function useNotificationObserver() {
     if (resolvedLoggedOut || inAuthStack || switchedAccount) {
       setPendingRoute(null);
       pendingNotificationIdRef.current = null;
+      lastDevicePushTokenRef.current = null;
       if (flushTimerRef.current) {
         clearTimeout(flushTimerRef.current);
         flushTimerRef.current = null;
@@ -144,10 +147,19 @@ export function useNotificationObserver() {
     const Notifications = getNotifications();
     if (!Notifications) return;
 
-    const pushTokenSubscription = Notifications.addPushTokenListener?.(() => {
-      if (isAuthenticatedRef.current && currentUserIdRef.current) {
+    const pushTokenSubscription = Notifications.addPushTokenListener?.((devicePushToken) => {
+      if (!isAuthenticatedRef.current || !currentUserIdRef.current) {
+        return;
+      }
+      const decision = shouldSyncRotatedDevicePushToken(
+        lastDevicePushTokenRef.current,
+        devicePushToken?.data,
+      );
+      lastDevicePushTokenRef.current = decision.nextDeviceToken;
+      if (decision.shouldSync) {
         void registerForPushNotificationsAsync(currentUserIdRef.current, {
           forceRefresh: true,
+          devicePushToken,
         });
       }
     });
