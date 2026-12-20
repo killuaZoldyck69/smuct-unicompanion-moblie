@@ -1,3 +1,5 @@
+<img src="./src/assets/icon.png" width="56" height="56" alt="SMUCT UniCompanion app icon" />
+
 # SMUCT UniCompanion (Mobile)
 
 Expo / React Native client for Shanto-Mariam University of Creative Technology (SMUCT). It handles day-to-day academic tools, campus utilities, and moderation workflows for students, faculty/CRs, and admins against the [SMUCT UniCompanion API](https://github.com/killuaZoldyck69/smuct-unicompanion-api).
@@ -10,15 +12,38 @@ Access and screens depend on the signed-in account's role:
 - **Faculty & CRs:** Create and manage Course Hubs, post announcements and class notices, attach materials and assignments (with Google Drive links), review and grade student submissions, manage reviews, and moderate hub activity.
 - **Admins:** Manage users and faculty accounts, restrict accounts, oversee Course Hubs and Campus Hubs, moderate complaints, blood requests, and forum reports, edit academic calendars, bus routes, notices, events, and alumni records, approve field bookings, and inspect the system monitor.
 
+### Modules
+
+| | Module | Covers |
+| :---: | :--- | :--- |
+| <img src="./src/assets/icons/lecture.png" width="20" height="20" alt="Course Hubs" /> | **Course Hubs** | Join by code, announcements, assignments, lecture materials, Drive links, reviews |
+| <img src="./src/assets/icons/program.png" width="20" height="20" alt="Class Routine" /> | **Class Routine** | Weekly class timetable built from active Course Hubs |
+| <img src="./src/assets/icons/exam-time.png" width="20" height="20" alt="Exam Routine" /> | **Exam Routine** | Upcoming exam schedule across enrolled courses |
+| <img src="./src/assets/icons/grades.png" width="20" height="20" alt="CGPA Calculator" /> | **CGPA Calculator** | Semester and cumulative GPA calculation |
+| <img src="./src/assets/icons/calendar.png" width="20" height="20" alt="Academic Calendar" /> | **Academic Calendar** | Semester dates, holidays, and university events |
+| <img src="./src/assets/icons/bus.png" width="20" height="20" alt="Bus Schedule" /> | **Bus Schedule** | Campus shuttle routes and timings |
+| <img src="./src/assets/icons/notice.png" width="20" height="20" alt="Noticeboard" /> | **Noticeboard** | University notices and class announcements |
+| <img src="./src/assets/icons/event-list.png" width="20" height="20" alt="Campus Events" /> | **Campus Events** | Campus event listings and schedules |
+| <img src="./src/assets/icons/teacher.png" width="20" height="20" alt="Faculty Directory" /> | **Faculty Directory** | Department faculty contacts and profiles |
+| <img src="./src/assets/icons/alumni.png" width="20" height="20" alt="Alumni Directory" /> | **Alumni Directory** | Alumni directory and records |
+| <img src="./src/assets/icons/forum.png" width="20" height="20" alt="Campus Hub" /> | **Campus Hub** | Forum, Lost & Found, Marketplace, and Memes |
+| <img src="./src/assets/icons/blood-bag.png" width="20" height="20" alt="Blood Aid" /> | **Blood Aid** | Blood donation requests and donor responses |
+| <img src="./src/assets/icons/soccer-field.png" width="20" height="20" alt="Field Booking" /> | **Field Booking** | Campus sports field slot reservations |
+| <img src="./src/assets/icons/complain.png" width="20" height="20" alt="Complaints" /> | **Complaints** | Ticket submission and moderation tracking |
+| <img src="./src/assets/icons/user-management.png" width="20" height="20" alt="User Management" /> | **User & Faculty Admin** | Account creation, roles, and account restrictions |
+| <img src="./src/assets/icons/system-monitor.png" width="20" height="20" alt="System Monitor" /> | **System Monitor** | Admin dashboard metrics and storage/RAM health |
+
 ## Stack
 
-- Expo (`~57`), React Native (`0.86`), React `19`, TypeScript
-- Expo Router (file-based routes under `src/app`)
-- TanStack React Query and Axios
-- Better Auth (`@better-auth/expo`) with `expo-secure-store` for native sessions
-- Expo Notifications (FCM via `google-services.json`)
-- Cloudinary image uploads (proxied through the API) and Google Drive OAuth relay for hub attachments
-- Bricolage Grotesque and Onest via `@expo-google-fonts`
+| Layer | Technology |
+| :--- | :--- |
+| **Framework** | <picture><source media="(prefers-color-scheme: dark)" srcset="https://cdn.simpleicons.org/expo/ffffff" /><img src="https://cdn.simpleicons.org/expo/000020" width="16" height="16" alt="Expo" /></picture> Expo (`~57`), <img src="https://cdn.simpleicons.org/react" width="16" height="16" alt="React" /> React Native (`0.86`) & React `19`, Expo Router (`src/app`) |
+| **Language** | <img src="https://cdn.simpleicons.org/typescript" width="16" height="16" alt="TypeScript" /> TypeScript |
+| **Data & HTTP** | <img src="https://cdn.simpleicons.org/reactquery" width="16" height="16" alt="TanStack React Query" /> TanStack React Query, <img src="https://cdn.simpleicons.org/axios" width="16" height="16" alt="Axios" /> Axios |
+| **Auth** | <picture><source media="(prefers-color-scheme: dark)" srcset="https://cdn.simpleicons.org/betterauth/ffffff" /><img src="https://cdn.simpleicons.org/betterauth/000000" width="16" height="16" alt="Better Auth" /></picture> Better Auth (`@better-auth/expo`) with `expo-secure-store` for native sessions |
+| **Notifications** | <img src="https://cdn.simpleicons.org/firebase" width="16" height="16" alt="Firebase" /> Expo Notifications via FCM (`google-services.json`) |
+| **Media & Files** | <img src="https://cdn.simpleicons.org/cloudinary" width="16" height="16" alt="Cloudinary" /> Cloudinary image uploads (proxied through the API), <img src="https://cdn.simpleicons.org/googledrive" width="16" height="16" alt="Google Drive" /> Google Drive OAuth relay for hub attachments |
+| **Typography** | <img src="https://cdn.simpleicons.org/googlefonts" width="16" height="16" alt="Google Fonts" /> Bricolage Grotesque and Onest via `@expo-google-fonts` |
 
 ## Local setup
 
