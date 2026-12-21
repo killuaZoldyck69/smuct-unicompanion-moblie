@@ -26,6 +26,8 @@ test("HubHeader enforces 360dp responsive stacking, hitSlop touch targets, WCAG 
   assert.match(src, /useWindowDimensions/);
   assert.match(src, /width < 380/);
   assert.match(src, /bentoRowStacked/);
+  assert.match(src, /bentoCardRow/);
+  assert.match(src, /bentoCardStacked/);
   assert.match(src, /numberOfLines=\{2\}/);
   assert.match(src, /accessibilityRole="header"/);
   assert.match(src, /hitSlop=\{8\}/);

@@ -4,6 +4,10 @@
 
 Expo / React Native client for Shanto-Mariam University of Creative Technology (SMUCT). It handles day-to-day academic tools, campus utilities, and moderation workflows for students, faculty/CRs, and admins against the [SMUCT UniCompanion API](https://github.com/killuaZoldyck69/smuct-unicompanion-api).
 
+## Download
+
+<img src="https://cdn.simpleicons.org/android" width="16" height="16" alt="Android" /> Get the latest Android APK from [GitHub Releases](https://github.com/killuaZoldyck69/smuct-unicompanion-moblie/releases/latest).
+
 ## What it covers
 
 Access and screens depend on the signed-in account's role:

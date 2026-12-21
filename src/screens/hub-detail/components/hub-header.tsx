@@ -397,7 +397,12 @@ export default function HubHeader({
 
       <View style={[styles.bentoRow, isCompactPhone && styles.bentoRowStacked]}>
         {/* Left Bento Card: Invite Code + Copy + Share */}
-        <View style={styles.bentoCard}>
+        <View
+          style={[
+            styles.bentoCard,
+            isCompactPhone ? styles.bentoCardStacked : styles.bentoCardRow,
+          ]}
+        >
           <View style={styles.codeHeaderRow}>
             <Text
               style={styles.codeLabel}
@@ -457,7 +462,12 @@ export default function HubHeader({
         </View>
 
         {/* Right Bento Card: Online Class + Edit + Share + Action Button */}
-        <View style={styles.bentoCard}>
+        <View
+          style={[
+            styles.bentoCard,
+            isCompactPhone ? styles.bentoCardStacked : styles.bentoCardRow,
+          ]}
+        >
           <View style={styles.meetHeaderRow}>
             <View style={styles.meetTitleGroup}>
               <Feather
@@ -782,7 +792,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   bentoCard: {
-    flex: 1,
     backgroundColor: colors.white,
     borderRadius: 18,
     paddingHorizontal: 12,
@@ -792,6 +801,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.navyAlpha06,
     elevation: 1,
+  },
+  bentoCardRow: {
+    flex: 1,
+  },
+  bentoCardStacked: {
+    width: "100%",
   },
   codeHeaderRow: {
     flexDirection: "row",
